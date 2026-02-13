@@ -1,0 +1,48 @@
+# Build outputs
+bin/
+obj/
+[Bb]uild/
+[Aa]rtifacts/
+
+# User-specific files
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# IDE settings
+.vs/
+.vscode/
+.idea/
+
+# .NET tooling
+*.nupkg
+*.snupkg
+*.nuspec
+*.nuproj
+project.lock.json
+
+# Test results
+TestResults/
+
+# Coverage
+*.coverage
+*.coveragexml
+*.opencover.xml
+*.lcov
+coverage/
+
+# Logs
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Rider
+*.sln.iml
+
+# Temporary files
+*.tmp
+*.temp
+*.bak
