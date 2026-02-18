@@ -1,15 +1,26 @@
 namespace FanControl.Core.Models;
 
-public sealed record class TemperatureSensor(string Id)
+public sealed record class TemperatureSensor
 {
-    private double? _currentTemperature;
-
+    public string Id { get; }
     public string Name { get; init; } = string.Empty;
+    public float? CurrentTemperature { get; private set; }
 
-    public void UpdateMeasurements(double? currentTemperature)
+    public Func<CancellationToken, Task<float>>? RefreshHandler { get; init; }
+
+    public TemperatureSensor(string id)
     {
-        _currentTemperature = currentTemperature;
+        if (string.IsNullOrWhiteSpace(id))
+            throw new ArgumentException("Value cannot be null or whitespace.", nameof(id));
+
+        Id = id;
     }
 
-    public double? GetCurrentTemperature() => _currentTemperature;
+    public async Task Refresh(CancellationToken cancellationToken = default)
+    {
+        if (RefreshHandler is null)
+            return;
+
+        CurrentTemperature = await RefreshHandler(cancellationToken).ConfigureAwait(false);
+    }
 }

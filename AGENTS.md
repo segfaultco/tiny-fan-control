@@ -2,6 +2,7 @@
 
 This repo is a small .NET solution containing:
 - `src/FanControl.Core` (library)
+- `src/FanControl.App` (application library used by the CLI)
 - `src/FanControl.CLI` (console app, assembly name `fancontrol`)
 
 No Cursor/Copilot rules were found inside this repository (only in sibling repos).
@@ -106,6 +107,7 @@ When tests exist:
 
 ## Repo-specific notes / gotchas
 - `src/FanControl.CLI/Program.cs` currently waits indefinitely via `Task.Delay(Timeout.Infinite)`; keep this behavior in mind when testing runs.
+- `src/FanControl.App` contains the application-layer service (`FanControlApp`) — it is consumed by `FanControl.CLI` via dependency injection and is not a standalone executable.
 - `LibreHardwareMonitorProvider` opens hardware access in its constructor; be careful adding additional probes in constructors.
 
 ## When changing code

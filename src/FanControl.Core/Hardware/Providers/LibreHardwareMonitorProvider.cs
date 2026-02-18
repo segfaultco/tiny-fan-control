@@ -40,7 +40,14 @@ public class LibreHardwareMonitorProvider : IHardwareProvider, IDisposable
                 MinimumSpeed = null,
                 MaximumSpeed = null,
                 IsControllable = !snapshot.Sensor.IsDefaultHidden,
-                UpdateSpeedHandler = FanDevice.UnsupportedUpdateSpeedHandler
+                RefreshHandler = cancellationToken =>
+                {
+                    if (cancellationToken.IsCancellationRequested)
+                        return Task.FromCanceled<float>(cancellationToken);
+
+                    snapshot.Hardware.Update();
+                    return Task.FromResult(snapshot.Sensor.Value ?? 0);
+                }
             })
             .ToList();
 
@@ -52,7 +59,15 @@ public class LibreHardwareMonitorProvider : IHardwareProvider, IDisposable
         var temperatureSensors = _visitor.TemperatureSensors
             .Select(snapshot => new TemperatureSensor($"{snapshot.Hardware.Identifier}.{snapshot.Sensor.Identifier}")
             {
-                Name = $"{snapshot.Hardware.Name} - {snapshot.Sensor.Name}"
+                Name = $"{snapshot.Hardware.Name} - {snapshot.Sensor.Name}",
+                RefreshHandler = cancellationToken =>
+                {
+                    if (cancellationToken.IsCancellationRequested)
+                        return Task.FromCanceled<float>(cancellationToken);
+
+                    snapshot.Hardware.Update();
+                    return Task.FromResult(snapshot.Sensor.Value ?? 0);
+                }
             })
             .ToList();
 
