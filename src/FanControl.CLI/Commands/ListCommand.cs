@@ -1,4 +1,5 @@
 using FanControl.App;
+using FanControl.App.Abstractions;
 using Spectre.Console;
 using System.CommandLine;
 
@@ -6,42 +7,21 @@ namespace FanControl.CLI.Commands;
 
 public class ListCommand : Command
 {
-    public ListCommand(FanControlApp app) : base("list", "List all fans and temperature sensors")
+    public ListCommand(IFanControlApp app) : base("list", "List all fans and temperature sensors")
     {
-        Option<bool> jsonOption = new("--json")
-        {
-            Description = "Output as JSON",
-            DefaultValueFactory = parseResult => false,
-            Aliases = { "--j" }
-        };
-
-        Options.Add(jsonOption);
-
         SetAction(async (result) =>
         {
-            await ExecuteAsync(app, false);
+            await ExecuteAsync(app);
         });
     }
 
-    private async Task ExecuteAsync(FanControlApp app, bool json)
+    private async Task ExecuteAsync(IFanControlApp app)
     {
         await app.RefreshAsync();
 
         var fans = app.Fans;
         var sensors = app.TemperatureSensors;
 
-        if (json)
-        {
-            OutputJson(fans, sensors);
-        }
-        else
-        {
-            OutputTable(fans, sensors);
-        }
-    }
-
-    private void OutputTable(IReadOnlyCollection<Core.Models.FanDevice> fans, IReadOnlyCollection<Core.Models.TemperatureSensor> sensors)
-    {
         AnsiConsole.Write(new Rule("[blue]Fan Control - Hardware List[/]").RuleStyle("grey"));
 
         if (fans.Count > 0)
@@ -106,28 +86,4 @@ public class ListCommand : Command
         AnsiConsole.MarkupLine($"[grey]Total: {fans.Count} fans, {sensors.Count} sensors[/]");
     }
 
-    private void OutputJson(IReadOnlyCollection<Core.Models.FanDevice> fans, IReadOnlyCollection<Core.Models.TemperatureSensor> sensors)
-    {
-        var output = new
-        {
-            fans = fans.Select(f => new
-            {
-                id = f.Id,
-                name = f.Name,
-                speed = f.CurrentSpeed,
-                controllable = f.IsControllable
-            }),
-            sensors = sensors.Select(s => new
-            {
-                id = s.Id,
-                name = s.Name,
-                temperature = s.CurrentTemperature
-            })
-        };
-
-        Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(output, new System.Text.Json.JsonSerializerOptions
-        {
-            WriteIndented = true
-        }));
-    }
 }

@@ -1,4 +1,5 @@
 using FanControl.App;
+using FanControl.App.Abstractions;
 using FanControl.Core.Abstractions;
 using FanControl.Core.Hardware.Providers;
 using FanControl.Core.Services;
@@ -16,10 +17,10 @@ class Program
 
         services.AddSingleton<IHardwareProvider, LibreHardwareMonitorProvider>();
         services.AddSingleton<IFanControllerFacade, FanControllerFacade>();
-        services.AddSingleton<FanControlApp>();
+        services.AddSingleton<IFanControlApp, FanControlApp>();
 
         var serviceProvider = services.BuildServiceProvider();
-        var app = serviceProvider.GetRequiredService<FanControlApp>();
+        var app = serviceProvider.GetRequiredService<IFanControlApp>();
 
         var rootCommand = new RootCommand("Windows Fan Control CLI")
         {

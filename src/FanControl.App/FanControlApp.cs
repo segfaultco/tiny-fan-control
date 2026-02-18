@@ -1,9 +1,10 @@
 using FanControl.Core.Abstractions;
 using FanControl.Core.Models;
+using FanControl.App.Abstractions;
 
 namespace FanControl.App;
 
-public sealed class FanControlApp : IAsyncDisposable, IDisposable
+public sealed class FanControlApp : IFanControlApp
 {
     private readonly IFanControllerFacade _facade;
 
@@ -23,14 +24,9 @@ public sealed class FanControlApp : IAsyncDisposable, IDisposable
             return;
         }
 
-        await RefreshAsync(cancellationToken);
-        IsRunning = true;
-    }
-
-    public async Task RefreshAsync(CancellationToken cancellationToken = default)
-    {
         cancellationToken.ThrowIfCancellationRequested();
 
+        // Enumerate available devices from the facade (do not refresh values here)
         var fansTask = _facade.GetAvailableFansAsync();
         var sensorsTask = _facade.GetTemperatureSensorsAsync();
 
@@ -38,6 +34,28 @@ public sealed class FanControlApp : IAsyncDisposable, IDisposable
 
         Fans = fansTask.Result;
         TemperatureSensors = sensorsTask.Result;
+
+        IsRunning = true;
+    }
+
+    public async Task RefreshAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // Refresh values for already-enumerated devices only. Do not re-enumerate.
+        var refreshTasks = new List<Task>();
+
+        foreach (var fan in Fans)
+        {
+            refreshTasks.Add(fan.Refresh(cancellationToken));
+        }
+
+        foreach (var sensor in TemperatureSensors)
+        {
+            refreshTasks.Add(sensor.Refresh(cancellationToken));
+        }
+
+        await Task.WhenAll(refreshTasks);
     }
 
     public Task StopAsync(CancellationToken cancellationToken = default)
