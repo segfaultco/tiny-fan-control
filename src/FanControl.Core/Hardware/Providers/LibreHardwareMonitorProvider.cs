@@ -1,6 +1,7 @@
 using FanControl.Core.Abstractions;
 using FanControl.Core.Models;
 using LibreHardwareMonitor.Hardware;
+using System.Linq;
 
 namespace FanControl.Core.Hardware.Providers;
 
@@ -32,12 +33,30 @@ public class LibreHardwareMonitorProvider : IHardwareProvider, IDisposable
 
     public Task<IReadOnlyCollection<FanDevice>> GetFansAsync()
     {
-        return Task.FromResult(_visitor.Fans);
+        var fanDevices = _visitor.FanSensors
+            .Select(snapshot => new FanDevice($"{snapshot.Hardware.Identifier}.{snapshot.Sensor.Identifier}")
+            {
+                Name = $"{snapshot.Hardware.Name} - {snapshot.Sensor.Name}",
+                MinimumSpeed = null,
+                MaximumSpeed = null,
+                IsControllable = !snapshot.Sensor.IsDefaultHidden,
+                UpdateSpeedHandler = FanDevice.UnsupportedUpdateSpeedHandler
+            })
+            .ToList();
+
+        return Task.FromResult<IReadOnlyCollection<FanDevice>>(fanDevices);
     }
 
     public Task<IReadOnlyCollection<TemperatureSensor>> GetTemperatureSensorsAsync()
     {
-        return Task.FromResult(_visitor.TemperatureSensors);
+        var temperatureSensors = _visitor.TemperatureSensors
+            .Select(snapshot => new TemperatureSensor($"{snapshot.Hardware.Identifier}.{snapshot.Sensor.Identifier}")
+            {
+                Name = $"{snapshot.Hardware.Name} - {snapshot.Sensor.Name}"
+            })
+            .ToList();
+
+        return Task.FromResult<IReadOnlyCollection<TemperatureSensor>>(temperatureSensors);
     }
 
     public void Dispose()
@@ -48,11 +67,13 @@ public class LibreHardwareMonitorProvider : IHardwareProvider, IDisposable
 
 internal class UpdateVisitor : IVisitor
 {
-    private readonly Dictionary<FanDevice, IHardware> _fans = new();
-    private readonly Dictionary<TemperatureSensor, IHardware> _temperatureSensors = new();
+    private readonly Dictionary<string, HardwareSensorSnapshot> _fanSensors = new();
+    private readonly Dictionary<string, HardwareSensorSnapshot> _temperatureSensors = new();
+    private readonly Dictionary<string, HardwareSensorSnapshot> _controlSensors = new();
 
-    public IReadOnlyCollection<FanDevice> Fans => _fans.Keys;
-    public IReadOnlyCollection<TemperatureSensor> TemperatureSensors => _temperatureSensors.Keys;
+    public IReadOnlyCollection<HardwareSensorSnapshot> FanSensors => _fanSensors.Values;
+    public IReadOnlyCollection<HardwareSensorSnapshot> TemperatureSensors => _temperatureSensors.Values;
+    public IReadOnlyCollection<HardwareSensorSnapshot> ControlSensors => _controlSensors.Values;
 
     public void VisitComputer(IComputer computer)
     {
@@ -80,32 +101,24 @@ internal class UpdateVisitor : IVisitor
 
     public void VisitSensor(ISensor sensor)
     {
-
-        if (sensor.SensorType == SensorType.Control)
-        {
-            Console.WriteLine($"Control: {sensor.Identifier} for {sensor.Name} - Value: {sensor.Value}");
-        }
+        var snapshot = new HardwareSensorSnapshot(sensor.Hardware, sensor);
+        var key = $"{sensor.Identifier}";
 
         if (sensor.SensorType == SensorType.Fan)
         {
-            _fans.TryAdd(new FanDevice
-            {
-                Id = $"{sensor.Hardware.Identifier}.{sensor.Identifier}",
-                Name = $"{sensor.Hardware.Name} - {sensor.Name}",
-                CurrentSpeed = sensor.Value,
-                IsControllable = !sensor.IsDefaultHidden,
-            }, sensor.Hardware);
+            _fanSensors.TryAdd(key, snapshot);
         }
         else if (sensor.SensorType == SensorType.Temperature)
         {
-            _temperatureSensors.TryAdd(new TemperatureSensor
-            {
-                Id = $"{sensor.Hardware.Identifier}.{sensor.Identifier}",
-                Name = $"{sensor.Hardware.Name} - {sensor.Name}",
-                CurrentTemperature = sensor.Value,
-            }, sensor.Hardware);
+            _temperatureSensors.TryAdd(key, snapshot);
+        }
+        else if (sensor.SensorType == SensorType.Control)
+        {
+            _controlSensors.TryAdd(key, snapshot);
         }
     }
 
     public void VisitParameter(IParameter parameter) { }
 }
+
+internal sealed record HardwareSensorSnapshot(IHardware Hardware, ISensor Sensor);

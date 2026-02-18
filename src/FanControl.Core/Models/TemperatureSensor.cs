@@ -1,12 +1,15 @@
 namespace FanControl.Core.Models;
 
-public class TemperatureSensor : IEquatable<TemperatureSensor>
+public sealed record class TemperatureSensor(string Id)
 {
-    public string Id { get; set; } = string.Empty;
-    public string Name { get; set; } = string.Empty;
-    public double? CurrentTemperature { get; set; }
+    private double? _currentTemperature;
 
-    public bool Equals(TemperatureSensor? other) => other is not null && Id == other.Id;
+    public string Name { get; init; } = string.Empty;
 
-    public override int GetHashCode() => Id.GetHashCode();
+    public void UpdateMeasurements(double? currentTemperature)
+    {
+        _currentTemperature = currentTemperature;
+    }
+
+    public double? GetCurrentTemperature() => _currentTemperature;
 }

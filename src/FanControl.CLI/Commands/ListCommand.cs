@@ -61,7 +61,7 @@ public class ListCommand : Command
                 fanTable.AddRow(
                     fan.Id,
                     fan.Name,
-                    fan.CurrentSpeed?.ToString("F0") ?? "N/A",
+                    fan.GetCurrentSpeed()?.ToString("F0") ?? "N/A",
                     fan.IsControllable ? "[green]Yes[/]" : "[red]No[/]"
                 );
             }
@@ -90,7 +90,7 @@ public class ListCommand : Command
                 sensorTable.AddRow(
                     sensor.Id,
                     sensor.Name,
-                    sensor.CurrentTemperature?.ToString("F1") + " °C" ?? "N/A"
+                    sensor.GetCurrentTemperature()?.ToString("F1") + " °C" ?? "N/A"
                 );
             }
 
@@ -114,14 +114,14 @@ public class ListCommand : Command
             {
                 id = f.Id,
                 name = f.Name,
-                speed = f.CurrentSpeed,
+                speed = f.GetCurrentSpeed(),
                 controllable = f.IsControllable
             }),
             sensors = sensors.Select(s => new
             {
                 id = s.Id,
                 name = s.Name,
-                temperature = s.CurrentTemperature
+                temperature = s.GetCurrentTemperature()
             })
         };
 

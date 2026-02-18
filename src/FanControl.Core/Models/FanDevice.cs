@@ -1,16 +1,27 @@
 namespace FanControl.Core.Models;
 
-public class FanDevice : IEquatable<FanDevice>
+public sealed record class FanDevice(string Id)
 {
-    public string Id { get; set; } = string.Empty;
-    public string Name { get; set; } = string.Empty;
-    public double? CurrentSpeed { get; set; }
-    public double? CurrentSpeedPercent { get; set; }
-    public double? MinimumSpeed { get; set; }
-    public double? MaximumSpeed { get; set; }
-    public bool IsControllable { get; set; }
+    private static readonly Func<double, CancellationToken, Task> NotSupportedUpdateSpeedHandler = (_, _) =>
+        throw new InvalidOperationException("This fan does not support speed updates.");
 
-    public bool Equals(FanDevice? other) => other is not null && Id == other.Id;
+    private double? _currentSpeed;
 
-    public override int GetHashCode() => Id.GetHashCode();
+    public string Name { get; init; } = string.Empty;
+    public double? MinimumSpeed { get; init; }
+    public double? MaximumSpeed { get; init; }
+    public bool IsControllable { get; init; }
+    public Func<double, CancellationToken, Task> UpdateSpeedHandler { get; init; } = NotSupportedUpdateSpeedHandler;
+
+    public static Func<double, CancellationToken, Task> UnsupportedUpdateSpeedHandler => NotSupportedUpdateSpeedHandler;
+
+    public void UpdateMeasurements(double? currentSpeed)
+    {
+        _currentSpeed = currentSpeed;
+    }
+
+    public double? GetCurrentSpeed() => _currentSpeed;
+
+    public Task UpdateSpeed(double speed, CancellationToken cancellationToken = default)
+        => UpdateSpeedHandler(speed, cancellationToken);
 }
