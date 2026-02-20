@@ -1,0 +1,211 @@
+using FanControl.Core.Models;
+using Xunit;
+
+namespace FanControl.Core.Tests;
+
+public sealed class FanCurveTests
+{
+   [Fact]
+   public void Constructor_SortsPointsByTemperature()
+   {
+      var fan = new FanDevice("fan-1")
+      {
+         IsControllable = true,
+         UpdateSpeedHandler = (_, _) => Task.CompletedTask
+      };
+      var sensor = new TemperatureSensor("sensor-1");
+
+      var curve = new FanCurve(
+          fan,
+          sensor,
+           [(50f, 80), (20f, 30), (35f, 55)]);
+
+      Assert.Collection(
+          curve.Points,
+           point => Assert.Equal((20f, 30), point),
+           point => Assert.Equal((35f, 55), point),
+           point => Assert.Equal((50f, 80), point));
+   }
+
+   [Fact]
+   public void Constructor_ThrowsWhenTemperaturesDuplicate()
+   {
+      var fan = new FanDevice("fan-1")
+      {
+         IsControllable = true,
+         UpdateSpeedHandler = (_, _) => Task.CompletedTask
+      };
+      var sensor = new TemperatureSensor("sensor-1");
+
+      var exception = Assert.Throws<ArgumentException>(() => new FanCurve(
+          fan,
+          sensor,
+          [(20f, 30), (20f, 60)]));
+
+      Assert.Contains("unique", exception.Message, StringComparison.OrdinalIgnoreCase);
+   }
+
+   [Theory]
+   [InlineData(-1, 0)]
+   [InlineData(101, 100)]
+   public void Constructor_ClampsPercentageToRange(int inputPercentage, int expectedPercentage)
+   {
+      var fan = new FanDevice("fan-1")
+      {
+         IsControllable = true,
+         UpdateSpeedHandler = (_, _) => Task.CompletedTask
+      };
+      var sensor = new TemperatureSensor("sensor-1");
+
+      var curve = new FanCurve(
+          fan,
+          sensor,
+           [(20f, inputPercentage), (50f, 75)]);
+
+      Assert.Equal(expectedPercentage, curve.Points[0].Percentage);
+   }
+
+   [Theory]
+   [InlineData(-0.1f)]
+   [InlineData(float.NaN)]
+   [InlineData(float.PositiveInfinity)]
+   [InlineData(float.NegativeInfinity)]
+   public void Constructor_ThrowsWhenTemperatureHysteresisIsInvalid(float invalidHysteresis)
+   {
+      var fan = new FanDevice("fan-1")
+      {
+         IsControllable = true,
+         UpdateSpeedHandler = (_, _) => Task.CompletedTask
+      };
+      var sensor = new TemperatureSensor("sensor-1");
+
+      Assert.Throws<ArgumentOutOfRangeException>(() => new FanCurve(
+          fan,
+          sensor,
+           [(20f, 30), (50f, 75)],
+          invalidHysteresis));
+   }
+
+   [Theory]
+   [InlineData(20f, 30d)]
+   [InlineData(50f, 75d)]
+   [InlineData(35f, 52.5d)]
+   [InlineData(10f, 30d)]
+   [InlineData(80f, 75d)]
+   public async Task ApplyAsync_ComputesAndAppliesExpectedPercentage(float currentTemperature, double expectedSpeed)
+   {
+      double? appliedSpeed = null;
+      var fan = new FanDevice("fan-1")
+      {
+         IsControllable = true,
+         UpdateSpeedHandler = (speed, _) =>
+         {
+            appliedSpeed = speed;
+            return Task.CompletedTask;
+         }
+      };
+
+      var sensor = new TemperatureSensor("sensor-1")
+      {
+         RefreshHandler = _ => Task.FromResult(currentTemperature)
+      };
+
+      var curve = new FanCurve(
+          fan,
+          sensor,
+           [(20f, 30), (50f, 75)]);
+
+      await curve.ApplyAsync();
+
+      Assert.NotNull(appliedSpeed);
+      Assert.Equal(expectedSpeed, appliedSpeed.Value, 1);
+   }
+
+   [Fact]
+   public async Task ApplyAsync_ThrowsWhenSensorTemperatureUnavailable()
+   {
+      var fan = new FanDevice("fan-1")
+      {
+         IsControllable = true,
+         UpdateSpeedHandler = (_, _) => Task.CompletedTask
+      };
+      var sensor = new TemperatureSensor("sensor-1");
+
+      var curve = new FanCurve(
+          fan,
+          sensor,
+           [(20f, 30), (50f, 75)]);
+
+      var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => curve.ApplyAsync());
+
+      Assert.Contains("unavailable", exception.Message, StringComparison.OrdinalIgnoreCase);
+   }
+
+   [Fact]
+   public async Task ApplyAsync_UsesSinglePointCurvePercentage()
+   {
+      double? appliedSpeed = null;
+      var fan = new FanDevice("fan-1")
+      {
+         IsControllable = true,
+         UpdateSpeedHandler = (speed, _) =>
+         {
+            appliedSpeed = speed;
+            return Task.CompletedTask;
+         }
+      };
+
+      var sensor = new TemperatureSensor("sensor-1")
+      {
+         RefreshHandler = _ => Task.FromResult(88f)
+      };
+
+      var curve = new FanCurve(
+          fan,
+          sensor,
+           [(42f, 61)]);
+
+      await curve.ApplyAsync();
+
+      Assert.Equal(61d, appliedSpeed);
+   }
+
+   [Fact]
+   public async Task ApplyAsync_SkipsUpdateWithinTemperatureHysteresis()
+   {
+      var appliedSpeeds = new List<double>();
+      var fan = new FanDevice("fan-1")
+      {
+         IsControllable = true,
+         UpdateSpeedHandler = (speed, _) =>
+         {
+            appliedSpeeds.Add(speed);
+            return Task.CompletedTask;
+         }
+      };
+
+      var nextTemperature = 20f;
+      var sensor = new TemperatureSensor("sensor-1")
+      {
+         RefreshHandler = _ => Task.FromResult(nextTemperature)
+      };
+
+      var curve = new FanCurve(
+          fan,
+          sensor,
+           [(20f, 30), (50f, 75)],
+          temperatureHysteresisC: 2f);
+
+      await curve.ApplyAsync();
+
+      nextTemperature = 21.5f;
+      await curve.ApplyAsync();
+
+      nextTemperature = 22.1f;
+      await curve.ApplyAsync();
+
+      Assert.Equal(2, appliedSpeeds.Count);
+      Assert.Equal(30d, appliedSpeeds[0], 1);
+      Assert.Equal(33.15d, appliedSpeeds[1], 1);
+   }
+}

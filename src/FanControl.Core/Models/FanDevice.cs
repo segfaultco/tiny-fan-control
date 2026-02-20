@@ -39,6 +39,9 @@ public sealed record class FanDevice
         if (MaximumSpeed is not null && speed > MaximumSpeed)
             throw new ArgumentOutOfRangeException(nameof(speed), $"Speed must be <= {MaximumSpeed}.");
 
+        if (CurrentSpeed is not null && Math.Abs(speed - CurrentSpeed.Value) < double.Epsilon)
+            return Task.CompletedTask;
+
         return UpdateSpeedHandler(speed, cancellationToken);
     }
 }

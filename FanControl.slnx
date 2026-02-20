@@ -4,5 +4,8 @@
     <Project Path="src/FanControl.CLI/FanControl.CLI.csproj" />
     <Project Path="src/FanControl.Core/FanControl.Core.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FanControl.Core.Tests/FanControl.Core.Tests.csproj" />
+  </Folder>
 
 </Solution>
