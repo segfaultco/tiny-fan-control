@@ -134,7 +134,7 @@ public sealed record class FanCurve
       return normalized;
    }
 
-   private double InterpolatePercentage(float temperatureC)
+   private float InterpolatePercentage(float temperatureC)
    {
       if (_points.Count == 1)
          return _points[0].Percentage;

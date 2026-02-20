@@ -34,20 +34,40 @@ public class LibreHardwareMonitorProvider : IHardwareProvider, IDisposable
     public Task<IReadOnlyCollection<FanDevice>> GetFansAsync()
     {
         var fanDevices = _visitor.FanSensors
-            .Select(snapshot => new FanDevice($"{snapshot.Hardware.Identifier}.{snapshot.Sensor.Identifier}")
+            .Select(snapshot =>
             {
-                Name = $"{snapshot.Hardware.Name} - {snapshot.Sensor.Name}",
-                MinimumSpeed = null,
-                MaximumSpeed = null,
-                IsControllable = !snapshot.Sensor.IsDefaultHidden,
-                RefreshHandler = cancellationToken =>
-                {
-                    if (cancellationToken.IsCancellationRequested)
-                        return Task.FromCanceled<float>(cancellationToken);
+                var fanIdentifier = snapshot.Sensor.Identifier.ToString();
+                var predictedControlIdentifier = fanIdentifier.Replace("/fan/", "/control/", StringComparison.OrdinalIgnoreCase);
+                var control = _visitor.ControlSensors
+                    .FirstOrDefault(control => string.Equals(control.Sensor.Identifier.ToString(), predictedControlIdentifier, StringComparison.OrdinalIgnoreCase));
 
-                    snapshot.Hardware.Update();
-                    return Task.FromResult(snapshot.Sensor.Value ?? 0);
-                }
+                return new FanDevice($"{snapshot.Hardware.Identifier}.{snapshot.Sensor.Identifier}")
+                {
+                    Name = $"{snapshot.Hardware.Name} - {snapshot.Sensor.Name}",
+                    MinimumSpeed = null,
+                    MaximumSpeed = null,
+                    IsControllable = control is not null && !snapshot.Sensor.IsDefaultHidden,
+                    RefreshHandler = cancellationToken =>
+                    {
+                        if (cancellationToken.IsCancellationRequested)
+                            return Task.FromCanceled<float>(cancellationToken);
+
+                        snapshot.Hardware.Update();
+                        return Task.FromResult(snapshot.Sensor.Value ?? 0);
+                    },
+                    UpdateSpeedHandler = (speed, cancellationToken) =>
+                    {
+                        if (cancellationToken.IsCancellationRequested)
+                            return Task.FromCanceled(cancellationToken);
+
+                        if (control?.Sensor.Control is null)
+                            return Task.CompletedTask;
+
+                        control.Hardware.Update();
+                        control.Sensor.Control.SetSoftware(speed);
+                        return Task.CompletedTask;
+                    }
+                };
             })
             .ToList();
 
