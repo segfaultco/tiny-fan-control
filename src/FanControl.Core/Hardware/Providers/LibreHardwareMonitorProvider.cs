@@ -41,7 +41,7 @@ public class LibreHardwareMonitorProvider : IHardwareProvider, IDisposable
                 var control = _visitor.ControlSensors
                     .FirstOrDefault(control => string.Equals(control.Sensor.Identifier.ToString(), predictedControlIdentifier, StringComparison.OrdinalIgnoreCase));
 
-                return new FanDevice($"{snapshot.Hardware.Identifier}.{snapshot.Sensor.Identifier}")
+                return new FanDevice($"{snapshot.Sensor.Identifier}")
                 {
                     Name = $"{snapshot.Hardware.Name} - {snapshot.Sensor.Name}",
                     MinimumSpeed = null,
@@ -77,7 +77,7 @@ public class LibreHardwareMonitorProvider : IHardwareProvider, IDisposable
     public Task<IReadOnlyCollection<TemperatureSensor>> GetTemperatureSensorsAsync()
     {
         var temperatureSensors = _visitor.TemperatureSensors
-            .Select(snapshot => new TemperatureSensor($"{snapshot.Hardware.Identifier}.{snapshot.Sensor.Identifier}")
+            .Select(snapshot => new TemperatureSensor($"{snapshot.Sensor.Identifier}")
             {
                 Name = $"{snapshot.Hardware.Name} - {snapshot.Sensor.Name}",
                 RefreshHandler = cancellationToken =>
