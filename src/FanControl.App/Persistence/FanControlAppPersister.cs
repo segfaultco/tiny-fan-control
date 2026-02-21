@@ -20,7 +20,7 @@ public sealed class FanControlAppPersister : IFanControlPersister
       FilePath = Path.Combine(fanControlDirectory, "fan-curves.json");
    }
 
-   public async Task<IList<FanCurve>> RehydrateAsync()
+   public async Task<IReadOnlyCollection<FanCurve>> RehydrateAsync()
    {
       if (!File.Exists(FilePath))
       {

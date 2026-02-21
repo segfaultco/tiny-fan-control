@@ -11,6 +11,7 @@ public sealed class FanControlApp(IHardwareProviderFacade facade, IFanControlPer
     private IFanControlPersister FanControlAppPersister { get; } = fanControlAppPersister ?? throw new ArgumentNullException(nameof(fanControlAppPersister));
 
     private IReadOnlyCollection<FanDevice> Fans { get; set; } = Array.Empty<FanDevice>();
+    private IReadOnlyCollection<FanController> FanControllers { get; set; } = Array.Empty<FanController>();
     private IReadOnlyCollection<TemperatureSensor> TemperatureSensors { get; set; } = Array.Empty<TemperatureSensor>();
     private IReadOnlyCollection<FanCurve> FanCurves { get; set; } = Array.Empty<FanCurve>();
 
@@ -26,6 +27,12 @@ public sealed class FanControlApp(IHardwareProviderFacade facade, IFanControlPer
     {
         cancellationToken.ThrowIfCancellationRequested();
         return Task.FromResult(ReconcilePersistedFanCurvesWithHardware(FanCurves, Fans, TemperatureSensors));
+    }
+
+    public Task<IReadOnlyCollection<FanController>> RetrieveFanControllersAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(FanControllers);
     }
 
     public Task<IReadOnlyCollection<TemperatureSensor>> RetrieveTemperatureSensorsAsync(CancellationToken cancellationToken = default)
@@ -113,10 +120,8 @@ public sealed class FanControlApp(IHardwareProviderFacade facade, IFanControlPer
 
         await Task.WhenAll(fansTask, fanControllersTask, sensorsTask, persistedCurvesTask);
 
-        var fanControllersById = fanControllersTask.Result
-            .ToDictionary(controller => controller.Id, StringComparer.OrdinalIgnoreCase);
-
         Fans = fansTask.Result;
+        FanControllers = fanControllersTask.Result;
         TemperatureSensors = sensorsTask.Result;
         FanCurves = persistedCurvesTask.Result;
 

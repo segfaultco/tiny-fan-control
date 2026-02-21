@@ -9,6 +9,7 @@ namespace FanControl.App.Abstractions;
 public interface IFanControlApp : IAsyncDisposable, IDisposable
 {
     Task<IReadOnlyCollection<FanDevice>> RetrieveFansAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyCollection<FanController>> RetrieveFanControllersAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyCollection<FanCurve>> RetrieveFanCurvesAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyCollection<TemperatureSensor>> RetrieveTemperatureSensorsAsync(CancellationToken cancellationToken = default);
 
