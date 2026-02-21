@@ -36,17 +36,11 @@ public class LibreHardwareMonitorProvider : IHardwareProvider, IDisposable
         var fanDevices = _visitor.FanSensors
             .Select(snapshot =>
             {
-                var fanIdentifier = snapshot.Sensor.Identifier.ToString();
-                var predictedControlIdentifier = fanIdentifier.Replace("/fan/", "/control/", StringComparison.OrdinalIgnoreCase);
-                var control = _visitor.ControlSensors
-                    .FirstOrDefault(control => string.Equals(control.Sensor.Identifier.ToString(), predictedControlIdentifier, StringComparison.OrdinalIgnoreCase));
-
                 return new FanDevice($"{snapshot.Sensor.Identifier}")
                 {
                     Name = $"{snapshot.Hardware.Name} - {snapshot.Sensor.Name}",
                     MinimumSpeed = null,
                     MaximumSpeed = null,
-                    IsControllable = control is not null && !snapshot.Sensor.IsDefaultHidden,
                     RefreshHandler = cancellationToken =>
                     {
                         if (cancellationToken.IsCancellationRequested)
@@ -54,24 +48,36 @@ public class LibreHardwareMonitorProvider : IHardwareProvider, IDisposable
 
                         snapshot.Hardware.Update();
                         return Task.FromResult(snapshot.Sensor.Value ?? 0);
-                    },
-                    UpdateSpeedHandler = (speed, cancellationToken) =>
-                    {
-                        if (cancellationToken.IsCancellationRequested)
-                            return Task.FromCanceled(cancellationToken);
-
-                        if (control?.Sensor.Control is null)
-                            return Task.CompletedTask;
-
-                        control.Hardware.Update();
-                        control.Sensor.Control.SetSoftware(speed);
-                        return Task.CompletedTask;
                     }
                 };
             })
             .ToList();
 
         return Task.FromResult<IReadOnlyCollection<FanDevice>>(fanDevices);
+    }
+
+    public Task<IReadOnlyCollection<FanController>> GetFanControllersAsync()
+    {
+        var fanControllers = _visitor.ControlSensors
+            .Select(snapshot => new FanController($"{snapshot.Sensor.Identifier}")
+            {
+                Name = $"{snapshot.Hardware.Name} - {snapshot.Sensor.Name}",
+                UpdateSpeedHandler = (speed, cancellationToken) =>
+                {
+                    if (cancellationToken.IsCancellationRequested)
+                        return Task.FromCanceled(cancellationToken);
+
+                    if (snapshot.Sensor.Control is null)
+                        return Task.CompletedTask;
+
+                    snapshot.Hardware.Update();
+                    snapshot.Sensor.Control.SetSoftware(speed);
+                    return Task.CompletedTask;
+                }
+            })
+            .ToList();
+
+        return Task.FromResult<IReadOnlyCollection<FanController>>(fanControllers);
     }
 
     public Task<IReadOnlyCollection<TemperatureSensor>> GetTemperatureSensorsAsync()

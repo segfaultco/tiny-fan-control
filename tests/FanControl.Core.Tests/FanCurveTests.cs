@@ -10,8 +10,10 @@ public sealed class FanCurveTests
    {
       var fan = new FanDevice("fan-1")
       {
-         IsControllable = true,
-         UpdateSpeedHandler = (_, _) => Task.CompletedTask
+         FanController = new FanController("control-1")
+         {
+            UpdateSpeedHandler = (_, _) => Task.CompletedTask
+         }
       };
       var sensor = new TemperatureSensor("sensor-1");
 
@@ -32,8 +34,10 @@ public sealed class FanCurveTests
    {
       var fan = new FanDevice("fan-1")
       {
-         IsControllable = true,
-         UpdateSpeedHandler = (_, _) => Task.CompletedTask
+         FanController = new FanController("control-1")
+         {
+            UpdateSpeedHandler = (_, _) => Task.CompletedTask
+         }
       };
       var sensor = new TemperatureSensor("sensor-1");
 
@@ -52,8 +56,10 @@ public sealed class FanCurveTests
    {
       var fan = new FanDevice("fan-1")
       {
-         IsControllable = true,
-         UpdateSpeedHandler = (_, _) => Task.CompletedTask
+         FanController = new FanController("control-1")
+         {
+            UpdateSpeedHandler = (_, _) => Task.CompletedTask
+         }
       };
       var sensor = new TemperatureSensor("sensor-1");
 
@@ -74,8 +80,10 @@ public sealed class FanCurveTests
    {
       var fan = new FanDevice("fan-1")
       {
-         IsControllable = true,
-         UpdateSpeedHandler = (_, _) => Task.CompletedTask
+         FanController = new FanController("control-1")
+         {
+            UpdateSpeedHandler = (_, _) => Task.CompletedTask
+         }
       };
       var sensor = new TemperatureSensor("sensor-1");
 
@@ -97,11 +105,13 @@ public sealed class FanCurveTests
       double? appliedSpeed = null;
       var fan = new FanDevice("fan-1")
       {
-         IsControllable = true,
-         UpdateSpeedHandler = (speed, _) =>
+         FanController = new FanController("control-1")
          {
-            appliedSpeed = speed;
-            return Task.CompletedTask;
+            UpdateSpeedHandler = (speed, _) =>
+            {
+               appliedSpeed = speed;
+               return Task.CompletedTask;
+            }
          }
       };
 
@@ -126,8 +136,10 @@ public sealed class FanCurveTests
    {
       var fan = new FanDevice("fan-1")
       {
-         IsControllable = true,
-         UpdateSpeedHandler = (_, _) => Task.CompletedTask
+         FanController = new FanController("control-1")
+         {
+            UpdateSpeedHandler = (_, _) => Task.CompletedTask
+         }
       };
       var sensor = new TemperatureSensor("sensor-1");
 
@@ -147,11 +159,13 @@ public sealed class FanCurveTests
       double? appliedSpeed = null;
       var fan = new FanDevice("fan-1")
       {
-         IsControllable = true,
-         UpdateSpeedHandler = (speed, _) =>
+         FanController = new FanController("control-1")
          {
-            appliedSpeed = speed;
-            return Task.CompletedTask;
+            UpdateSpeedHandler = (speed, _) =>
+            {
+               appliedSpeed = speed;
+               return Task.CompletedTask;
+            }
          }
       };
 
@@ -176,11 +190,13 @@ public sealed class FanCurveTests
       var appliedSpeeds = new List<double>();
       var fan = new FanDevice("fan-1")
       {
-         IsControllable = true,
-         UpdateSpeedHandler = (speed, _) =>
+         FanController = new FanController("control-1")
          {
-            appliedSpeeds.Add(speed);
-            return Task.CompletedTask;
+            UpdateSpeedHandler = (speed, _) =>
+            {
+               appliedSpeeds.Add(speed);
+               return Task.CompletedTask;
+            }
          }
       };
 

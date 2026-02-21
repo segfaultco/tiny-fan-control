@@ -2,15 +2,14 @@ namespace FanControl.Core.Models;
 
 public sealed record class FanDevice
 {
-    private static readonly Func<float, CancellationToken, Task> UnsupportedUpdateSpeedHandler = (_, _) => throw new InvalidOperationException("This fan does not support speed updates.");
     public string Id { get; }
     public string Name { get; init; } = string.Empty;
     public double? MinimumSpeed { get; init; }
     public double? MaximumSpeed { get; init; }
-    public bool IsControllable { get; init; }
+    public FanController? FanController { get; init; }
+    public bool IsControllable => FanController is not null;
     public float? CurrentSpeed { get; private set; }
     public Func<CancellationToken, Task<float>>? RefreshHandler { get; init; }
-    public Func<float, CancellationToken, Task> UpdateSpeedHandler { get; init; } = UnsupportedUpdateSpeedHandler;
 
     public FanDevice(string id)
     {
@@ -30,7 +29,7 @@ public sealed record class FanDevice
 
     public Task UpdateSpeed(float speed, CancellationToken cancellationToken = default)
     {
-        if (!IsControllable)
+        if (FanController is null)
             throw new InvalidOperationException("This fan does not support speed updates.");
         if (float.IsNaN(speed) || float.IsInfinity(speed))
             throw new ArgumentOutOfRangeException(nameof(speed), "Speed must be a finite number.");
@@ -42,6 +41,6 @@ public sealed record class FanDevice
         if (CurrentSpeed is not null && MathF.Abs(speed - CurrentSpeed.Value) < float.Epsilon)
             return Task.CompletedTask;
 
-        return UpdateSpeedHandler(speed, cancellationToken);
+        return FanController.UpdateSpeed(speed, cancellationToken);
     }
 }

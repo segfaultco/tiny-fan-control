@@ -16,7 +16,7 @@ class Program
         var services = new ServiceCollection();
 
         services.AddSingleton<IHardwareProvider, LibreHardwareMonitorProvider>();
-        services.AddSingleton<IFanControllerFacade, FanControllerFacade>();
+        services.AddSingleton<IHardwareProviderFacade, HardwareProviderFacade>();
         services.AddSingleton<IFanControlApp, FanControlApp>();
 
         var serviceProvider = services.BuildServiceProvider();

@@ -6,9 +6,9 @@ namespace FanControl.App;
 
 public sealed class FanControlApp : IFanControlApp
 {
-    private readonly IFanControllerFacade _facade;
+    private readonly IHardwareProviderFacade _facade;
 
-    public FanControlApp(IFanControllerFacade facade)
+    public FanControlApp(IHardwareProviderFacade facade)
     {
         _facade = facade ?? throw new ArgumentNullException(nameof(facade));
     }
@@ -27,12 +27,25 @@ public sealed class FanControlApp : IFanControlApp
         cancellationToken.ThrowIfCancellationRequested();
 
         // Enumerate available devices from the facade (do not refresh values here)
-        var fansTask = _facade.GetAvailableFansAsync();
+        var fansTask = _facade.GetFansAsync();
+        var fanControllersTask = _facade.GetFanControllersAsync();
         var sensorsTask = _facade.GetTemperatureSensorsAsync();
 
-        await Task.WhenAll(fansTask, sensorsTask);
+        await Task.WhenAll(fansTask, fanControllersTask, sensorsTask);
 
-        Fans = fansTask.Result;
+        var fanControllersById = fanControllersTask.Result
+            .ToDictionary(controller => controller.Id, StringComparer.OrdinalIgnoreCase);
+
+        var fans = fansTask.Result
+            .Select(fan =>
+            {
+                var predictedControllerId = fan.Id.Replace("/fan/", "/control/", StringComparison.OrdinalIgnoreCase);
+                fanControllersById.TryGetValue(predictedControllerId, out var fanController);
+                return fan with { FanController = fanController };
+            })
+            .ToArray();
+
+        Fans = fans;
         TemperatureSensors = sensorsTask.Result;
 
         IsRunning = true;
