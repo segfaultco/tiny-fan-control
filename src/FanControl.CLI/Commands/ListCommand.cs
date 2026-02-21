@@ -19,8 +19,8 @@ public class ListCommand : Command
     {
         await app.RefreshAsync();
 
-        var fans = app.Fans;
-        var sensors = app.TemperatureSensors;
+        var fans = await app.RetrieveFansAsync();
+        var sensors = await app.RetrieveTemperatureSensorsAsync();
 
         AnsiConsole.Write(new Rule("[blue]Fan Control - Hardware List[/]").RuleStyle("grey"));
 
