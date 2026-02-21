@@ -2,7 +2,7 @@ namespace FanControl.Core.Models;
 
 public sealed record class FanController
 {
-   private static readonly Func<float, CancellationToken, Task> UnsupportedUpdateSpeedHandler = (_, _) => throw new InvalidOperationException("This fan controller does not support speed updates.");
+   private static Func<float, CancellationToken, Task> UnsupportedUpdateSpeedHandler { get; } = (_, _) => throw new InvalidOperationException("This fan controller does not support speed updates.");
 
    public string Id { get; }
    public string Name { get; init; } = string.Empty;

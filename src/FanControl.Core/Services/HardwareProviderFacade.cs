@@ -3,20 +3,15 @@ using FanControl.Core.Models;
 
 namespace FanControl.Core.Services;
 
-public class HardwareProviderFacade : IHardwareProviderFacade, IDisposable
+public class HardwareProviderFacade(IEnumerable<IHardwareProvider> providers) : IHardwareProviderFacade, IDisposable
 {
-    private readonly IEnumerable<IHardwareProvider> _providers;
-
-    public HardwareProviderFacade(IEnumerable<IHardwareProvider> providers)
-    {
-        _providers = providers;
-    }
+    private IEnumerable<IHardwareProvider> Providers { get; } = providers;
 
     public async Task<IReadOnlyCollection<FanDevice>> GetFansAsync()
     {
         var allFans = new List<FanDevice>();
 
-        foreach (var provider in _providers)
+        foreach (var provider in Providers)
         {
             try
             {
@@ -36,7 +31,7 @@ public class HardwareProviderFacade : IHardwareProviderFacade, IDisposable
     {
         var allControllers = new List<FanController>();
 
-        foreach (var provider in _providers)
+        foreach (var provider in Providers)
         {
             try
             {
@@ -56,7 +51,7 @@ public class HardwareProviderFacade : IHardwareProviderFacade, IDisposable
     {
         var allSensors = new List<TemperatureSensor>();
 
-        foreach (var provider in _providers)
+        foreach (var provider in Providers)
         {
             try
             {
@@ -74,7 +69,7 @@ public class HardwareProviderFacade : IHardwareProviderFacade, IDisposable
 
     public void Dispose()
     {
-        foreach (var provider in _providers)
+        foreach (var provider in Providers)
         {
             if (provider is IDisposable disposable)
             {

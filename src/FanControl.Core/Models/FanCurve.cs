@@ -5,8 +5,7 @@ namespace FanControl.Core.Models;
 /// </summary>
 public sealed record class FanCurve
 {
-   private readonly IReadOnlyList<(float TemperatureC, int Percentage)> _points;
-   private float _previousTemperature;
+   private float PreviousTemperature { get; set; }
 
    /// <summary>
    /// Gets the unique identifier for this fan curve instance.
@@ -33,7 +32,7 @@ public sealed record class FanCurve
    /// <summary>
    /// Gets the normalized, temperature-ordered curve points as <c>(TemperatureC, Percentage)</c> tuples.
    /// </summary>
-   public IReadOnlyList<(float TemperatureC, int Percentage)> Points => _points;
+   public IReadOnlyList<(float TemperatureC, int Percentage)> Points { get; }
 
    /// <summary>
    /// Initializes a new instance of the <see cref="FanCurve"/> class.
@@ -73,7 +72,7 @@ public sealed record class FanCurve
       Fan = fan;
       Sensor = sensor;
       TemperatureHysteresisC = temperatureHysteresisC;
-      _points = NormalizePoints(points);
+      Points = NormalizePoints(points);
    }
 
    /// <summary>
@@ -100,14 +99,14 @@ public sealed record class FanCurve
 
       var currentTemperature = Sensor.CurrentTemperature.Value;
 
-      if (MathF.Abs(currentTemperature - _previousTemperature) < TemperatureHysteresisC)
+      if (MathF.Abs(currentTemperature - PreviousTemperature) < TemperatureHysteresisC)
       {
          return;
       }
 
       var desiredPercentage = InterpolatePercentage(currentTemperature);
       await Fan.UpdateSpeed(desiredPercentage, cancellationToken).ConfigureAwait(false);
-      _previousTemperature = currentTemperature;
+      PreviousTemperature = currentTemperature;
    }
 
    private static IReadOnlyList<(float TemperatureC, int Percentage)> NormalizePoints(
@@ -136,27 +135,27 @@ public sealed record class FanCurve
 
    private float InterpolatePercentage(float temperatureC)
    {
-      if (_points.Count == 1)
-         return _points[0].Percentage;
+      if (Points.Count == 1)
+         return Points[0].Percentage;
 
-      if (temperatureC <= _points[0].TemperatureC)
-         return _points[0].Percentage;
+      if (temperatureC <= Points[0].TemperatureC)
+         return Points[0].Percentage;
 
-      if (temperatureC >= _points[^1].TemperatureC)
-         return _points[^1].Percentage;
+      if (temperatureC >= Points[^1].TemperatureC)
+         return Points[^1].Percentage;
 
-      for (var index = 1; index < _points.Count; index++)
+      for (var index = 1; index < Points.Count; index++)
       {
-         var upperPoint = _points[index];
+         var upperPoint = Points[index];
          if (temperatureC > upperPoint.TemperatureC)
             continue;
 
-         var lowerPoint = _points[index - 1];
+         var lowerPoint = Points[index - 1];
          var ratio = (temperatureC - lowerPoint.TemperatureC) / (upperPoint.TemperatureC - lowerPoint.TemperatureC);
 
          return lowerPoint.Percentage + ((upperPoint.Percentage - lowerPoint.Percentage) * ratio);
       }
 
-      return _points[^1].Percentage;
+      return Points[^1].Percentage;
    }
 }

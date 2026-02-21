@@ -4,14 +4,9 @@ using FanControl.App.Abstractions;
 
 namespace FanControl.App;
 
-public sealed class FanControlApp : IFanControlApp
+public sealed class FanControlApp(IHardwareProviderFacade facade) : IFanControlApp
 {
-    private readonly IHardwareProviderFacade _facade;
-
-    public FanControlApp(IHardwareProviderFacade facade)
-    {
-        _facade = facade ?? throw new ArgumentNullException(nameof(facade));
-    }
+    private IHardwareProviderFacade Facade { get; } = facade ?? throw new ArgumentNullException(nameof(facade));
 
     public IReadOnlyCollection<FanDevice> Fans { get; private set; } = Array.Empty<FanDevice>();
     public IReadOnlyCollection<TemperatureSensor> TemperatureSensors { get; private set; } = Array.Empty<TemperatureSensor>();
@@ -27,9 +22,9 @@ public sealed class FanControlApp : IFanControlApp
         cancellationToken.ThrowIfCancellationRequested();
 
         // Enumerate available devices from the facade (do not refresh values here)
-        var fansTask = _facade.GetFansAsync();
-        var fanControllersTask = _facade.GetFanControllersAsync();
-        var sensorsTask = _facade.GetTemperatureSensorsAsync();
+        var fansTask = Facade.GetFansAsync();
+        var fanControllersTask = Facade.GetFanControllersAsync();
+        var sensorsTask = Facade.GetTemperatureSensorsAsync();
 
         await Task.WhenAll(fansTask, fanControllersTask, sensorsTask);
 
@@ -81,7 +76,7 @@ public sealed class FanControlApp : IFanControlApp
 
     public void Dispose()
     {
-        if (_facade is IDisposable disposable)
+        if (Facade is IDisposable disposable)
         {
             disposable.Dispose();
         }
@@ -89,7 +84,7 @@ public sealed class FanControlApp : IFanControlApp
 
     public ValueTask DisposeAsync()
     {
-        if (_facade is IAsyncDisposable asyncDisposable)
+        if (Facade is IAsyncDisposable asyncDisposable)
         {
             return asyncDisposable.DisposeAsync();
         }
