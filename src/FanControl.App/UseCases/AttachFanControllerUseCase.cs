@@ -7,7 +7,7 @@ public sealed class AttachFanControllerUseCase(IFanControlPersister persister)
 {
    private IFanControlPersister Persister { get; } = persister ?? throw new ArgumentNullException(nameof(persister));
 
-   internal async Task<AttachFanControllerOutput> ExecuteAsync(
+   public async Task<AttachFanControllerOutput> ExecuteAsync(
        AttachFanControllerInput input,
        CancellationToken cancellationToken = default)
    {
@@ -67,12 +67,12 @@ public sealed class AttachFanControllerUseCase(IFanControlPersister persister)
    }
 }
 
-internal sealed record AttachFanControllerInput(
+public sealed record AttachFanControllerInput(
     string FanId,
     string ControllerId,
     IReadOnlyCollection<FanDevice> Fans,
     IReadOnlyCollection<FanController> FanControllers,
     IReadOnlyCollection<FanCurve> FanCurves);
 
-internal sealed record AttachFanControllerOutput(
+public sealed record AttachFanControllerOutput(
     IReadOnlyCollection<FanDevice> Fans);

@@ -7,7 +7,7 @@ public sealed class AttachFanCurveUseCase(IFanControlPersister persister)
 {
    private IFanControlPersister Persister { get; } = persister ?? throw new ArgumentNullException(nameof(persister));
 
-   internal async Task<AttachFanCurveOutput> ExecuteAsync(
+   public async Task<AttachFanCurveOutput> ExecuteAsync(
        AttachFanCurveInput input,
        CancellationToken cancellationToken = default)
    {
@@ -65,7 +65,7 @@ public sealed class AttachFanCurveUseCase(IFanControlPersister persister)
    }
 }
 
-internal sealed record AttachFanCurveInput(
+public sealed record AttachFanCurveInput(
     string FanId,
     string SensorId,
     IEnumerable<(float TemperatureC, int Percentage)> Points,
@@ -74,6 +74,6 @@ internal sealed record AttachFanCurveInput(
     IReadOnlyCollection<TemperatureSensor> TemperatureSensors,
     IReadOnlyCollection<FanCurve> FanCurves);
 
-internal sealed record AttachFanCurveOutput(
+public sealed record AttachFanCurveOutput(
     FanCurve FanCurve,
     IReadOnlyCollection<FanCurve> FanCurves);

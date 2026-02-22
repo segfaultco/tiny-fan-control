@@ -7,9 +7,9 @@ public sealed class EnumerateHardwareUseCase(IHardwareProviderFacade facade)
 {
    private IHardwareProviderFacade Facade { get; } = facade ?? throw new ArgumentNullException(nameof(facade));
 
-   internal async Task<EnumerateHardwareOutput> ExecuteAsync(
-       EnumerateHardwareInput input,
-       CancellationToken cancellationToken = default)
+   public async Task<EnumerateHardwareOutput> ExecuteAsync(
+      EnumerateHardwareInput input,
+      CancellationToken cancellationToken = default)
    {
       ArgumentNullException.ThrowIfNull(input);
       cancellationToken.ThrowIfCancellationRequested();
@@ -27,9 +27,9 @@ public sealed class EnumerateHardwareUseCase(IHardwareProviderFacade facade)
    }
 }
 
-internal sealed record EnumerateHardwareInput;
+public sealed record EnumerateHardwareInput;
 
-internal sealed record EnumerateHardwareOutput(
+public sealed record EnumerateHardwareOutput(
     IReadOnlyCollection<FanDevice> Fans,
     IReadOnlyCollection<FanController> FanControllers,
     IReadOnlyCollection<TemperatureSensor> TemperatureSensors);

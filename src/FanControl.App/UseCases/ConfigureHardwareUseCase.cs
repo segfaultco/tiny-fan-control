@@ -7,7 +7,7 @@ public sealed class ConfigureHardwareUseCase(IFanControlPersister persister)
 {
    private IFanControlPersister Persister { get; } = persister ?? throw new ArgumentNullException(nameof(persister));
 
-   internal async Task<ConfigureHardwareOutput> ExecuteAsync(
+   public async Task<ConfigureHardwareOutput> ExecuteAsync(
        ConfigureHardwareInput input,
        CancellationToken cancellationToken = default)
    {
@@ -111,11 +111,11 @@ public sealed class ConfigureHardwareUseCase(IFanControlPersister persister)
    }
 }
 
-internal sealed record ConfigureHardwareInput(
+public sealed record ConfigureHardwareInput(
     IReadOnlyCollection<FanDevice> Fans,
     IReadOnlyCollection<FanController> FanControllers,
     IReadOnlyCollection<TemperatureSensor> TemperatureSensors);
 
-internal sealed record ConfigureHardwareOutput(
+public sealed record ConfigureHardwareOutput(
     IReadOnlyCollection<FanDevice> Fans,
     IReadOnlyCollection<FanCurve> FanCurves);
