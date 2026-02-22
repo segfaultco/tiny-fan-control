@@ -17,44 +17,55 @@ public sealed class FanControlAppPersister : IFanControlPersister
       var appDataDirectory = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
       var fanControlDirectory = Path.Combine(appDataDirectory, "modern-fan-control");
 
-      FilePath = Path.Combine(fanControlDirectory, "fan-curves.json");
+      FilePath = Path.Combine(fanControlDirectory, "fan-control-state.json");
    }
 
-   public async Task<IReadOnlyCollection<FanCurve>> RehydrateAsync()
+   public async Task<FanControlAppSnapshot> RehydrateAsync()
    {
       if (!File.Exists(FilePath))
       {
-         return Array.Empty<FanCurve>();
+         return new FanControlAppSnapshot
+         {
+            FanCurves = Array.Empty<FanCurve>(),
+            FanControllerMappings = Array.Empty<(string fanId, string controllerId)>()
+         };
       }
 
       await using var stream = File.OpenRead(FilePath);
-      var persistedCurves = await JsonSerializer
-          .DeserializeAsync<IList<PersistedFanCurveData>>(stream, SerializerOptions)
+      var persistedState = await JsonSerializer
+          .DeserializeAsync<PersistedFanControlStateData>(stream, SerializerOptions)
           .ConfigureAwait(false);
 
-      if (persistedCurves is null)
-      {
-         return Array.Empty<FanCurve>();
-      }
+      ArgumentNullException.ThrowIfNull(persistedState);
 
-      return persistedCurves
+      var fanCurves = persistedState.FanCurves
           .Select(persistedCurve => new FanCurve(
               new FanDevice(persistedCurve.FanId),
               new TemperatureSensor(persistedCurve.SensorId),
               persistedCurve.Points.Select(point => (point.TemperatureC, point.Percentage)),
               persistedCurve.TemperatureHysteresisC))
           .ToArray();
+
+      return new FanControlAppSnapshot
+      {
+         FanCurves = fanCurves,
+         FanControllerMappings = persistedState.FanControllerBindings
+             .Select(binding => (binding.FanId, binding.ControllerId))
+             .ToArray()
+      };
    }
 
-   public async Task PersistAsync(IList<FanCurve> fanCurves)
+   public async Task PersistAsync(FanControlAppSnapshot snapshot)
    {
-      ArgumentNullException.ThrowIfNull(fanCurves);
+      ArgumentNullException.ThrowIfNull(snapshot);
 
       var directoryPath = Path.GetDirectoryName(FilePath)
           ?? throw new InvalidOperationException("Cannot determine persistence directory path.");
       Directory.CreateDirectory(directoryPath);
 
-      var persistedCurves = fanCurves
+      var persistedState = new PersistedFanControlStateData
+      {
+         FanCurves = snapshot.FanCurves
           .Select(curve => new PersistedFanCurveData
           {
              FanId = curve.Fan.Id,
@@ -68,16 +79,36 @@ public sealed class FanControlAppPersister : IFanControlPersister
                   })
                   .ToArray()
           })
-          .ToArray();
+          .ToArray(),
+         FanControllerBindings = snapshot.FanControllerMappings
+             .Select(mapping => new PersistedFanControllerBindingData
+             {
+                FanId = mapping.fanId,
+                ControllerId = mapping.controllerId
+             })
+             .ToArray()
+      };
 
       var tempPath = Path.Combine(directoryPath, $".{Path.GetFileName(FilePath)}.tmp");
       await using (var stream = File.Create(tempPath))
       {
-         await JsonSerializer.SerializeAsync(stream, persistedCurves, SerializerOptions)
+         await JsonSerializer.SerializeAsync(stream, persistedState, SerializerOptions)
              .ConfigureAwait(false);
       }
 
       File.Move(tempPath, FilePath, true);
+   }
+
+   private sealed record class PersistedFanControlStateData
+   {
+      public required IReadOnlyCollection<PersistedFanCurveData> FanCurves { get; init; }
+      public required IReadOnlyCollection<PersistedFanControllerBindingData> FanControllerBindings { get; init; }
+   }
+
+   private sealed record class PersistedFanControllerBindingData
+   {
+      public required string FanId { get; init; }
+      public required string ControllerId { get; init; }
    }
 
    private sealed record class PersistedFanCurveData

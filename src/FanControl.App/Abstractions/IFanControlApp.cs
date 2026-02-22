@@ -8,21 +8,35 @@ namespace FanControl.App.Abstractions;
 
 public interface IFanControlApp : IAsyncDisposable, IDisposable
 {
-    Task<IReadOnlyCollection<FanDevice>> RetrieveFansAsync(CancellationToken cancellationToken = default);
-    Task<IReadOnlyCollection<FanController>> RetrieveFanControllersAsync(CancellationToken cancellationToken = default);
-    Task<IReadOnlyCollection<FanCurve>> RetrieveFanCurvesAsync(CancellationToken cancellationToken = default);
-    Task<IReadOnlyCollection<TemperatureSensor>> RetrieveTemperatureSensorsAsync(CancellationToken cancellationToken = default);
+    IReadOnlyCollection<FanDevice> Fans { get; }
+    IReadOnlyCollection<FanController> FanControllers { get; }
+    IReadOnlyCollection<FanCurve> FanCurves { get; }
+    IReadOnlyCollection<TemperatureSensor> TemperatureSensors { get; }
 
-    Task<FanCurve> AttachFanCurve(
+    FanControlReadiness Readiness { get; }
+
+    Task<FanCurve> AttachFanCurveAsync(
         string fanId,
         string sensorId,
         IEnumerable<(float TemperatureC, int Percentage)> points,
         float temperatureHysteresisC = 0f,
         CancellationToken cancellationToken = default);
 
-    Task PersistConfiguration(CancellationToken cancellationToken = default);
+    Task AttachFanControllerAsync(
+        string fanId,
+        string controllerId,
+        CancellationToken cancellationToken = default);
 
-    Task StartAsync(CancellationToken cancellationToken = default);
+    Task InitAsync(CancellationToken cancellationToken = default);
     Task RefreshAsync(CancellationToken cancellationToken = default);
     Task StopAsync(CancellationToken cancellationToken = default);
+}
+
+public enum FanControlReadiness
+{
+    NotInitialized = 0,
+    Initializing = 1,
+    Ready = 2,
+    Stopped = 3,
+    Failed = 4
 }

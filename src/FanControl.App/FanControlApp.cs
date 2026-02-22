@@ -1,131 +1,109 @@
 using FanControl.Core.Abstractions;
 using FanControl.Core.Models;
 using FanControl.App.Abstractions;
-using FanControl.App.Persistence;
+using FanControl.App.UseCases;
 
 namespace FanControl.App;
 
-public sealed class FanControlApp(IHardwareProviderFacade facade, IFanControlPersister fanControlAppPersister) : IFanControlApp
+public sealed class FanControlApp(
+    IHardwareProviderFacade facade,
+    EnumerateHardwareUseCase enumerateHardwareUseCase,
+    ConfigureHardwareUseCase configureHardwareUseCase,
+    AttachFanControllerUseCase attachFanControllerUseCase,
+    AttachFanCurveUseCase attachFanCurveUseCase) : IFanControlApp
 {
     private IHardwareProviderFacade Facade { get; } = facade ?? throw new ArgumentNullException(nameof(facade));
-    private IFanControlPersister FanControlAppPersister { get; } = fanControlAppPersister ?? throw new ArgumentNullException(nameof(fanControlAppPersister));
+    private EnumerateHardwareUseCase EnumerateHardwareUseCase { get; } = enumerateHardwareUseCase ?? throw new ArgumentNullException(nameof(enumerateHardwareUseCase));
+    private ConfigureHardwareUseCase ConfigureHardwareUseCase { get; } = configureHardwareUseCase ?? throw new ArgumentNullException(nameof(configureHardwareUseCase));
+    private AttachFanControllerUseCase AttachFanControllerUseCase { get; } = attachFanControllerUseCase ?? throw new ArgumentNullException(nameof(attachFanControllerUseCase));
+    private AttachFanCurveUseCase AttachFanCurveUseCase { get; } = attachFanCurveUseCase ?? throw new ArgumentNullException(nameof(attachFanCurveUseCase));
 
-    private IReadOnlyCollection<FanDevice> Fans { get; set; } = Array.Empty<FanDevice>();
-    private IReadOnlyCollection<FanController> FanControllers { get; set; } = Array.Empty<FanController>();
-    private IReadOnlyCollection<TemperatureSensor> TemperatureSensors { get; set; } = Array.Empty<TemperatureSensor>();
-    private IReadOnlyCollection<FanCurve> FanCurves { get; set; } = Array.Empty<FanCurve>();
+    public IReadOnlyCollection<FanDevice> Fans { get; private set; } = Array.Empty<FanDevice>();
+    public IReadOnlyCollection<FanController> FanControllers { get; private set; } = Array.Empty<FanController>();
+    public IReadOnlyCollection<TemperatureSensor> TemperatureSensors { get; private set; } = Array.Empty<TemperatureSensor>();
+    public IReadOnlyCollection<FanCurve> FanCurves { get; private set; } = Array.Empty<FanCurve>();
 
-    public bool IsRunning { get; private set; }
+    public FanControlReadiness Readiness { get; private set; } = FanControlReadiness.NotInitialized;
 
-    public Task<IReadOnlyCollection<FanDevice>> RetrieveFansAsync(CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(Fans);
-    }
-
-    public Task<IReadOnlyCollection<FanCurve>> RetrieveFanCurvesAsync(CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(ReconcilePersistedFanCurvesWithHardware(FanCurves, Fans, TemperatureSensors));
-    }
-
-    public Task<IReadOnlyCollection<FanController>> RetrieveFanControllersAsync(CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(FanControllers);
-    }
-
-    public Task<IReadOnlyCollection<TemperatureSensor>> RetrieveTemperatureSensorsAsync(CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(TemperatureSensors);
-    }
-
-    public async Task<FanCurve> AttachFanCurve(
+    public async Task<FanCurve> AttachFanCurveAsync(
         string fanId,
         string sensorId,
         IEnumerable<(float TemperatureC, int Percentage)> points,
         float temperatureHysteresisC = 0f,
         CancellationToken cancellationToken = default)
     {
-        if (!IsRunning)
+        if (Readiness is not FanControlReadiness.Ready)
         {
-            throw new InvalidOperationException("The app must be started before attaching a fan curve.");
+            throw new InvalidOperationException("The app must be ready before attaching a fan curve.");
         }
 
-        if (string.IsNullOrWhiteSpace(fanId))
-        {
-            throw new ArgumentException("Value cannot be null or whitespace.", nameof(fanId));
-        }
+        cancellationToken.ThrowIfCancellationRequested();
+        var output = await AttachFanCurveUseCase.ExecuteAsync(new AttachFanCurveInput(
+            fanId,
+            sensorId,
+            points,
+            temperatureHysteresisC,
+            Fans,
+            TemperatureSensors,
+            FanCurves), cancellationToken).ConfigureAwait(false);
 
-        if (string.IsNullOrWhiteSpace(sensorId))
-        {
-            throw new ArgumentException("Value cannot be null or whitespace.", nameof(sensorId));
-        }
+        FanCurves = output.FanCurves;
+        return output.FanCurve;
+    }
 
-        ArgumentNullException.ThrowIfNull(points);
+    public async Task AttachFanControllerAsync(
+        string fanId,
+        string controllerId,
+        CancellationToken cancellationToken = default)
+    {
+        if (Readiness is not FanControlReadiness.Ready)
+        {
+            throw new InvalidOperationException("The app must be ready before attaching a fan controller.");
+        }
 
         cancellationToken.ThrowIfCancellationRequested();
 
-        var fan = Fans.FirstOrDefault(candidate => string.Equals(candidate.Id, fanId, StringComparison.OrdinalIgnoreCase));
-        if (fan is null)
-        {
-            throw new InvalidOperationException($"Fan '{fanId}' was not found.");
-        }
+        var output = await AttachFanControllerUseCase.ExecuteAsync(new AttachFanControllerInput(
+            fanId,
+            controllerId,
+            Fans,
+            FanControllers,
+            FanCurves), cancellationToken).ConfigureAwait(false);
 
-        if (!fan.IsControllable)
-        {
-            throw new InvalidOperationException($"Fan '{fanId}' is not controllable.");
-        }
-
-        var sensor = TemperatureSensors.FirstOrDefault(candidate => string.Equals(candidate.Id, sensorId, StringComparison.OrdinalIgnoreCase));
-        if (sensor is null)
-        {
-            throw new InvalidOperationException($"Temperature sensor '{sensorId}' was not found.");
-        }
-
-        var normalizedPoints = points.ToArray();
-        var fanCurve = new FanCurve(fan, sensor, normalizedPoints, temperatureHysteresisC);
-
-        FanCurves = FanCurves
-            .Where(curve => !string.Equals(curve.Fan.Id, fan.Id, StringComparison.OrdinalIgnoreCase))
-            .Append(fanCurve)
-            .ToArray();
-
-        await PersistConfiguration(cancellationToken).ConfigureAwait(false);
-
-        return fanCurve;
+        Fans = output.Fans;
     }
 
-    public Task PersistConfiguration(CancellationToken cancellationToken = default)
+    public async Task InitAsync(CancellationToken cancellationToken = default)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        return FanControlAppPersister.PersistAsync(FanCurves.ToList());
-    }
-
-    public async Task StartAsync(CancellationToken cancellationToken = default)
-    {
-        if (IsRunning)
+        if (Readiness is FanControlReadiness.Ready)
         {
             return;
         }
 
+        Readiness = FanControlReadiness.Initializing;
         cancellationToken.ThrowIfCancellationRequested();
 
-        // Enumerate available devices from the facade (do not refresh values here)
-        var fansTask = Facade.GetFansAsync();
-        var fanControllersTask = Facade.GetFanControllersAsync();
-        var sensorsTask = Facade.GetTemperatureSensorsAsync();
-        var persistedCurvesTask = FanControlAppPersister.RehydrateAsync();
+        try
+        {
+            var enumerateResult = await EnumerateHardwareUseCase.ExecuteAsync(new EnumerateHardwareInput(), cancellationToken).ConfigureAwait(false);
 
-        await Task.WhenAll(fansTask, fanControllersTask, sensorsTask, persistedCurvesTask);
+            FanControllers = enumerateResult.FanControllers;
+            TemperatureSensors = enumerateResult.TemperatureSensors;
 
-        Fans = fansTask.Result;
-        FanControllers = fanControllersTask.Result;
-        TemperatureSensors = sensorsTask.Result;
-        FanCurves = persistedCurvesTask.Result;
+            var configureResult = await ConfigureHardwareUseCase.ExecuteAsync(new ConfigureHardwareInput(
+                enumerateResult.Fans,
+                enumerateResult.FanControllers,
+                enumerateResult.TemperatureSensors), cancellationToken).ConfigureAwait(false);
 
-        IsRunning = true;
+            Fans = configureResult.Fans;
+            FanCurves = configureResult.FanCurves;
+            Readiness = FanControlReadiness.Ready;
+        }
+        catch
+        {
+            Readiness = FanControlReadiness.Failed;
+            throw;
+        }
     }
 
     public async Task RefreshAsync(CancellationToken cancellationToken = default)
@@ -145,53 +123,15 @@ public sealed class FanControlApp(IHardwareProviderFacade facade, IFanControlPer
             refreshTasks.Add(sensor.Refresh(cancellationToken));
         }
 
-        await Task.WhenAll(refreshTasks);
+        await Task.WhenAll(refreshTasks).ConfigureAwait(false);
     }
 
     public Task StopAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        IsRunning = false;
+        Readiness = FanControlReadiness.Stopped;
         return Task.CompletedTask;
-    }
-
-    private static IReadOnlyCollection<FanCurve> ReconcilePersistedFanCurvesWithHardware(
-        IEnumerable<FanCurve> persistedCurves,
-        IReadOnlyCollection<FanDevice> fans,
-        IReadOnlyCollection<TemperatureSensor> sensors)
-    {
-        var fansById = fans.ToDictionary(fan => fan.Id, StringComparer.OrdinalIgnoreCase);
-        var sensorsById = sensors.ToDictionary(sensor => sensor.Id, StringComparer.OrdinalIgnoreCase);
-
-        return persistedCurves
-            .Select(persistedCurve =>
-            {
-                if (!fansById.TryGetValue(persistedCurve.Fan.Id, out var fan))
-                {
-                    return null;
-                }
-
-                if (!sensorsById.TryGetValue(persistedCurve.Sensor.Id, out var sensor))
-                {
-                    return null;
-                }
-
-                if (!fan.IsControllable)
-                {
-                    return null;
-                }
-
-                return new FanCurve(
-                    fan,
-                    sensor,
-                    persistedCurve.Points,
-                    persistedCurve.TemperatureHysteresisC);
-            })
-            .OfType<FanCurve>()
-            .GroupBy(curve => curve.Fan.Id, StringComparer.OrdinalIgnoreCase)
-            .Select(group => group.Last())
-            .ToArray();
     }
 
     public void Dispose()

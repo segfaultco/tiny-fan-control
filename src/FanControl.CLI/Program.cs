@@ -5,6 +5,7 @@ using FanControl.Core.Abstractions;
 using FanControl.Core.Hardware.Providers;
 using FanControl.Core.Services;
 using FanControl.CLI.Commands;
+using FanControl.App.UseCases;
 using Microsoft.Extensions.DependencyInjection;
 using System.CommandLine;
 
@@ -19,6 +20,10 @@ class Program
         services.AddSingleton<IHardwareProvider, LibreHardwareMonitorProvider>();
         services.AddSingleton<IHardwareProviderFacade, HardwareProviderFacade>();
         services.AddSingleton<IFanControlPersister, FanControlAppPersister>();
+        services.AddSingleton<EnumerateHardwareUseCase>();
+        services.AddSingleton<ConfigureHardwareUseCase>();
+        services.AddSingleton<AttachFanControllerUseCase>();
+        services.AddSingleton<AttachFanCurveUseCase>();
         services.AddSingleton<IFanControlApp, FanControlApp>();
 
         var serviceProvider = services.BuildServiceProvider();
@@ -26,12 +31,13 @@ class Program
 
         var rootCommand = new RootCommand("Windows Fan Control CLI")
         {
-           new ListCommand(app)
+              new ListCommand(app),
+              new AttachFanControllerCommand(app)
         };
 
         try
         {
-            await app.StartAsync();
+            await app.InitAsync();
 
             var exitCode = await rootCommand.Parse(args).InvokeAsync();
 

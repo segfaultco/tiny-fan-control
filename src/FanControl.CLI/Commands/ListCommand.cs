@@ -39,7 +39,7 @@ public class ListCommand : Command
       }
 
       await app.RefreshAsync();
-      var dashboard = await BuildDashboardAsync(app);
+      var dashboard = BuildDashboard(app);
       AnsiConsole.Write(dashboard);
    }
 
@@ -48,7 +48,7 @@ public class ListCommand : Command
       await app.RefreshAsync();
 
       await AnsiConsole
-          .Live(await BuildDashboardAsync(app))
+           .Live(BuildDashboard(app))
           .AutoClear(false)
           .Overflow(VerticalOverflow.Ellipsis)
           .Cropping(VerticalOverflowCropping.Top)
@@ -59,26 +59,19 @@ public class ListCommand : Command
                 await Task.Delay(intervalMs).ConfigureAwait(false);
                 await app.RefreshAsync().ConfigureAwait(false);
 
-                var dashboard = await BuildDashboardAsync(app).ConfigureAwait(false);
+                var dashboard = BuildDashboard(app);
                 context.UpdateTarget(dashboard);
              }
           });
    }
 
-   private static async Task<IRenderable> BuildDashboardAsync(IFanControlApp app)
+   private static IRenderable BuildDashboard(IFanControlApp app)
    {
-      var fansTask = app.RetrieveFansAsync();
-      var controllersTask = app.RetrieveFanControllersAsync();
-      var sensorsTask = app.RetrieveTemperatureSensorsAsync();
-      var curvesTask = app.RetrieveFanCurvesAsync();
-
-      await Task.WhenAll(fansTask, controllersTask, sensorsTask, curvesTask).ConfigureAwait(false);
-
       return BuildDashboard(
-          fansTask.Result,
-          controllersTask.Result,
-          sensorsTask.Result,
-          curvesTask.Result);
+          app.Fans,
+          app.FanControllers,
+          app.TemperatureSensors,
+          app.FanCurves);
    }
 
    private static IRenderable BuildDashboard(
