@@ -1,13 +1,10 @@
-using FanControl.App.Persistence;
 using FanControl.Core.Models;
 
 namespace FanControl.App.UseCases;
 
-public sealed class AttachFanCurveUseCase(IFanControlPersister persister)
+public sealed class AttachFanCurveUseCase
 {
-    private IFanControlPersister Persister { get; } = persister ?? throw new ArgumentNullException(nameof(persister));
-
-    public async Task<AttachFanCurveOutput> ExecuteAsync(
+    public Task<AttachFanCurveOutput> ExecuteAsync(
                 AttachFanCurveInput input,
                 CancellationToken cancellationToken = default)
     {
@@ -56,16 +53,7 @@ public sealed class AttachFanCurveUseCase(IFanControlPersister persister)
                     .Append(fanCurve)
                     .ToArray();
 
-        await Persister.PersistAsync(new FanControlAppSnapshot
-        {
-            FanCurves = fanCurves,
-            FanControllerMappings = input.Fans
-                                .Where(existingFan => existingFan.FanController is not null)
-                                .Select(existingFan => (fanId: existingFan.Id, controllerId: existingFan.FanController!.Id))
-                                .ToArray()
-        }).ConfigureAwait(false);
-
-        return new AttachFanCurveOutput(fanCurve, fanCurves);
+        return Task.FromResult(new AttachFanCurveOutput(fanCurve, fanCurves));
     }
 }
 

@@ -203,13 +203,11 @@ public class ListCommand : Command
                     .AddColumn("Sensor")
                     .AddColumn("Probe Interval", c => c.RightAligned())
                     .AddColumn("Sensor Temp", c => c.RightAligned())
-                    .AddColumn("Target Speed", c => c.RightAligned())
                     .AddColumn("Points");
 
         foreach (var curve in curves)
         {
             var sensorTemperature = curve.Sensor.CurrentTemperature;
-            var targetSpeed = ComputeTargetSpeed(curve, sensorTemperature);
             var points = string.Join(", ", curve.Points.Select(point => $"{point.TemperatureC:F1}°C→{point.Percentage}%"));
 
             curveTable.AddRow(
@@ -218,51 +216,9 @@ public class ListCommand : Command
                         $"{curve.Sensor.Name} ({curve.Sensor.Id})",
                         $"{curve.ProbeIntervalMs} ms",
                         sensorTemperature is null ? "N/A" : $"{sensorTemperature:F1} °C",
-                        targetSpeed,
                         points);
         }
 
         return curveTable;
-    }
-
-    private static string ComputeTargetSpeed(FanCurve curve, float? currentTemperature)
-    {
-        if (currentTemperature is null)
-        {
-            return "N/A";
-        }
-
-        var points = curve.Points;
-        if (points.Count == 1)
-        {
-            return $"{points[0].Percentage:F1}%";
-        }
-
-        if (currentTemperature <= points[0].TemperatureC)
-        {
-            return $"{points[0].Percentage:F1}%";
-        }
-
-        if (currentTemperature >= points[^1].TemperatureC)
-        {
-            return $"{points[^1].Percentage:F1}%";
-        }
-
-        for (var index = 1; index < points.Count; index++)
-        {
-            var upper = points[index];
-            if (currentTemperature > upper.TemperatureC)
-            {
-                continue;
-            }
-
-            var lower = points[index - 1];
-            var ratio = (currentTemperature.Value - lower.TemperatureC) / (upper.TemperatureC - lower.TemperatureC);
-            var interpolated = lower.Percentage + ((upper.Percentage - lower.Percentage) * ratio);
-
-            return $"{interpolated:F1}%";
-        }
-
-        return $"{points[^1].Percentage:F1}%";
     }
 }

@@ -5,6 +5,27 @@ namespace FanControl.App.Persistence;
 
 public sealed class FanControlAppPersister : IFanControlPersister
 {
+    private sealed record class PersistedFanControllerMapping
+    {
+        public required string FanId { get; init; }
+        public required string ControllerId { get; init; }
+    }
+
+    private sealed record class PersistedFanCurve
+    {
+        public required string FanId { get; init; }
+        public required string SensorId { get; init; }
+        public float TemperatureHysteresisC { get; init; }
+        public int ProbeIntervalMs { get; init; }
+        public required IReadOnlyCollection<(float TemperatureC, int Percentage)> Points { get; init; }
+    }
+
+    private sealed record class PersistedState
+    {
+        public required IReadOnlyCollection<PersistedFanCurve> FanCurves { get; init; }
+        public required IReadOnlyCollection<PersistedFanControllerMapping> FanControllerMappings { get; init; }
+    }
+
     private static JsonSerializerOptions SerializerOptions { get; } = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = true
@@ -20,114 +41,182 @@ public sealed class FanControlAppPersister : IFanControlPersister
         FilePath = Path.Combine(fanControlDirectory, "fan-control-state.json");
     }
 
-    public async Task<FanControlAppSnapshot> RehydrateAsync()
+    public FanControlAppPersister(string filePath)
     {
-        if (!File.Exists(FilePath))
+        if (string.IsNullOrWhiteSpace(filePath))
         {
-            return new FanControlAppSnapshot
-            {
-                FanCurves = Array.Empty<FanCurve>(),
-                FanControllerMappings = Array.Empty<(string fanId, string controllerId)>()
-            };
+            throw new ArgumentException("Value cannot be null or whitespace.", nameof(filePath));
         }
 
-        await using var stream = File.OpenRead(FilePath);
-        var persistedState = await JsonSerializer
-                .DeserializeAsync<PersistedFanControlStateData>(stream, SerializerOptions)
-                .ConfigureAwait(false);
-
-        ArgumentNullException.ThrowIfNull(persistedState);
-
-        var fanCurves = persistedState.FanCurves
-                 .Select(persistedCurve =>
-                 {
-                     return new FanCurve(
-                                new FanDevice(persistedCurve.FanId),
-                                new TemperatureSensor(persistedCurve.SensorId),
-                                persistedCurve.Points.Select(point => (point.TemperatureC, point.Percentage)),
-                                persistedCurve.TemperatureHysteresisC,
-                                persistedCurve.ProbeIntervalMs);
-                 })
-                .ToArray();
-
-        return new FanControlAppSnapshot
-        {
-            FanCurves = fanCurves,
-            FanControllerMappings = persistedState.FanControllerBindings
-                     .Select(binding => (binding.FanId, binding.ControllerId))
-                     .ToArray()
-        };
+        FilePath = filePath;
     }
 
-    public async Task PersistAsync(FanControlAppSnapshot snapshot)
+    public async Task<(IReadOnlyCollection<FanDevice> Fans, IReadOnlyCollection<FanCurve> FanCurves)> RehydrateAsync(
+        IReadOnlyCollection<FanDevice> fans,
+        IReadOnlyCollection<FanController> fanControllers,
+        IReadOnlyCollection<TemperatureSensor> sensors,
+        CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(snapshot);
+        ArgumentNullException.ThrowIfNull(fans);
+        ArgumentNullException.ThrowIfNull(fanControllers);
+        ArgumentNullException.ThrowIfNull(sensors);
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var persistedState = await RehydrateStateAsync(cancellationToken).ConfigureAwait(false);
+
+        var fanControllersById = fanControllers
+                .GroupBy(controller => controller.Id, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(group => group.Key, group => group.Last(), StringComparer.OrdinalIgnoreCase);
+
+        var mappingsByFanId = persistedState.FanControllerMappings
+                .GroupBy(mapping => mapping.FanId, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(group => group.Key, group => group.Last().ControllerId, StringComparer.OrdinalIgnoreCase);
+
+        var configuredFans = fans
+                .GroupBy(fan => fan.Id, StringComparer.OrdinalIgnoreCase)
+                .Select(group => group.Last())
+                .Select(fan =>
+                {
+                    if (!mappingsByFanId.TryGetValue(fan.Id, out var controllerId))
+                    {
+                        return fan;
+                    }
+
+                    if (!fanControllersById.TryGetValue(controllerId, out var controller))
+                    {
+                        return fan;
+                    }
+
+                    return fan with { FanController = controller };
+                })
+                .ToArray();
+
+        var configuredFansById = configuredFans.ToDictionary(fan => fan.Id, StringComparer.OrdinalIgnoreCase);
+        var sensorsById = sensors
+                .GroupBy(sensor => sensor.Id, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(group => group.Key, group => group.Last(), StringComparer.OrdinalIgnoreCase);
+
+        var fanCurvesByFanId = new Dictionary<string, FanCurve>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var persistedCurve in persistedState.FanCurves)
+        {
+            if (!configuredFansById.TryGetValue(persistedCurve.FanId, out var fan))
+            {
+                continue;
+            }
+
+            if (!sensorsById.TryGetValue(persistedCurve.SensorId, out var sensor))
+            {
+                continue;
+            }
+
+            if (!fan.IsControllable)
+            {
+                continue;
+            }
+
+            try
+            {
+                fanCurvesByFanId[fan.Id] = new FanCurve(
+                    fan,
+                    sensor,
+                    persistedCurve.Points,
+                    persistedCurve.TemperatureHysteresisC,
+                    persistedCurve.ProbeIntervalMs);
+            }
+            catch (ArgumentException)
+            {
+                continue;
+            }
+            catch (InvalidOperationException)
+            {
+                continue;
+            }
+        }
+
+        return (configuredFans, fanCurvesByFanId.Values.ToArray());
+    }
+
+    public async Task PersistAsync(
+        IReadOnlyCollection<FanDevice> fans,
+        IReadOnlyCollection<TemperatureSensor> sensors,
+        IReadOnlyCollection<FanCurve> fanCurves,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(fans);
+        ArgumentNullException.ThrowIfNull(sensors);
+        ArgumentNullException.ThrowIfNull(fanCurves);
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var sensorIds = new HashSet<string>(sensors.Select(sensor => sensor.Id), StringComparer.OrdinalIgnoreCase);
+        var persistedFanCurves = fanCurves
+                .Where(fanCurve => sensorIds.Contains(fanCurve.Sensor.Id))
+                .Select(fanCurve =>
+                {
+                    return new PersistedFanCurve
+                    {
+                        FanId = fanCurve.Fan.Id,
+                        SensorId = fanCurve.Sensor.Id,
+                        TemperatureHysteresisC = fanCurve.TemperatureHysteresisC,
+                        ProbeIntervalMs = fanCurve.ProbeIntervalMs,
+                        Points = fanCurve.Points
+                    };
+                })
+                .ToArray();
+
+        var persistedMappings = fans
+                .Where(fan => fan.FanController is not null)
+                .Select(fan => new PersistedFanControllerMapping
+                {
+                    FanId = fan.Id,
+                    ControllerId = fan.FanController!.Id
+                })
+                .GroupBy(mapping => mapping.FanId, StringComparer.OrdinalIgnoreCase)
+                .Select(group => group.Last())
+                .ToArray();
+
+        var persistedState = new PersistedState
+        {
+            FanCurves = persistedFanCurves,
+            FanControllerMappings = persistedMappings
+        };
 
         var directoryPath = Path.GetDirectoryName(FilePath)
-                ?? throw new InvalidOperationException("Cannot determine persistence directory path.");
+            ?? throw new InvalidOperationException("Cannot determine persistence directory path.");
         Directory.CreateDirectory(directoryPath);
-
-        var persistedState = new PersistedFanControlStateData
-        {
-            FanCurves = snapshot.FanCurves
-                .Select(curve => new PersistedFanCurveData
-                {
-                    FanId = curve.Fan.Id,
-                    SensorId = curve.Sensor.Id,
-                    TemperatureHysteresisC = curve.TemperatureHysteresisC,
-                    ProbeIntervalMs = curve.ProbeIntervalMs,
-                    Points = curve.Points
-                                .Select(point => new PersistedFanCurvePointData
-                                {
-                                    TemperatureC = point.TemperatureC,
-                                    Percentage = point.Percentage
-                                })
-                                .ToArray()
-                })
-                .ToArray(),
-            FanControllerBindings = snapshot.FanControllerMappings
-                     .Select(mapping => new PersistedFanControllerBindingData
-                     {
-                         FanId = mapping.fanId,
-                         ControllerId = mapping.controllerId
-                     })
-                     .ToArray()
-        };
 
         var tempPath = Path.Combine(directoryPath, $".{Path.GetFileName(FilePath)}.tmp");
         await using (var stream = File.Create(tempPath))
         {
-            await JsonSerializer.SerializeAsync(stream, persistedState, SerializerOptions)
-                    .ConfigureAwait(false);
+            await JsonSerializer.SerializeAsync(stream, persistedState, SerializerOptions, cancellationToken)
+                .ConfigureAwait(false);
         }
 
         File.Move(tempPath, FilePath, true);
     }
 
-    private sealed record class PersistedFanControlStateData
+    private async Task<PersistedState> RehydrateStateAsync(CancellationToken cancellationToken)
     {
-        public required IReadOnlyCollection<PersistedFanCurveData> FanCurves { get; init; }
-        public required IReadOnlyCollection<PersistedFanControllerBindingData> FanControllerBindings { get; init; }
-    }
+        cancellationToken.ThrowIfCancellationRequested();
 
-    private sealed record class PersistedFanControllerBindingData
-    {
-        public required string FanId { get; init; }
-        public required string ControllerId { get; init; }
-    }
+        if (!File.Exists(FilePath))
+        {
+            return new PersistedState
+            {
+                FanCurves = Array.Empty<PersistedFanCurve>(),
+                FanControllerMappings = Array.Empty<PersistedFanControllerMapping>()
+            };
+        }
 
-    private sealed record class PersistedFanCurveData
-    {
-        public required string FanId { get; init; }
-        public required string SensorId { get; init; }
-        public float TemperatureHysteresisC { get; init; }
-        public int ProbeIntervalMs { get; init; }
-        public required IReadOnlyCollection<PersistedFanCurvePointData> Points { get; init; }
-    }
+        await using var stream = File.OpenRead(FilePath);
+        var persistedState = await JsonSerializer
+            .DeserializeAsync<PersistedState>(stream, SerializerOptions, cancellationToken)
+                .ConfigureAwait(false);
 
-    private sealed record class PersistedFanCurvePointData
-    {
-        public float TemperatureC { get; init; }
-        public int Percentage { get; init; }
+        ArgumentNullException.ThrowIfNull(persistedState);
+
+        return persistedState;
     }
 }

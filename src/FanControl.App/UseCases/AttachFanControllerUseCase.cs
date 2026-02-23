@@ -1,13 +1,10 @@
-using FanControl.App.Persistence;
 using FanControl.Core.Models;
 
 namespace FanControl.App.UseCases;
 
-public sealed class AttachFanControllerUseCase(IFanControlPersister persister)
+public sealed class AttachFanControllerUseCase
 {
-    private IFanControlPersister Persister { get; } = persister ?? throw new ArgumentNullException(nameof(persister));
-
-    public async Task<AttachFanControllerOutput> ExecuteAsync(
+    public Task<AttachFanControllerOutput> ExecuteAsync(
             AttachFanControllerInput input,
             CancellationToken cancellationToken = default)
     {
@@ -54,16 +51,7 @@ public sealed class AttachFanControllerUseCase(IFanControlPersister persister)
                 })
                 .ToArray();
 
-        await Persister.PersistAsync(new FanControlAppSnapshot
-        {
-            FanCurves = input.FanCurves.ToArray(),
-            FanControllerMappings = reboundFans
-                        .Where(existingFan => existingFan.FanController is not null)
-                        .Select(existingFan => (fanId: existingFan.Id, controllerId: existingFan.FanController!.Id))
-                        .ToArray()
-        }).ConfigureAwait(false);
-
-        return new AttachFanControllerOutput(reboundFans);
+        return Task.FromResult(new AttachFanControllerOutput(reboundFans));
     }
 }
 
@@ -71,8 +59,7 @@ public sealed record AttachFanControllerInput(
         string FanId,
         string ControllerId,
         IReadOnlyCollection<FanDevice> Fans,
-        IReadOnlyCollection<FanController> FanControllers,
-        IReadOnlyCollection<FanCurve> FanCurves);
+        IReadOnlyCollection<FanController> FanControllers);
 
 public sealed record AttachFanControllerOutput(
         IReadOnlyCollection<FanDevice> Fans);

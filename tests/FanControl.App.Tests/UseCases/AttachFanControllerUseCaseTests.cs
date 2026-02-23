@@ -1,4 +1,3 @@
-using FanControl.App.Persistence;
 using FanControl.App.UseCases;
 using FanControl.Core.Models;
 using Xunit;
@@ -8,7 +7,7 @@ namespace FanControl.App.Tests.UseCases;
 public sealed class AttachFanControllerUseCaseTests
 {
     [Fact]
-    public async Task ExecuteAsync_RebindsControllerAndPersistsMappings()
+    public async Task ExecuteAsync_RebindsController()
     {
         var controllerA = new FanController("control-a")
         {
@@ -23,21 +22,13 @@ public sealed class AttachFanControllerUseCaseTests
         var fan2 = new FanDevice("fan-2") { FanController = null };
         var fan3 = new FanDevice("fan-3") { FanController = controllerB };
 
-        var sensor = new TemperatureSensor("sensor-1");
-        var curve = new FanCurve(
-                fan3,
-                sensor,
-                [(20f, 30), (50f, 80)]);
-
-        var persister = new TestPersister();
-        var useCase = new AttachFanControllerUseCase(persister);
+        var useCase = new AttachFanControllerUseCase();
 
         var output = await useCase.ExecuteAsync(new AttachFanControllerInput(
                 "FAN-2",
                 "CONTROL-A",
                 [fan1, fan2, fan3],
-                [controllerA, controllerB],
-                [curve]));
+                [controllerA, controllerB]));
 
         var reboundFan1 = Assert.Single(output.Fans, fan => fan.Id == "fan-1");
         var reboundFan2 = Assert.Single(output.Fans, fan => fan.Id == "fan-2");
@@ -46,12 +37,6 @@ public sealed class AttachFanControllerUseCaseTests
         Assert.Null(reboundFan1.FanController);
         Assert.Equal("control-a", reboundFan2.FanController?.Id);
         Assert.Equal("control-b", reboundFan3.FanController?.Id);
-
-        Assert.NotNull(persister.PersistedSnapshot);
-        Assert.Same(curve, Assert.Single(persister.PersistedSnapshot!.FanCurves));
-        Assert.Equal(2, persister.PersistedSnapshot.FanControllerMappings.Count);
-        Assert.Contains(persister.PersistedSnapshot.FanControllerMappings, mapping => mapping.fanId == "fan-2" && mapping.controllerId == "control-a");
-        Assert.Contains(persister.PersistedSnapshot.FanControllerMappings, mapping => mapping.fanId == "fan-3" && mapping.controllerId == "control-b");
     }
 
     [Fact]
@@ -62,18 +47,15 @@ public sealed class AttachFanControllerUseCaseTests
             UpdateSpeedHandler = (_, _) => Task.CompletedTask
         };
 
-        var persister = new TestPersister();
-        var useCase = new AttachFanControllerUseCase(persister);
+        var useCase = new AttachFanControllerUseCase();
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => useCase.ExecuteAsync(new AttachFanControllerInput(
                 "missing-fan",
                 "control-a",
                 [new FanDevice("fan-1")],
-                [controller],
-                [])));
+                [controller])));
 
         Assert.Contains("was not found", exception.Message, StringComparison.OrdinalIgnoreCase);
-        Assert.Null(persister.PersistedSnapshot);
     }
 
     [Theory]
@@ -88,36 +70,14 @@ public sealed class AttachFanControllerUseCaseTests
 
         var fan = new FanDevice("fan-1") { FanController = controller };
 
-        var persister = new TestPersister();
-        var useCase = new AttachFanControllerUseCase(persister);
+        var useCase = new AttachFanControllerUseCase();
 
         var exception = await Assert.ThrowsAsync<ArgumentException>(() => useCase.ExecuteAsync(new AttachFanControllerInput(
                 fanId,
                 controllerId,
                 [fan],
-                [controller],
-                [])));
+                [controller])));
 
         Assert.Equal(parameterName, exception.ParamName);
-    }
-
-    private sealed class TestPersister : IFanControlPersister
-    {
-        public FanControlAppSnapshot? PersistedSnapshot { get; private set; }
-
-        public Task PersistAsync(FanControlAppSnapshot snapshot)
-        {
-            PersistedSnapshot = snapshot;
-            return Task.CompletedTask;
-        }
-
-        public Task<FanControlAppSnapshot> RehydrateAsync()
-        {
-            return Task.FromResult(new FanControlAppSnapshot
-            {
-                FanCurves = [],
-                FanControllerMappings = []
-            });
-        }
     }
 }

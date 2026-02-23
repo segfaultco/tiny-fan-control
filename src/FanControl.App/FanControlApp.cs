@@ -1,18 +1,21 @@
 using FanControl.Core.Abstractions;
 using FanControl.Core.Models;
 using FanControl.App.Abstractions;
+using FanControl.App.Persistence;
 using FanControl.App.UseCases;
 
 namespace FanControl.App;
 
 public sealed class FanControlApp(
     IHardwareProviderFacade facade,
+    IFanControlPersister persister,
     EnumerateHardwareUseCase enumerateHardwareUseCase,
     ConfigureHardwareUseCase configureHardwareUseCase,
     AttachFanControllerUseCase attachFanControllerUseCase,
     AttachFanCurveUseCase attachFanCurveUseCase) : IFanControlApp
 {
     private IHardwareProviderFacade Facade { get; } = facade ?? throw new ArgumentNullException(nameof(facade));
+    private IFanControlPersister Persister { get; } = persister ?? throw new ArgumentNullException(nameof(persister));
     private EnumerateHardwareUseCase EnumerateHardwareUseCase { get; } = enumerateHardwareUseCase ?? throw new ArgumentNullException(nameof(enumerateHardwareUseCase));
     private ConfigureHardwareUseCase ConfigureHardwareUseCase { get; } = configureHardwareUseCase ?? throw new ArgumentNullException(nameof(configureHardwareUseCase));
     private AttachFanControllerUseCase AttachFanControllerUseCase { get; } = attachFanControllerUseCase ?? throw new ArgumentNullException(nameof(attachFanControllerUseCase));
@@ -69,8 +72,7 @@ public sealed class FanControlApp(
             fanId,
             controllerId,
             Fans,
-            FanControllers,
-            FanCurves), cancellationToken).ConfigureAwait(false);
+            FanControllers), cancellationToken).ConfigureAwait(false);
 
         Fans = output.Fans;
     }
@@ -88,17 +90,21 @@ public sealed class FanControlApp(
         try
         {
             var enumerateResult = await EnumerateHardwareUseCase.ExecuteAsync(new EnumerateHardwareInput(), cancellationToken).ConfigureAwait(false);
+            var (rehydratedFans, rehydratedFanCurves) = await Persister.RehydrateAsync(
+                enumerateResult.Fans,
+                enumerateResult.FanControllers,
+                enumerateResult.TemperatureSensors,
+                cancellationToken).ConfigureAwait(false);
 
             FanControllers = enumerateResult.FanControllers;
             TemperatureSensors = enumerateResult.TemperatureSensors;
 
-            var configureResult = await ConfigureHardwareUseCase.ExecuteAsync(new ConfigureHardwareInput(
-                enumerateResult.Fans,
-                enumerateResult.FanControllers,
-                enumerateResult.TemperatureSensors), cancellationToken).ConfigureAwait(false);
+            var configureResult = await ConfigureHardwareUseCase.ExecuteAsync(
+                new ConfigureHardwareInput(rehydratedFans, enumerateResult.FanControllers),
+                cancellationToken).ConfigureAwait(false);
 
             Fans = configureResult.Fans;
-            FanCurves = configureResult.FanCurves;
+            FanCurves = rehydratedFanCurves;
             Readiness = FanControlReadiness.Ready;
         }
         catch
@@ -133,12 +139,13 @@ public sealed class FanControlApp(
         await Task.WhenAll(refreshTasks).ConfigureAwait(false);
     }
 
-    public Task StopAsync(CancellationToken cancellationToken = default)
+    public async Task StopAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
+        await Persister.PersistAsync(Fans, TemperatureSensors, FanCurves, cancellationToken).ConfigureAwait(false);
+
         Readiness = FanControlReadiness.Stopped;
-        return Task.CompletedTask;
     }
 
     public void Dispose()
