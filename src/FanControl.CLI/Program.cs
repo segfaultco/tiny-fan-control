@@ -30,10 +30,11 @@ class Program
         var app = serviceProvider.GetRequiredService<IFanControlApp>();
 
         var rootCommand = new RootCommand("Windows Fan Control CLI")
-        {
-              new ListCommand(app),
-              new AttachFanControllerCommand(app)
-        };
+                                {
+                                                        new ListCommand(app),
+                                                        new AttachFanControllerCommand(app),
+                                                        new AttachFanCurveCommand(app)
+                                };
 
         try
         {

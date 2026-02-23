@@ -29,7 +29,8 @@ public sealed class FanControlApp(
         string fanId,
         string sensorId,
         IEnumerable<(float TemperatureC, int Percentage)> points,
-        float temperatureHysteresisC = 0f,
+        float temperatureHysteresisC = FanCurve.DefaultTemperatureHysteresisC,
+        int probeIntervalMs = FanCurve.DefaultProbeIntervalMs,
         CancellationToken cancellationToken = default)
     {
         if (Readiness is not FanControlReadiness.Ready)
@@ -43,6 +44,7 @@ public sealed class FanControlApp(
             sensorId,
             points,
             temperatureHysteresisC,
+            probeIntervalMs,
             Fans,
             TemperatureSensors,
             FanCurves), cancellationToken).ConfigureAwait(false);
@@ -121,6 +123,11 @@ public sealed class FanControlApp(
         foreach (var sensor in TemperatureSensors)
         {
             refreshTasks.Add(sensor.Refresh(cancellationToken));
+        }
+
+        foreach (var curve in FanCurves)
+        {
+            refreshTasks.Add(curve.ApplyAsync(cancellationToken));
         }
 
         await Task.WhenAll(refreshTasks).ConfigureAwait(false);

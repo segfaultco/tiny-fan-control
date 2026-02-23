@@ -16,16 +16,17 @@ public interface IFanControlApp : IAsyncDisposable, IDisposable
     FanControlReadiness Readiness { get; }
 
     Task<FanCurve> AttachFanCurveAsync(
-        string fanId,
-        string sensorId,
-        IEnumerable<(float TemperatureC, int Percentage)> points,
-        float temperatureHysteresisC = 0f,
-        CancellationToken cancellationToken = default);
+            string fanId,
+            string sensorId,
+            IEnumerable<(float TemperatureC, int Percentage)> points,
+            float temperatureHysteresisC = 0f,
+            int probeIntervalMs = FanCurve.DefaultProbeIntervalMs,
+            CancellationToken cancellationToken = default);
 
     Task AttachFanControllerAsync(
-        string fanId,
-        string controllerId,
-        CancellationToken cancellationToken = default);
+            string fanId,
+            string controllerId,
+            CancellationToken cancellationToken = default);
 
     Task InitAsync(CancellationToken cancellationToken = default);
     Task RefreshAsync(CancellationToken cancellationToken = default);
