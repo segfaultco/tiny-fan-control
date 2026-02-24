@@ -95,48 +95,6 @@ public sealed class FanCurveTests
     }
 
     [Theory]
-    [InlineData(0)]
-    [InlineData(-1)]
-    public void Constructor_ThrowsWhenProbeIntervalIsInvalid(int invalidProbeIntervalMs)
-    {
-        var fan = new FanDevice("fan-1")
-        {
-            FanController = new FanController("control-1")
-            {
-                UpdateSpeedHandler = (_, _) => Task.CompletedTask
-            }
-        };
-        var sensor = new TemperatureSensor("sensor-1");
-
-        Assert.Throws<ArgumentOutOfRangeException>(() => new FanCurve(
-                    fan,
-                    sensor,
-                     [(20f, 30), (50f, 75)],
-                    temperatureHysteresisC: 0f,
-                    probeIntervalMs: invalidProbeIntervalMs));
-    }
-
-    [Fact]
-    public void Constructor_UsesDefaultProbeInterval()
-    {
-        var fan = new FanDevice("fan-1")
-        {
-            FanController = new FanController("control-1")
-            {
-                UpdateSpeedHandler = (_, _) => Task.CompletedTask
-            }
-        };
-        var sensor = new TemperatureSensor("sensor-1");
-
-        var curve = new FanCurve(
-                    fan,
-                    sensor,
-                     [(20f, 30), (50f, 75)]);
-
-        Assert.Equal(FanCurve.DefaultProbeIntervalMs, curve.ProbeIntervalMs);
-    }
-
-    [Theory]
     [InlineData(20f, 30d)]
     [InlineData(50f, 75d)]
     [InlineData(35f, 52.5d)]
@@ -243,7 +201,7 @@ public sealed class FanCurveTests
         };
 
         var nextTemperature = 20f;
-        var sensor = new TemperatureSensor("sensor-1")
+        var sensor = new TemperatureSensor("sensor-1", probeIntervalMs: 1)
         {
             RefreshHandler = _ => Task.FromResult(nextTemperature)
         };
@@ -252,17 +210,18 @@ public sealed class FanCurveTests
                     fan,
                     sensor,
                      [(20f, 30), (50f, 75)],
-                     temperatureHysteresisC: 2f,
-                     probeIntervalMs: 1);
+                     temperatureHysteresisC: 2f);
 
         await curve.ApplyAsync();
 
         nextTemperature = 21.5f;
         await Task.Delay(5);
+        await sensor.Refresh();
         await curve.ApplyAsync();
 
         nextTemperature = 22.1f;
         await Task.Delay(5);
+        await sensor.Refresh();
         await curve.ApplyAsync();
 
         Assert.Equal(2, appliedSpeeds.Count);
@@ -271,7 +230,7 @@ public sealed class FanCurveTests
     }
 
     [Fact]
-    public async Task ApplyAsync_SkipsProbeUntilProbeIntervalElapses()
+    public async Task ApplyAsync_UsesCachedSensorTemperature()
     {
         var refreshCount = 0;
         var appliedCount = 0;
@@ -300,13 +259,101 @@ public sealed class FanCurveTests
         var curve = new FanCurve(
                     fan,
                     sensor,
-                     [(20f, 30), (50f, 75)],
-                    probeIntervalMs: 1000);
+                     [(20f, 30), (50f, 75)]);
 
         await curve.ApplyAsync();
         await curve.ApplyAsync();
 
         Assert.Equal(1, refreshCount);
         Assert.Equal(1, appliedCount);
+    }
+
+    [Fact]
+    public async Task ApplyAsync_SkipsUpdateWhenDesiredPercentageUnchanged()
+    {
+        var appliedCount = 0;
+        var nextTemperature = 31f;
+
+        var fan = new FanDevice("fan-1")
+        {
+            FanController = new FanController("control-1")
+            {
+                UpdateSpeedHandler = (_, _) =>
+                {
+                    appliedCount++;
+                    return Task.CompletedTask;
+                }
+            }
+        };
+
+        var sensor = new TemperatureSensor("sensor-1", probeIntervalMs: 1)
+        {
+            RefreshHandler = _ => Task.FromResult(nextTemperature)
+        };
+
+        var curve = new FanCurve(
+                    fan,
+                    sensor,
+                    [(20f, 30), (40f, 30), (60f, 80)],
+                    temperatureHysteresisC: 1f);
+
+        await curve.ApplyAsync();
+
+        nextTemperature = 33f;
+        await Task.Delay(5);
+        await curve.ApplyAsync();
+
+        Assert.Equal(1, appliedCount);
+    }
+
+    [Fact]
+    public async Task ApplyAsync_WithMultipleCurvesBoundToSameSensor_RespectsProbeIntervalSafeguard()
+    {
+        var sensorRefreshCount = 0;
+        var nextTemperature = 35f;
+
+        var sharedSensor = new TemperatureSensor("sensor-shared", probeIntervalMs: 10_000)
+        {
+            RefreshHandler = _ =>
+            {
+                sensorRefreshCount++;
+                return Task.FromResult(nextTemperature);
+            }
+        };
+
+        var fan1 = new FanDevice("fan-1")
+        {
+            FanController = new FanController("control-1")
+            {
+                UpdateSpeedHandler = (_, _) => Task.CompletedTask
+            }
+        };
+
+        var fan2 = new FanDevice("fan-2")
+        {
+            FanController = new FanController("control-2")
+            {
+                UpdateSpeedHandler = (_, _) => Task.CompletedTask
+            }
+        };
+
+        var curve1 = new FanCurve(
+                    fan1,
+                    sharedSensor,
+                    [(20f, 30), (50f, 75)]);
+
+        var curve2 = new FanCurve(
+                    fan2,
+                    sharedSensor,
+                    [(20f, 25), (50f, 70)]);
+
+        await curve1.ApplyAsync();
+        await curve2.ApplyAsync();
+
+        nextTemperature = 40f;
+        await curve1.ApplyAsync();
+        await curve2.ApplyAsync();
+
+        Assert.Equal(1, sensorRefreshCount);
     }
 }

@@ -32,9 +32,10 @@ public class DaemonCommand : Command
     {
         await app.RefreshAsync(cancellationToken).ConfigureAwait(false);
 
-        while (!cancellationToken.IsCancellationRequested)
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(intervalMs));
+
+        while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
         {
-            await Task.Delay(intervalMs, cancellationToken).ConfigureAwait(false);
             await app.RefreshAsync(cancellationToken).ConfigureAwait(false);
         }
     }

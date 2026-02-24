@@ -50,4 +50,45 @@ public sealed class TemperatureSensorTests
         Assert.Equal(42.25f, sensor.CurrentTemperature);
         Assert.Equal(cancellationTokenSource.Token, observedToken);
     }
+
+    [Fact]
+    public async Task Refresh_SkipsHandlerWithinProbeInterval()
+    {
+        var refreshCount = 0;
+        var sensor = new TemperatureSensor("sensor-1", probeIntervalMs: 1000)
+        {
+            RefreshHandler = _ =>
+            {
+                refreshCount++;
+                return Task.FromResult(40f);
+            }
+        };
+
+        await sensor.Refresh();
+        await sensor.Refresh();
+
+        Assert.Equal(1, refreshCount);
+    }
+
+    [Fact]
+    public async Task Refresh_RefreshesAgainAfterProbeIntervalElapsed()
+    {
+        var refreshCount = 0;
+        var sensor = new TemperatureSensor("sensor-1", probeIntervalMs: 1)
+        {
+            RefreshHandler = _ =>
+            {
+                refreshCount++;
+                return Task.FromResult(40f + refreshCount);
+            }
+        };
+
+        await sensor.Refresh();
+        await Task.Delay(5);
+        await sensor.Refresh();
+
+        Assert.Equal(2, refreshCount);
+        Assert.Equal(42f, sensor.CurrentTemperature);
+    }
+
 }

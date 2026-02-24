@@ -8,6 +8,7 @@ using FanControl.CLI.Commands;
 using FanControl.App.UseCases;
 using Microsoft.Extensions.DependencyInjection;
 using System.CommandLine;
+using System.Diagnostics;
 
 namespace FanControl.CLI;
 
@@ -15,6 +16,9 @@ class Program
 {
     static async Task<int> Main(string[] args)
     {
+        var process = Process.GetCurrentProcess();
+        process.PriorityClass = ProcessPriorityClass.BelowNormal;
+
         var services = new ServiceCollection();
 
         services.AddSingleton<IHardwareProvider, LibreHardwareMonitorProvider>();

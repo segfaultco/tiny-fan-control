@@ -34,7 +34,6 @@ public sealed class AttachFanCurveUseCaseTests
                              "sensor-2",
                              [(22f, 35), (60f, 90)],
                              1.5f,
-                              2500,
                              [fan1, fan2],
                              [sensor1, sensor2],
                              [existingFan1Curve, existingFan2Curve]));
@@ -42,7 +41,6 @@ public sealed class AttachFanCurveUseCaseTests
         Assert.Equal("fan-1", output.FanCurve.Fan.Id);
         Assert.Equal("sensor-2", output.FanCurve.Sensor.Id);
         Assert.Equal(1.5f, output.FanCurve.TemperatureHysteresisC);
-        Assert.Equal(2500, output.FanCurve.ProbeIntervalMs);
 
         Assert.Equal(2, output.FanCurves.Count);
         Assert.Single(output.FanCurves, curve => curve.Fan.Id == "fan-1");
@@ -62,7 +60,6 @@ public sealed class AttachFanCurveUseCaseTests
                              "sensor-1",
                              [(20f, 30), (50f, 70)],
                              0f,
-                              FanCurve.DefaultProbeIntervalMs,
                              [fan],
                              [sensor],
                              [])));
@@ -86,7 +83,6 @@ public sealed class AttachFanCurveUseCaseTests
                              "sensor-missing",
                              [(20f, 30), (50f, 70)],
                              0f,
-                              FanCurve.DefaultProbeIntervalMs,
                              [fan],
                              [new TemperatureSensor("sensor-1")],
                              [])));

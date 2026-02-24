@@ -24,8 +24,7 @@ public sealed class FanControlAppPersisterTests
                 persistedFan,
                 sensor,
                 [(20f, 30)],
-                FanCurve.DefaultTemperatureHysteresisC,
-                FanCurve.DefaultProbeIntervalMs);
+                FanCurve.DefaultTemperatureHysteresisC);
 
             await persister.PersistAsync([persistedFan], [sensor], [fanCurve]);
 
@@ -65,8 +64,7 @@ public sealed class FanControlAppPersisterTests
                 persistedFan,
                 sensor,
                 [(20f, 30)],
-                FanCurve.DefaultTemperatureHysteresisC,
-                FanCurve.DefaultProbeIntervalMs);
+                FanCurve.DefaultTemperatureHysteresisC);
 
             await persister.PersistAsync([persistedFan], [sensor], [fanCurve]);
 
