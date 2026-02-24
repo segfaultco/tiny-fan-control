@@ -1,0 +1,41 @@
+using FanControl.App.Abstractions;
+using System.CommandLine;
+
+namespace FanControl.CLI.Commands;
+
+public class DaemonCommand : Command
+{
+    private Option<int> IntervalOption { get; } = new("--interval")
+    {
+        Description = "Refresh interval in milliseconds",
+        DefaultValueFactory = _ => 1000
+    };
+
+    public DaemonCommand(IFanControlApp app) : base("daemon", "Run as a daemon (no output, periodic refresh)")
+    {
+        Options.Add(IntervalOption);
+
+        SetAction(async (result, cancellationToken) =>
+        {
+            var intervalMs = result.GetValue(IntervalOption);
+
+            if (intervalMs <= 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(intervalMs), "--interval must be greater than 0.");
+            }
+
+            await ExecuteAsync(app, intervalMs, cancellationToken);
+        });
+    }
+
+    private async Task ExecuteAsync(IFanControlApp app, int intervalMs, CancellationToken cancellationToken)
+    {
+        await app.RefreshAsync(cancellationToken).ConfigureAwait(false);
+
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            await Task.Delay(intervalMs, cancellationToken).ConfigureAwait(false);
+            await app.RefreshAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+}

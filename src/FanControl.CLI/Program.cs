@@ -33,7 +33,8 @@ class Program
                                 {
                                                         new ListCommand(app),
                                                         new AttachFanControllerCommand(app),
-                                                        new AttachFanCurveCommand(app)
+                                                        new AttachFanCurveCommand(app),
+                                                        new DaemonCommand(app)
                                 };
 
         using var cts = new CancellationTokenSource();
