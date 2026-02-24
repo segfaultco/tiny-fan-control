@@ -7,12 +7,20 @@ namespace FanControl.Core.Models;
 /// </summary>
 public sealed record class FanCurve
 {
+    /// <summary>
+    /// Default sensor probe interval, in milliseconds, used when no explicit value is provided.
+    /// </summary>
     public const int DefaultProbeIntervalMs = 2000;
+
+    /// <summary>
+    /// Default temperature hysteresis, in °C, used to suppress small oscillating updates.
+    /// </summary>
     public const float DefaultTemperatureHysteresisC = 1f;
 
-    private float PreviousTemperature { get; set; }
-    private long LastProbeTimestamp { get; set; }
-    public float? LastAppliedPercentage { get; private set; }
+    /// <summary>
+    /// Minimum percentage delta required to treat a computed speed as a meaningful change.
+    /// </summary>
+    private const float PercentageEpsilon = 0.2f;
 
     /// <summary>
     /// Gets the unique identifier for this fan curve instance.
@@ -45,6 +53,21 @@ public sealed record class FanCurve
     /// Gets the minimum interval between sensor probes for this curve, in milliseconds.
     /// </summary>
     public int ProbeIntervalMs { get; }
+
+    /// <summary>
+    /// Gets the last percentage value successfully applied to the target fan.
+    /// </summary>
+    public float? LastAppliedPercentage { get; private set; }
+
+    /// <summary>
+    /// Gets or sets the previous temperature used for hysteresis comparisons.
+    /// </summary>
+    private float PreviousTemperature { get; set; }
+
+    /// <summary>
+    /// Gets or sets the timestamp for the last sensor probe attempt.
+    /// </summary>
+    private long LastProbeTimestamp { get; set; }
 
     /// <summary>
     /// Initializes a new instance of the <see cref="FanCurve"/> class.
@@ -133,6 +156,14 @@ public sealed record class FanCurve
         }
 
         var desiredPercentage = InterpolatePercentage(currentTemperature);
+
+        if (LastAppliedPercentage is not null
+            && MathF.Abs(desiredPercentage - LastAppliedPercentage.Value) < PercentageEpsilon)
+        {
+            PreviousTemperature = currentTemperature;
+            return;
+        }
+
         await Fan.UpdateSpeed(desiredPercentage, cancellationToken).ConfigureAwait(false);
         PreviousTemperature = currentTemperature;
         LastAppliedPercentage = desiredPercentage;

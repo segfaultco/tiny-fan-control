@@ -1,16 +1,55 @@
 namespace FanControl.Core.Models;
 
+/// <summary>
+/// Represents a fan device that can be monitored and, when supported, controlled.
+/// </summary>
 public sealed record class FanDevice
 {
+    /// <summary>
+    /// Gets the unique identifier for this fan device.
+    /// </summary>
     public string Id { get; }
+
+    /// <summary>
+    /// Gets the human-readable fan name.
+    /// </summary>
     public string Name { get; init; } = string.Empty;
+
+    /// <summary>
+    /// Gets the minimum accepted speed for this fan, when defined.
+    /// </summary>
     public double? MinimumSpeed { get; init; }
+
+    /// <summary>
+    /// Gets the maximum accepted speed for this fan, when defined.
+    /// </summary>
     public double? MaximumSpeed { get; init; }
+
+    /// <summary>
+    /// Gets the controller used to apply speed updates.
+    /// </summary>
     public FanController? FanController { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether this fan supports speed updates.
+    /// </summary>
     public bool IsControllable => FanController is not null;
+
+    /// <summary>
+    /// Gets the latest refreshed fan speed.
+    /// </summary>
     public float? CurrentSpeed { get; private set; }
+
+    /// <summary>
+    /// Gets the delegate used to refresh the current speed from hardware.
+    /// </summary>
     public Func<CancellationToken, Task<float>>? RefreshHandler { get; init; }
 
+    /// <summary>
+    /// Initializes a new instance of the <see cref="FanDevice"/> class.
+    /// </summary>
+    /// <param name="id">Unique fan identifier.</param>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="id"/> is null, empty, or whitespace.</exception>
     public FanDevice(string id)
     {
         if (string.IsNullOrWhiteSpace(id))
@@ -19,6 +58,11 @@ public sealed record class FanDevice
         Id = id;
     }
 
+    /// <summary>
+    /// Refreshes the current fan speed using <see cref="RefreshHandler"/> when available.
+    /// </summary>
+    /// <param name="cancellationToken">A token used to cancel the refresh operation.</param>
+    /// <returns>A task that completes when refresh is finished.</returns>
     public async Task Refresh(CancellationToken cancellationToken = default)
     {
         if (RefreshHandler is null)
@@ -27,6 +71,14 @@ public sealed record class FanDevice
         CurrentSpeed = await RefreshHandler(cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Requests a speed update through the associated <see cref="FanController"/>.
+    /// </summary>
+    /// <param name="speed">The requested speed percentage.</param>
+    /// <param name="cancellationToken">A token used to cancel the update operation.</param>
+    /// <returns>A task that completes when the update operation finishes.</returns>
+    /// <exception cref="InvalidOperationException">Thrown when this fan is not controllable.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="speed"/> is non-finite or outside configured bounds.</exception>
     public Task UpdateSpeed(float speed, CancellationToken cancellationToken = default)
     {
         if (FanController is null)
