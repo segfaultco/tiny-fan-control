@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Linq;
 using FanControl.Core.Models;
 
 namespace FanControl.App.Persistence;
@@ -11,13 +12,19 @@ public sealed class FanControlAppPersister : IFanControlPersister
         public required string ControllerId { get; init; }
     }
 
+    private sealed record class PersistedFanCurvePoint
+    {
+        public required float TemperatureC { get; init; }
+        public required int Percentage { get; init; }
+    }
+
     private sealed record class PersistedFanCurve
     {
         public required string FanId { get; init; }
         public required string SensorId { get; init; }
         public float TemperatureHysteresisC { get; init; }
         public int ProbeIntervalMs { get; init; }
-        public required IReadOnlyCollection<(float TemperatureC, int Percentage)> Points { get; init; }
+        public required IReadOnlyCollection<PersistedFanCurvePoint> Points { get; init; }
     }
 
     private sealed record class PersistedState
@@ -121,7 +128,7 @@ public sealed class FanControlAppPersister : IFanControlPersister
                 fanCurvesByFanId[fan.Id] = new FanCurve(
                     fan,
                     sensor,
-                    persistedCurve.Points,
+                    persistedCurve.Points.Select(p => (p.TemperatureC, p.Percentage)),
                     persistedCurve.TemperatureHysteresisC,
                     persistedCurve.ProbeIntervalMs);
             }
@@ -161,7 +168,7 @@ public sealed class FanControlAppPersister : IFanControlPersister
                         SensorId = fanCurve.Sensor.Id,
                         TemperatureHysteresisC = fanCurve.TemperatureHysteresisC,
                         ProbeIntervalMs = fanCurve.ProbeIntervalMs,
-                        Points = fanCurve.Points
+                        Points = fanCurve.Points.Select(p => new PersistedFanCurvePoint { TemperatureC = p.TemperatureC, Percentage = p.Percentage }).ToArray()
                     };
                 })
                 .ToArray();
