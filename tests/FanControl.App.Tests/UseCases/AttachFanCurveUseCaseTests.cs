@@ -34,6 +34,7 @@ public sealed class AttachFanCurveUseCaseTests
                              "sensor-2",
                              [(22f, 35), (60f, 90)],
                              1.5f,
+                             1,
                              [fan1, fan2],
                              [sensor1, sensor2],
                              [existingFan1Curve, existingFan2Curve]));
@@ -60,6 +61,7 @@ public sealed class AttachFanCurveUseCaseTests
                              "sensor-1",
                              [(20f, 30), (50f, 70)],
                              0f,
+                             1,
                              [fan],
                              [sensor],
                              [])));
@@ -83,6 +85,7 @@ public sealed class AttachFanCurveUseCaseTests
                              "sensor-missing",
                              [(20f, 30), (50f, 70)],
                              0f,
+                             1,
                              [fan],
                              [new TemperatureSensor("sensor-1")],
                              [])));

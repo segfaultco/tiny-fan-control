@@ -210,7 +210,8 @@ public sealed class FanCurveTests
                     fan,
                     sensor,
                      [(20f, 30), (50f, 75)],
-                     temperatureHysteresisC: 2f);
+                     temperatureHysteresisC: 2f,
+                     probeIntervalMs: 1);
 
         await curve.ApplyAsync();
 
