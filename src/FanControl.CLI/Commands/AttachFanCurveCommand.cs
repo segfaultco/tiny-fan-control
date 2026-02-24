@@ -7,28 +7,33 @@ namespace FanControl.CLI.Commands;
 
 public sealed class AttachFanCurveCommand : Command
 {
-    private Option<string> FanIdOption { get; } = new("--fan-id", "Fan identifier")
+    private Option<string> FanIdOption { get; } = new("--fan-id")
     {
+        Description = "Fan identifier",
         Required = true
     };
 
-    private Option<string> SensorIdOption { get; } = new("--sensor-id", "Temperature sensor identifier")
+    private Option<string> SensorIdOption { get; } = new("--sensor-id")
     {
+        Description = "Temperature sensor identifier",
         Required = true
     };
 
-    private Option<string> PointsOption { get; } = new("--points", "Curve points as temp:percent pairs separated by commas, e.g. 30:25,50:70")
+    private Option<string> PointsOption { get; } = new("--points")
     {
+        Description = "Curve points as temp:percent pairs separated by commas, e.g. 30:25,50:70",
         Required = true
     };
 
-    private Option<float> HysteresisOption { get; } = new("--hysteresis-c", "Optional temperature hysteresis in °C")
+    private Option<float> HysteresisOption { get; } = new("--hysteresis-c")
     {
+        Description = "Optional temperature hysteresis in °C",
         DefaultValueFactory = _ => 0f
     };
 
-    private Option<int> ProbeIntervalOption { get; } = new("--probe-interval-ms", "Sensor probe interval in milliseconds")
+    private Option<int> ProbeIntervalOption { get; } = new("--probe-interval-ms")
     {
+        Description = "Sensor probe interval in milliseconds",
         DefaultValueFactory = _ => FanCurve.DefaultProbeIntervalMs
     };
 

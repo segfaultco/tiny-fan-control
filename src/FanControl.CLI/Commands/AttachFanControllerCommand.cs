@@ -6,13 +6,15 @@ namespace FanControl.CLI.Commands;
 
 public sealed class AttachFanControllerCommand : Command
 {
-    private Option<string> FanIdOption { get; } = new("--fan-id", "Fan identifier")
+    private Option<string> FanIdOption { get; } = new("--fan-id")
     {
+        Description = "Fan identifier",
         Required = true
     };
 
-    private Option<string> ControllerIdOption { get; } = new("--controller-id", "Fan controller identifier")
+    private Option<string> ControllerIdOption { get; } = new("--controller-id")
     {
+        Description = "Fan controller identifier",
         Required = true
     };
 

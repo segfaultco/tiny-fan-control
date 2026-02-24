@@ -8,61 +8,69 @@ namespace FanControl.CLI.Commands;
 
 public class ListCommand : Command
 {
-    private Option<bool> WatchOption { get; } = new("--watch", "Display live hardware data until interrupted (Ctrl+C)");
-    private Option<int?> IntervalOption { get; } = new("--interval", "Refresh interval in milliseconds for watch mode");
+    private Option<bool> WatchOption { get; } = new("--watch")
+    {
+        Description = "Display live hardware data until interrupted (Ctrl+C)"
+    };
+    private Option<int?> IntervalOption { get; } = new("--interval")
+    {
+        Description = "Refresh interval in milliseconds for watch mode"
+    };
 
     public ListCommand(IFanControlApp app) : base("list", "List all fans and temperature sensors")
     {
         Options.Add(WatchOption);
         Options.Add(IntervalOption);
 
-        SetAction(async result =>
-        {
-            var watch = result.GetValue(WatchOption);
-            var intervalMs = result.GetValue(IntervalOption) ?? 1000;
+        SetAction(async (result, cancellationToken) =>
+                {
+                    var watch = result.GetValue(WatchOption);
+                    var intervalMs = result.GetValue(IntervalOption) ?? 1000;
 
-            if (intervalMs <= 0)
-            {
-                throw new ArgumentOutOfRangeException(nameof(intervalMs), "--interval must be greater than 0.");
-            }
+                    if (intervalMs <= 0)
+                    {
+                        throw new ArgumentOutOfRangeException(nameof(intervalMs), "--interval must be greater than 0.");
+                    }
 
-            await ExecuteAsync(app, watch, intervalMs);
-        });
+                    await ExecuteAsync(app, watch, intervalMs, cancellationToken);
+                });
     }
 
-    private async Task ExecuteAsync(IFanControlApp app, bool watch, int intervalMs)
+    private async Task ExecuteAsync(IFanControlApp app, bool watch, int intervalMs, CancellationToken cancellationToken)
     {
         if (watch)
         {
-            await ExecuteWatchAsync(app, intervalMs);
+            await ExecuteWatchAsync(app, intervalMs, cancellationToken);
             return;
         }
 
-        await app.RefreshAsync();
+        await app.RefreshAsync(cancellationToken);
         var dashboard = BuildDashboard(app);
         AnsiConsole.Write(dashboard);
     }
 
-    private async Task ExecuteWatchAsync(IFanControlApp app, int intervalMs)
+    private async Task ExecuteWatchAsync(IFanControlApp app, int intervalMs, CancellationToken cancellationToken)
     {
-        await app.RefreshAsync();
+        await app.RefreshAsync(cancellationToken);
 
         await AnsiConsole
-                     .Live(BuildDashboard(app))
-                    .AutoClear(false)
-                    .Overflow(VerticalOverflow.Ellipsis)
-                    .Cropping(VerticalOverflowCropping.Top)
-                    .StartAsync(async context =>
-                    {
-                        while (true)
-                        {
-                            await Task.Delay(intervalMs).ConfigureAwait(false);
-                            await app.RefreshAsync().ConfigureAwait(false);
+                      .Live(BuildDashboard(app))
+                     .AutoClear(false)
+                     .Overflow(VerticalOverflow.Ellipsis)
+                     .Cropping(VerticalOverflowCropping.Top)
+                     .StartAsync(async context =>
+                     {
+                         while (!cancellationToken.IsCancellationRequested)
+                         {
+                             cancellationToken.ThrowIfCancellationRequested();
 
-                            var dashboard = BuildDashboard(app);
-                            context.UpdateTarget(dashboard);
-                        }
-                    });
+                             await Task.Delay(intervalMs, cancellationToken).ConfigureAwait(false);
+                             await app.RefreshAsync(cancellationToken).ConfigureAwait(false);
+
+                             var dashboard = BuildDashboard(app);
+                             context.UpdateTarget(dashboard);
+                         }
+                     });
     }
 
     private static IRenderable BuildDashboard(IFanControlApp app)
@@ -203,12 +211,14 @@ public class ListCommand : Command
                     .AddColumn("Sensor")
                     .AddColumn("Probe Interval", c => c.RightAligned())
                     .AddColumn("Sensor Temp", c => c.RightAligned())
+                    .AddColumn("Last Applied %", c => c.RightAligned())
                     .AddColumn("Points");
 
         foreach (var curve in curves)
         {
             var sensorTemperature = curve.Sensor.CurrentTemperature;
             var points = string.Join(", ", curve.Points.Select(point => $"{point.TemperatureC:F1}°C→{point.Percentage}%"));
+            var lastAppliedPercentage = curve.LastAppliedPercentage is null ? "N/A" : $"{curve.LastAppliedPercentage:F2}%";
 
             curveTable.AddRow(
                         curve.Id.ToString("N"),
@@ -216,6 +226,7 @@ public class ListCommand : Command
                         $"{curve.Sensor.Name} ({curve.Sensor.Id})",
                         $"{curve.ProbeIntervalMs} ms",
                         sensorTemperature is null ? "N/A" : $"{sensorTemperature:F1} °C",
+                        lastAppliedPercentage,
                         points);
         }
 

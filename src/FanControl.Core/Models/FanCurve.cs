@@ -12,6 +12,7 @@ public sealed record class FanCurve
 
     private float PreviousTemperature { get; set; }
     private long LastProbeTimestamp { get; set; }
+    public float? LastAppliedPercentage { get; private set; }
 
     /// <summary>
     /// Gets the unique identifier for this fan curve instance.
@@ -134,6 +135,7 @@ public sealed record class FanCurve
         var desiredPercentage = InterpolatePercentage(currentTemperature);
         await Fan.UpdateSpeed(desiredPercentage, cancellationToken).ConfigureAwait(false);
         PreviousTemperature = currentTemperature;
+        LastAppliedPercentage = desiredPercentage;
     }
 
     private static IReadOnlyList<(float TemperatureC, int Percentage)> NormalizePoints(

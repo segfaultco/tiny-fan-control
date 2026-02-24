@@ -36,15 +36,24 @@ class Program
                                                         new AttachFanCurveCommand(app)
                                 };
 
+        using var cts = new CancellationTokenSource();
+        Console.CancelKeyPress += (_, e) =>
+        {
+            e.Cancel = true;
+            cts.Cancel();
+        };
+
         try
         {
-            await app.InitAsync();
+            await app.InitAsync(cts.Token);
 
-            var exitCode = await rootCommand.Parse(args).InvokeAsync();
-
-            await Task.Delay(Timeout.Infinite);
+            var exitCode = await rootCommand.Parse(args).InvokeAsync(cancellationToken: cts.Token);
 
             return exitCode;
+        }
+        catch (OperationCanceledException)
+        {
+            return 130;
         }
         finally
         {
