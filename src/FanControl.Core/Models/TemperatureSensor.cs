@@ -35,7 +35,7 @@ public sealed record class TemperatureSensor
     /// <summary>
     /// Gets the delegate used to refresh the current temperature from hardware.
     /// </summary>
-    public Func<CancellationToken, Task<float>>? RefreshHandler { get; init; }
+    public Func<CancellationToken, ValueTask<float>>? RefreshHandler { get; init; }
 
     /// <summary>
     /// Gets or sets the timestamp of the last successful refresh probe.

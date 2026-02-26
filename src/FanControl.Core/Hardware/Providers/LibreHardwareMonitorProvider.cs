@@ -44,10 +44,10 @@ public class LibreHardwareMonitorProvider : IHardwareProvider, IDisposable
                                 RefreshHandler = cancellationToken =>
                                                         {
                                                             if (cancellationToken.IsCancellationRequested)
-                                                                return Task.FromCanceled<float>(cancellationToken);
+                                                                return ValueTask.FromCanceled<float>(cancellationToken);
 
                                                             snapshot.Hardware.Update();
-                                                            return Task.FromResult(snapshot.Sensor.Value ?? 0);
+                                                            return ValueTask.FromResult(snapshot.Sensor.Value ?? 0);
                                                         }
                             };
                         })
@@ -89,10 +89,10 @@ public class LibreHardwareMonitorProvider : IHardwareProvider, IDisposable
                             RefreshHandler = cancellationToken =>
                                                     {
                                                         if (cancellationToken.IsCancellationRequested)
-                                                            return Task.FromCanceled<float>(cancellationToken);
+                                                            return ValueTask.FromCanceled<float>(cancellationToken);
 
                                                         snapshot.Hardware.Update();
-                                                        return Task.FromResult(snapshot.Sensor.Value ?? 0);
+                                                        return ValueTask.FromResult(snapshot.Sensor.Value ?? 0);
                                                     }
                         })
                         .ToList();

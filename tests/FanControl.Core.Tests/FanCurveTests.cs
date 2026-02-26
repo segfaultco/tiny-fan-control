@@ -117,7 +117,7 @@ public sealed class FanCurveTests
 
         var sensor = new TemperatureSensor("sensor-1")
         {
-            RefreshHandler = _ => Task.FromResult(currentTemperature)
+            RefreshHandler = _ => ValueTask.FromResult(currentTemperature)
         };
 
         var curve = new FanCurve(
@@ -171,7 +171,7 @@ public sealed class FanCurveTests
 
         var sensor = new TemperatureSensor("sensor-1")
         {
-            RefreshHandler = _ => Task.FromResult(88f)
+            RefreshHandler = _ => ValueTask.FromResult(88f)
         };
 
         var curve = new FanCurve(
@@ -203,7 +203,7 @@ public sealed class FanCurveTests
         var nextTemperature = 20f;
         var sensor = new TemperatureSensor("sensor-1", probeIntervalMs: 1)
         {
-            RefreshHandler = _ => Task.FromResult(nextTemperature)
+            RefreshHandler = _ => ValueTask.FromResult(nextTemperature)
         };
 
         var curve = new FanCurve(
@@ -253,7 +253,7 @@ public sealed class FanCurveTests
             RefreshHandler = _ =>
             {
                 refreshCount++;
-                return Task.FromResult(30f);
+                return ValueTask.FromResult(30f);
             }
         };
 
@@ -289,7 +289,7 @@ public sealed class FanCurveTests
 
         var sensor = new TemperatureSensor("sensor-1", probeIntervalMs: 1)
         {
-            RefreshHandler = _ => Task.FromResult(nextTemperature)
+            RefreshHandler = _ => ValueTask.FromResult(nextTemperature)
         };
 
         var curve = new FanCurve(
@@ -318,7 +318,7 @@ public sealed class FanCurveTests
             RefreshHandler = _ =>
             {
                 sensorRefreshCount++;
-                return Task.FromResult(nextTemperature);
+                return ValueTask.FromResult(nextTemperature);
             }
         };
 

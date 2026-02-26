@@ -63,7 +63,7 @@ public sealed class FanDeviceTests
             RefreshHandler = cancellationToken =>
             {
                 observedToken = cancellationToken;
-                return Task.FromResult(1337f);
+                return ValueTask.FromResult(1337f);
             }
         };
 
@@ -134,7 +134,7 @@ public sealed class FanDeviceTests
         var updateCalls = 0;
         var fan = new FanDevice("fan-1")
         {
-            RefreshHandler = _ => Task.FromResult(50f),
+            RefreshHandler = _ => ValueTask.FromResult(50f),
             FanController = new FanController("control-1")
             {
                 UpdateSpeedHandler = (_, _) =>

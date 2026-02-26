@@ -43,7 +43,7 @@ public sealed record class FanDevice
     /// <summary>
     /// Gets the delegate used to refresh the current speed from hardware.
     /// </summary>
-    public Func<CancellationToken, Task<float>>? RefreshHandler { get; init; }
+    public Func<CancellationToken, ValueTask<float>>? RefreshHandler { get; init; }
 
     /// <summary>
     /// Initializes a new instance of the <see cref="FanDevice"/> class.

@@ -41,7 +41,7 @@ public sealed class TemperatureSensorTests
             RefreshHandler = cancellationToken =>
             {
                 observedToken = cancellationToken;
-                return Task.FromResult(42.25f);
+                return ValueTask.FromResult(42.25f);
             }
         };
 
@@ -60,7 +60,7 @@ public sealed class TemperatureSensorTests
             RefreshHandler = _ =>
             {
                 refreshCount++;
-                return Task.FromResult(40f);
+                return ValueTask.FromResult(40f);
             }
         };
 
@@ -79,7 +79,7 @@ public sealed class TemperatureSensorTests
             RefreshHandler = _ =>
             {
                 refreshCount++;
-                return Task.FromResult(40f + refreshCount);
+                return ValueTask.FromResult(40f + refreshCount);
             }
         };
 
