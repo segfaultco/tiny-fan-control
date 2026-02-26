@@ -3,10 +3,12 @@
     <Project Path="src/FanControl.App/FanControl.App.csproj" />
     <Project Path="src/FanControl.CLI/FanControl.CLI.csproj" />
     <Project Path="src/FanControl.Core/FanControl.Core.csproj" />
+    <Project Path="src/FanControl.Service/FanControl.Service.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/FanControl.App.Tests/FanControl.App.Tests.csproj" />
     <Project Path="tests/FanControl.Core.Tests/FanControl.Core.Tests.csproj" />
+    <Project Path="tests/FanControl.Service.Tests/FanControl.Service.Tests.csproj" />
   </Folder>
 
 </Solution>

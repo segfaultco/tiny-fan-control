@@ -1,0 +1,40 @@
+using FanControl.App;
+using FanControl.App.Abstractions;
+using FanControl.App.Persistence;
+using FanControl.App.UseCases;
+using FanControl.Core.Abstractions;
+using FanControl.Core.Hardware.Providers;
+using FanControl.Core.Services;
+
+namespace FanControl.Service;
+
+public static class Program
+{
+    public static Task Main(string[] args)
+    {
+        var builder = Host.CreateApplicationBuilder(args);
+
+        if (OperatingSystem.IsWindows())
+        {
+            builder.Services.AddWindowsService(options =>
+            {
+                options.ServiceName = "FanControlService";
+            });
+        }
+
+        builder.Services.AddSingleton<IHardwareProvider, LibreHardwareMonitorProvider>();
+        builder.Services.AddSingleton<IHardwareProviderFacade, HardwareProviderFacade>();
+        builder.Services.AddSingleton<IFanControlPersister, FanControlAppPersister>();
+        builder.Services.AddSingleton<EnumerateHardwareUseCase>();
+        builder.Services.AddSingleton<ConfigureHardwareUseCase>();
+        builder.Services.AddSingleton<AttachFanControllerUseCase>();
+        builder.Services.AddSingleton<AttachFanCurveUseCase>();
+        builder.Services.AddSingleton<IFanControlApp, FanControlApp>();
+
+        builder.Services.AddHostedService<FanControlWorker>();
+
+        var host = builder.Build();
+
+        return host.RunAsync();
+    }
+}
