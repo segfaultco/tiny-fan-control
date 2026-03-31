@@ -1,7 +1,6 @@
 using FanControl.Core.Abstractions;
 using FanControl.Core.Models;
 using LibreHardwareMonitor.Hardware;
-using System.Linq;
 
 namespace FanControl.Core.Hardware.Providers;
 

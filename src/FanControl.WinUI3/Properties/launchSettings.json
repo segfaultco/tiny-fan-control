@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "FanControl.WinUI3 (Package)": {
+      "commandName": "MsixPackage"
+    },
+    "FanControl.WinUI3 (Unpackaged)": {
+      "commandName": "Project"
+    }
+  }
+}

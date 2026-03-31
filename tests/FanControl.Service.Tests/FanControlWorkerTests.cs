@@ -12,9 +12,9 @@ public sealed class FanControlWorkerTests
     {
         var app = new FakeFanControlApp();
 
-        var worker = new FanControlWorker(
+        var worker = new BackgroundDeamon(
             app,
-            NullLogger<FanControlWorker>.Instance);
+            NullLogger<BackgroundDeamon>.Instance);
 
         await worker.StartAsync(CancellationToken.None);
         await Task.Delay(50);
@@ -49,6 +49,11 @@ public sealed class FanControlWorkerTests
         }
 
         public Task AttachFanControllerAsync(string fanId, string controllerId, CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task DetachFanCurveAsync(string fanId, CancellationToken cancellationToken = default)
         {
             throw new NotSupportedException();
         }

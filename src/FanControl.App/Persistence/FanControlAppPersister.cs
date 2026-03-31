@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Linq;
 using FanControl.Core.Models;
 
 namespace FanControl.App.Persistence;

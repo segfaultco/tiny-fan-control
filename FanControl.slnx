@@ -3,11 +3,17 @@
     <Project Path="src/FanControl.App/FanControl.App.csproj" />
     <Project Path="src/FanControl.CLI/FanControl.CLI.csproj" />
     <Project Path="src/FanControl.Core/FanControl.Core.csproj" />
+    <Project Path="src/FanControl.Ipc/FanControl.Ipc.csproj" />
     <Project Path="src/FanControl.Service/FanControl.Service.csproj" />
+    <Project Path="src/FanControl.WinUI3/FanControl.WinUI3.csproj">
+      <Platform Project="x64" />
+      <Deploy />
+    </Project>
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/FanControl.App.Tests/FanControl.App.Tests.csproj" />
     <Project Path="tests/FanControl.Core.Tests/FanControl.Core.Tests.csproj" />
+    <Project Path="tests/FanControl.Ipc.Tests/FanControl.Ipc.Tests.csproj" />
     <Project Path="tests/FanControl.Service.Tests/FanControl.Service.Tests.csproj" />
   </Folder>
 

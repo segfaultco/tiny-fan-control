@@ -8,6 +8,7 @@ using FanControl.Core.Services;
 
 namespace FanControl.Service;
 
+[System.Runtime.Versioning.SupportedOSPlatform("windows")]
 public static class Program
 {
     public static Task Main(string[] args)
@@ -31,7 +32,8 @@ public static class Program
         builder.Services.AddSingleton<AttachFanCurveUseCase>();
         builder.Services.AddSingleton<IFanControlApp, FanControlApp>();
 
-        builder.Services.AddHostedService<FanControlWorker>();
+        builder.Services.AddHostedService<BackgroundDeamon>();
+        builder.Services.AddHostedService<BackgroundGateway>();
 
         var host = builder.Build();
 

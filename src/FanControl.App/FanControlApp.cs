@@ -77,6 +77,29 @@ public sealed class FanControlApp(
         Fans = output.Fans;
     }
 
+    public Task DetachFanCurveAsync(
+        string fanId,
+        CancellationToken cancellationToken = default)
+    {
+        if (Readiness is not FanControlReadiness.Ready)
+        {
+            throw new InvalidOperationException("The app must be ready before detaching a fan curve.");
+        }
+
+        if (string.IsNullOrWhiteSpace(fanId))
+        {
+            throw new ArgumentException("Value cannot be null or whitespace.", nameof(fanId));
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        FanCurves = FanCurves
+            .Where(curve => !string.Equals(curve.Fan.Id, fanId, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+
+        return Task.CompletedTask;
+    }
+
     public async Task InitAsync(CancellationToken cancellationToken = default)
     {
         if (Readiness is FanControlReadiness.Ready)
