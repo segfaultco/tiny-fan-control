@@ -24,3 +24,8 @@ Line numbers refer to commit `05b0ea8`.
 [PLAN-verification-loop.md](PLAN-verification-loop.md) describes how each item's claim is measured and
 checked before it is closed: instrumentation, a hardware simulation, benchmarks, a process soak, baselines in
 `.issue/measurements/`, and `scripts/verify.ps1`. Phase 0 of that plan (baseline capture) comes before any fix.
+
+## Hardware backends
+
+[PLAN-hardware-backends.md](PLAN-hardware-backends.md) plans the move from LibreHardwareMonitor only to pluggable backends
+(Lenovo WMI, Dell, handhelds). Its Phase 1 absorbs 001–003, 006 and 010.

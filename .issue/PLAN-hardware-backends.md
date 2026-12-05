@@ -1,0 +1,292 @@
+# Plan — Multiple hardware backends (LHM, Lenovo, Dell, handhelds)
+
+**Status:** proposed, not started.
+**Diagrams:** [PLAN-hardware-backends.html](PLAN-hardware-backends.html) (project references, interface map, runtime sequence).
+**Goal:** LibreHardwareMonitor (LHM) becomes one backend among several. The daemon can then read and control
+fans on Lenovo laptops (Legion/LOQ/IdeaPad, later ThinkPad), handhelds (Legion Go first) and Dell laptops
+(Alienware/G-series, then Latitude/XPS/Precision), and still runs desktops through LHM.
+
+Line numbers refer to commit `028bd8c`.
+
+## 1. What ties the code to LHM today
+
+| Where | Coupling |
+|---|---|
+| `FanControl.Core.csproj` | Core references `LibreHardwareMonitorLib` directly. Every consumer gets it. |
+| `Core/Abstractions/IHardwareProvider.cs` | Three flat lists. No probe ("does this machine have it?"), no per-tick update, no lifecycle, no capabilities. |
+| `Core/Models/FanController.cs`, `FanDevice.cs` | Control means "set a float". Nothing says whether the float is a duty %, a level or something else. `MinimumSpeed`/`MaximumSpeed` have no stated unit (issue 010). |
+| `App/UseCases/ConfigureHardwareUseCase.cs:634` | Pairs fan ↔ controller with LHM's identifier format (`/fan/` → `/control/`). |
+| `App/Persistence/FanControlAppPersister.cs` | Persists raw LHM identifiers with no backend and no schema version. |
+| `App/FanControlApp.cs:141` | The tick calls each device's refresh delegate, and each delegate calls `Hardware.Update()` (issues 001, 002, 003). |
+| `FanControlApp.StopAsync` | Persists state but never hands fans back to firmware. LHM's `Computer.Close()` happens to restore defaults; a laptop EC won't. |
+| `Ipc/Messages/CurrentSnapshotMessage.cs` | Fans carry only `IsControllable`. The binary protocol has no version field. |
+| `Service/Program.cs:723`, `CLI/Program.cs:1139` | Both hard-wire `LibreHardwareMonitorProvider`. |
+
+The current model assumes **the host computes a duty % every tick and writes it**. That holds for desktop Super I/O
+and GPUs. It is often false on laptops and handhelds.
+
+## 2. How the target hardware is controlled
+
+Facts below come from public reverse-engineering work: Lenovo Legion Toolkit, HandheldCompanion, G-Helper,
+DellFanManagement / i8kutils, the Linux `lenovo-wmi-*`, `dell-smm-hwmon`, `alienware-wmi` and `thinkpad_acpi` drivers, and NBFC.
+Each gets confirmed on a real device during its phase spike (§8); generations differ.
+
+| Family | Interface | Driver needed? | Reads | Control model |
+|---|---|---|---|---|
+| Desktop (today) | LHM: Super I/O, GPU APIs, USB controllers | LHM's own | temps, RPM | **Duty %**, continuous, per fan |
+| Lenovo Legion / LOQ (Gen 6+) | WMI `root\WMI`: `LENOVO_GAMEZONE_DATA`, `LENOVO_FAN_METHOD` (`Fan_Set_Table`, `Fan_Set_FullSpeed`), `LENOVO_FAN_TABLE_DATA`, `LENOVO_OTHER_METHOD` | No | CPU/GPU temp, fan RPM | **Firmware curve**: a fixed-length table (≈10 steps) on firmware-chosen temperature steps, active only in *Custom* power mode. Plus a **full-speed toggle** and **power modes** (Quiet/Balanced/Performance/Custom). |
+| Lenovo Legion Go / Go S | Same WMI family (`LENOVO_FAN_METHOD`) | No | temps, RPM | **Firmware curve** + full-speed toggle |
+| Lenovo IdeaPad / Yoga | WMI / ACPI | No | limited | **Profiles only** in most cases |
+| Lenovo ThinkPad | Embedded controller (EC): fan level register `0x2F`, RPM `0x84/85`, temps `0x78–7F` | **Yes**, EC port I/O | temps, RPM | **Levels** 0–7 + *auto* + *full speed (disengaged)* |
+| Dell Alienware / G-series | WMI `AWCCWmiMethodFunction` (WMAX) | No | temps, RPM | **Thermal modes** + per-fan **boost** (%) on top of the firmware curve |
+| Dell Latitude / XPS / Precision | BIOS WMI `root\dcim\sysman\biosattributes` (`ThermalManagement`) | No | — (temps via LHM) | **Profiles only** (Optimized/Cool/Quiet/Ultra Performance). Blocked if a BIOS admin password is set. |
+| Dell (most models, SMM) | SMI via I/O port `0xB2` (`i8k` commands: get/set fan level, RPM, temp, disable/enable BIOS fan control) | **Yes** | temps, RPM | **Levels** 0–2 (some 0–3). On many models the BIOS takes control back after a few seconds unless auto control is disabled. |
+| ASUS ROG Ally / Ally X | `\\.\ATKACPI` device ioctl (DEVS) | No | temps, RPM | **Firmware curve**, 8 points per fan (CPU/GPU), reset by mode changes |
+| AYANEO, GPD, OneXPlayer, MSI Claw | Per-model EC registers | **Yes** (EC) | temps, RPM | **Duty %** or **levels**, with a "manual enable" register |
+
+So a backend needs to describe **five control models**:
+
+1. **Duty**: write 0–100 % (LHM; some handheld ECs).
+2. **Levels**: write one of N discrete steps (ThinkPad, Dell SMM).
+3. **Firmware curve**: upload a table once and the EC runs it (Legion, Legion Go, ROG Ally). The host doesn't loop, and the sensor and temperature steps may be fixed.
+4. **Boost / full speed**: an override layered on firmware control (Alienware boost, Legion full speed).
+5. **Thermal profile**: pick a vendor mode. Often the only control on business laptops.
+
+Every family also has an **Auto** state (firmware in charge). That is the safe state to fall back to.
+
+## 3. Design principles
+
+1. **Core has no vendor dependency.** Backends live in their own assemblies. Core and App only see the capability model.
+2. **Firmware interfaces first, raw EC last.** WMI and ACPI-ioctl backends need no extra driver and can't write to the wrong register. EC/SMM backends come later, behind a model allowlist and an "experimental" flag.
+3. **Capabilities, not booleans.** Each fan states what it can do. Curves, the UI and IPC adapt to that instead of assuming duty %.
+4. **One hardware update per backend per tick.** The backend owns its refresh, and devices read cached values. This settles 001, 002 and 003 by construction.
+5. **Always hand control back.** Every write path has a matching release to Auto, used on stop, on failure and before re-acquiring after a crash or resume.
+6. **The user's intent is stored and the hardware plan is derived from it.** A persisted curve (sensor + points) is what the user asked for. How it reaches the fan (host loop, quantized levels, firmware table) is computed from the fan's capabilities at runtime.
+7. **Backends are compiled in, not loaded from disk.** The service runs as LocalSystem, so loading DLLs from a plugin folder would be a privilege-escalation path. Registration is static, through DI extension methods.
+
+## 4. Target architecture
+
+```
+                 ┌────────────── FanControl.Service / CLI (composition) ──────────────┐
+                 │ AddHardwareBackends(cfg, b => b.AddLhm().AddLenovo().AddDell()…)   │
+                 └───────────────────────────────┬────────────────────────────────────┘
+FanControl.App   │ FanControlApp ─ tick ─► HardwareRuntime ─► ControlPlanner ─► IFanControlStrategy
+                 │                              │                          (HostLoop / Quantized / FirmwareCurve)
+FanControl.Core  │ capability model · readings · FanCurve (intent) · IHardwareBackend / IHardwareSession
+                 └──────────────┬──────────────┬──────────────┬──────────────┬─────────────┐
+                 Hardware.Lhm   Hardware.Lenovo Hardware.Dell  Hardware.Handheld  Simulation
+                        └──────────────┴──── Hardware.Platform (WMI, SMBIOS, ioctl, IEcPort, conflicts) ─┘
+```
+
+### 4.1 Backend contract (Core)
+
+```csharp
+public interface IHardwareBackend
+{
+    string Id { get; }                                   // "lhm", "lenovo-wmi", "dell-awcc", "dell-smm", "asus-atk", "sim"
+    BackendProbe Probe(MachineIdentity machine);         // cheap, no side effects, no writes
+    Task<IHardwareSession> OpenAsync(BackendOptions options, CancellationToken ct);
+}
+
+public sealed record BackendProbe(ProbeResult Result, int Priority, string Reason);
+// ProbeResult: Supported | Unsupported | NeedsDriver | NeedsElevation | Experimental (supported, not on the allowlist)
+
+public interface IHardwareSession : IAsyncDisposable
+{
+    IReadOnlyList<TemperatureChannel> Temperatures { get; }
+    IReadOnlyList<FanChannel> Fans { get; }              // tach and actuator already paired by the backend
+    IReadOnlyList<ThermalProfileControl> Profiles { get; }
+    ValueTask UpdateAsync(ReadScope scope, CancellationToken ct);  // one hardware read per tick; scope = bound channels
+    ValueTask ReleaseAllAsync(CancellationToken ct);     // every fan back to firmware Auto
+}
+```
+
+- `MachineIdentity` comes from SMBIOS: manufacturer, product, board, BIOS version and EC version. `Hardware.Platform` reads it once. Probes and allowlists key on it.
+- `FanChannel` = `Id`, `Name`, `Reading<float> Rpm`, `FanActuator? Actuator`, `string? PhysicalKey` (used for de-duplication, §4.4).
+- `Reading<T>` = `Value?`, `Timestamp`, `Status` (`Ok` / `Missing` / `Stale` / `Error`). It replaces the current `?? 0` (issue 009).
+- **Actuators** (closed hierarchy, so a `switch` over them is exhaustive):
+
+```csharp
+public abstract record FanActuator
+{
+    public ControlMode Mode { get; }                     // Auto | Manual | Boost
+    public abstract ValueTask AcquireAsync(CancellationToken ct);   // e.g. switch Legion to Custom, disable Dell BIOS control
+    public abstract ValueTask ReleaseAsync(CancellationToken ct);   // back to Auto
+}
+public sealed record DutyActuator(float MinPercent, float MaxPercent, float StepPercent) : FanActuator  // SetDutyAsync(float)
+public sealed record LevelActuator(IReadOnlyList<FanLevel> Levels) : FanActuator                       // SetLevelAsync(int); FanLevel(Index, Label, ApproxPercent)
+public sealed record FirmwareCurveActuator(FirmwareCurveShape Shape) : FanActuator                     // UploadAsync(FirmwareCurveTable)
+public sealed record BoostActuator(float MaxBoostPercent) : FanActuator                                // SetBoostAsync(float)
+// FirmwareCurveShape: PointCount, fixed temperature steps (or a range), output unit (percent | level | rpm), bound sensor id (or null if free)
+```
+
+### 4.2 Control strategies (App)
+
+`ControlPlanner` turns each persisted `FanCurve` (intent) plus the fan's actuator into a strategy:
+
+| Actuator | Strategy | Behaviour |
+|---|---|---|
+| `Duty` | `HostLoopStrategy` | Today's `FanCurve.ApplyAsync`: interpolate, apply hysteresis, write the duty. |
+| `Levels` | `QuantizedStrategy` | Host loop, then map % to a level with a hysteresis band at each boundary and a minimum dwell time, so the fan doesn't flap between two levels. Dell SMM re-asserts the level each tick where the BIOS takes control back. |
+| `FirmwareCurve` | `FirmwareCurveStrategy` | Resample the user's curve onto the shape's temperature steps, enforce monotonic output and clamp to limits, then upload. The upload runs only when the curve changes, on acquire and after resume. Read-back verifies it. The tick only reads values. |
+| `Boost` | `HostLoopStrategy` over boost % | The curve output is the boost on top of firmware control. The UI labels it as boost. |
+
+Fail-safe (extends 009): when a reading is `Missing`/`Stale` past a limit or a write throws, the fan is **released to Auto** if
+the actuator supports it, otherwise driven to its maximum. Each curve fails on its own; the tick loop never dies.
+
+Thermal profiles are not fan curves. They get their own small use case (`SetThermalProfileUseCase`), and the UI shows them
+as a picker. A Legion firmware curve needs the *Custom* profile, so `AcquireAsync` switches to it, and the UI shows that a
+curve overrides the profile.
+
+### 4.3 Runtime, tick and lifecycle
+
+- **`HardwareRuntime`** (App, new) owns the open sessions, a **single-threaded scheduler per session** (WMI and port
+  I/O get serialised, which removes the LHM concurrency risk raised in the verification plan) and the release-on-exit logic.
+- **Startup:** read `MachineIdentity` → probe every registered backend → apply config overrides
+  (`FanControl:Backends:<id>:Enabled|Experimental`) → open sessions → **`ReleaseAllAsync` first** (puts hardware in a known
+  state after a crash) → rehydrate state → plan → acquire.
+- **Tick:** `UpdateAsync(scope)` once per session (scope = channels bound to a curve, plus everything every N seconds for the
+  snapshot), then run the strategies, then write.
+- **Stop:** run each strategy's release, then `ReleaseAllAsync`, then persist. This needs a change to `FanControlApp.StopAsync` and `BackgroundDeamon`'s `finally`.
+- **Power events:** firmware usually resets on resume. The service subscribes to suspend/resume
+  (`RegisterSuspendResumeNotification`, or the service host's power event): it releases on suspend, then re-acquires and re-uploads on resume.
+- **Crash:** set the Windows service recovery action to restart. The startup release covers the gap. For EC backends whose firmware never
+  takes control back (ThinkPad manual levels), the allowlist entry must declare `RequiresWatchdog`, and those models stay experimental until a watchdog design exists.
+- **Vendor app conflicts:** `Hardware.Platform` detects Lenovo Vantage / Legion Space, Alienware Command Center, Armoury Crate
+  and Dell Power Manager. The backend reports `Conflict` in the snapshot, the UI warns, and Manual is not acquired until the user confirms.
+
+### 4.4 Identity, de-duplication and persistence
+
+- **IDs become `backendId:localId`**, for example `lhm:/lpc/nct6798d/0/fan/0`, `lenovo-wmi:fan/1`, `dell-smm:fan/0`.
+- **One writer per physical fan.** If two backends report the same `PhysicalKey`, the higher-priority backend's actuator wins. The other is shown read-only or hidden. Users can override this in config.
+- **Mixed sessions are normal.** On a Legion, temperatures come from LHM (per-core, GPU hotspot) and fans from `lenovo-wmi`.
+  Curves bind by ID, so a curve can mix backends, except a `FirmwareCurveActuator` with a bound sensor. There the UI locks the sensor to the firmware's.
+- **State file v2:** add `schemaVersion: 2`. Unprefixed IDs migrate to `lhm:`. Add a per-fan `mode` (`auto` | `curve`) and the selected thermal profile. A v1 file still loads; it is only rewritten as v2.
+- **Fan ↔ controller pairing** moves out of `ConfigureHardwareUseCase` and into the backends (LHM keeps its `/fan/`→`/control/` rule internally).
+  Manual pairing (`AttachFanControllerUseCase`) stays for LHM, where the rule guesses wrong.
+
+### 4.5 IPC and UI
+
+- **Protocol:** add a `Hello { protocolVersion }` message and a version check. Bump the snapshot. The UI and service ship together, but a stale
+  service left installed must fail with a clear message instead of misreading bytes.
+- **Snapshot additions:** `backends[]` (id, probe result, reason, conflict), and per fan: `backendId`, `control`
+  (`kind`, `min/max/step`, `levels[]`, `firmwareShape`), `mode`, `appliedOutput` (level label or %). Plus `profiles[]` and `activeProfile`.
+- **New messages:** `SetFanMode(fanId, auto|curve)`, `SetThermalProfile(profileId)`.
+- **WinUI curve editor variants** in `FanDetailView` / `CurveChart`:
+  - Duty: current editor.
+  - Levels: the same editor, with output bands drawn as steps plus the quantized preview.
+  - Firmware curve: fixed temperature columns with draggable values only, sensor picker locked when the firmware binds it, plus "Upload".
+  - Boost: the y-axis is labelled "boost over auto".
+  - Profile-only machines: no curve editor; show a profile card.
+- A **"Hardware" settings page** lists backends, probe results and conflicts, with an "Enable experimental backend" toggle that writes the service config.
+
+## 5. Project layout
+
+| Project | Contents | References |
+|---|---|---|
+| `FanControl.Core` | Capability model, `Reading<T>`, `FanCurve` intent, backend contracts. **Drops `LibreHardwareMonitorLib`.** | — |
+| `FanControl.Hardware.Platform` | `IWmiClient` (System.Management wrapper with recording and replay), `ISmbiosReader`, `IAcpiDevice` (DeviceIoControl), `IEcPort` / `ISmiPort` (driver-backed, §7), `ConflictDetector`, `ModelAllowlist` (embedded JSON) | — (OS only; backends map its SMBIOS data to `MachineIdentity`) |
+| `FanControl.Hardware.Lhm` | Today's provider, moved. Takes `IComputer` (test seam from the verification plan). | Core, LHM |
+| `FanControl.Hardware.Lenovo` | `lenovo-wmi` (Legion/LOQ/Legion Go: curves, full speed, power modes), later `lenovo-thinkpad-ec` | Core, Platform |
+| `FanControl.Hardware.Dell` | `dell-awcc` (Alienware/G), `dell-bios` (thermal profile), later `dell-smm` | Core, Platform |
+| `FanControl.Hardware.Handheld` | `asus-atk` (ROG Ally), later EC handhelds. Split per vendor if it grows. | Core, Platform |
+| `FanControl.Simulation` | From the verification plan. Also registers a `sim` backend that covers every actuator kind, so the UI can be built without the hardware. | Core, Lhm |
+| `tests/FanControl.Hardware.Contract.Tests` | `BackendContractTests<TFixture>`, run against each backend's fake (§6) | all backends |
+
+`FanControl.App` references only Core. Service and CLI reference the backends and compose them. WinUI references neither; it talks IPC only, as now.
+
+## 6. Testing
+
+- **Contract suite:** every backend fixture must pass these checks:
+  - Probe has no side effects (the fake records zero writes).
+  - IDs are stable across two opens.
+  - `UpdateAsync` does at most one hardware read per device group.
+  - Nothing is written before `AcquireAsync`.
+  - After `ReleaseAllAsync`, every fan is in Auto.
+  - A disposed session does no I/O.
+  - `Missing` readings never come back as 0.
+- **WMI record and replay:** `IWmiClient` has a recording decorator (`--FanControl:Hardware:RecordWmi=<dir>`).
+  Recordings from real devices are committed as fixtures (`tests/fixtures/wmi/legion-16irx9/…`), with serial numbers scrubbed. Backends run their tests on the replays.
+- **Fake EC and SMI:** a register map with a write log. Tests assert the exact register writes and that release restores the original values.
+- **Strategy tests:** quantization hysteresis and dwell time, firmware resampling (monotonic, endpoints kept, clamped), fail-safe to Auto.
+- **Hardware tests:** the opt-in `FanControl.Hardware.Tests` from the verification plan gains one read-only test class per backend.
+  Each phase adds a short **supervised manual checklist**: acquire, curve, sleep/resume, service kill, reboot, uninstall. Every item must end in Auto.
+
+## 7. Low-level access (drivers)
+
+Phases 1–4 need **no new driver**: LHM brings its own, and Lenovo WMI, Alienware WMI, Dell BIOS WMI and ATKACPI are firmware interfaces.
+
+ThinkPad, Dell SMM and the EC handhelds need ring-0 port I/O:
+- **WinRing0 is out.** It is on Microsoft's vulnerable-driver blocklist and Defender flags it.
+- **Candidate: PawnIO.** It is signed, open-source and module-based, and LHM is moving to it. Check that it
+  exposes EC and SMI access we can use, its licence, and whether custom modules need the maintainer's signing.
+- **Fallback:** ship these backends read-only (through ACPI/WMI where available) until a driver path is settled.
+
+`IEcPort`/`ISmiPort` hide the choice, so the backends don't change when the driver does.
+
+## 8. Phases
+
+Each phase is a series of small PRs and ends with its exit criteria met.
+
+### Phase 0: prerequisites (overlaps with `PLAN-verification-loop.md` Phase 0)
+- Seams (`TimeProvider`, LHM `IComputer` constructor), metrics and the Simulation project, as already planned.
+- Fix **009** (fail-safe, per-curve isolation) and **011** first. The new strategies build on both.
+- **Exit:** baseline captured, tick loop survives a throwing curve.
+
+### Phase 1: contracts and LHM port (no behaviour change)
+1. Add the capability model, `Reading<T>` and backend contracts to Core.
+2. Create `Hardware.Lhm` and move the provider there behind `IHardwareBackend`. Drop the LHM reference from Core.
+3. Add `HardwareRuntime` with one `UpdateAsync` per session per tick. This is where 001/002/003 close; verify them with the verification loop.
+4. Prefix IDs, add state schema v2 and migration, and move pairing into the backend.
+5. Add the `sim` backend and the contract suite.
+- **Exit:** all existing tests green. A v1 state file loads and binds the same fans. Soak numbers are no worse than the baseline (better for 001).
+
+### Phase 2: control strategies, lifecycle, IPC, UI
+1. Add `ControlPlanner` and the four strategies, plus release-on-stop, startup release and suspend/resume handling.
+2. Add the protocol `Hello`/version and the snapshot v2. Add `SetFanMode`, `SetThermalProfile`, and the CLI `list` output with capabilities.
+3. WinUI: the editor variants and the Hardware page, driven by the `sim` backend (which has every actuator kind).
+- **Exit:** every actuator kind works end to end on `sim`. Killing the service leaves every simulated fan in Auto after restart.
+
+### Phase 3: Lenovo WMI (Legion/LOQ laptops + Legion Go)
+1. **Spike** on the user's device: record the WMI classes and methods, fan table layout, temperature steps, power-mode IDs and generation differences. Write the findings in `.issue/hw/lenovo.md`.
+2. Build the `lenovo-wmi` backend:
+   - Reads: CPU/GPU temp, fan RPM.
+   - Controls: `FirmwareCurveActuator` per fan, `BoostActuator` (full speed), profiles.
+3. Add the allowlist entries for verified models. Other Legion-family machines show as `Experimental`.
+- **Exit:** supervised checklist passes on the device; replay fixtures committed.
+
+### Phase 4: Dell
+1. Spike: Alienware/G (AWCC WMI) and one business model (BIOS WMI).
+2. Build `dell-awcc` (temps, RPM, boost per fan, thermal modes) and `dell-bios` (thermal profile only, with a clear error when a BIOS password blocks it).
+- **Exit:** same as Phase 3.
+
+### Phase 5: driver-backed backends (after the §7 decision)
+- `dell-smm` (levels 0–2/3; it re-asserts or disables BIOS control per model).
+- `lenovo-thinkpad-ec` (levels 0–7 / auto / disengaged; `RequiresWatchdog`).
+- EC handhelds (AYANEO/GPD/OneXPlayer/MSI Claw), one allowlist entry and register map per model.
+- `asus-atk` (ROG Ally) needs no driver and can move up to Phase 3–4 if an Ally is in scope.
+- **Exit:** each backend ships `Experimental` until it passes the checklist on real hardware.
+
+## 9. Risks
+
+- **Overheating or a stuck fan** from a wrong write. Mitigations:
+  - Firmware interfaces come first.
+  - EC/SMM backends run only on allowlisted models.
+  - Release on every exit path, and release at startup.
+  - Fail-safe to Auto.
+  - Never write below the actuator's declared minimum.
+- **Generation drift.** Lenovo and Dell change WMI and EC behaviour between generations. Allowlist on SMBIOS product and BIOS/EC version ranges. Unknown versions are `Experimental`, never silently trusted.
+- **Firmware fights back.** Vendor services re-apply their own modes, and some BIOSes reclaim the fan. Detect conflicts, verify with read-back after each upload, and record re-assert needs per model.
+- **Firmware curve fidelity.** Resampling a free curve onto 8–10 fixed steps loses shape. Show the resampled curve in the editor, not the drawn one.
+- **Licences.** LLT, HandheldCompanion, G-Helper and NBFC are GPL-family (check each). Use them only as protocol documentation; don't copy code or config data into this repo unless the licence allows it. LHM (MPL-2.0) stays a package dependency.
+- **Scope creep.** RGB, battery charge limits and TDP are out of scope, even though the same WMI classes expose them.
+- **Interaction with the `.issue` fixes.** 001–003 and 010 are absorbed by Phase 1. 006 becomes `BackendOptions` for LHM. Don't fix them twice: land Phase 0, then fold the rest into Phase 1.
+
+## Decisions needed
+
+1. **Test hardware.** Which exact Lenovo, Dell and handheld models are available? Phases 3–5 only close on real devices.
+2. **"Handheld" scope.** Legion Go only (shares Lenovo WMI), or also ROG Ally / EC handhelds?
+3. **Driver strategy** for EC/SMM: adopt PawnIO (after a spike), or keep v1 firmware-interface-only and ship EC backends read-only?
+4. **Thermal profiles.** Are they in scope as a feature? On Dell business laptops they are the only control available.
+5. **Firmware-curve UX.** Is editing on the firmware's fixed steps acceptable, or should the editor stay free-form and show the resampled result?
+6. **Fail-safe target.** Release to Auto where supported (proposed), or always 100 %? This replaces the open 009 decision.

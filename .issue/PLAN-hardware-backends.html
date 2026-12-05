@@ -1,0 +1,328 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hardware backends architecture</title>
+<style>
+  /* Standalone fallbacks; a host theme may override these. */
+  :root { --background:#ffffff; --foreground:#1a1a1a; --muted-foreground:#5f6368; --card:#ffffff; --secondary:#eef0f3;
+          --border:#c9ced6; --primary:#2563eb; --destructive:#dc2626; --success:#15803d;
+          --font-sans:system-ui,"Segoe UI",sans-serif; --font-mono:"Cascadia Mono",Consolas,monospace; }
+  @media (prefers-color-scheme: dark) {
+    :root { --background:#16181c; --foreground:#e6e8eb; --muted-foreground:#9aa0a6; --card:#1e2126; --secondary:#262a30;
+            --border:#3a3f47; --primary:#60a5fa; --destructive:#f87171; --success:#4ade80; }
+  }
+  body { background: var(--background); max-width: 760px; margin: 24px auto; padding: 0 16px; }
+</style>
+<style>
+  .wrap { display: flex; flex-direction: column; gap: 28px; color: var(--foreground); font-family: var(--font-sans); }
+  h3 { margin: 0 0 6px; font-size: 14px; font-weight: 600; }
+  figure { margin: 0; }
+  figcaption { margin-top: 6px; font-size: 12.5px; line-height: 1.45; color: var(--muted-foreground); }
+  svg { display: block; width: 100%; height: auto; }
+  svg text { fill: var(--foreground); font-family: var(--font-sans); font-size: 12px; }
+  .box { fill: var(--card); stroke: var(--border); stroke-width: 1.2; }
+  .hl  { stroke: var(--primary); stroke-width: 1.6; }
+  .pkg { fill: none; stroke: var(--muted-foreground); stroke-dasharray: 4 3; stroke-width: 1.1; }
+  .grp { fill: none; stroke: var(--muted-foreground); stroke-dasharray: 5 4; stroke-width: 1; }
+  .grp.hl { stroke: var(--primary); }
+  .band { fill: var(--secondary); opacity: .45; }
+  .e { fill: none; stroke: var(--foreground); stroke-width: 1.25; opacity: .8; }
+  .e.d { stroke-dasharray: 5 4; }
+  .e.bad { stroke: var(--destructive); opacity: 1; }
+  .e.safe { stroke: var(--success); opacity: 1; stroke-width: 1.5; }
+  .life { stroke: var(--border); stroke-width: 1.2; stroke-dasharray: 4 4; }
+  .rule { stroke: var(--border); stroke-width: 1; }
+  .mk { fill: var(--foreground); }
+  .mk.bad { fill: var(--destructive); }
+  .mk.safe { fill: var(--success); }
+  .mkh { fill: var(--card); stroke: var(--foreground); stroke-width: 1.2; }
+  svg .t { font-weight: 600; }
+  svg .s { font-size: 10.5px; fill: var(--muted-foreground); }
+  svg .m { font-family: var(--font-mono); font-size: 10.5px; }
+  svg .l { font-size: 10.5px; fill: var(--muted-foreground); paint-order: stroke; stroke: var(--background); stroke-width: 4px; stroke-linejoin: round; }
+  svg .l.safe { fill: var(--success); }
+  svg .l.bad { fill: var(--destructive); }
+  svg .band-l { font-size: 11px; font-weight: 600; fill: var(--muted-foreground); letter-spacing: .04em; }
+  svg .ph { font-size: 11px; font-weight: 600; fill: var(--muted-foreground); letter-spacing: .06em; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { font-weight: 600; color: var(--muted-foreground); font-size: 11.5px; }
+  td code { font-family: var(--font-mono); font-size: 11.5px; }
+  .tbl { overflow-x: auto; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<!-- ───────────── 1. Project references ───────────── -->
+<section>
+  <h3>1 · Project references: today → target</h3>
+  <figure>
+    <svg viewBox="0 0 744 68" role="img" aria-label="Today Service and CLI reference App, App references Core, and Core references LibreHardwareMonitorLib directly; that last reference moves out.">
+      <defs>
+        <marker id="a1" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk"/></marker>
+        <marker id="a1b" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk bad"/></marker>
+      </defs>
+      <text class="band-l" x="16" y="9">TODAY</text>
+      <rect class="box" x="16" y="16" width="140" height="40" rx="6"/><text class="t" x="86" y="40" text-anchor="middle">Service · CLI</text>
+      <rect class="box" x="216" y="16" width="120" height="40" rx="6"/><text class="t" x="276" y="40" text-anchor="middle">FanControl.App</text>
+      <rect class="box" x="396" y="16" width="130" height="40" rx="6"/><text class="t" x="461" y="40" text-anchor="middle">FanControl.Core</text>
+      <rect class="pkg" x="586" y="16" width="148" height="40" rx="6"/><text x="660" y="40" text-anchor="middle" style="font-size:11px">LibreHardwareMonitorLib</text>
+      <path class="e" d="M156,36 H216" marker-end="url(#a1)"/>
+      <path class="e" d="M336,36 H396" marker-end="url(#a1)"/>
+      <path class="e bad" d="M526,36 H586" marker-end="url(#a1b)"/>
+      <text class="l bad" x="556" y="30" text-anchor="middle">moves out</text>
+    </svg>
+  </figure>
+
+  <figure style="margin-top:14px">
+    <svg viewBox="0 0 744 356" role="img" aria-label="Target: Service and CLI are the only projects that reference both App and the backends. App and every backend reference Core. Vendor backends use Hardware.Platform; Hardware.Lhm alone uses the LibreHardwareMonitor package. Core references no vendor package; WinUI talks to the service only through Ipc.">
+      <defs>
+        <marker id="a2" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk"/></marker>
+      </defs>
+      <text class="band-l" x="16" y="9">TARGET</text>
+      <!-- pipe -->
+      <path class="e d" d="M96,34 V18 H645 V34" marker-end="url(#a2)"/>
+      <text class="l" x="366" y="22" text-anchor="middle">named pipe at runtime</text>
+      <!-- row 1 -->
+      <rect class="box" x="16" y="34" width="160" height="44" rx="6"/>
+      <text class="t" x="96" y="53" text-anchor="middle">FanControl.WinUI3</text><text class="s" x="96" y="69" text-anchor="middle">tray app · UI only</text>
+      <rect class="box" x="296" y="34" width="140" height="44" rx="6"/>
+      <text class="t" x="366" y="53" text-anchor="middle">FanControl.Ipc</text><text class="s" x="366" y="69" text-anchor="middle">messages · protocol v2</text>
+      <rect class="box" x="556" y="34" width="178" height="44" rx="6"/>
+      <text class="t" x="645" y="53" text-anchor="middle">Service · CLI</text><text class="s" x="645" y="69" text-anchor="middle">composition root</text>
+      <path class="e" d="M176,56 H296" marker-end="url(#a2)"/>
+      <path class="e" d="M556,56 H436" marker-end="url(#a2)"/>
+      <!-- composition bus -->
+      <path class="e" d="M645,78 V104 H71"/>
+      <path class="e" d="M71,104 V130" marker-end="url(#a2)"/>
+      <path class="e" d="M211,104 V130" marker-end="url(#a2)"/>
+      <path class="e" d="M343,104 V130" marker-end="url(#a2)"/>
+      <path class="e" d="M570,104 V122" marker-end="url(#a2)"/>
+      <text class="l" x="470" y="99" text-anchor="middle">wires App + every backend (AddLhm(), AddLenovo()…)</text>
+      <!-- row 2 -->
+      <rect class="box" x="16" y="130" width="110" height="46" rx="6"/>
+      <text class="t" x="71" y="149" text-anchor="middle">FanControl.App</text><text class="s" x="71" y="165" text-anchor="middle">runtime · planner</text>
+      <rect class="box" x="146" y="130" width="130" height="46" rx="6"/>
+      <text class="t" x="211" y="149" text-anchor="middle">Hardware.Lhm</text><text class="s" x="211" y="165" text-anchor="middle">desktop boards · GPU</text>
+      <rect class="box" x="296" y="130" width="94" height="46" rx="6"/>
+      <text class="t" x="343" y="149" text-anchor="middle">Simulation</text><text class="s" x="343" y="165" text-anchor="middle">fake LHM tree</text>
+      <path class="e" d="M296,153 H276" marker-end="url(#a2)"/>
+      <rect class="grp" x="410" y="122" width="320" height="62" rx="8"/>
+      <text class="s" x="416" y="117">vendor backends · Hardware.*</text>
+      <rect class="box" x="418" y="130" width="96" height="46" rx="6"/>
+      <text class="t" x="466" y="149" text-anchor="middle">Lenovo</text><text class="s" x="466" y="165" text-anchor="middle">WMI · EC</text>
+      <rect class="box" x="522" y="130" width="96" height="46" rx="6"/>
+      <text class="t" x="570" y="149" text-anchor="middle">Dell</text><text class="s" x="570" y="165" text-anchor="middle">WMI · SMM</text>
+      <rect class="box" x="626" y="130" width="96" height="46" rx="6"/>
+      <text class="t" x="674" y="149" text-anchor="middle">Handheld</text><text class="s" x="674" y="165" text-anchor="middle">ATKACPI · EC</text>
+      <!-- row 3: leaves -->
+      <rect class="pkg" x="146" y="214" width="104" height="44" rx="6"/>
+      <text x="198" y="232" text-anchor="middle" style="font-size:10.5px">LibreHardware</text><text x="198" y="247" text-anchor="middle" style="font-size:10.5px">MonitorLib</text>
+      <path class="e" d="M198,176 V214" marker-end="url(#a2)"/>
+      <rect class="box" x="410" y="214" width="250" height="44" rx="6"/>
+      <text class="t" x="535" y="233" text-anchor="middle">Hardware.Platform</text><text class="s" x="535" y="249" text-anchor="middle">WMI · SMBIOS · ACPI ioctl · EC/SMI driver</text>
+      <path class="e" d="M535,184 V214" marker-end="url(#a2)"/>
+      <text class="l" x="541" y="203">uses</text>
+      <!-- core -->
+      <path class="e" d="M71,176 V300" marker-end="url(#a2)"/>
+      <path class="e" d="M266,176 V300" marker-end="url(#a2)"/>
+      <path class="e" d="M343,176 V300" marker-end="url(#a2)"/>
+      <path class="e" d="M700,184 V300" marker-end="url(#a2)"/>
+      <text class="l" x="77" y="244">references Core</text>
+      <rect class="box hl" x="16" y="300" width="718" height="44" rx="6"/>
+      <text class="t" x="375" y="319" text-anchor="middle">FanControl.Core</text>
+      <text class="s" x="375" y="335" text-anchor="middle">contracts · capability model · FanCurve — no vendor packages</text>
+    </svg>
+    <figcaption>Arrows mean “references”. Service and CLI are the only projects that see both App and the backends. App sees only Core, so it can't depend on vendor code. Hardware.Platform is a leaf that touches the OS only, and only Hardware.Lhm pulls in the LHM package. WinUI references neither App nor a backend; it talks to the service over the pipe.</figcaption>
+  </figure>
+</section>
+
+<!-- ───────────── 2. Interfaces ───────────── -->
+<section>
+  <h3>2 · Interfaces and who calls what</h3>
+  <figure>
+    <svg viewBox="0 0 744 586" role="img" aria-label="HardwareRuntime probes and opens backends, which create sessions; it calls UpdateAsync on each session every tick. Sessions expose FanChannels, each with an optional FanActuator of one of four kinds. ControlPlanner reads the persisted FanCurve, switches on the actuator kind and creates a strategy, which writes to the actuator. Concrete backends implement IHardwareBackend and use Platform or the LHM package.">
+      <defs>
+        <marker id="a3" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk"/></marker>
+        <marker id="t3" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="9" markerHeight="9" orient="auto"><path d="M1,1 L11,6 L1,11 z" class="mkh"/></marker>
+      </defs>
+      <!-- bands -->
+      <rect class="band" x="4" y="20" width="736" height="94" rx="8"/>
+      <rect class="band" x="4" y="136" width="736" height="258" rx="8"/>
+      <rect class="band" x="4" y="404" width="736" height="176" rx="8"/>
+      <text class="band-l" transform="rotate(-90 17 67)" x="17" y="67" text-anchor="middle" dominant-baseline="middle">APP</text>
+      <text class="band-l" transform="rotate(-90 17 265)" x="17" y="265" text-anchor="middle" dominant-baseline="middle">CORE · CONTRACTS</text>
+      <text class="band-l" transform="rotate(-90 17 492)" x="17" y="492" text-anchor="middle" dominant-baseline="middle">BACKENDS</text>
+
+      <!-- row A: App -->
+      <rect class="box" x="46" y="42" width="190" height="58" rx="6"/>
+      <text class="t" x="141" y="65" text-anchor="middle">HardwareRuntime</text><text class="s" x="141" y="83" text-anchor="middle">probe · open · tick · release</text>
+      <rect class="box" x="291" y="42" width="190" height="58" rx="6"/>
+      <text class="t" x="386" y="65" text-anchor="middle">ControlPlanner</text><text class="s" x="386" y="83" text-anchor="middle">curve + actuator → strategy</text>
+      <rect class="box" x="536" y="42" width="190" height="58" rx="6"/>
+      <text class="t" x="631" y="65" text-anchor="middle">IFanControlStrategy</text><text class="s" x="631" y="83" text-anchor="middle">HostLoop · Quantized · Firmware</text>
+
+      <!-- row B -->
+      <rect class="box" x="46" y="160" width="190" height="80" rx="6"/>
+      <text class="t" x="141" y="182" text-anchor="middle">IHardwareSession</text>
+      <text class="s" x="141" y="200" text-anchor="middle">Temperatures · Fans · Profiles</text>
+      <text class="m" x="141" y="216" text-anchor="middle">UpdateAsync(scope)</text>
+      <text class="m" x="141" y="231" text-anchor="middle">ReleaseAllAsync()</text>
+
+      <rect class="box" x="291" y="160" width="190" height="80" rx="6"/>
+      <text class="t" x="386" y="182" text-anchor="middle">FanCurve</text>
+      <text class="s" x="386" y="202" text-anchor="middle">user intent: sensor + points</text>
+      <text class="s" x="386" y="218" text-anchor="middle">persisted, backend-agnostic</text>
+
+      <rect class="box hl" x="536" y="160" width="190" height="80" rx="6"/>
+      <text class="t" x="631" y="182" text-anchor="middle">FanActuator</text>
+      <text class="m" x="631" y="202" text-anchor="middle">AcquireAsync · ReleaseAsync</text>
+      <text class="s" x="631" y="220" text-anchor="middle">Mode: Auto | Manual | Boost</text>
+
+      <!-- row C -->
+      <rect class="box" x="46" y="292" width="190" height="80" rx="6"/>
+      <text class="t" x="141" y="314" text-anchor="middle">IHardwareBackend</text>
+      <text class="m" x="141" y="334" text-anchor="middle">Probe(MachineIdentity)</text>
+      <text class="m" x="141" y="352" text-anchor="middle">OpenAsync()</text>
+
+      <rect class="box" x="291" y="292" width="190" height="80" rx="6"/>
+      <text class="t" x="386" y="314" text-anchor="middle">FanChannel</text>
+      <text class="m" x="386" y="334" text-anchor="middle">Rpm: Reading&lt;float&gt;</text>
+      <text class="s" x="386" y="352" text-anchor="middle">PhysicalKey (de-dup)</text>
+
+      <rect class="grp hl" x="536" y="280" width="190" height="104" rx="8"/>
+      <rect class="box" x="542" y="292" width="87" height="38" rx="5"/><text class="m" x="585.5" y="315" text-anchor="middle">Duty</text>
+      <rect class="box" x="633" y="292" width="87" height="38" rx="5"/><text class="m" x="676.5" y="315" text-anchor="middle">Level</text>
+      <rect class="box" x="542" y="338" width="87" height="38" rx="5"/><text class="m" x="585.5" y="361" text-anchor="middle">FirmwareCurve</text>
+      <rect class="box" x="633" y="338" width="87" height="38" rx="5"/><text class="m" x="676.5" y="361" text-anchor="middle">Boost</text>
+
+      <!-- edges -->
+      <path class="e" d="M141,100 V160" marker-end="url(#a3)"/>
+      <text class="l" x="147" y="130">UpdateAsync each tick</text>
+      <path class="e" d="M46,71 H30 V332 H46" marker-end="url(#a3)"/>
+      <text class="l" x="36" y="268">Probe · OpenAsync</text>
+      <path class="e" d="M141,292 V240" marker-end="url(#a3)"/>
+      <text class="l" x="147" y="282">creates</text>
+      <path class="e" d="M236,220 H263 V332 H291" marker-end="url(#a3)"/>
+      <text class="l" x="257" y="262" text-anchor="end">Fans[]</text>
+      <path class="e" d="M481,332 H536" marker-end="url(#a3)"/>
+      <text class="l" x="508.5" y="326" text-anchor="middle">Actuator</text>
+      <path class="e" d="M631,280 V240" marker-end="url(#t3)"/>
+      <text class="l" x="637" y="264">extends</text>
+      <path class="e" d="M386,100 V160" marker-end="url(#a3)"/>
+      <text class="l" x="392" y="130">reads</text>
+      <path class="e" d="M461,100 V122 H586 V160" marker-end="url(#a3)"/>
+      <text class="l" x="523" y="145" text-anchor="middle">switches on kind</text>
+      <path class="e" d="M481,71 H536" marker-end="url(#a3)"/>
+      <text class="l" x="508.5" y="65" text-anchor="middle">creates</text>
+      <path class="e" d="M681,100 V160" marker-end="url(#a3)"/>
+      <text class="l" x="687" y="130">writes</text>
+
+      <!-- backends -->
+      <path class="e" d="M108,424 H664"/>
+      <path class="e" d="M108,424 V440 M247,424 V440 M386,424 V440 M525,424 V440 M664,424 V440"/>
+      <path class="e" d="M141,424 V372" marker-end="url(#t3)"/>
+      <text class="l" x="147" y="391">implements</text>
+      <rect class="box" x="46" y="440" width="124" height="44" rx="6"/>
+      <text class="t" x="108" y="459" text-anchor="middle">LhmBackend</text><text class="m" x="108" y="475" text-anchor="middle">lhm</text>
+      <rect class="box" x="185" y="440" width="124" height="44" rx="6"/>
+      <text class="t" x="247" y="459" text-anchor="middle">LenovoWmi…</text><text class="m" x="247" y="475" text-anchor="middle">lenovo-wmi</text>
+      <rect class="box" x="324" y="440" width="124" height="44" rx="6"/>
+      <text class="t" x="386" y="459" text-anchor="middle">DellAwcc…</text><text class="m" x="386" y="475" text-anchor="middle">dell-awcc</text>
+      <rect class="box" x="463" y="440" width="124" height="44" rx="6"/>
+      <text class="t" x="525" y="459" text-anchor="middle">AsusAtk…</text><text class="m" x="525" y="475" text-anchor="middle">asus-atk</text>
+      <rect class="box" x="602" y="440" width="124" height="44" rx="6"/>
+      <text class="t" x="664" y="459" text-anchor="middle">SimBackend</text><text class="s" x="664" y="475" text-anchor="middle">every actuator kind</text>
+
+      <rect class="pkg" x="46" y="520" width="124" height="46" rx="6"/>
+      <text class="m" x="108" y="539" text-anchor="middle">IComputer</text><text class="s" x="108" y="555" text-anchor="middle">LHM package</text>
+      <rect class="box" x="185" y="520" width="402" height="46" rx="6"/>
+      <text class="t" x="386" y="539" text-anchor="middle">Hardware.Platform</text>
+      <text class="m" x="386" y="555" text-anchor="middle">IWmiClient · ISmbiosReader · IAcpiDevice · IEcPort</text>
+      <path class="e" d="M108,484 V520" marker-end="url(#a3)"/>
+      <path class="e" d="M247,484 V520" marker-end="url(#a3)"/>
+      <path class="e" d="M386,484 V520" marker-end="url(#a3)"/>
+      <path class="e" d="M525,484 V520" marker-end="url(#a3)"/>
+      <text class="l" x="253" y="505">uses</text>
+    </svg>
+    <figcaption>Two paths meet at <b>FanActuator</b>. On the left, the runtime opens sessions and reads the hardware once per tick. On the right, the planner combines the saved curve with the fan's actuator type to pick a strategy, and the strategy writes to the actuator. Hollow triangles mean “implements / extends”. Backend names are examples; ThinkPad EC and Dell SMM follow the same contract later.</figcaption>
+  </figure>
+
+  <div class="tbl" style="margin-top:14px">
+    <table>
+      <thead><tr><th>Actuator kind</th><th>Strategy</th><th>What a tick does</th><th>Hardware</th></tr></thead>
+      <tbody>
+        <tr><td><code>Duty</code></td><td>HostLoop</td><td>interpolate → <code>SetDuty</code> when changed</td><td>LHM desktops, some handheld ECs</td></tr>
+        <tr><td><code>Level</code></td><td>Quantized</td><td>interpolate → nearest level, with hysteresis and minimum dwell</td><td>ThinkPad 0–7, Dell SMM 0–2</td></tr>
+        <tr><td><code>FirmwareCurve</code></td><td>FirmwareCurve</td><td>read only; upload on change, on acquire and on resume</td><td>Legion, Legion Go, ROG Ally</td></tr>
+        <tr><td><code>Boost</code></td><td>HostLoop (boost %)</td><td>interpolate → <code>SetBoost</code> on top of firmware control</td><td>Alienware, Legion full speed</td></tr>
+        <tr><td><i>none</i></td><td>—</td><td>thermal profile picker, no curve</td><td>Dell Latitude/XPS, IdeaPad</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ───────────── 3. Runtime ───────────── -->
+<section>
+  <h3>3 · Runtime: startup, every tick, suspend/resume, stop</h3>
+  <figure>
+    <svg viewBox="0 0 744 528" role="img" aria-label="Sequence: at startup the runtime probes and opens backends, releases every fan to firmware auto, plans, acquires and uploads firmware curves. Each tick reads each session once, evaluates curves and writes only host-loop kinds; a lost reading releases that fan. Suspend releases all, resume re-acquires and re-uploads. Stop releases all then persists.">
+      <defs>
+        <marker id="a4" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk"/></marker>
+        <marker id="a4s" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk safe"/></marker>
+      </defs>
+      <!-- lifelines -->
+      <path class="life" d="M80,44 V522 M235,44 V522 M390,44 V522 M545,44 V522 M680,44 V522"/>
+      <rect class="box" x="16"  y="8" width="128" height="36" rx="6"/><text class="t" x="80"  y="30" text-anchor="middle">BackgroundDeamon</text>
+      <rect class="box" x="171" y="8" width="128" height="36" rx="6"/><text class="t" x="235" y="30" text-anchor="middle">HardwareRuntime</text>
+      <rect class="box" x="326" y="8" width="128" height="36" rx="6"/><text class="t" x="390" y="30" text-anchor="middle">Planner · Strategy</text>
+      <rect class="box" x="481" y="8" width="128" height="36" rx="6"/><text class="t" x="545" y="30" text-anchor="middle">Backend session</text>
+      <rect class="box" x="626" y="8" width="108" height="36" rx="6"/><text class="t" x="680" y="30" text-anchor="middle">Firmware / EC</text>
+
+      <!-- startup -->
+      <path class="rule" d="M8,56 H736"/><text class="ph" x="8" y="70">STARTUP</text>
+      <path class="e" d="M80,88 H235" marker-end="url(#a4)"/><text class="l" x="157" y="83" text-anchor="middle">InitAsync</text>
+      <path class="e" d="M235,112 H545" marker-end="url(#a4)"/><text class="l" x="390" y="107" text-anchor="middle">Probe · OpenAsync</text>
+      <path class="e safe" d="M235,136 H545" marker-end="url(#a4s)"/><text class="l safe" x="390" y="131" text-anchor="middle">ReleaseAllAsync (known state after a crash)</text>
+      <path class="e safe" d="M545,136 H680" marker-end="url(#a4s)"/><text class="l safe" x="612" y="131" text-anchor="middle">auto</text>
+      <path class="e" d="M235,160 H390" marker-end="url(#a4)"/><text class="l" x="312" y="155" text-anchor="middle">plan(curves, actuators)</text>
+      <path class="e" d="M390,184 H545" marker-end="url(#a4)"/><text class="l" x="467" y="179" text-anchor="middle">AcquireAsync</text>
+      <path class="e" d="M545,184 H680" marker-end="url(#a4)"/><text class="l" x="612" y="179" text-anchor="middle">manual / custom mode</text>
+      <path class="e" d="M390,208 H545" marker-end="url(#a4)"/><text class="l" x="467" y="203" text-anchor="middle">UploadAsync (firmware kinds)</text>
+      <path class="e" d="M545,208 H680" marker-end="url(#a4)"/><text class="l" x="612" y="203" text-anchor="middle">fan table</text>
+
+      <!-- tick -->
+      <path class="rule" d="M8,226 H736"/><text class="ph" x="8" y="240">EVERY TICK · 2 s</text>
+      <path class="e" d="M80,260 H235" marker-end="url(#a4)"/><text class="l" x="157" y="255" text-anchor="middle">RefreshAsync</text>
+      <path class="e" d="M235,284 H545" marker-end="url(#a4)"/><text class="l" x="390" y="279" text-anchor="middle">UpdateAsync(scope)</text>
+      <path class="e" d="M545,284 H680" marker-end="url(#a4)"/><text class="l" x="612" y="279" text-anchor="middle">one read per group</text>
+      <path class="e" d="M235,308 H390" marker-end="url(#a4)"/><text class="l" x="312" y="303" text-anchor="middle">evaluate curves</text>
+      <path class="e" d="M390,332 H545" marker-end="url(#a4)"/><text class="l" x="467" y="327" text-anchor="middle">SetDuty · SetLevel</text>
+      <path class="e" d="M545,332 H680" marker-end="url(#a4)"/><text class="l" x="612" y="327" text-anchor="middle">write if changed</text>
+      <path class="e safe" d="M390,356 H545" marker-end="url(#a4s)"/><text class="l safe" x="467" y="351" text-anchor="middle">reading lost → ReleaseAsync</text>
+      <path class="e safe" d="M545,356 H680" marker-end="url(#a4s)"/><text class="l safe" x="612" y="351" text-anchor="middle">auto (that fan)</text>
+
+      <!-- suspend / resume -->
+      <path class="rule" d="M8,374 H736"/><text class="ph" x="8" y="388">SUSPEND / RESUME</text>
+      <path class="e" d="M80,408 H235" marker-end="url(#a4)"/><text class="l" x="157" y="403" text-anchor="middle">suspend</text>
+      <path class="e safe" d="M235,408 H545" marker-end="url(#a4s)"/><text class="l safe" x="390" y="403" text-anchor="middle">ReleaseAllAsync</text>
+      <path class="e" d="M80,432 H235" marker-end="url(#a4)"/><text class="l" x="157" y="427" text-anchor="middle">resume</text>
+      <path class="e" d="M235,432 H390" marker-end="url(#a4)"/><text class="l" x="312" y="427" text-anchor="middle">re-acquire + re-upload</text>
+
+      <!-- stop -->
+      <path class="rule" d="M8,450 H736"/><text class="ph" x="8" y="464">STOP</text>
+      <path class="e" d="M80,484 H235" marker-end="url(#a4)"/><text class="l" x="157" y="479" text-anchor="middle">StopAsync</text>
+      <path class="e safe" d="M235,484 H545" marker-end="url(#a4s)"/><text class="l safe" x="390" y="479" text-anchor="middle">ReleaseAllAsync</text>
+      <path class="e safe" d="M545,484 H680" marker-end="url(#a4s)"/><text class="l safe" x="612" y="479" text-anchor="middle">auto</text>
+      <path class="e" d="M235,500 H262 V514 H235" marker-end="url(#a4)"/><text class="l" x="268" y="511">persist state (schema v2)</text>
+    </svg>
+    <figcaption>Green arrows hand fans back to firmware automatic control. Every way out of manual control has one: startup (in case the last run crashed), a lost reading, suspend and stop. Each session is read once per tick. Only the Duty, Level and Boost kinds write during a tick; firmware-curve fans are written only at acquire, when the curve changes and on resume.</figcaption>
+  </figure>
+</section>
+
+</div>
+</body>
+</html>
