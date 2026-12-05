@@ -53,6 +53,7 @@ public sealed class FanControlApp(
             FanCurves), cancellationToken).ConfigureAwait(false);
 
         FanCurves = output.FanCurves;
+        await PersistChangesAsync(cancellationToken).ConfigureAwait(false);
         return output.FanCurve;
     }
 
@@ -75,9 +76,10 @@ public sealed class FanControlApp(
             FanControllers), cancellationToken).ConfigureAwait(false);
 
         Fans = output.Fans;
+        await PersistChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    public Task DetachFanCurveAsync(
+    public async Task DetachFanCurveAsync(
         string fanId,
         CancellationToken cancellationToken = default)
     {
@@ -97,7 +99,7 @@ public sealed class FanControlApp(
             .Where(curve => !string.Equals(curve.Fan.Id, fanId, StringComparison.OrdinalIgnoreCase))
             .ToArray();
 
-        return Task.CompletedTask;
+        await PersistChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public async Task InitAsync(CancellationToken cancellationToken = default)
@@ -179,6 +181,28 @@ public sealed class FanControlApp(
         await Persister.PersistAsync(Fans, TemperatureSensors, FanCurves, cancellationToken).ConfigureAwait(false);
 
         Readiness = FanControlReadiness.Stopped;
+    }
+
+    /// <summary>
+    /// Saves right after a change. Saving only in <see cref="StopAsync"/> lost every edit made since start when the
+    /// process crashed, was killed, or ran out of time during a Windows shutdown.
+    /// </summary>
+    /// <remarks>
+    /// A save that still fails after the persister's retries leaves the change in effect in memory;
+    /// <see cref="StopAsync"/> saves it again.
+    /// </remarks>
+    private async Task PersistChangesAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await Persister.PersistAsync(Fans, TemperatureSensors, FanCurves, cancellationToken).ConfigureAwait(false);
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
     }
 
     public void Dispose()

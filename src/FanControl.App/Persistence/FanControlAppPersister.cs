@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using FanControl.Core.Models;
 
@@ -37,7 +38,14 @@ public sealed class FanControlAppPersister : IFanControlPersister
         WriteIndented = true
     };
 
+    private const int ErrorSharingViolation = unchecked((int)0x80070020);
+    private const int ErrorLockViolation = unchecked((int)0x80070021);
+
+    /// <summary>How long a save keeps retrying while a scanner or indexer holds the state file.</summary>
+    private static readonly TimeSpan ReplaceRetryBudget = TimeSpan.FromSeconds(3);
+
     private string FilePath { get; }
+    private SemaphoreSlim WriteGate { get; } = new(1, 1);
 
     public FanControlAppPersister()
     {
@@ -193,15 +201,65 @@ public sealed class FanControlAppPersister : IFanControlPersister
             ?? throw new InvalidOperationException("Cannot determine persistence directory path.");
         Directory.CreateDirectory(directoryPath);
 
-        var tempPath = Path.Combine(directoryPath, $".{Path.GetFileName(FilePath)}.tmp");
-        await using (var stream = File.Create(tempPath))
+        // Saves can now overlap (a change during shutdown); they share the temp file, so take turns.
+        await WriteGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            await JsonSerializer.SerializeAsync(stream, persistedState, SerializerOptions, cancellationToken)
-                .ConfigureAwait(false);
-        }
+            var tempPath = Path.Combine(directoryPath, $".{Path.GetFileName(FilePath)}.tmp");
+            await using (var stream = File.Create(tempPath))
+            {
+                await JsonSerializer.SerializeAsync(stream, persistedState, SerializerOptions, cancellationToken)
+                    .ConfigureAwait(false);
 
-        File.Move(tempPath, FilePath, true);
+                // Make the bytes durable before the rename publishes them, so a power loss can't leave an empty state file.
+                stream.Flush(flushToDisk: true);
+            }
+
+            await ReplaceWithRetryAsync(tempPath, FilePath, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            WriteGate.Release();
+        }
     }
+
+    /// <summary>
+    /// Renames <paramref name="sourcePath"/> over <paramref name="destinationPath"/>, retrying while another process
+    /// holds the destination open.
+    /// </summary>
+    /// <remarks>
+    /// Windows Defender, the Search indexer and backup or sync tools open a freshly written file to scan it,
+    /// usually without FILE_SHARE_DELETE. While they do, replacing it fails with a sharing violation or access
+    /// denied. Those opens last milliseconds to a few hundred, so a short backoff gets through, where a single attempt
+    /// failed the save.
+    /// </remarks>
+    private static async Task ReplaceWithRetryAsync(string sourcePath, string destinationPath, CancellationToken cancellationToken)
+    {
+        var delay = TimeSpan.FromMilliseconds(20);
+        var deadline = Stopwatch.GetTimestamp() + (long)(ReplaceRetryBudget.TotalSeconds * Stopwatch.Frequency);
+
+        while (true)
+        {
+            try
+            {
+                File.Move(sourcePath, destinationPath, overwrite: true);
+                return;
+            }
+            catch (Exception exception) when (IsTransientLock(exception) && Stopwatch.GetTimestamp() < deadline)
+            {
+            }
+
+            await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
+            delay = TimeSpan.FromMilliseconds(Math.Min(delay.TotalMilliseconds * 2, 250));
+        }
+    }
+
+    private static bool IsTransientLock(Exception exception) => exception switch
+    {
+        UnauthorizedAccessException => true,
+        IOException { HResult: ErrorSharingViolation or ErrorLockViolation } => true,
+        _ => false,
+    };
 
     private async Task<PersistedState> RehydrateStateAsync(CancellationToken cancellationToken)
     {
