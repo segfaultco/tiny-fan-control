@@ -18,3 +18,9 @@ Each file states where the problem is, what it costs, and a proposed fix.
 | [011](011-fancurve-record-equality.md) | `FanCurve` record equality contradicts its docs | Core | Bug | Low |
 
 Line numbers refer to commit `05b0ea8`.
+
+## Verification loop
+
+[PLAN-verification-loop.md](PLAN-verification-loop.md) describes how each item's claim is measured and
+checked before it is closed: instrumentation, a hardware simulation, benchmarks, a process soak, baselines in
+`.issue/measurements/`, and `scripts/verify.ps1`. Phase 0 of that plan (baseline capture) comes before any fix.
