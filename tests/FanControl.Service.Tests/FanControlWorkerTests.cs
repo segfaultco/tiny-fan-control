@@ -14,6 +14,7 @@ public sealed class FanControlWorkerTests
 
         var worker = new BackgroundDeamon(
             app,
+            new ClientActivity(),
             NullLogger<BackgroundDeamon>.Instance);
 
         await worker.StartAsync(CancellationToken.None);
@@ -23,6 +24,36 @@ public sealed class FanControlWorkerTests
         Assert.Equal(1, app.InitCallCount);
         Assert.True(app.RefreshCallCount >= 1);
         Assert.Equal(1, app.StopCallCount);
+    }
+
+    [Fact]
+    public async Task Worker_TicksApplyCurvesOnlyWhileNoClientIsWatching()
+    {
+        var app = new FakeFanControlApp();
+        var worker = new BackgroundDeamon(app, new ClientActivity(), NullLogger<BackgroundDeamon>.Instance);
+
+        await worker.StartAsync(CancellationToken.None);
+        await Task.Delay(2300);
+        await worker.StopAsync(CancellationToken.None);
+
+        Assert.Equal(1, app.RefreshCallCount); // the full refresh right after init
+        Assert.True(app.ApplyCurvesCallCount >= 1);
+    }
+
+    [Fact]
+    public async Task Worker_TicksRefreshEverythingWhileAClientIsWatching()
+    {
+        var app = new FakeFanControlApp();
+        var activity = new ClientActivity();
+        activity.RecordRequest();
+        var worker = new BackgroundDeamon(app, activity, NullLogger<BackgroundDeamon>.Instance);
+
+        await worker.StartAsync(CancellationToken.None);
+        await Task.Delay(2300);
+        await worker.StopAsync(CancellationToken.None);
+
+        Assert.True(app.RefreshCallCount >= 2);
+        Assert.Equal(0, app.ApplyCurvesCallCount);
     }
 
     private sealed class FakeFanControlApp : IFanControlApp
@@ -70,6 +101,15 @@ public sealed class FanControlWorkerTests
         {
             cancellationToken.ThrowIfCancellationRequested();
             RefreshCallCount++;
+            return Task.CompletedTask;
+        }
+
+        public int ApplyCurvesCallCount { get; private set; }
+
+        public Task ApplyCurvesAsync(CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            ApplyCurvesCallCount++;
             return Task.CompletedTask;
         }
 

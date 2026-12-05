@@ -29,7 +29,14 @@ public interface IFanControlApp : IAsyncDisposable, IDisposable
                 CancellationToken cancellationToken = default);
 
         Task InitAsync(CancellationToken cancellationToken = default);
+        /// <summary>Refreshes every fan and sensor reading and applies the curves.</summary>
         Task RefreshAsync(CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Applies the curves only, which reads just the sensors they are bound to. For ticks when nobody is
+        /// looking at the other readings.
+        /// </summary>
+        Task ApplyCurvesAsync(CancellationToken cancellationToken = default);
         Task StopAsync(CancellationToken cancellationToken = default);
 }
 

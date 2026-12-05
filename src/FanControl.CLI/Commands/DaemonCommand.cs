@@ -36,7 +36,8 @@ public class DaemonCommand : Command
 
         while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
         {
-            await app.RefreshAsync(cancellationToken).ConfigureAwait(false);
+            // No output, so only the sensors the curves need are read.
+            await app.ApplyCurvesAsync(cancellationToken).ConfigureAwait(false);
         }
     }
 }

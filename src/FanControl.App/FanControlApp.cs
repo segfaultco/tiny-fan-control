@@ -162,6 +162,16 @@ public sealed class FanControlApp(
         await Task.WhenAll(refreshTasks).ConfigureAwait(false);
     }
 
+    public async Task ApplyCurvesAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        foreach (var curve in FanCurves)
+        {
+            await curve.ApplyAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
     public async Task StopAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();

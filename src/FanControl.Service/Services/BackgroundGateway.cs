@@ -9,12 +9,14 @@ namespace FanControl.Service;
 [System.Runtime.Versioning.SupportedOSPlatform("windows")]
 public sealed class BackgroundGateway(
    IFanControlApp app,
+   ClientActivity clientActivity,
    ILogger<BackgroundGateway> logger) : BackgroundService
 {
     public const string PipeName = "fancontrol-service";
 
     private IFanControlApp App { get; } = app ?? throw new ArgumentNullException(nameof(app));
     private ILogger<BackgroundGateway> Logger { get; } = logger ?? throw new ArgumentNullException(nameof(logger));
+    private ClientActivity ClientActivity { get; } = clientActivity ?? throw new ArgumentNullException(nameof(clientActivity));
     private StreamProtocol Protocol { get; } = new();
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -46,6 +48,7 @@ public sealed class BackgroundGateway(
 
         await pipe.WaitForConnectionAsync(cancellationToken).ConfigureAwait(false);
         var request = await Protocol.ReadAsync(pipe).ConfigureAwait(false);
+        ClientActivity.RecordRequest();
         var response = await HandleAsync(request, cancellationToken).ConfigureAwait(false);
         await Protocol.WriteAsync(pipe, response).ConfigureAwait(false);
         await pipe.FlushAsync(cancellationToken).ConfigureAwait(false);

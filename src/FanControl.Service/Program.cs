@@ -38,6 +38,7 @@ public static class Program
         builder.Services.AddSingleton<AttachFanControllerUseCase>();
         builder.Services.AddSingleton<AttachFanCurveUseCase>();
         builder.Services.AddSingleton<IFanControlApp, FanControlApp>();
+        builder.Services.AddSingleton<ClientActivity>();
 
         builder.Services.AddHostedService<BackgroundDeamon>();
         builder.Services.AddHostedService<BackgroundGateway>();

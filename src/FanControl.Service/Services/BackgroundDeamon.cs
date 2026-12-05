@@ -4,12 +4,14 @@ namespace FanControl.Service;
 
 public sealed class BackgroundDeamon(
     IFanControlApp app,
+    ClientActivity clientActivity,
     ILogger<BackgroundDeamon> logger) : BackgroundService
 {
     private const int DefaultRefreshIntervalMs = 2000;
 
     private IFanControlApp App { get; } = app ?? throw new ArgumentNullException(nameof(app));
     private ILogger<BackgroundDeamon> Logger { get; } = logger ?? throw new ArgumentNullException(nameof(logger));
+    private ClientActivity ClientActivity { get; } = clientActivity ?? throw new ArgumentNullException(nameof(clientActivity));
     private int RefreshIntervalMs { get; } = DefaultRefreshIntervalMs;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -27,7 +29,17 @@ public sealed class BackgroundDeamon(
 
             while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false))
             {
-                await App.RefreshAsync(stoppingToken).ConfigureAwait(false);
+                // Fan RPMs and unbound sensors are only shown to clients. Reading them anyway wakes hardware every
+                // tick, e.g. a sleeping laptop dGPU for each GPU temperature query. With nobody watching, read only
+                // the sensors the curves need.
+                if (ClientActivity.IsWatched)
+                {
+                    await App.RefreshAsync(stoppingToken).ConfigureAwait(false);
+                }
+                else
+                {
+                    await App.ApplyCurvesAsync(stoppingToken).ConfigureAwait(false);
+                }
             }
         }
         finally
