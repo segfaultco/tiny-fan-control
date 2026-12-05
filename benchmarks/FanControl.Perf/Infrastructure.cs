@@ -110,7 +110,7 @@ internal static class AppFactory
             new EnumerateHardwareUseCase(facade),
             new ConfigureHardwareUseCase(),
             new AttachFanControllerUseCase(),
-            new AttachFanCurveUseCase());
+            new SaveFanCurveUseCase());
     }
 
     /// <summary>A unique state file path, so a run never touches the user's real configuration.</summary>

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using FanControl.App;
+using FanControl.App.Abstractions;
 using FanControl.Core.Hardware.Providers;
 
 namespace FanControl.Perf.Scenarios;
@@ -37,7 +38,7 @@ internal sealed class IdleTickScenario : IScenario
                 return 1;
             }
 
-            await app.AttachFanCurveAsync(SimulatedProvider.FanId, sensor.Id, [(30f, 20), (90f, 100)]);
+            await app.SaveFanCurveAsync(new FanCurveDefinition(null, "Bench", sensor.Id, [SimulatedProvider.FanId], [(30f, 20), (90f, 100)]));
             await app.RefreshAsync(); // The daemon's full refresh right after init.
 
             // What the daemon calls on an unwatched tick. Builds before ApplyCurvesAsync existed refreshed everything.

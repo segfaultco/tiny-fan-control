@@ -1,3 +1,5 @@
+using FanControl.App.Abstractions;
+
 namespace FanControl.Perf.Scenarios;
 
 /// <summary>
@@ -20,7 +22,7 @@ internal sealed class UncleanExitScenario : IScenario
         {
             var app = AppFactory.Create(statePath, new SimulatedProvider(includeTemperatureSensor: true));
             await app.InitAsync();
-            await app.AttachFanCurveAsync(SimulatedProvider.FanId, SimulatedProvider.SensorId, [(30f, 20), (90f, 100)]);
+            await app.SaveFanCurveAsync(new FanCurveDefinition(null, "Bench", SimulatedProvider.SensorId, [SimulatedProvider.FanId], [(30f, 20), (90f, 100)]));
 
             // No StopAsync: the process "ends" here.
             var restarted = AppFactory.Create(statePath, new SimulatedProvider(includeTemperatureSensor: true));
