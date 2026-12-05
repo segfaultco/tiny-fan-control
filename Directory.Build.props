@@ -6,5 +6,7 @@
     <Product>Fan Control</Product>
     <Company>FanControl</Company>
     <Authors>FanControl</Authors>
+    <!-- Newest released C# for the SDK in use (C# 15 with .NET 11) rather than the TFM default. -->
+    <LangVersion>latest</LangVersion>
   </PropertyGroup>
 </Project>

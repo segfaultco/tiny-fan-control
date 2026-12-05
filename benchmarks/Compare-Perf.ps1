@@ -19,7 +19,7 @@
 
 .EXAMPLE
     # {root} is replaced by each side's checkout; -BuildApp builds the WinUI app in both first.
-    .\benchmarks\Compare-Perf.ps1 -Base origin/v2 -BuildApp -Scenario 'gui --exe {root}\src\FanControl.WinUI3\bin\x64\Release\net10.0-windows10.0.26100.0\win-x64\FanControl.WinUI3.exe --seconds 20 -- --demo'
+    .\benchmarks\Compare-Perf.ps1 -Base origin/v2 -BuildApp -Scenario 'gui --exe {root}\src\FanControl.WinUI3\bin\x64\Release\net11.0-windows10.0.26100.0\win-x64\FanControl.WinUI3.exe --seconds 20 -- --demo'
 #>
 [CmdletBinding()]
 param(

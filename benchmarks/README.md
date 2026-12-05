@@ -24,14 +24,14 @@ waking a sleeping dGPU, Defender and indexer file locks, and a busy idle window.
 
 ```powershell
 dotnet build benchmarks\FanControl.Perf -c Release
-$fcperf = 'benchmarks\FanControl.Perf\bin\Release\net10.0-windows\fcperf.exe'
+$fcperf = 'benchmarks\FanControl.Perf\bin\Release\net11.0-windows\fcperf.exe'
 
 & $fcperf ticks --count 50
 & $fcperf hw --ticks 20 --spacing-ms 300 --filter intelcpu
 & $fcperf idle-tick --ticks 5 --spacing-ms 2000
 & $fcperf persist --iterations 10 --hold-ms 300
 & $fcperf unclean-exit
-& $fcperf gui --exe src\FanControl.WinUI3\bin\x64\Release\net10.0-windows10.0.26100.0\win-x64\FanControl.WinUI3.exe --seconds 20 -- --demo
+& $fcperf gui --exe src\FanControl.WinUI3\bin\x64\Release\net11.0-windows10.0.26100.0\win-x64\FanControl.WinUI3.exe --seconds 20 -- --demo
 ```
 
 Exit codes:
@@ -56,7 +56,7 @@ into a temporary worktree, or a folder. Head defaults to this checkout.
 .\benchmarks\Compare-Perf.ps1 -Base origin/v2 -Scenario 'idle-tick --ticks 5' -Paired
 
 # GUI: {root} becomes each side's checkout; -BuildApp builds the WinUI app on both sides first.
-.\benchmarks\Compare-Perf.ps1 -Base origin/v2 -BuildApp -Scenario 'gui --exe {root}\src\FanControl.WinUI3\bin\x64\Release\net10.0-windows10.0.26100.0\win-x64\FanControl.WinUI3.exe --seconds 20 -- --demo'
+.\benchmarks\Compare-Perf.ps1 -Base origin/v2 -BuildApp -Scenario 'gui --exe {root}\src\FanControl.WinUI3\bin\x64\Release\net11.0-windows10.0.26100.0\win-x64\FanControl.WinUI3.exe --seconds 20 -- --demo'
 ```
 
 The script runs Strobe through Bun: `bunx` when it works, otherwise `mise exec bun@latest -- bunx`. Strobe

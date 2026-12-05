@@ -227,7 +227,9 @@ public sealed class FanCurveTests
 
         Assert.Equal(2, appliedSpeeds.Count);
         Assert.Equal(30d, appliedSpeeds[0], 1);
-        Assert.Equal(33.15d, appliedSpeeds[1], 1);
+        // Absolute tolerance, not decimal-place rounding: 33.15 sits on a rounding boundary, and a one-ULP
+        // float difference (e.g. the JIT fusing the multiply-add) flips it between 33.1 and 33.2.
+        Assert.Equal(33.15d, appliedSpeeds[1], 0.001);
     }
 
     [Fact]
