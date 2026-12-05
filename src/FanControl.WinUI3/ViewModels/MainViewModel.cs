@@ -82,16 +82,19 @@ public sealed partial class MainViewModel : ObservableObject
         {
             // Sensors first: new fans pick their default sensor from this list.
             SyncSensors(state.Sensors);
-            SyncFans(state.Fans);
+            SyncFans(state.Fans); // Updates each fan's live values too.
         }
-        else if (state.Connection == ConnectionStatus.Disconnected)
+        else
         {
-            // Keep the fans (and any drafts) but stop showing readings that are no longer live.
-            foreach (var sensor in Sensors) sensor.TemperatureC = null;
-            foreach (var fan in Fans) fan.MarkStale();
-        }
+            if (state.Connection == ConnectionStatus.Disconnected)
+            {
+                // Keep the fans (and any drafts) but stop showing readings that are no longer live.
+                foreach (var sensor in Sensors) sensor.TemperatureC = null;
+                foreach (var fan in Fans) fan.MarkStale();
+            }
 
-        foreach (var fan in Fans) fan.RefreshLive();
+            foreach (var fan in Fans) fan.RefreshLive();
+        }
 
         if (SelectedFan is null || !Fans.Contains(SelectedFan))
         {
