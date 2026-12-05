@@ -43,11 +43,6 @@ public sealed partial class FanDetailView : UserControl
         if (Fan is { } fan && SensorBox.SelectedItem is SensorViewModel sensor) fan.SelectedSensor = sensor;
     }
 
-    private void OnPointSelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (Fan is { } fan && PointList.SelectedItem is CurvePointViewModel point) fan.SelectedPoint = point;
-    }
-
     private void OnErrorClosed(InfoBar sender, InfoBarClosedEventArgs args)
     {
         if (Fan is { } fan) fan.ErrorMessage = null;

@@ -23,6 +23,8 @@ public sealed partial class MainWindow : WindowEx
         // Keep readings fresh while the window exists; closing it returns the app to tray-only idle.
         _polling = viewModel.Service.BeginPolling();
         Closed += (_, _) => _polling.Dispose();
+
+        DebugSnapshot.TryRun(this);
     }
 
     public MainViewModel ViewModel { get; }

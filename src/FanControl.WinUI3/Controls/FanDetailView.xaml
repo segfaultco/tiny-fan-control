@@ -9,253 +9,295 @@
     <UserControl.Resources>
         <Style x:Key="StatValueStyle" TargetType="TextBlock" BasedOn="{StaticResource SubtitleTextBlockStyle}">
             <Setter Property="HorizontalAlignment" Value="Right"/>
+            <Setter Property="FontSize" Value="18"/>
+            <Setter Property="LineHeight" Value="22"/>
         </Style>
         <Style x:Key="StatLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
             <Setter Property="HorizontalAlignment" Value="Right"/>
             <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
         </Style>
+        <Style x:Key="IconButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+            <Setter Property="Width" Value="32"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="VerticalAlignment" Value="Bottom"/>
+            <Setter Property="Padding" Value="0"/>
+        </Style>
+        <Style x:Key="CompactNumberBoxStyle" TargetType="NumberBox">
+            <Setter Property="SpinButtonPlacementMode" Value="Compact"/>
+        </Style>
     </UserControl.Resources>
 
-    <Grid x:Name="Root">
+    <Grid x:Name="Root" Padding="16,12,16,16" RowSpacing="12">
         <Grid.RowDefinitions>
-            <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <ScrollViewer>
-            <StackPanel Padding="24,20,24,24" Spacing="16">
-
-                <!-- Live readings -->
-                <Grid ColumnSpacing="28">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-
-                    <TextBlock
-                        VerticalAlignment="Bottom"
-                        Style="{StaticResource TitleTextBlockStyle}"
-                        Text="{x:Bind Fan.Name, Mode=OneWay}"
-                        TextWrapping="Wrap"/>
-                    <StackPanel Grid.Column="1" Visibility="{x:Bind Fan.CurveEnabled, Mode=OneWay}">
-                        <TextBlock Style="{StaticResource StatValueStyle}" Text="{x:Bind Fan.SensorTemperatureText, Mode=OneWay}"/>
-                        <TextBlock Style="{StaticResource StatLabelStyle}" Text="{x:Bind Fan.SensorName, Mode=OneWay}"/>
-                    </StackPanel>
-                    <StackPanel Grid.Column="2" Visibility="{x:Bind Fan.IsControllable, Mode=OneWay}">
-                        <TextBlock Style="{StaticResource StatValueStyle}" Text="{x:Bind Fan.TargetText, Mode=OneWay}"/>
-                        <TextBlock Style="{StaticResource StatLabelStyle}" Text="Target"/>
-                    </StackPanel>
-                    <StackPanel Grid.Column="3">
-                        <TextBlock Style="{StaticResource StatValueStyle}" Text="{x:Bind Fan.RpmText, Mode=OneWay}"/>
-                        <TextBlock Style="{StaticResource StatLabelStyle}" Text="Speed"/>
-                    </StackPanel>
-                </Grid>
-
-                <InfoBar
-                    IsClosable="False"
-                    IsOpen="{x:Bind Fan.IsReadOnly, Mode=OneWay}"
-                    Visibility="{x:Bind Fan.IsReadOnly, Mode=OneWay}"
-                    Message="No speed controller is paired with this fan, so Fan Control can show its speed but can't change it."
-                    Severity="Informational"
-                    Title="Monitor only"/>
-
-                <InfoBar
-                    Closed="OnErrorClosed"
-                    IsOpen="{x:Bind Fan.HasError, Mode=OneWay}"
-                    Visibility="{x:Bind Fan.HasError, Mode=OneWay}"
-                    Message="{x:Bind Fan.ErrorMessage, Mode=OneWay}"
-                    Severity="Error"
-                    Title="Couldn't apply changes"/>
-
-                <StackPanel Spacing="16" Visibility="{x:Bind Fan.IsControllable, Mode=OneWay}">
-                    <ToggleSwitch
-                        Header="Control this fan with a curve"
-                        IsOn="{x:Bind Fan.CurveEnabled, Mode=TwoWay}"
-                        OffContent="Off"
-                        OnContent="On"/>
-
-                    <TextBlock
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        Text="Fan Control isn't changing this fan's speed. When a curve is turned off, the fan keeps the last speed it was set to."
-                        TextWrapping="Wrap"
-                        Visibility="{x:Bind Fan.IsCurveDisabled, Mode=OneWay}"/>
-
-                    <StackPanel Spacing="12" Visibility="{x:Bind Fan.CurveEnabled, Mode=OneWay}">
-                        <Grid ColumnSpacing="8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-
-                            <TextBlock VerticalAlignment="Center" Text="Follows"/>
-                            <ComboBox
-                                x:Name="SensorBox"
-                                Grid.Column="1"
-                                MinWidth="260"
-                                AutomationProperties.Name="Temperature sensor"
-                                ItemsSource="{x:Bind Fan.Sensors, Mode=OneWay}"
-                                PlaceholderText="Choose a sensor"
-                                SelectedItem="{x:Bind Fan.SelectedSensor, Mode=OneWay}"
-                                SelectionChanged="OnSensorSelectionChanged">
-                                <ComboBox.ItemTemplate>
-                                    <DataTemplate x:DataType="vm:SensorViewModel">
-                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                            <TextBlock Text="{x:Bind Name, Mode=OneWay}"/>
-                                            <TextBlock
-                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                Text="{x:Bind TemperatureText, Mode=OneWay}"/>
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </ComboBox.ItemTemplate>
-                            </ComboBox>
-                            <DropDownButton Grid.Column="2" Content="Presets">
-                                <DropDownButton.Flyout>
-                                    <MenuFlyout x:Name="PresetsMenu" Placement="BottomEdgeAlignedRight"/>
-                                </DropDownButton.Flyout>
-                            </DropDownButton>
-                        </Grid>
-
-                        <controls:CurveChart Height="240" Fan="{x:Bind Fan, Mode=OneWay}"/>
-
-                        <TextBlock
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            Style="{StaticResource CaptionTextBlockStyle}"
-                            Text="Drag a point to move it. Double-click the chart to add one."/>
-
-                        <ListView
-                            x:Name="PointList"
-                            AutomationProperties.Name="Curve points"
-                            ItemsSource="{x:Bind Fan.Points, Mode=OneWay}"
-                            ScrollViewer.HorizontalScrollBarVisibility="Auto"
-                            ScrollViewer.HorizontalScrollMode="Enabled"
-                            ScrollViewer.VerticalScrollMode="Disabled"
-                            SelectedItem="{x:Bind Fan.SelectedPoint, Mode=OneWay}"
-                            SelectionChanged="OnPointSelectionChanged"
-                            SelectionMode="Single">
-                            <ListView.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <ItemsStackPanel Orientation="Horizontal"/>
-                                </ItemsPanelTemplate>
-                            </ListView.ItemsPanel>
-                            <ListView.ItemTemplate>
-                                <DataTemplate x:DataType="vm:CurvePointViewModel">
-                                    <TextBlock Text="{x:Bind Label, Mode=OneWay}"/>
-                                </DataTemplate>
-                            </ListView.ItemTemplate>
-                        </ListView>
-
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <NumberBox
-                                Width="150"
-                                Header="Temperature (°C)"
-                                IsEnabled="{x:Bind Fan.HasSelectedPoint, Mode=OneWay}"
-                                Maximum="100"
-                                Minimum="0"
-                                SmallChange="1"
-                                SpinButtonPlacementMode="Compact"
-                                Value="{x:Bind Fan.SelectedPointTemperature, Mode=TwoWay}"/>
-                            <NumberBox
-                                Width="150"
-                                Header="Fan speed (%)"
-                                IsEnabled="{x:Bind Fan.HasSelectedPoint, Mode=OneWay}"
-                                Maximum="100"
-                                Minimum="0"
-                                SmallChange="1"
-                                SpinButtonPlacementMode="Compact"
-                                Value="{x:Bind Fan.SelectedPointPercentage, Mode=TwoWay}"/>
-                            <Button
-                                VerticalAlignment="Bottom"
-                                AutomationProperties.Name="Remove point"
-                                Command="{x:Bind Fan.RemovePointCommand, Mode=OneWay}"
-                                ToolTipService.ToolTip="Remove point">
-                                <SymbolIcon Symbol="Delete"/>
-                            </Button>
-                            <Button
-                                VerticalAlignment="Bottom"
-                                AutomationProperties.Name="Add point"
-                                Command="{x:Bind Fan.AddPointCommand, Mode=OneWay}">
-                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <SymbolIcon Symbol="Add"/>
-                                    <TextBlock Text="Add point"/>
-                                </StackPanel>
-                            </Button>
-                        </StackPanel>
-
-                        <Expander
-                            HorizontalAlignment="Stretch"
-                            HorizontalContentAlignment="Stretch"
-                            Header="Advanced">
-                            <StackPanel Spacing="12">
-                                <!-- Descriptions are TextBlocks so they wrap instead of being cut off. -->
-                                <NumberBox
-                                    MaxWidth="420"
-                                    HorizontalAlignment="Left"
-                                    Header="Hysteresis (°C)"
-                                    LargeChange="1"
-                                    Maximum="20"
-                                    Minimum="0"
-                                    SmallChange="0.5"
-                                    SpinButtonPlacementMode="Compact"
-                                    Value="{x:Bind Fan.HysteresisC, Mode=TwoWay}">
-                                    <NumberBox.Description>
-                                        <TextBlock
-                                            Text="Ignore temperature changes smaller than this, so the fan doesn't keep speeding up and slowing down."
-                                            TextWrapping="Wrap"/>
-                                    </NumberBox.Description>
-                                </NumberBox>
-                                <NumberBox
-                                    MaxWidth="420"
-                                    HorizontalAlignment="Left"
-                                    Header="Sensor read interval (ms)"
-                                    LargeChange="1000"
-                                    Maximum="60000"
-                                    Minimum="100"
-                                    SmallChange="250"
-                                    SpinButtonPlacementMode="Compact"
-                                    Value="{x:Bind Fan.ProbeIntervalMs, Mode=TwoWay}">
-                                    <NumberBox.Description>
-                                        <TextBlock Text="How often the service reads the sensor for this curve." TextWrapping="Wrap"/>
-                                    </NumberBox.Description>
-                                </NumberBox>
-                            </StackPanel>
-                        </Expander>
-                    </StackPanel>
-                </StackPanel>
-            </StackPanel>
-        </ScrollViewer>
-
-        <!-- Only shown while the draft differs from what the service runs. -->
-        <Border
-            Grid.Row="1"
-            Padding="24,12"
-            Background="{ThemeResource SystemFillColorCautionBackgroundBrush}"
-            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-            BorderThickness="0,1,0,0"
-            Visibility="{x:Bind Fan.IsDirty, Mode=OneWay}">
-            <Grid ColumnSpacing="8">
+        <StackPanel Spacing="12">
+            <!-- Name and live readings -->
+            <Grid ColumnSpacing="24">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <FontIcon
+                <TextBlock
                     VerticalAlignment="Center"
-                    FontSize="16"
-                    Foreground="{ThemeResource SystemFillColorCautionBrush}"
-                    Glyph="&#xE7BA;"/>
-                <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="Unsaved changes"/>
-                <Button Grid.Column="2" Command="{x:Bind Fan.RevertCommand, Mode=OneWay}" Content="Revert"/>
-                <Button
-                    Grid.Column="3"
-                    Command="{x:Bind Fan.ApplyCommand, Mode=OneWay}"
-                    Content="Apply"
-                    Style="{StaticResource AccentButtonStyle}"/>
+                    Style="{StaticResource SubtitleTextBlockStyle}"
+                    Text="{x:Bind Fan.Name, Mode=OneWay}"
+                    TextTrimming="CharacterEllipsis"/>
+                <StackPanel Grid.Column="1" Visibility="{x:Bind Fan.CurveEnabled, Mode=OneWay}">
+                    <TextBlock Style="{StaticResource StatValueStyle}" Text="{x:Bind Fan.SensorTemperatureText, Mode=OneWay}"/>
+                    <TextBlock
+                        MaxWidth="160"
+                        Style="{StaticResource StatLabelStyle}"
+                        Text="{x:Bind Fan.SensorName, Mode=OneWay}"
+                        TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2" Visibility="{x:Bind Fan.IsControllable, Mode=OneWay}">
+                    <TextBlock Style="{StaticResource StatValueStyle}" Text="{x:Bind Fan.TargetText, Mode=OneWay}"/>
+                    <TextBlock Style="{StaticResource StatLabelStyle}" Text="Target"/>
+                </StackPanel>
+                <StackPanel Grid.Column="3">
+                    <TextBlock Style="{StaticResource StatValueStyle}" Text="{x:Bind Fan.RpmText, Mode=OneWay}"/>
+                    <TextBlock Style="{StaticResource StatLabelStyle}" Text="Speed"/>
+                </StackPanel>
             </Grid>
-        </Border>
+
+            <!-- Curve on/off, what it follows, and committing the draft -->
+            <Grid ColumnSpacing="16" Visibility="{x:Bind Fan.IsControllable, Mode=OneWay}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- The sensor box takes the free width up to a cap; Presets stays next to it. -->
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*" MaxWidth="300"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <ToggleSwitch
+                        MinWidth="0"
+                        VerticalAlignment="Center"
+                        AutomationProperties.Name="Control this fan with a curve"
+                        IsOn="{x:Bind Fan.CurveEnabled, Mode=TwoWay}"
+                        OffContent="Curve"
+                        OnContent="Curve"
+                        ToolTipService.ToolTip="Control this fan with a curve"/>
+                    <ComboBox
+                        x:Name="SensorBox"
+                        Grid.Column="1"
+                        HorizontalAlignment="Stretch"
+                        VerticalAlignment="Center"
+                        AutomationProperties.Name="Temperature sensor"
+                        IsEnabled="{x:Bind Fan.CurveEnabled, Mode=OneWay}"
+                        ItemsSource="{x:Bind Fan.Sensors, Mode=OneWay}"
+                        PlaceholderText="Choose a sensor"
+                        SelectedItem="{x:Bind Fan.SelectedSensor, Mode=OneWay}"
+                        SelectionChanged="OnSensorSelectionChanged"
+                        ToolTipService.ToolTip="Temperature sensor the curve follows">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:SensorViewModel">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <TextBlock Text="{x:Bind Name, Mode=OneWay}"/>
+                                    <TextBlock
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Text="{x:Bind TemperatureText, Mode=OneWay}"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <DropDownButton Grid.Column="2" VerticalAlignment="Center" Content="Presets">
+                        <DropDownButton.Flyout>
+                            <MenuFlyout x:Name="PresetsMenu" Placement="BottomEdgeAlignedRight"/>
+                        </DropDownButton.Flyout>
+                    </DropDownButton>
+                </Grid>
+
+                <!-- Apply and Revert stay in place and enable while the draft differs from what the service runs. -->
+                <StackPanel
+                    Grid.Column="1"
+                    VerticalAlignment="Center"
+                    Orientation="Horizontal"
+                    Spacing="8">
+                    <StackPanel
+                        Margin="0,0,4,0"
+                        VerticalAlignment="Center"
+                        Orientation="Horizontal"
+                        Spacing="6"
+                        ToolTipService.ToolTip="Changes aren't running until you apply them"
+                        Visibility="{x:Bind Fan.IsDirty, Mode=OneWay}">
+                        <Ellipse
+                            Width="6"
+                            Height="6"
+                            VerticalAlignment="Center"
+                            Fill="{ThemeResource SystemFillColorCautionBrush}"/>
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Style="{StaticResource CaptionTextBlockStyle}"
+                            Text="Unsaved"/>
+                    </StackPanel>
+                    <Button
+                        Command="{x:Bind Fan.RevertCommand, Mode=OneWay}"
+                        Content="Revert"
+                        IsEnabled="{x:Bind Fan.IsDirty, Mode=OneWay}"/>
+                    <Button
+                        Command="{x:Bind Fan.ApplyCommand, Mode=OneWay}"
+                        Content="Apply"
+                        Style="{StaticResource AccentButtonStyle}"/>
+                </StackPanel>
+            </Grid>
+
+            <InfoBar
+                IsClosable="False"
+                IsOpen="{x:Bind Fan.IsReadOnly, Mode=OneWay}"
+                Visibility="{x:Bind Fan.IsReadOnly, Mode=OneWay}"
+                Message="No speed controller is paired with this fan, so its speed is shown but can't be changed."
+                Severity="Informational"
+                Title="Monitor only"/>
+
+            <InfoBar
+                Closed="OnErrorClosed"
+                IsOpen="{x:Bind Fan.HasError, Mode=OneWay}"
+                Visibility="{x:Bind Fan.HasError, Mode=OneWay}"
+                Message="{x:Bind Fan.ErrorMessage, Mode=OneWay}"
+                Severity="Error"
+                Title="Couldn't apply changes"/>
+        </StackPanel>
+
+        <!-- Curve editor: the chart takes the full width; exact values sit in one row beneath it.
+             All of it is disabled while the curve is off; the chart fades itself. -->
+        <ContentControl
+            Grid.Row="1"
+            HorizontalContentAlignment="Stretch"
+            VerticalContentAlignment="Stretch"
+            IsEnabled="{x:Bind Fan.CurveEnabled, Mode=OneWay}"
+            IsTabStop="False"
+            Visibility="{x:Bind Fan.IsControllable, Mode=OneWay}">
+            <Grid RowSpacing="8">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <controls:CurveChart
+                    MinHeight="140"
+                    Fan="{x:Bind Fan, Mode=OneWay}"/>
+                <Border
+                    MaxWidth="320"
+                    Padding="16,12"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Background="{ThemeResource SolidBackgroundFillColorTertiaryBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="{StaticResource ControlCornerRadius}"
+                    Visibility="{x:Bind Fan.IsCurveDisabled, Mode=OneWay}">
+                    <StackPanel Spacing="4">
+                        <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Curve off"/>
+                        <TextBlock
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Style="{StaticResource CaptionTextBlockStyle}"
+                            Text="Fan Control isn't changing this fan's speed. It keeps the last speed it was set to."
+                            TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
+
+                <TextBlock
+                    Grid.Row="1"
+                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Text="Click a point to select it, drag to move it. Double-click the chart to add one."
+                    TextTrimming="CharacterEllipsis"
+                    TextWrapping="NoWrap"
+                    Visibility="{x:Bind Fan.CurveEnabled, Mode=OneWay}"/>
+
+                <Grid
+                    Grid.Row="2"
+                    Padding="0,12,0,0"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="0,1,0,0"
+                    ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Points are picked and moved on the chart; these boxes give exact values for the selected one. -->
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <NumberBox
+                            Width="96"
+                            AutomationProperties.Name="Selected point temperature (°C)"
+                            Header="Point °C"
+                            IsEnabled="{x:Bind Fan.HasSelectedPoint, Mode=OneWay}"
+                            Maximum="100"
+                            Minimum="0"
+                            SmallChange="1"
+                            Style="{StaticResource CompactNumberBoxStyle}"
+                            Value="{x:Bind Fan.SelectedPointTemperature, Mode=TwoWay}"/>
+                        <NumberBox
+                            Width="96"
+                            AutomationProperties.Name="Selected point fan speed (%)"
+                            Header="Point speed %"
+                            IsEnabled="{x:Bind Fan.HasSelectedPoint, Mode=OneWay}"
+                            Maximum="100"
+                            Minimum="0"
+                            SmallChange="1"
+                            Style="{StaticResource CompactNumberBoxStyle}"
+                            Value="{x:Bind Fan.SelectedPointPercentage, Mode=TwoWay}"/>
+                        <Button
+                            AutomationProperties.Name="Add point"
+                            Command="{x:Bind Fan.AddPointCommand, Mode=OneWay}"
+                            Style="{StaticResource IconButtonStyle}"
+                            ToolTipService.ToolTip="Add point">
+                            <FontIcon FontSize="12" Glyph="&#xE710;"/>
+                        </Button>
+                        <Button
+                            AutomationProperties.Name="Remove point"
+                            Command="{x:Bind Fan.RemovePointCommand, Mode=OneWay}"
+                            Style="{StaticResource IconButtonStyle}"
+                            ToolTipService.ToolTip="Remove selected point">
+                            <FontIcon FontSize="12" Glyph="&#xE74D;"/>
+                        </Button>
+                    </StackPanel>
+
+                    <StackPanel
+                        Grid.Column="1"
+                        HorizontalAlignment="Right"
+                        Orientation="Horizontal"
+                        Spacing="8">
+                        <NumberBox
+                            Width="104"
+                            AutomationProperties.HelpText="Ignore temperature changes smaller than this, so the fan doesn't keep speeding up and slowing down."
+                            Header="Hysteresis °C"
+                            LargeChange="1"
+                            Maximum="20"
+                            Minimum="0"
+                            SmallChange="0.5"
+                            Style="{StaticResource CompactNumberBoxStyle}"
+                            ToolTipService.ToolTip="Ignore temperature changes smaller than this, so the fan doesn't keep speeding up and slowing down."
+                            Value="{x:Bind Fan.HysteresisC, Mode=TwoWay}"/>
+                        <NumberBox
+                            Width="112"
+                            AutomationProperties.HelpText="How often the service reads the sensor for this curve."
+                            Header="Read every ms"
+                            LargeChange="1000"
+                            Maximum="60000"
+                            Minimum="100"
+                            SmallChange="250"
+                            Style="{StaticResource CompactNumberBoxStyle}"
+                            ToolTipService.ToolTip="How often the service reads the sensor for this curve."
+                            Value="{x:Bind Fan.ProbeIntervalMs, Mode=TwoWay}"/>
+                    </StackPanel>
+                </Grid>
+            </Grid>
+        </ContentControl>
     </Grid>
 </UserControl>

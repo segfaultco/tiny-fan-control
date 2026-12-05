@@ -26,6 +26,7 @@ public partial class App : Application
     public App()
     {
         InitializeComponent();
+        DebugSnapshot.ApplyTheme(this);
         DispatcherShutdownMode = DispatcherShutdownMode.OnExplicitShutdown;
         Instance = this;
         UiDispatcher = DispatcherQueue.GetForCurrentThread();

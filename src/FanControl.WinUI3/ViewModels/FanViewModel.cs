@@ -403,7 +403,8 @@ public sealed partial class FanViewModel : ObservableObject
 
     private void OnPointPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(CurvePointViewModel.Label)) return;
+        // Only the values matter; the display strings derived from them follow.
+        if (e.PropertyName is not (nameof(CurvePointViewModel.TemperatureC) or nameof(CurvePointViewModel.Percentage))) return;
 
         // A neighbour moving changes how far the selected point may go, so refresh it for any point.
         NotifySelectedPoint();
@@ -423,5 +424,6 @@ public sealed partial class FanViewModel : ObservableObject
         return min <= max ? (min, max) : (Points[index].TemperatureC, Points[index].TemperatureC);
     }
 
-    private CurvePoint[] DraftPoints() => Points.Select(point => point.ToModel()).ToArray();
+    /// <summary>The drafted points as the service will receive them.</summary>
+    internal CurvePoint[] DraftPoints() => Points.Select(point => point.ToModel()).ToArray();
 }
