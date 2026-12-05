@@ -30,7 +30,7 @@ public sealed class ConfigureHardwareUseCaseTests
 
         var output = await useCase.ExecuteAsync(new ConfigureHardwareInput(
                         [gpuFan, sysFan, cpuFan],
-                        [gpuController, sysController, cpuController]));
+                        [gpuController, sysController, cpuController]), TestContext.Current.CancellationToken);
 
         var configuredGpuFan = Assert.Single(output.Fans, fan => fan.Id == "/gpu/fan/1");
         var configuredSysFan = Assert.Single(output.Fans, fan => fan.Id == "/sys/fan/2");
@@ -58,7 +58,7 @@ public sealed class ConfigureHardwareUseCaseTests
 
         var output = await useCase.ExecuteAsync(new ConfigureHardwareInput(
             [fan],
-            [inferredController, assignedController]));
+            [inferredController, assignedController]), TestContext.Current.CancellationToken);
 
         var configuredFan = Assert.Single(output.Fans);
         Assert.Equal("/other/control/9", configuredFan.FanController?.Id);

@@ -28,7 +28,7 @@ public sealed class AttachFanControllerUseCaseTests
                 "FAN-2",
                 "CONTROL-A",
                 [fan1, fan2, fan3],
-                [controllerA, controllerB]));
+                [controllerA, controllerB]), TestContext.Current.CancellationToken);
 
         var reboundFan1 = Assert.Single(output.Fans, fan => fan.Id == "fan-1");
         var reboundFan2 = Assert.Single(output.Fans, fan => fan.Id == "fan-2");
@@ -53,7 +53,7 @@ public sealed class AttachFanControllerUseCaseTests
                 "missing-fan",
                 "control-a",
                 [new FanDevice("fan-1")],
-                [controller])));
+                [controller]), TestContext.Current.CancellationToken));
 
         Assert.Contains("was not found", exception.Message, StringComparison.OrdinalIgnoreCase);
     }
@@ -76,7 +76,7 @@ public sealed class AttachFanControllerUseCaseTests
                 fanId,
                 controllerId,
                 [fan],
-                [controller])));
+                [controller]), TestContext.Current.CancellationToken));
 
         Assert.Equal(parameterName, exception.ParamName);
     }

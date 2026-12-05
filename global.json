@@ -1,0 +1,8 @@
+{
+  "sdk": {
+    "paths": [ "$host$", "D:/tools/dotnet" ]
+  },
+  "test": {
+    "runner": "Microsoft.Testing.Platform"
+  }
+}

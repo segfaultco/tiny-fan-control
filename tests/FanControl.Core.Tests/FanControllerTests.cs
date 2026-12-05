@@ -31,7 +31,7 @@ public sealed class FanControllerTests
             UpdateSpeedHandler = (_, _) => Task.CompletedTask
         };
 
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => controller.UpdateSpeed(speed));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => controller.UpdateSpeed(speed, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -62,6 +62,6 @@ public sealed class FanControllerTests
     {
         var controller = new FanController("control-1");
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => controller.UpdateSpeed(30f));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => controller.UpdateSpeed(30f, TestContext.Current.CancellationToken));
     }
 }

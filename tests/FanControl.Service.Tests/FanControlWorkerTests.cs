@@ -18,7 +18,7 @@ public sealed class FanControlWorkerTests
             NullLogger<BackgroundDeamon>.Instance);
 
         await worker.StartAsync(CancellationToken.None);
-        await Task.Delay(50);
+        await Task.Delay(50, TestContext.Current.CancellationToken);
         await worker.StopAsync(CancellationToken.None);
 
         Assert.Equal(1, app.InitCallCount);
@@ -33,7 +33,7 @@ public sealed class FanControlWorkerTests
         var worker = new BackgroundDeamon(app, new ClientActivity(), NullLogger<BackgroundDeamon>.Instance);
 
         await worker.StartAsync(CancellationToken.None);
-        await Task.Delay(2300);
+        await Task.Delay(2300, TestContext.Current.CancellationToken);
         await worker.StopAsync(CancellationToken.None);
 
         Assert.Equal(1, app.RefreshCallCount); // the full refresh right after init
@@ -49,7 +49,7 @@ public sealed class FanControlWorkerTests
         var worker = new BackgroundDeamon(app, activity, NullLogger<BackgroundDeamon>.Instance);
 
         await worker.StartAsync(CancellationToken.None);
-        await Task.Delay(2300);
+        await Task.Delay(2300, TestContext.Current.CancellationToken);
         await worker.StopAsync(CancellationToken.None);
 
         Assert.True(app.RefreshCallCount >= 2);

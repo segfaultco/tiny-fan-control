@@ -26,12 +26,13 @@ public sealed class FanControlAppPersisterTests
                 [(20f, 30)],
                 FanCurve.DefaultTemperatureHysteresisC);
 
-            await persister.PersistAsync([persistedFan], [sensor], [fanCurve]);
+            await persister.PersistAsync([persistedFan], [sensor], [fanCurve], TestContext.Current.CancellationToken);
 
             var rehydrated = await persister.RehydrateAsync(
                 [new FanDevice("/gpu/fan/1")],
                 [controller],
-                [sensor]);
+                [sensor],
+                TestContext.Current.CancellationToken);
 
             var restoredFan = Assert.Single(rehydrated.Fans);
             Assert.Equal("/gpu/control/1", restoredFan.FanController?.Id);
@@ -66,12 +67,13 @@ public sealed class FanControlAppPersisterTests
                 [(20f, 30)],
                 FanCurve.DefaultTemperatureHysteresisC);
 
-            await persister.PersistAsync([persistedFan], [sensor], [fanCurve]);
+            await persister.PersistAsync([persistedFan], [sensor], [fanCurve], TestContext.Current.CancellationToken);
 
             var rehydrated = await persister.RehydrateAsync(
                 [new FanDevice("/gpu/fan/1")],
                 [controller],
-                []);
+                [],
+                TestContext.Current.CancellationToken);
 
             var restoredFan = Assert.Single(rehydrated.Fans);
             Assert.Equal("/gpu/control/1", restoredFan.FanController?.Id);
@@ -93,15 +95,15 @@ public sealed class FanControlAppPersisterTests
             var persister = new FanControlAppPersister(stateFilePath);
             var fan = new FanDevice("/gpu/fan/1") { FanController = new FanController("/gpu/control/1") };
             var sensor = new TemperatureSensor("sensor-gpu");
-            await persister.PersistAsync([fan], [sensor], []);
+            await persister.PersistAsync([fan], [sensor], [], TestContext.Current.CancellationToken);
 
             // Like Defender or the Search indexer: open for read, without FILE_SHARE_DELETE, for a moment.
             var holder = new FileStream(stateFilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            _ = Task.Delay(300).ContinueWith(_ => holder.Dispose());
+            _ = Task.Delay(300, TestContext.Current.CancellationToken).ContinueWith(_ => holder.Dispose(), TestContext.Current.CancellationToken);
 
-            await persister.PersistAsync([fan], [sensor], [new FanCurve(fan, sensor, [(20f, 30)])]);
+            await persister.PersistAsync([fan], [sensor], [new FanCurve(fan, sensor, [(20f, 30)])], TestContext.Current.CancellationToken);
 
-            var rehydrated = await persister.RehydrateAsync([fan], [fan.FanController!], [sensor]);
+            var rehydrated = await persister.RehydrateAsync([fan], [fan.FanController!], [sensor], TestContext.Current.CancellationToken);
             Assert.Single(rehydrated.FanCurves);
         }
         finally
@@ -125,12 +127,13 @@ public sealed class FanControlAppPersisterTests
             var sensor = new TemperatureSensor("sensor-cpu");
             var curve = new FanCurve("Case fans", sensor, [fan1, fan2], [(30f, 25), (70f, 90)], 2f, 1500);
 
-            await persister.PersistAsync([fan1, fan2], [sensor], [curve]);
+            await persister.PersistAsync([fan1, fan2], [sensor], [curve], TestContext.Current.CancellationToken);
 
             var rehydrated = await persister.RehydrateAsync(
                 [new FanDevice("fan-1"), new FanDevice("fan-2")],
                 [controller1, controller2],
-                [sensor]);
+                [sensor],
+                TestContext.Current.CancellationToken);
 
             var restored = Assert.Single(rehydrated.FanCurves);
             Assert.Equal(curve.Id, restored.Id);
@@ -161,7 +164,7 @@ public sealed class FanControlAppPersisterTests
                   ],
                   "fanControllerMappings": [ { "fanId": "fan-1", "controllerId": "control-1" } ]
                 }
-                """);
+                """, TestContext.Current.CancellationToken);
 
             var persister = new FanControlAppPersister(stateFilePath);
             var controller = new FanController("control-1") { UpdateSpeedHandler = (_, _) => Task.CompletedTask };
@@ -169,7 +172,8 @@ public sealed class FanControlAppPersisterTests
             var rehydrated = await persister.RehydrateAsync(
                 [new FanDevice("fan-1") { Name = "Chassis Fan #1" }],
                 [controller],
-                [new TemperatureSensor("sensor-cpu")]);
+                [new TemperatureSensor("sensor-cpu")],
+                TestContext.Current.CancellationToken);
 
             var migrated = Assert.Single(rehydrated.FanCurves);
             Assert.Equal("Chassis Fan #1", migrated.Name);

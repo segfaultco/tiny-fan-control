@@ -47,7 +47,7 @@ public sealed class FanDeviceTests
     {
         var fan = new FanDevice("fan-1");
 
-        await fan.Refresh();
+        await fan.Refresh(TestContext.Current.CancellationToken);
 
         Assert.Null(fan.CurrentSpeed);
     }
@@ -78,7 +78,7 @@ public sealed class FanDeviceTests
     {
         var fan = new FanDevice("fan-1");
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => fan.UpdateSpeed(40f));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => fan.UpdateSpeed(40f, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -95,7 +95,7 @@ public sealed class FanDeviceTests
             }
         };
 
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => fan.UpdateSpeed(speed));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => fan.UpdateSpeed(speed, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -110,7 +110,7 @@ public sealed class FanDeviceTests
             }
         };
 
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => fan.UpdateSpeed(24.9f));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => fan.UpdateSpeed(24.9f, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -125,7 +125,7 @@ public sealed class FanDeviceTests
             }
         };
 
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => fan.UpdateSpeed(75.1f));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => fan.UpdateSpeed(75.1f, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -145,8 +145,8 @@ public sealed class FanDeviceTests
             }
         };
 
-        await fan.Refresh();
-        await fan.UpdateSpeed(50f);
+        await fan.Refresh(TestContext.Current.CancellationToken);
+        await fan.UpdateSpeed(50f, TestContext.Current.CancellationToken);
 
         Assert.Equal(0, updateCalls);
     }

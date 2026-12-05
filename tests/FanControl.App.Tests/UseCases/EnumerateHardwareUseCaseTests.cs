@@ -32,7 +32,7 @@ public sealed class EnumerateHardwareUseCaseTests
 
         var useCase = new EnumerateHardwareUseCase(facade);
 
-        var output = await useCase.ExecuteAsync(new EnumerateHardwareInput());
+        var output = await useCase.ExecuteAsync(new EnumerateHardwareInput(), TestContext.Current.CancellationToken);
 
         Assert.Single(output.Fans);
         Assert.Single(output.FanControllers);

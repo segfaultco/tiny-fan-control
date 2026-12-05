@@ -125,7 +125,7 @@ public sealed class FanCurveTests
                     sensor,
                      [(20f, 30), (50f, 75)]);
 
-        await curve.ApplyAsync();
+        await curve.ApplyAsync(TestContext.Current.CancellationToken);
 
         Assert.NotNull(appliedSpeed);
         Assert.Equal(expectedSpeed, appliedSpeed.Value, 1);
@@ -148,7 +148,7 @@ public sealed class FanCurveTests
                     sensor,
                      [(20f, 30), (50f, 75)]);
 
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => curve.ApplyAsync());
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => curve.ApplyAsync(TestContext.Current.CancellationToken));
 
         Assert.Contains("unavailable", exception.Message, StringComparison.OrdinalIgnoreCase);
     }
@@ -179,7 +179,7 @@ public sealed class FanCurveTests
                     sensor,
                      [(42f, 61)]);
 
-        await curve.ApplyAsync();
+        await curve.ApplyAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(61d, appliedSpeed);
     }
@@ -213,17 +213,17 @@ public sealed class FanCurveTests
                      temperatureHysteresisC: 2f,
                      probeIntervalMs: 1);
 
-        await curve.ApplyAsync();
+        await curve.ApplyAsync(TestContext.Current.CancellationToken);
 
         nextTemperature = 21.5f;
-        await Task.Delay(5);
-        await sensor.Refresh();
-        await curve.ApplyAsync();
+        await Task.Delay(5, TestContext.Current.CancellationToken);
+        await sensor.Refresh(TestContext.Current.CancellationToken);
+        await curve.ApplyAsync(TestContext.Current.CancellationToken);
 
         nextTemperature = 22.1f;
-        await Task.Delay(5);
-        await sensor.Refresh();
-        await curve.ApplyAsync();
+        await Task.Delay(5, TestContext.Current.CancellationToken);
+        await sensor.Refresh(TestContext.Current.CancellationToken);
+        await curve.ApplyAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(2, appliedSpeeds.Count);
         Assert.Equal(30d, appliedSpeeds[0], 1);
@@ -264,8 +264,8 @@ public sealed class FanCurveTests
                     sensor,
                      [(20f, 30), (50f, 75)]);
 
-        await curve.ApplyAsync();
-        await curve.ApplyAsync();
+        await curve.ApplyAsync(TestContext.Current.CancellationToken);
+        await curve.ApplyAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(1, refreshCount);
         Assert.Equal(1, appliedCount);
@@ -300,11 +300,11 @@ public sealed class FanCurveTests
                     [(20f, 30), (40f, 30), (60f, 80)],
                     temperatureHysteresisC: 1f);
 
-        await curve.ApplyAsync();
+        await curve.ApplyAsync(TestContext.Current.CancellationToken);
 
         nextTemperature = 33f;
-        await Task.Delay(5);
-        await curve.ApplyAsync();
+        await Task.Delay(5, TestContext.Current.CancellationToken);
+        await curve.ApplyAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(1, appliedCount);
     }
@@ -350,12 +350,12 @@ public sealed class FanCurveTests
                     sharedSensor,
                     [(20f, 25), (50f, 70)]);
 
-        await curve1.ApplyAsync();
-        await curve2.ApplyAsync();
+        await curve1.ApplyAsync(TestContext.Current.CancellationToken);
+        await curve2.ApplyAsync(TestContext.Current.CancellationToken);
 
         nextTemperature = 40f;
-        await curve1.ApplyAsync();
-        await curve2.ApplyAsync();
+        await curve1.ApplyAsync(TestContext.Current.CancellationToken);
+        await curve2.ApplyAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(1, sensorRefreshCount);
     }
@@ -384,12 +384,12 @@ public sealed class FanCurveTests
         };
         var curve = new FanCurve(fan, sensor, [(0f, 0), (1000f, 100)], 0f, periodMs);
 
-        await curve.ApplyAsync();
+        await curve.ApplyAsync(TestContext.Current.CancellationToken);
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(periodMs));
         for (var tick = 0; tick < 8; tick++)
         {
-            await timer.WaitForNextTickAsync();
-            await curve.ApplyAsync();
+            await timer.WaitForNextTickAsync(TestContext.Current.CancellationToken);
+            await curve.ApplyAsync(TestContext.Current.CancellationToken);
         }
 
         // A thread-pool stall under parallel test load can deliver a late tick and then an on-time one back to
@@ -417,7 +417,7 @@ public sealed class FanCurveTests
         var sensor = new TemperatureSensor("sensor-1") { RefreshHandler = _ => ValueTask.FromResult(50f) };
         var curve = new FanCurve("Case", sensor, [Fan("fan-1", false), Fan("fan-2", true), Fan("fan-3", false)], [(20f, 30), (60f, 90)]);
 
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => curve.ApplyAsync());
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => curve.ApplyAsync(TestContext.Current.CancellationToken));
 
         Assert.Contains("fan-2", exception.Message);
         Assert.Equal(["fan-1", "fan-3"], applied);

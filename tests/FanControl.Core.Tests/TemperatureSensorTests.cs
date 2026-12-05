@@ -25,7 +25,7 @@ public sealed class TemperatureSensorTests
     {
         var sensor = new TemperatureSensor("sensor-1");
 
-        await sensor.Refresh();
+        await sensor.Refresh(TestContext.Current.CancellationToken);
 
         Assert.Null(sensor.CurrentTemperature);
     }
@@ -64,8 +64,8 @@ public sealed class TemperatureSensorTests
             }
         };
 
-        await sensor.Refresh();
-        await sensor.Refresh();
+        await sensor.Refresh(TestContext.Current.CancellationToken);
+        await sensor.Refresh(TestContext.Current.CancellationToken);
 
         Assert.Equal(1, refreshCount);
     }
@@ -83,9 +83,9 @@ public sealed class TemperatureSensorTests
             }
         };
 
-        await sensor.Refresh();
-        await Task.Delay(5);
-        await sensor.Refresh();
+        await sensor.Refresh(TestContext.Current.CancellationToken);
+        await Task.Delay(5, TestContext.Current.CancellationToken);
+        await sensor.Refresh(TestContext.Current.CancellationToken);
 
         Assert.Equal(2, refreshCount);
         Assert.Equal(42f, sensor.CurrentTemperature);
@@ -101,9 +101,9 @@ public sealed class TemperatureSensorTests
             RefreshHandler = _ => ValueTask.FromResult(40f + ++refreshCount)
         };
 
-        await sensor.Refresh();
-        await Task.Delay(185);
-        await sensor.Refresh();
+        await sensor.Refresh(TestContext.Current.CancellationToken);
+        await Task.Delay(185, TestContext.Current.CancellationToken);
+        await sensor.Refresh(TestContext.Current.CancellationToken);
 
         Assert.Equal(2, refreshCount);
     }

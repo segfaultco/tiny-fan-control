@@ -24,7 +24,7 @@ public sealed class SaveFanCurveUseCaseTests
             new FanCurveDefinition(null, "  Case fans ", "sensor-1", ["fan-1", "fan-2"], [(30f, 25), (60f, 90)], 1.5f, 1000),
             [fan1, fan2],
             [sensor],
-            []));
+            []), TestContext.Current.CancellationToken);
 
         Assert.Equal("Case fans", output.FanCurve.Name);
         Assert.Equal(["fan-1", "fan-2"], output.FanCurve.Fans.Select(fan => fan.Id));
@@ -47,7 +47,7 @@ public sealed class SaveFanCurveUseCaseTests
             new FanCurveDefinition(first.Id, "Renamed", "sensor-2", ["fan-1"], [(25f, 40), (70f, 100)]),
             [fan1, fan2],
             [sensor1, sensor2],
-            [first, second]));
+            [first, second]), TestContext.Current.CancellationToken);
 
         Assert.Equal(first.Id, output.FanCurve.Id);
         Assert.Collection(
@@ -73,7 +73,7 @@ public sealed class SaveFanCurveUseCaseTests
             new FanCurveDefinition(null, "New", "sensor-1", ["fan-2"], [(20f, 50)]),
             [fan1, fan2],
             [sensor],
-            [existing]));
+            [existing]), TestContext.Current.CancellationToken);
 
         Assert.Equal(2, output.FanCurves.Count);
         var remaining = Assert.Single(output.FanCurves, curve => curve.Id == existing.Id);
@@ -92,7 +92,7 @@ public sealed class SaveFanCurveUseCaseTests
             new FanCurveDefinition(null, "Curve", "sensor-1", ["fan-1"], [(20f, 30), (50f, 70)]),
             [fan],
             [sensor],
-            [])));
+            []), TestContext.Current.CancellationToken));
 
         Assert.Contains("not controllable", exception.Message, StringComparison.OrdinalIgnoreCase);
     }
@@ -104,7 +104,7 @@ public sealed class SaveFanCurveUseCaseTests
             new FanCurveDefinition(null, "Curve", "sensor-missing", ["fan-1"], [(20f, 30), (50f, 70)]),
             [ControllableFan("fan-1")],
             [new TemperatureSensor("sensor-1")],
-            [])));
+            []), TestContext.Current.CancellationToken));
 
         Assert.Contains("was not found", exception.Message, StringComparison.OrdinalIgnoreCase);
     }
@@ -116,6 +116,6 @@ public sealed class SaveFanCurveUseCaseTests
             new FanCurveDefinition(null, "  ", "sensor-1", ["fan-1"], [(20f, 30)]),
             [ControllableFan("fan-1")],
             [new TemperatureSensor("sensor-1")],
-            [])));
+            []), TestContext.Current.CancellationToken));
     }
 }
