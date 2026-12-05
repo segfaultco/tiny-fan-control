@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="FanControl.WinUI3.Controls.FanFlyoutPointRow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Grid ColumnSpacing="8">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="44"/>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="44"/>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="30"/>
+        </Grid.ColumnDefinitions>
+
+        <TextBlock
+            x:Name="TemperatureText"
+            Grid.Column="0"
+            VerticalAlignment="Center"
+            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+            Style="{StaticResource CaptionTextBlockStyle}"
+            TextAlignment="Right"/>
+        <Slider
+            x:Name="TemperatureSlider"
+            Grid.Column="1"
+            VerticalAlignment="Center"
+            StepFrequency="1"
+            ValueChanged="OnTemperatureChanged"/>
+        <TextBlock
+            x:Name="PercentageText"
+            Grid.Column="2"
+            VerticalAlignment="Center"
+            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+            Style="{StaticResource CaptionTextBlockStyle}"
+            TextAlignment="Right"/>
+        <Slider
+            x:Name="PercentageSlider"
+            Grid.Column="3"
+            VerticalAlignment="Center"
+            Minimum="0"
+            Maximum="100"
+            StepFrequency="1"
+            ValueChanged="OnPercentageChanged"/>
+        <Button
+            x:Name="RemoveButton"
+            Grid.Column="4"
+            Padding="2"
+            VerticalAlignment="Center"
+            Click="OnRemoveClicked"
+            Style="{StaticResource SubtleButtonStyle}"
+            ToolTipService.ToolTip="Remove point">
+            <FontIcon FontSize="12" Glyph="&#xE74D;"/>
+        </Button>
+    </Grid>
+</UserControl>

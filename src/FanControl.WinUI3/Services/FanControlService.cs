@@ -1,25 +1,61 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using FanControl.Ipc;
+using FanControl.WinUI3.Models;
 
-namespace FanControl.TinyUI.Services;
+namespace FanControl.WinUI3.Services;
 
+/// <summary>
+/// UI-agnostic state shared by the main window and the tray flyout. Talks to the daemon over IPC
+/// and falls back to sample data when the daemon is unreachable.
+/// </summary>
+/// <remarks>
+/// <see cref="Changed"/> can be raised from any thread; subscribers marshal to their dispatcher.
+/// Curve edits stay local (pending) until applied or detached, so periodic refreshes don't overwrite them.
+/// </remarks>
 public sealed class FanControlService
 {
     public static FanControlService Instance { get; } = new();
 
     private const int SnapshotTimeoutMs = 2000;
+    private const int PollIntervalMs = 5000;
     private const float DefaultHysteresisC = 2f;
     private const int DefaultProbeIntervalMs = 1000;
 
     private readonly object _gate = new();
     private readonly MessageDispatcher _dispatcher = new();
+    private readonly HashSet<string> _pendingEdits = new(StringComparer.Ordinal);
     private ControlState _state = ControlState.Checking;
     private int _refreshSequence;
+    private int _pollingLeases;
+    private CancellationTokenSource? _pollingCancellation;
 
     public event Action? Changed;
 
     public ControlState State
     {
         get { lock (_gate) return _state; }
+    }
+
+    /// <summary>
+    /// Keeps the state refreshed while the returned lease is alive. Polling stops when the last lease is disposed,
+    /// so a tray-only app does no IPC work.
+    /// </summary>
+    public IDisposable BeginPolling()
+    {
+        lock (_gate)
+        {
+            if (_pollingLeases++ == 0)
+            {
+                _pollingCancellation = new CancellationTokenSource();
+                _ = PollAsync(_pollingCancellation.Token);
+            }
+        }
+
+        return new PollingLease(this);
     }
 
     public async Task RefreshAsync(CancellationToken cancellationToken = default)
@@ -36,20 +72,14 @@ public sealed class FanControlService
                 .ConfigureAwait(false);
 
             if (Volatile.Read(ref _refreshSequence) != sequence) return;
-            Publish(FromSnapshot(snapshot));
+            PublishSnapshot(snapshot);
         }
         catch (Exception ex)
         {
             if (Volatile.Read(ref _refreshSequence) != sequence) return;
             if (ex is OperationCanceledException && cancellationToken.IsCancellationRequested) return;
-            Publish(MockState(describe(ex)));
+            PublishOffline(Describe(ex));
         }
-
-        static string describe(Exception ex) => ex switch
-        {
-            OperationCanceledException => "Connection timed out.",
-            _ => ex.Message,
-        };
     }
 
     public void SetCurveSensor(string fanId, string sensorId)
@@ -120,59 +150,149 @@ public sealed class FanControlService
 
     public async Task ApplyCurveAsync(string fanId, CancellationToken cancellationToken = default)
     {
-        FanInfo? fan;
-        lock (_gate)
-        {
-            fan = _state.Fans.FirstOrDefault(f => f.Id == fanId);
-        }
-
+        var fan = FindFan(fanId);
         if (fan is null) return;
 
-        if (State.Source == DataSourceKind.Daemon)
+        try
         {
-            var points = fan.Curve.Points
-                .Select(p => new AttachFanCurveMessage.CurvePointDto((float)p.TemperatureC, p.Percentage))
-                .ToArray();
-
-            var snapshot = await _dispatcher.AttachFanCurveAsync(
-                fanId,
-                fan.Curve.SensorId,
-                points,
-                fan.Curve.TemperatureHysteresisC,
-                fan.Curve.ProbeIntervalMs,
-                cancellationToken).ConfigureAwait(false);
-
-            Publish(FromSnapshot(snapshot));
-        }
-        else
-        {
-            MutateFan(fanId, f => f with
+            if (State.Source == DataSourceKind.Daemon)
             {
-                Curve = f.Curve with
+                var points = fan.Curve.Points
+                    .Select(p => new AttachFanCurveMessage.CurvePointDto((float)p.TemperatureC, p.Percentage))
+                    .ToArray();
+
+                var snapshot = await _dispatcher.AttachFanCurveAsync(
+                    fanId,
+                    fan.Curve.SensorId,
+                    points,
+                    fan.Curve.TemperatureHysteresisC,
+                    fan.Curve.ProbeIntervalMs,
+                    cancellationToken).ConfigureAwait(false);
+
+                ClearPendingEdit(fanId);
+                PublishSnapshot(snapshot);
+            }
+            else
+            {
+                ClearPendingEdit(fanId);
+                MutateFan(fanId, f => f with
                 {
-                    LastAppliedPercentage = Interpolate(f.Curve.Points, SensorTemperature(f.Curve.SensorId)),
-                },
-                Attached = true,
-            });
+                    Curve = f.Curve with
+                    {
+                        LastAppliedPercentage = Interpolate(f.Curve.Points, SensorTemperature(f.Curve.SensorId)),
+                    },
+                    Attached = true,
+                }, markPending: false);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            PublishDetail($"Apply failed: {Describe(ex)}");
         }
     }
 
     public async Task DetachCurveAsync(string fanId, CancellationToken cancellationToken = default)
     {
-        if (State.Source == DataSourceKind.Daemon)
+        try
         {
-            var snapshot = await _dispatcher
-                .DetachFanCurveAsync(fanId, cancellationToken)
-                .ConfigureAwait(false);
-            Publish(FromSnapshot(snapshot));
+            if (State.Source == DataSourceKind.Daemon)
+            {
+                var snapshot = await _dispatcher
+                    .DetachFanCurveAsync(fanId, cancellationToken)
+                    .ConfigureAwait(false);
+                ClearPendingEdit(fanId);
+                PublishSnapshot(snapshot);
+            }
+            else
+            {
+                ClearPendingEdit(fanId);
+                MutateFan(
+                    fanId,
+                    f => f with { Attached = false, Curve = f.Curve with { LastAppliedPercentage = null } },
+                    markPending: false);
+            }
         }
-        else
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            MutateFan(fanId, f => f with { Attached = false, Curve = f.Curve with { LastAppliedPercentage = null } });
+            PublishDetail($"Detach failed: {Describe(ex)}");
         }
     }
 
-    private ControlState FromSnapshot(CurrentSnapshotMessage snapshot)
+    private async Task PollAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                await RefreshAsync(cancellationToken).ConfigureAwait(false);
+                await Task.Delay(PollIntervalMs, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private void EndPolling()
+    {
+        CancellationTokenSource? cancellation = null;
+        lock (_gate)
+        {
+            if (_pollingLeases > 0 && --_pollingLeases == 0)
+            {
+                cancellation = _pollingCancellation;
+                _pollingCancellation = null;
+            }
+        }
+
+        cancellation?.Cancel();
+    }
+
+    private void PublishSnapshot(CurrentSnapshotMessage snapshot)
+    {
+        lock (_gate)
+        {
+            _state = KeepPendingEdits(FromSnapshot(snapshot));
+        }
+
+        Changed?.Invoke();
+    }
+
+    private void PublishOffline(string detail)
+    {
+        lock (_gate)
+        {
+            // Keep the sample data (and any edits made to it) once we are already offline.
+            _state = _state.Source == DataSourceKind.Mock
+                ? _state with { Detail = detail }
+                : MockState(detail);
+        }
+
+        Changed?.Invoke();
+    }
+
+    private void PublishDetail(string detail)
+    {
+        lock (_gate) _state = _state with { Detail = detail };
+        Changed?.Invoke();
+    }
+
+    /// <summary>Must be called under <see cref="_gate"/>.</summary>
+    private ControlState KeepPendingEdits(ControlState next)
+    {
+        if (_pendingEdits.Count == 0) return next;
+
+        var fans = next.Fans.Select(fan =>
+        {
+            if (!_pendingEdits.Contains(fan.Id)) return fan;
+            var local = _state.Fans.FirstOrDefault(f => f.Id == fan.Id);
+            return local is null ? fan : fan with { Curve = local.Curve };
+        }).ToArray();
+
+        return next with { Fans = fans };
+    }
+
+    private static ControlState FromSnapshot(CurrentSnapshotMessage snapshot)
     {
         var sensors = snapshot.Sensors
             .Select(s => new SensorInfo(s.Id, s.Name, s.CurrentTemperature))
@@ -202,7 +322,7 @@ public sealed class FanControlService
             $"Service online. {fans.Length} fans and {sensors.Length} sensors reported.");
     }
 
-    private ControlState MockState(string detail)
+    private static ControlState MockState(string detail)
     {
         var sensors = MockCatalog.Sensors
             .Select(s => new SensorInfo(s.Id, s.Name, s.Temperature))
@@ -225,7 +345,7 @@ public sealed class FanControlService
         return new ControlState(fans, sensors, DataSourceKind.Mock, detail);
     }
 
-    private FanCurve DefaultCurve(IReadOnlyList<SensorInfo> sensors)
+    private static FanCurve DefaultCurve(IReadOnlyList<SensorInfo> sensors)
     {
         return new FanCurve(
             sensors.Count > 0 ? sensors[0].Id : "",
@@ -235,13 +355,17 @@ public sealed class FanControlService
             null);
     }
 
-    private void Publish(ControlState next)
+    private FanInfo? FindFan(string fanId)
     {
-        lock (_gate) _state = next;
-        Changed?.Invoke();
+        lock (_gate) return _state.Fans.FirstOrDefault(f => f.Id == fanId);
     }
 
-    private void MutateFan(string fanId, Func<FanInfo, FanInfo> mutate)
+    private void ClearPendingEdit(string fanId)
+    {
+        lock (_gate) _pendingEdits.Remove(fanId);
+    }
+
+    private void MutateFan(string fanId, Func<FanInfo, FanInfo> mutate, bool markPending = true)
     {
         lock (_gate)
         {
@@ -250,7 +374,9 @@ public sealed class FanControlService
             if (index < 0) return;
             fans[index] = mutate(fans[index]);
             _state = _state with { Fans = fans };
+            if (markPending) _pendingEdits.Add(fanId);
         }
+
         Changed?.Invoke();
     }
 
@@ -258,6 +384,12 @@ public sealed class FanControlService
     {
         lock (_gate) return _state.Sensors.FirstOrDefault(s => s.Id == sensorId)?.TemperatureC;
     }
+
+    private static string Describe(Exception ex) => ex switch
+    {
+        OperationCanceledException => "Connection timed out.",
+        _ => ex.Message,
+    };
 
     private static (double Min, double Max) TemperatureBounds(CurvePoint[] points, int index)
     {
@@ -286,5 +418,15 @@ public sealed class FanControlService
         }
 
         return ordered[^1].Percentage;
+    }
+
+    private sealed class PollingLease(FanControlService owner) : IDisposable
+    {
+        private int _disposed;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) == 0) owner.EndPolling();
+        }
     }
 }

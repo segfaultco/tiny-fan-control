@@ -1,16 +1,11 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/FanControl.App/FanControl.App.csproj" />
-    <Project Path="src/FanControl.Bootstrapper/FanControl.Bootstrapper.wixproj" />
     <Project Path="src/FanControl.CLI/FanControl.CLI.csproj" />
     <Project Path="src/FanControl.Core/FanControl.Core.csproj" />
-    <Project Path="src/FanControl.Installer/FanControl.Installer.wixproj" />
     <Project Path="src/FanControl.Ipc/FanControl.Ipc.csproj" />
     <Project Path="src/FanControl.Service/FanControl.Service.csproj" />
     <Project Path="src/FanControl.WinUI3/FanControl.WinUI3.csproj">
-      <Platform Project="x64" />
-    </Project>
-    <Project Path="src/FanControl.TinyUI/FanControl.TinyUI.csproj">
       <Platform Project="x64" />
     </Project>
   </Folder>

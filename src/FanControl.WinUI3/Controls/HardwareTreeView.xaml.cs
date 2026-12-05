@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using FanControl.WinUI3.Models;
+using FanControl.WinUI3.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -14,18 +16,14 @@ public sealed partial class HardwareTreeView : UserControl
 
     private void BuildTree()
     {
+        var state = FanControlService.Instance.State;
+
         HardwareTree.RootNodes.Clear();
-
-        HardwareTree.RootNodes.Add(CreateSectionNode(
-            "Fans",
-            MockHardwareCatalog.Fans));
-
-        HardwareTree.RootNodes.Add(CreateSectionNode(
-            "Sensors",
-            MockHardwareCatalog.Sensors));
+        HardwareTree.RootNodes.Add(CreateSectionNode("Fans", HardwareFormat.Fans(state)));
+        HardwareTree.RootNodes.Add(CreateSectionNode("Sensors", HardwareFormat.Sensors(state)));
     }
 
-    private static TreeViewNode CreateSectionNode(string title, IReadOnlyList<MockHardwareDevice> items)
+    private static TreeViewNode CreateSectionNode(string title, IReadOnlyList<HardwareItem> items)
     {
         var sectionNode = new TreeViewNode
         {
@@ -50,7 +48,7 @@ public sealed partial class HardwareTreeView : UserControl
         };
     }
 
-    private static Grid CreateDeviceRow(MockHardwareDevice device)
+    private static Grid CreateDeviceRow(HardwareItem device)
     {
         var row = new Grid
         {

@@ -1,4 +1,6 @@
-namespace FanControl.TinyUI;
+using System.Collections.Generic;
+
+namespace FanControl.WinUI3.Models;
 
 public enum DataSourceKind
 {
@@ -34,3 +36,6 @@ public sealed record ControlState(
     public static ControlState Checking { get; } =
         new([], [], DataSourceKind.Checking, null);
 }
+
+/// <summary>Flat row used by lists that only show a name and a short reading.</summary>
+public sealed record HardwareItem(string Id, string Name, string Summary);

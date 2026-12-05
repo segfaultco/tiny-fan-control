@@ -1,5 +1,9 @@
-namespace FanControl.TinyUI.Services;
+using System.Collections.Generic;
+using FanControl.WinUI3.Models;
 
+namespace FanControl.WinUI3.Services;
+
+/// <summary>Sample hardware shown while the daemon is unreachable.</summary>
 public static class MockCatalog
 {
     public static readonly IReadOnlyList<(string Id, string Name, float Speed)> Fans =

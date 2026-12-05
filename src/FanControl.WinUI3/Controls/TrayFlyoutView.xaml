@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="FanControl.WinUI3.Controls.TrayFlyoutView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Width="380">
+
+    <Grid MaxHeight="560" RowSpacing="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <Grid ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <FontIcon VerticalAlignment="Center" FontSize="16" Glyph="&#xF4AA;"/>
+            <TextBlock
+                Grid.Column="1"
+                VerticalAlignment="Center"
+                Style="{StaticResource BodyStrongTextBlockStyle}"
+                Text="Fan Control"/>
+            <TextBlock
+                x:Name="StatusLineText"
+                Grid.Column="2"
+                MaxWidth="260"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Center"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Style="{StaticResource CaptionTextBlockStyle}"
+                TextTrimming="CharacterEllipsis"/>
+        </Grid>
+
+        <ScrollViewer
+            Grid.Row="1"
+            HorizontalScrollBarVisibility="Disabled"
+            HorizontalScrollMode="Disabled"
+            VerticalScrollBarVisibility="Auto"
+            VerticalScrollMode="Auto">
+            <Grid>
+                <StackPanel x:Name="FansPanel" Spacing="8"/>
+                <StackPanel
+                    x:Name="ConnectingPanel"
+                    Padding="16"
+                    HorizontalAlignment="Center"
+                    Orientation="Horizontal"
+                    Spacing="8"
+                    Visibility="Collapsed">
+                    <ProgressRing x:Name="ConnectingRing" Width="24" Height="24" IsActive="False"/>
+                    <TextBlock
+                        VerticalAlignment="Center"
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        Text="Connecting to the daemon…"/>
+                </StackPanel>
+                <TextBlock
+                    x:Name="NoFansText"
+                    Padding="16"
+                    HorizontalAlignment="Center"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Text="No fans reported yet."
+                    Visibility="Collapsed"/>
+            </Grid>
+        </ScrollViewer>
+
+        <Grid Grid.Row="2" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <Ellipse x:Name="StatusDot" Width="8" Height="8" VerticalAlignment="Center"/>
+            <TextBlock
+                x:Name="StatusDetailText"
+                Grid.Column="1"
+                VerticalAlignment="Center"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Style="{StaticResource CaptionTextBlockStyle}"
+                TextTrimming="CharacterEllipsis"/>
+            <Button
+                Grid.Column="2"
+                AutomationProperties.Name="Open Fan Control"
+                Click="OnOpenMainWindowClicked"
+                Style="{StaticResource SubtleButtonStyle}"
+                ToolTipService.ToolTip="Open Fan Control">
+                <FontIcon FontSize="12" Glyph="&#xE8A7;"/>
+            </Button>
+            <Button
+                Grid.Column="3"
+                AutomationProperties.Name="Refresh status"
+                Click="OnRefreshClicked"
+                Style="{StaticResource SubtleButtonStyle}"
+                ToolTipService.ToolTip="Refresh">
+                <FontIcon FontSize="12" Glyph="&#xE72C;"/>
+            </Button>
+            <Button
+                Grid.Column="4"
+                AutomationProperties.Name="Exit"
+                Click="OnExitClicked"
+                Style="{StaticResource SubtleButtonStyle}"
+                ToolTipService.ToolTip="Exit">
+                <FontIcon FontSize="12" Glyph="&#xE7E8;"/>
+            </Button>
+        </Grid>
+    </Grid>
+</UserControl>

@@ -1,6 +1,5 @@
-using System;
-using System.Threading;
-using System.Threading.Tasks;
+using FanControl.WinUI3.Models;
+using FanControl.WinUI3.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -8,52 +7,48 @@ namespace FanControl.WinUI3.Controls;
 
 public sealed partial class DaemonStatusBar : UserControl
 {
-    private bool _isLoaded;
+    private readonly FanControlService _service = FanControlService.Instance;
+    private bool _subscribed;
 
     public DaemonStatusBar()
     {
         InitializeComponent();
         Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
     }
 
-    private async void OnLoaded(object sender, RoutedEventArgs e)
+    private void OnLoaded(object sender, RoutedEventArgs e)
     {
-        if (_isLoaded)
+        if (!_subscribed)
         {
-            return;
+            _service.Changed += OnServiceChanged;
+            _subscribed = true;
         }
 
-        _isLoaded = true;
-        await RefreshStatusAsync();
+        Render();
     }
 
-    private async void RefreshStatusClicked(object sender, RoutedEventArgs e)
+    private void OnUnloaded(object sender, RoutedEventArgs e)
     {
-        await RefreshStatusAsync();
+        if (!_subscribed) return;
+        _service.Changed -= OnServiceChanged;
+        _subscribed = false;
     }
 
-    private async Task RefreshStatusAsync()
+    private void OnServiceChanged() => DispatcherQueue.TryEnqueue(Render);
+
+    private void Render()
     {
-        StatusTitleText.Text = "Checking daemon connection";
-        StatusDetailText.Text = "Trying to reach the background service.";
+        var state = _service.State;
 
-        try
+        StatusTitleText.Text = state.Source switch
         {
-            using var cancellationSource = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-            var snapshot = await App.MessageDispatcher.RequestSnapshotAsync(cancellationSource.Token);
-
-            StatusTitleText.Text = "Daemon connected";
-            StatusDetailText.Text = $"Service online. {snapshot.Fans.Count} fans and {snapshot.Sensors.Count} sensors reported.";
-        }
-        catch (OperationCanceledException)
-        {
-            StatusTitleText.Text = "Daemon unavailable";
-            StatusDetailText.Text = "Connection timed out while waiting for the background service.";
-        }
-        catch (Exception exception)
-        {
-            StatusTitleText.Text = "Daemon unavailable";
-            StatusDetailText.Text = exception.Message;
-        }
+            DataSourceKind.Checking => "Checking daemon connection",
+            DataSourceKind.Daemon => "Daemon connected",
+            _ => "Daemon unavailable — showing sample data",
+        };
+        StatusDetailText.Text = state.Detail ?? "Trying to reach the background service.";
     }
+
+    private void RefreshStatusClicked(object sender, RoutedEventArgs e) => _ = _service.RefreshAsync();
 }

@@ -1,0 +1,19 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace FanControl.WinUI3;
+
+/// <summary>Command-line switches understood by the app.</summary>
+/// <param name="TrayOnly">Start (or stay) in the tray without opening the main window, e.g. for sign-in autostart.</param>
+public sealed record StartupOptions(bool TrayOnly)
+{
+    public const string TrayArgument = "--tray";
+
+    public static StartupOptions FromArgs(IEnumerable<string> args) =>
+        new(args.Any(arg => string.Equals(arg, TrayArgument, StringComparison.OrdinalIgnoreCase)));
+
+    /// <summary>Parses the raw argument string a redirected launch carries.</summary>
+    public static StartupOptions FromCommandLine(string? commandLine) =>
+        new(commandLine?.Contains(TrayArgument, StringComparison.OrdinalIgnoreCase) == true);
+}

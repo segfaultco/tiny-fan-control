@@ -5,6 +5,7 @@
     xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:FanControl.WinUI3.Controls"
+    xmlns:models="using:FanControl.WinUI3.Models"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
@@ -45,9 +46,13 @@
                 <ComboBox
                     x:Name="FanComboBox"
                     MinWidth="180"
-                    DisplayMemberPath="Name"
-                    ItemsSource="{x:Bind Fans}"
-                    SelectionChanged="SelectionChanged"/>
+                    SelectionChanged="SelectionChanged">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="models:HardwareItem">
+                            <TextBlock Text="{x:Bind Name}"/>
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
             </toolkit:SettingsCard>
 
             <toolkit:SettingsCard
@@ -60,9 +65,13 @@
                 <ComboBox
                     x:Name="SensorComboBox"
                     MinWidth="180"
-                    DisplayMemberPath="Name"
-                    ItemsSource="{x:Bind Sensors}"
-                    SelectionChanged="SelectionChanged"/>
+                    SelectionChanged="SelectionChanged">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="models:HardwareItem">
+                            <TextBlock Text="{x:Bind Name}"/>
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
             </toolkit:SettingsCard>
         </Grid>
 

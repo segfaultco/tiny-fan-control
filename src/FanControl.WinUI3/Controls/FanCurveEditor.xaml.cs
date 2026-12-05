@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using FanControl.WinUI3.Models;
+using FanControl.WinUI3.Services;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -23,14 +25,17 @@ public sealed partial class FanCurveEditor : UserControl
     private FanCurvePointEditorRow? _draggedRow;
     private uint _dragPointerId;
 
-    public IReadOnlyList<MockHardwareDevice> Fans { get; } = MockHardwareCatalog.Fans;
-
-    public IReadOnlyList<MockHardwareDevice> Sensors { get; } = MockHardwareCatalog.Sensors;
+    private readonly FanControlService _service = FanControlService.Instance;
+    private IReadOnlyList<HardwareItem> _fans = [];
+    private IReadOnlyList<HardwareItem> _sensors = [];
+    private bool _subscribed;
 
     public FanCurveEditor()
     {
         InitializeComponent();
         Loaded += OnLoaded;
+        Loaded += (_, _) => SubscribeToService();
+        Unloaded += (_, _) => UnsubscribeFromService();
     }
 
     public void ApplyLaunchOptions(FanCurveEditorLaunchOptions? options)
@@ -62,23 +67,68 @@ public sealed partial class FanCurveEditor : UserControl
 
     private void ApplyInitialSelections()
     {
-        SelectDevice(FanComboBox, Fans, _preferredFanId);
-        SelectDevice(SensorComboBox, Sensors, _preferredSensorId);
+        ReloadDevices(force: true);
+        SelectDevice(FanComboBox, _fans, _preferredFanId);
+        SelectDevice(SensorComboBox, _sensors, _preferredSensorId);
     }
 
-    private static void SelectDevice(ComboBox comboBox, IReadOnlyList<MockHardwareDevice> devices, string? preferredDeviceId)
+    private void SubscribeToService()
+    {
+        if (_subscribed) return;
+        _service.Changed += OnServiceChanged;
+        _subscribed = true;
+    }
+
+    private void UnsubscribeFromService()
+    {
+        if (!_subscribed) return;
+        _service.Changed -= OnServiceChanged;
+        _subscribed = false;
+    }
+
+    private void OnServiceChanged() => DispatcherQueue.TryEnqueue(() => ReloadDevices(force: false));
+
+    /// <summary>Refreshes the fan and sensor pickers when the reported hardware changes, keeping the selection.</summary>
+    private void ReloadDevices(bool force)
+    {
+        var state = _service.State;
+        var fans = HardwareFormat.Fans(state);
+        var sensors = HardwareFormat.Sensors(state);
+        if (!force && SameDevices(_fans, fans) && SameDevices(_sensors, sensors))
+        {
+            return;
+        }
+
+        var selectedFanId = (FanComboBox.SelectedItem as HardwareItem)?.Id ?? _preferredFanId;
+        var selectedSensorId = (SensorComboBox.SelectedItem as HardwareItem)?.Id ?? _preferredSensorId;
+
+        _fans = fans;
+        _sensors = sensors;
+        FanComboBox.ItemsSource = fans;
+        SensorComboBox.ItemsSource = sensors;
+        SelectDevice(FanComboBox, fans, selectedFanId);
+        SelectDevice(SensorComboBox, sensors, selectedSensorId);
+    }
+
+    private static bool SameDevices(IReadOnlyList<HardwareItem> current, IReadOnlyList<HardwareItem> next) =>
+        current.Count == next.Count &&
+        current.Zip(next).All(pair => pair.First.Id == pair.Second.Id && pair.First.Name == pair.Second.Name);
+
+    private static void SelectDevice(ComboBox comboBox, IReadOnlyList<HardwareItem> devices, string? preferredDeviceId)
     {
         if (!string.IsNullOrWhiteSpace(preferredDeviceId))
         {
-            var preferredDevice = devices.FirstOrDefault(device => string.Equals(device.Id, preferredDeviceId, StringComparison.Ordinal));
-            if (preferredDevice is not null)
+            for (var i = 0; i < devices.Count; i++)
             {
-                comboBox.SelectedItem = preferredDevice;
-                return;
+                if (string.Equals(devices[i].Id, preferredDeviceId, StringComparison.Ordinal))
+                {
+                    comboBox.SelectedIndex = i;
+                    return;
+                }
             }
         }
 
-        if (devices.Count > 0 && comboBox.SelectedItem is null)
+        if (devices.Count > 0 && comboBox.SelectedIndex < 0)
         {
             comboBox.SelectedIndex = 0;
         }
@@ -454,8 +504,8 @@ public sealed partial class FanCurveEditor : UserControl
 
     private void UpdateSummary()
     {
-        var selectedFan = FanComboBox.SelectedItem as MockHardwareDevice;
-        var selectedSensor = SensorComboBox.SelectedItem as MockHardwareDevice;
+        var selectedFan = FanComboBox.SelectedItem as HardwareItem;
+        var selectedSensor = SensorComboBox.SelectedItem as HardwareItem;
         var pointCount = PointsPanel.Children.OfType<FanCurvePointEditorRow>().Count();
 
         SelectionSummaryText.Text = selectedFan is null || selectedSensor is null

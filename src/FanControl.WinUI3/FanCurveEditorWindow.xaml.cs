@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Microsoft.UI.Xaml;
 
 namespace FanControl.WinUI3;
@@ -16,6 +17,7 @@ public sealed partial class FanCurveEditorWindow : WinUIEx.WindowEx
     {
         InitializeComponent();
         ExtendsContentIntoTitleBar = true;
+        AppWindow.SetIcon(App.IconPath);
         Editor.ApplyLaunchOptions(options);
     }
 
@@ -26,6 +28,14 @@ public sealed partial class FanCurveEditorWindow : WinUIEx.WindowEx
         OpenWindows.Add(window);
         window.Activate();
         return window;
+    }
+
+    public static void CloseAll()
+    {
+        foreach (var window in OpenWindows.ToArray())
+        {
+            window.Close();
+        }
     }
 
     private static void OnWindowClosed(object sender, WindowEventArgs args)
