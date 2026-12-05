@@ -6,6 +6,10 @@
     "FanControl.WinUI3 (tray only)": {
       "commandName": "Project",
       "commandLineArgs": "--tray"
+    },
+    "FanControl.WinUI3 (demo data)": {
+      "commandName": "Project",
+      "commandLineArgs": "--demo"
     }
   }
 }

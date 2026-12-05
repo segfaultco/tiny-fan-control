@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using FanControl.WinUI3.Controls;
 using FanControl.WinUI3.Services;
+using FanControl.WinUI3.ViewModels;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -21,6 +22,7 @@ public partial class App : Application
     private TrayIcon? _trayIcon;
     private MainWindow? _mainWindow;
     private IDisposable? _flyoutPolling;
+    private MainViewModel? _viewModel;
 
     public App()
     {
@@ -36,10 +38,16 @@ public partial class App : Application
 
     public static string IconPath { get; } = Path.Combine(AppContext.BaseDirectory, "Assets", "FanControl.ico");
 
+    private MainViewModel ViewModel => _viewModel ?? throw new InvalidOperationException("The app has not launched yet.");
+
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        var options = StartupOptions.FromArgs(Environment.GetCommandLineArgs());
+        IDaemonClient client = options.Demo ? new DemoDaemonClient() : new PipeDaemonClient();
+        _viewModel = new MainViewModel(new FanControlService(client));
+
         CreateTrayIcon();
-        Activate(StartupOptions.FromArgs(Environment.GetCommandLineArgs()));
+        Activate(options);
     }
 
     /// <summary>Handles the first launch and launches redirected from later processes.</summary>
@@ -48,17 +56,20 @@ public partial class App : Application
         if (!options.TrayOnly) ShowMainWindow();
     }
 
-    public void ShowMainWindow()
+    /// <param name="fanId">Fan to select, or null to keep the current selection.</param>
+    public void ShowMainWindow(string? fanId = null)
     {
         if (_mainWindow is null)
         {
-            var window = new MainWindow();
+            var window = new MainWindow(ViewModel);
             window.Closed += (_, _) =>
             {
                 if (ReferenceEquals(_mainWindow, window)) _mainWindow = null;
             };
             _mainWindow = window;
         }
+
+        if (fanId is not null) ViewModel.SelectFan(fanId);
 
         if (_mainWindow.AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter)
         {
@@ -81,7 +92,6 @@ public partial class App : Application
         }
 
         _mainWindow?.Close();
-        FanCurveEditorWindow.CloseAll();
         Exit();
     }
 
@@ -96,11 +106,11 @@ public partial class App : Application
 
     private Flyout CreateStatusFlyout()
     {
-        var view = new TrayFlyoutView();
-        view.OpenMainWindowRequested += (_, _) =>
+        var view = new TrayFlyoutView(ViewModel);
+        view.OpenRequested += (_, fanId) =>
         {
             _trayIcon?.CloseFlyout();
-            ShowMainWindow();
+            ShowMainWindow(fanId);
         };
         view.ExitRequested += (_, _) => ExitApplication();
 
@@ -110,8 +120,8 @@ public partial class App : Application
             FlyoutPresenterStyle = (Style)Resources["TrayFlyoutPresenterStyle"],
         };
 
-        // Poll the daemon only while the flyout is visible.
-        flyout.Opened += (_, _) => _flyoutPolling ??= FanControlService.Instance.BeginPolling();
+        // Poll the service only while the flyout is visible.
+        flyout.Opened += (_, _) => _flyoutPolling ??= ViewModel.Service.BeginPolling();
         flyout.Closed += (_, _) =>
         {
             _flyoutPolling?.Dispose();

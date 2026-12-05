@@ -1,35 +1,34 @@
 using System;
-using FanControl.WinUI3.Services;
-using Microsoft.UI.Windowing;
-using Microsoft.UI.Xaml;
-using Windows.Graphics;
+using FanControl.WinUI3.ViewModels;
+using Microsoft.UI.Xaml.Controls;
+using WinUIEx;
 
 namespace FanControl.WinUI3;
 
-public sealed partial class MainWindow : Window
+/// <summary>Fan list on the left, the selected fan's readings and curve on the right.</summary>
+public sealed partial class MainWindow : WindowEx
 {
     private readonly IDisposable _polling;
 
-    public MainWindow()
+    public MainWindow(MainViewModel viewModel)
     {
+        ViewModel = viewModel;
         InitializeComponent();
-        ExtendsContentIntoTitleBar = true;
-        ConfigureWindow();
 
-        // Keep hardware readings fresh while the window exists; closing it returns the app to tray-only idle.
-        _polling = FanControlService.Instance.BeginPolling();
+        ExtendsContentIntoTitleBar = true;
+        SetTitleBar(AppTitleBar);
+        AppWindow.SetIcon(App.IconPath);
+
+        // Keep readings fresh while the window exists; closing it returns the app to tray-only idle.
+        _polling = viewModel.Service.BeginPolling();
         Closed += (_, _) => _polling.Dispose();
     }
 
-    private void ConfigureWindow()
-    {
-        AppWindow.SetIcon(App.IconPath);
-        AppWindow.Resize(new SizeInt32(1040, 720));
+    public MainViewModel ViewModel { get; }
 
-        if (AppWindow.Presenter is OverlappedPresenter presenter)
-        {
-            presenter.PreferredMinimumWidth = 820;
-            presenter.PreferredMinimumHeight = 560;
-        }
+    // x:Bind can't two-way bind SelectedItem (object) to a typed property, so selection flows back here.
+    private void OnFanSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (FanList.SelectedItem is FanViewModel fan) ViewModel.SelectedFan = fan;
     }
 }
