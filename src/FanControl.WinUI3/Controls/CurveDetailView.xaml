@@ -1,0 +1,395 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="FanControl.WinUI3.Controls.CurveDetailView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:FanControl.WinUI3.Controls"
+    xmlns:vm="using:FanControl.WinUI3.ViewModels">
+
+    <UserControl.Resources>
+        <Style x:Key="IconButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+            <Setter Property="Width" Value="32"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="VerticalAlignment" Value="Bottom"/>
+            <Setter Property="Padding" Value="0"/>
+        </Style>
+        <Style x:Key="CompactNumberBoxStyle" TargetType="NumberBox">
+            <Setter Property="SpinButtonPlacementMode" Value="Compact"/>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid x:Name="Root" Padding="20,16,20,16" RowSpacing="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- What the curve is, what it reads now, and the speed it sets. -->
+        <Grid ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <controls:DeviceIcon
+                Width="24"
+                Height="24"
+                VerticalAlignment="Center"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Kind="{x:Bind Curve.Icon, Mode=OneWay}"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock
+                    Style="{StaticResource SubtitleTextBlockStyle}"
+                    Text="{x:Bind Curve.Name, Mode=OneWay}"
+                    TextTrimming="CharacterEllipsis"
+                    ToolTipService.ToolTip="{x:Bind Curve.Name, Mode=OneWay}"/>
+                <TextBlock
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    TextTrimming="CharacterEllipsis">
+                    <Run Text="Follows"/>
+                    <Run Text="{x:Bind Curve.SensorShortName, Mode=OneWay}"/>
+                    <Run Foreground="{ThemeResource TextFillColorTertiaryBrush}" Text="{x:Bind Curve.SensorHardwareName, Mode=OneWay}"/>
+                </TextBlock>
+            </StackPanel>
+            <StackPanel Grid.Column="2" Margin="12,0,0,0">
+                <TextBlock Style="{StaticResource StatValueStyle}" Text="{x:Bind Curve.SensorTemperatureText, Mode=OneWay}"/>
+                <TextBlock Style="{StaticResource StatLabelStyle}" Text="Temperature"/>
+            </StackPanel>
+            <StackPanel Grid.Column="3" Margin="12,0,0,0">
+                <TextBlock Style="{StaticResource StatValueStyle}" Text="{x:Bind Curve.TargetText, Mode=OneWay}"/>
+                <TextBlock Style="{StaticResource StatLabelStyle}" Text="Fan speed"/>
+            </StackPanel>
+        </Grid>
+
+        <!-- What it follows, its shape, and committing the draft. -->
+        <Grid Grid.Row="1" ColumnSpacing="16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- The sensor box takes the free width up to a cap; Preset stays next to it. -->
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MaxWidth="340"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <ComboBox
+                    x:Name="SensorBox"
+                    HorizontalAlignment="Stretch"
+                    VerticalAlignment="Center"
+                    AutomationProperties.Name="Temperature sensor"
+                    ItemsSource="{x:Bind Curve.Sensors, Mode=OneWay}"
+                    PlaceholderText="Choose a sensor"
+                    SelectedItem="{x:Bind Curve.SelectedSensor, Mode=OneWay}"
+                    SelectionChanged="OnSensorSelectionChanged"
+                    ToolTipService.ToolTip="Temperature sensor the curve follows">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:SensorViewModel">
+                            <Grid ColumnSpacing="8" ToolTipService.ToolTip="{x:Bind Name, Mode=OneWay}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <controls:DeviceIcon
+                                    VerticalAlignment="Center"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Kind="{x:Bind Icon, Mode=OneWay}"/>
+                                <TextBlock Grid.Column="1" Text="{x:Bind ShortName, Mode=OneWay}"/>
+                                <TextBlock
+                                    Grid.Column="2"
+                                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                    Text="{x:Bind HardwareName, Mode=OneWay}"
+                                    TextTrimming="CharacterEllipsis"/>
+                                <TextBlock
+                                    Grid.Column="3"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Text="{x:Bind TemperatureText, Mode=OneWay}"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <DropDownButton
+                    Grid.Column="1"
+                    VerticalAlignment="Center"
+                    AutomationProperties.Name="{x:Bind PresetButtonName(Curve.PresetName), Mode=OneWay}"
+                    ToolTipService.ToolTip="Start from a preset shape">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Preset"/>
+                        <TextBlock Text="{x:Bind Curve.PresetName, Mode=OneWay}"/>
+                    </StackPanel>
+                    <DropDownButton.Flyout>
+                        <MenuFlyout x:Name="PresetsMenu" Opening="OnPresetsMenuOpening" Placement="BottomEdgeAlignedLeft"/>
+                    </DropDownButton.Flyout>
+                </DropDownButton>
+            </Grid>
+
+            <!-- Apply and Revert stay in place and enable while the draft differs from what the service runs. -->
+            <StackPanel
+                Grid.Column="1"
+                VerticalAlignment="Center"
+                Orientation="Horizontal"
+                Spacing="8">
+                <StackPanel
+                    Margin="0,0,4,0"
+                    VerticalAlignment="Center"
+                    Orientation="Horizontal"
+                    Spacing="6"
+                    ToolTipService.ToolTip="Changes aren't running until you apply them"
+                    Visibility="{x:Bind Curve.IsDirty, Mode=OneWay}">
+                    <Ellipse
+                        Width="6"
+                        Height="6"
+                        VerticalAlignment="Center"
+                        Fill="{ThemeResource SystemFillColorCautionBrush}"/>
+                    <TextBlock
+                        VerticalAlignment="Center"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        Text="Unsaved"/>
+                </StackPanel>
+                <Button
+                    Command="{x:Bind Curve.RevertCommand, Mode=OneWay}"
+                    Content="Revert"
+                    IsEnabled="{x:Bind Curve.IsDirty, Mode=OneWay}"/>
+                <Button
+                    Command="{x:Bind Curve.ApplyCommand, Mode=OneWay}"
+                    Content="Apply"
+                    Style="{StaticResource AccentButtonStyle}"/>
+                <Button
+                    Width="32"
+                    Height="32"
+                    Padding="0"
+                    AutomationProperties.Name="More options"
+                    ToolTipService.ToolTip="More options">
+                    <FontIcon FontSize="14" Glyph="&#xE712;"/>
+                    <Button.Flyout>
+                        <MenuFlyout Placement="BottomEdgeAlignedRight">
+                            <MenuFlyoutItem Click="OnRenameClicked" Text="Rename…">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE8AC;"/>
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutSeparator/>
+                            <MenuFlyoutItem Click="OnDeleteClicked" Text="Delete curve">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE74D;"/>
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                        </MenuFlyout>
+                    </Button.Flyout>
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <!-- The fans this curve drives. -->
+        <Grid Grid.Row="2" ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <ItemsRepeater ItemsSource="{x:Bind Curve.Fans, Mode=OneWay}">
+                <ItemsRepeater.Layout>
+                    <UniformGridLayout
+                        ItemsStretch="Fill"
+                        MinColumnSpacing="8"
+                        MinItemWidth="184"
+                        MinRowSpacing="8"/>
+                </ItemsRepeater.Layout>
+                <ItemsRepeater.ItemTemplate>
+                    <DataTemplate x:DataType="vm:FanViewModel">
+                        <Grid
+                            Height="36"
+                            Padding="10,0,2,0"
+                            AutomationProperties.Name="{x:Bind Name, Mode=OneWay}"
+                            Background="{ThemeResource ControlFillColorSecondaryBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            ColumnSpacing="8"
+                            CornerRadius="{StaticResource ControlCornerRadius}"
+                            ToolTipService.ToolTip="{x:Bind Name, Mode=OneWay}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <controls:DeviceIcon
+                                VerticalAlignment="Center"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Kind="{x:Bind Icon, Mode=OneWay}"/>
+                            <TextBlock
+                                Grid.Column="1"
+                                VerticalAlignment="Center"
+                                Text="{x:Bind ShortName, Mode=OneWay}"
+                                TextTrimming="CharacterEllipsis"/>
+                            <TextBlock
+                                Grid.Column="2"
+                                VerticalAlignment="Center"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Style="{StaticResource CaptionTextBlockStyle}"
+                                Text="{x:Bind RpmText, Mode=OneWay}"/>
+                            <Button
+                                Grid.Column="3"
+                                Width="30"
+                                Height="30"
+                                Padding="0"
+                                AutomationProperties.Name="Remove from this curve"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                Click="OnRemoveFanClicked"
+                                ToolTipService.ToolTip="Remove from this curve">
+                                <FontIcon FontSize="10" Glyph="&#xE711;"/>
+                            </Button>
+                        </Grid>
+                    </DataTemplate>
+                </ItemsRepeater.ItemTemplate>
+            </ItemsRepeater>
+            <Border
+                Height="36"
+                Padding="12,0"
+                HorizontalAlignment="Stretch"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="{StaticResource ControlCornerRadius}"
+                Visibility="{x:Bind Curve.HasNoFans, Mode=OneWay}">
+                <TextBlock
+                    VerticalAlignment="Center"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Text="No fans follow this curve yet. Add one to put it to work."
+                    TextTrimming="CharacterEllipsis"/>
+            </Border>
+
+            <DropDownButton
+                Grid.Column="1"
+                Height="36"
+                VerticalAlignment="Top"
+                AutomationProperties.Name="Add a fan to this curve">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <FontIcon FontSize="12" Glyph="&#xE710;"/>
+                    <TextBlock Text="Add fan"/>
+                </StackPanel>
+                <DropDownButton.Flyout>
+                    <MenuFlyout x:Name="AddFanMenu" Opening="OnAddFanMenuOpening" Placement="BottomEdgeAlignedRight"/>
+                </DropDownButton.Flyout>
+            </DropDownButton>
+        </Grid>
+
+        <InfoBar
+            Grid.Row="3"
+            Closed="OnErrorClosed"
+            IsOpen="{x:Bind Curve.HasError, Mode=OneWay}"
+            Visibility="{x:Bind Curve.HasError, Mode=OneWay}"
+            Message="{x:Bind Curve.ErrorMessage, Mode=OneWay}"
+            Severity="Error"
+            Title="Couldn't apply changes"/>
+
+        <!-- Curve editor: the chart takes the full width; exact values sit in one row beneath it. -->
+        <Grid Grid.Row="4" RowSpacing="8">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <controls:CurveChart MinHeight="140" Curve="{x:Bind Curve, Mode=OneWay}"/>
+
+            <TextBlock
+                Grid.Row="1"
+                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                Style="{StaticResource CaptionTextBlockStyle}"
+                Text="Drag a point to move it. Double-click the chart to add one."
+                TextTrimming="CharacterEllipsis"
+                TextWrapping="NoWrap"/>
+
+            <Grid
+                Grid.Row="2"
+                Padding="0,12,0,0"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="0,1,0,0"
+                ColumnSpacing="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Points are picked and moved on the chart; these boxes give exact values for the selected one. -->
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <NumberBox
+                        Width="96"
+                        AutomationProperties.Name="Selected point temperature (°C)"
+                        Header="Point °C"
+                        IsEnabled="{x:Bind Curve.HasSelectedPoint, Mode=OneWay}"
+                        Maximum="100"
+                        Minimum="0"
+                        SmallChange="1"
+                        Style="{StaticResource CompactNumberBoxStyle}"
+                        Value="{x:Bind Curve.SelectedPointTemperature, Mode=TwoWay}"/>
+                    <NumberBox
+                        Width="96"
+                        AutomationProperties.Name="Selected point fan speed (%)"
+                        Header="Point speed %"
+                        IsEnabled="{x:Bind Curve.HasSelectedPoint, Mode=OneWay}"
+                        Maximum="100"
+                        Minimum="0"
+                        SmallChange="1"
+                        Style="{StaticResource CompactNumberBoxStyle}"
+                        Value="{x:Bind Curve.SelectedPointPercentage, Mode=TwoWay}"/>
+                    <Button
+                        AutomationProperties.Name="Add point"
+                        Command="{x:Bind Curve.AddPointCommand, Mode=OneWay}"
+                        Style="{StaticResource IconButtonStyle}"
+                        ToolTipService.ToolTip="Add point">
+                        <FontIcon FontSize="12" Glyph="&#xE710;"/>
+                    </Button>
+                    <Button
+                        AutomationProperties.Name="Remove point"
+                        Command="{x:Bind Curve.RemovePointCommand, Mode=OneWay}"
+                        Style="{StaticResource IconButtonStyle}"
+                        ToolTipService.ToolTip="Remove selected point">
+                        <FontIcon FontSize="12" Glyph="&#xE74D;"/>
+                    </Button>
+                </StackPanel>
+
+                <StackPanel
+                    Grid.Column="1"
+                    HorizontalAlignment="Right"
+                    Orientation="Horizontal"
+                    Spacing="8">
+                    <NumberBox
+                        Width="104"
+                        AutomationProperties.HelpText="Ignore temperature changes smaller than this, so the fans don't keep speeding up and slowing down."
+                        Header="Hysteresis °C"
+                        LargeChange="1"
+                        Maximum="20"
+                        Minimum="0"
+                        SmallChange="0.5"
+                        Style="{StaticResource CompactNumberBoxStyle}"
+                        ToolTipService.ToolTip="Ignore temperature changes smaller than this, so the fans don't keep speeding up and slowing down."
+                        Value="{x:Bind Curve.HysteresisC, Mode=TwoWay}"/>
+                    <NumberBox
+                        Width="112"
+                        AutomationProperties.HelpText="How often the service reads the sensor for this curve."
+                        Header="Read every ms"
+                        LargeChange="1000"
+                        Maximum="60000"
+                        Minimum="100"
+                        SmallChange="250"
+                        Style="{StaticResource CompactNumberBoxStyle}"
+                        ToolTipService.ToolTip="How often the service reads the sensor for this curve."
+                        Value="{x:Bind Curve.ProbeIntervalMs, Mode=TwoWay}"/>
+                </StackPanel>
+            </Grid>
+        </Grid>
+    </Grid>
+</UserControl>

@@ -36,7 +36,7 @@ public partial class App : Application
 
     public static DispatcherQueue? UiDispatcher { get; private set; }
 
-    private MainViewModel ViewModel => _viewModel ?? throw new InvalidOperationException("The app has not launched yet.");
+    public MainViewModel ViewModel => _viewModel ?? throw new InvalidOperationException("The app has not launched yet.");
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
@@ -55,8 +55,8 @@ public partial class App : Application
         if (!options.TrayOnly) ShowMainWindow();
     }
 
-    /// <param name="fanId">Fan to select, or null to keep the current selection.</param>
-    public void ShowMainWindow(string? fanId = null)
+    /// <param name="itemId">Curve or fan to select, or null to keep the current selection.</param>
+    public void ShowMainWindow(string? itemId = null)
     {
         if (_mainWindow is null)
         {
@@ -68,7 +68,7 @@ public partial class App : Application
             _mainWindow = window;
         }
 
-        if (fanId is not null) ViewModel.SelectFan(fanId);
+        if (itemId is not null) ViewModel.Select(itemId);
 
         if (_mainWindow.AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter)
         {
@@ -112,10 +112,10 @@ public partial class App : Application
     private Flyout CreateStatusFlyout()
     {
         var view = new TrayFlyoutView(ViewModel);
-        view.OpenRequested += (_, fanId) =>
+        view.OpenRequested += (_, itemId) =>
         {
             _trayIcon?.CloseFlyout();
-            ShowMainWindow(fanId);
+            ShowMainWindow(itemId);
         };
         view.ExitRequested += (_, _) => ExitApplication();
 

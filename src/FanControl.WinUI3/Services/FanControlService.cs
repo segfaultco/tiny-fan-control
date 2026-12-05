@@ -11,7 +11,7 @@ namespace FanControl.WinUI3.Services;
 
 /// <summary>
 /// Latest state reported by the service, shared by the main window and the tray flyout. It holds no edits:
-/// curve drafts live in the view models and only reach the service through <see cref="ApplyCurveAsync"/>.
+/// curve drafts live in the view models and only reach the service through <see cref="SaveCurveAsync"/>.
 /// </summary>
 /// <remarks><see cref="Changed"/> can be raised from any thread; subscribers marshal to their dispatcher.</remarks>
 public sealed class FanControlService(IDaemonClient client)
@@ -77,13 +77,16 @@ public sealed class FanControlService(IDaemonClient client)
         }
     }
 
-    /// <summary>Sends a curve to the service. Throws when the service rejects it or doesn't answer.</summary>
-    public Task ApplyCurveAsync(string fanId, FanCurve curve) =>
-        RunCommandAsync(token => client.AttachCurveAsync(fanId, curve, token));
+    /// <summary>
+    /// Creates the curve with <paramref name="curveId"/> or replaces it; its fans leave any other curve. Throws when
+    /// the service rejects it or doesn't answer.
+    /// </summary>
+    public Task SaveCurveAsync(string curveId, FanCurve curve) =>
+        RunCommandAsync(token => client.SaveCurveAsync(curveId, curve, token));
 
-    /// <summary>Stops the service from driving the fan. Throws when the service rejects it or doesn't answer.</summary>
-    public Task DetachCurveAsync(string fanId) =>
-        RunCommandAsync(token => client.DetachCurveAsync(fanId, token));
+    /// <summary>Removes a curve; its fans keep their last speed. Throws when the service rejects it or doesn't answer.</summary>
+    public Task DeleteCurveAsync(string curveId) =>
+        RunCommandAsync(token => client.DeleteCurveAsync(curveId, token));
 
     public static string Describe(Exception ex) => ex switch
     {
@@ -146,33 +149,40 @@ public sealed class FanControlService(IDaemonClient client)
     private static ControlState FromSnapshot(CurrentSnapshotMessage snapshot)
     {
         var sensors = snapshot.Sensors
-            .Select(sensor => new SensorInfo(sensor.Id, sensor.Name, sensor.CurrentTemperature))
+            .Select(sensor => new SensorInfo(sensor.Id, sensor.Name, sensor.HardwareName, sensor.HardwareKind, sensor.CurrentTemperature))
             .ToArray();
 
-        var curvesByFan = new Dictionary<string, CurrentSnapshotMessage.FanCurveDto>(StringComparer.OrdinalIgnoreCase);
-        foreach (var curve in snapshot.FanCurves)
+        var curveByFan = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var curves = snapshot.FanCurves.Select(dto =>
         {
-            curvesByFan.TryAdd(curve.FanId, curve);
-        }
+            foreach (var fanId in dto.FanIds) curveByFan.TryAdd(fanId, dto.Id);
 
-        var fans = snapshot.Fans.Select(fan =>
-        {
-            var dto = curvesByFan.GetValueOrDefault(fan.Id);
-            var curve = dto is null
-                ? null
-                : new FanCurve(
-                    dto.SensorId,
-                    dto.Points
-                        .Select(point => new CurvePoint(point.TemperatureC, point.Percentage))
-                        .OrderBy(point => point.TemperatureC)
-                        .ToArray(),
-                    dto.TemperatureHysteresisC,
-                    dto.ProbeIntervalMs);
+            var curve = new FanCurve(
+                dto.Name,
+                dto.SensorId,
+                dto.FanIds,
+                dto.Points
+                    .Select(CurvePoint.FromDto)
+                    .OrderBy(point => point.TemperatureC)
+                    .ToArray(),
+                dto.TemperatureHysteresisC,
+                dto.ProbeIntervalMs);
 
-            return new FanInfo(fan.Id, fan.Name, fan.CurrentSpeed, fan.IsControllable, curve, dto?.LastAppliedPercentage);
+            return new CurveInfo(dto.Id, curve, dto.LastAppliedPercentage);
         }).ToArray();
 
-        return new ControlState(fans, sensors, ConnectionStatus.Connected, null);
+        var fans = snapshot.Fans
+            .Select(fan => new FanInfo(
+                fan.Id,
+                fan.Name,
+                fan.HardwareName,
+                fan.HardwareKind,
+                fan.CurrentSpeed,
+                fan.IsControllable,
+                curveByFan.GetValueOrDefault(fan.Id)))
+            .ToArray();
+
+        return new ControlState(curves, fans, sensors, ConnectionStatus.Connected, null);
     }
 
     private sealed class PollingLease(FanControlService owner) : IDisposable

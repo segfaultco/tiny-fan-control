@@ -1,11 +1,11 @@
-using FanControl.WinUI3.Models;
+using System;
 using FanControl.WinUI3.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
 namespace FanControl.WinUI3.Controls;
 
-/// <summary>Readings and curve editor for one fan.</summary>
+/// <summary>A fan that no curve drives: its readings, and ways to put it on a curve.</summary>
 public sealed partial class FanDetailView : UserControl
 {
     public static readonly DependencyProperty FanProperty = DependencyProperty.Register(
@@ -17,16 +17,11 @@ public sealed partial class FanDetailView : UserControl
     public FanDetailView()
     {
         InitializeComponent();
-
-        foreach (var preset in CurvePresets.All)
-        {
-            var item = new MenuFlyoutItem { Text = preset.Name };
-            item.Click += (_, _) => Fan?.ApplyPreset(preset);
-            PresetsMenu.Items.Add(item);
-        }
-
         OnFanChanged();
     }
+
+    /// <summary>Asks to start the new-curve wizard with this fan already picked.</summary>
+    public event EventHandler<FanViewModel>? NewCurveRequested;
 
     public FanViewModel? Fan
     {
@@ -36,15 +31,32 @@ public sealed partial class FanDetailView : UserControl
 
     private void OnFanChanged() => Root.Visibility = Fan is null ? Visibility.Collapsed : Visibility.Visible;
 
-    // x:Bind can't two-way bind SelectedItem (object) to a typed property, so selection flows back here.
-    // Nulls are ignored: they come from the lists resetting, not from the user.
-    private void OnSensorSelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void OnNewCurveClicked(object sender, RoutedEventArgs e)
     {
-        if (Fan is { } fan && SensorBox.SelectedItem is SensorViewModel sensor) fan.SelectedSensor = sensor;
+        if (Fan is { } fan) NewCurveRequested?.Invoke(this, fan);
     }
 
-    private void OnErrorClosed(InfoBar sender, InfoBarClosedEventArgs args)
+    /// <summary>Adding goes into the curve's draft and opens it, so the change is applied like any other edit.</summary>
+    private void OnCurvesMenuOpening(object? sender, object e)
     {
-        if (Fan is { } fan) fan.ErrorMessage = null;
+        CurvesMenu.Items.Clear();
+        if (Fan is not { } fan || App.Instance?.ViewModel is not { } owner) return;
+
+        foreach (var curve in owner.Curves)
+        {
+            var item = new MenuFlyoutItem { Text = curve.Name };
+            ToolTipService.SetToolTip(item, curve.Summary);
+            item.Click += (_, _) =>
+            {
+                curve.AddFan(fan);
+                owner.SelectedItem = curve;
+            };
+            CurvesMenu.Items.Add(item);
+        }
+
+        if (owner.Curves.Count == 0)
+        {
+            CurvesMenu.Items.Add(new MenuFlyoutItem { Text = "No curves yet", IsEnabled = false });
+        }
     }
 }

@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using FanControl.WinUI3.Controls;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.Graphics;
 using Windows.Graphics.Imaging;
@@ -20,13 +21,23 @@ namespace FanControl.WinUI3.Services;
 /// <item><c>FANCONTROL_SNAPSHOT</c>: output path (required).</item>
 /// <item><c>FANCONTROL_SNAPSHOT_THEME</c>: Light or Dark.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_SIZE</c>: window size in DIPs, e.g. 1000x680.</item>
-/// <item><c>FANCONTROL_SNAPSHOT_FAN</c>: index of the fan to select.</item>
+/// <item><c>FANCONTROL_SNAPSHOT_CURVE</c>: index of the curve to select.</item>
+/// <item><c>FANCONTROL_SNAPSHOT_FAN</c>: index of the unassigned fan to select.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_EDIT</c>: 1 to select a curve point and nudge it, leaving unsaved changes.</item>
+/// <item><c>FANCONTROL_SNAPSHOT_NONE</c>: 1 to clear the selection, as on a first run.</item>
+/// <item><c>FANCONTROL_SNAPSHOT_WIZARD</c>: 1, 2 or 3 to render the new-curve wizard at that step instead.</item>
 /// </list>
 /// </summary>
 internal static class DebugSnapshot
 {
     private static string? OutputPath => Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT");
+
+    /// <summary>True in a Debug build asked to take a snapshot; Release builds never are.</summary>
+#if DEBUG
+    public static bool IsRequested => !string.IsNullOrWhiteSpace(OutputPath);
+#else
+    public static bool IsRequested => false;
+#endif
 
     /// <summary>Must run in the App constructor: the app theme can't change later.</summary>
     [Conditional("DEBUG")]
@@ -58,26 +69,48 @@ internal static class DebugSnapshot
             }
 
             var viewModel = window.ViewModel;
-            if (int.TryParse(Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_FAN"), out var fanIndex) &&
-                fanIndex >= 0 && fanIndex < viewModel.Fans.Count)
+            if (int.TryParse(Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_CURVE"), out var curveIndex) &&
+                curveIndex >= 0 && curveIndex < viewModel.Curves.Count)
             {
-                viewModel.SelectedFan = viewModel.Fans[fanIndex];
+                viewModel.SelectedItem = viewModel.Curves[curveIndex];
             }
 
-            if (Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_EDIT") == "1" &&
-                viewModel.SelectedFan is { Points.Count: > 2 } fan)
+            if (int.TryParse(Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_FAN"), out var fanIndex) &&
+                fanIndex >= 0 && fanIndex < viewModel.UnassignedFans.Count)
             {
-                var point = fan.Points[2];
-                fan.SelectedPoint = point;
-                fan.MovePoint(point, point.TemperatureC, point.Percentage + 8);
+                viewModel.SelectedItem = viewModel.UnassignedFans[fanIndex];
+            }
+
+            if (Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_NONE") == "1") viewModel.SelectedItem = null;
+
+            if (Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_EDIT") == "1" &&
+                viewModel.SelectedCurve is { Points.Count: > 2 } curve)
+            {
+                var point = curve.Points[2];
+                curve.SelectedPoint = point;
+                curve.MovePoint(point, point.TemperatureC, point.Percentage + 8);
             }
 
             // Mica isn't part of the XAML tree, so stand in for it with the matching solid fill.
             root.Background = (Brush)Application.Current.Resources["SolidBackgroundFillColorBaseBrush"];
             await Task.Delay(1000);
 
+            UIElement target = root;
+            if (int.TryParse(Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_WIZARD"), out var step) && step is >= 1 and <= 3)
+            {
+                // A dialog opens in a popup outside the window's tree; render the popup's content.
+                var dialog = new NewCurveDialog(viewModel) { XamlRoot = root.XamlRoot };
+                _ = dialog.ShowAsync();
+                dialog.DebugShowStep(step - 1);
+                await Task.Delay(1000);
+                if (VisualTreeHelper.GetOpenPopupsForXamlRoot(root.XamlRoot) is [var popup, ..] && popup.Child is { } child)
+                {
+                    target = child;
+                }
+            }
+
             var bitmap = new RenderTargetBitmap();
-            await bitmap.RenderAsync(root);
+            await bitmap.RenderAsync(target);
             var pixels = (await bitmap.GetPixelsAsync()).ToArray();
 
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);

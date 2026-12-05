@@ -27,7 +27,7 @@ class Program
         services.AddSingleton<EnumerateHardwareUseCase>();
         services.AddSingleton<ConfigureHardwareUseCase>();
         services.AddSingleton<AttachFanControllerUseCase>();
-        services.AddSingleton<AttachFanCurveUseCase>();
+        services.AddSingleton<SaveFanCurveUseCase>();
         services.AddSingleton<IFanControlApp, FanControlApp>();
 
         var serviceProvider = services.BuildServiceProvider();

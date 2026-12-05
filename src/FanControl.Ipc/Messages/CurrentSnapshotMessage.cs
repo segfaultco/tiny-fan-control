@@ -7,22 +7,32 @@ public sealed record CurrentSnapshotMessage(
     IReadOnlyList<CurrentSnapshotMessage.FanCurveDto> FanCurves,
     IReadOnlyList<CurrentSnapshotMessage.FanDeviceDto> Fans) : IMessage
 {
-    public sealed record TemperatureSensorDto(string Id, string Name, float? CurrentTemperature, int ProbeIntervalMs);
+    /// <param name="Name">Full name, which usually starts with <paramref name="HardwareName"/>.</param>
+    public sealed record TemperatureSensorDto(
+        string Id,
+        string Name,
+        string HardwareName,
+        HardwareKindDto HardwareKind,
+        float? CurrentTemperature,
+        int ProbeIntervalMs);
 
-    public sealed record CurvePointDto(float TemperatureC, int Percentage);
-
+    /// <param name="FanIds">The fans the curve drives, in order. A fan is in at most one curve.</param>
     public sealed record FanCurveDto(
         string Id,
-        string FanId,
+        string Name,
         string SensorId,
+        IReadOnlyList<string> FanIds,
         float TemperatureHysteresisC,
         int ProbeIntervalMs,
         float? LastAppliedPercentage,
-        IReadOnlyList<CurrentSnapshotMessage.CurvePointDto> Points);
+        IReadOnlyList<CurvePointDto> Points);
 
+    /// <param name="Name">Full name, which usually starts with <paramref name="HardwareName"/>.</param>
     public sealed record FanDeviceDto(
         string Id,
         string Name,
+        string HardwareName,
+        HardwareKindDto HardwareKind,
         double? MinimumSpeed,
         double? MaximumSpeed,
         bool IsControllable,
@@ -36,75 +46,44 @@ public sealed record CurrentSnapshotMessage(
 
         using var reader = new BinaryReader(stream, Encoding.UTF8, leaveOpen: true);
 
-        var sensorCount = reader.ReadInt32();
-        if (sensorCount < 0)
-        {
-            throw new InvalidDataException("Invalid sensor count.");
-        }
-
-        var sensors = new TemperatureSensorDto[sensorCount];
-        for (var i = 0; i < sensorCount; i++)
+        var sensors = new TemperatureSensorDto[WireFormat.ReadCount(reader, "sensor")];
+        for (var i = 0; i < sensors.Length; i++)
         {
             var id = reader.ReadString();
             var name = reader.ReadString();
-            var hasCurrentTemperature = reader.ReadBoolean();
-            float? currentTemperature = hasCurrentTemperature ? reader.ReadSingle() : null;
+            var hardwareName = reader.ReadString();
+            var hardwareKind = (HardwareKindDto)reader.ReadByte();
+            var currentTemperature = WireFormat.ReadNullableSingle(reader);
             var probeIntervalMs = reader.ReadInt32();
-            sensors[i] = new TemperatureSensorDto(id, name, currentTemperature, probeIntervalMs);
+            sensors[i] = new TemperatureSensorDto(id, name, hardwareName, hardwareKind, currentTemperature, probeIntervalMs);
         }
 
-        var fanCurveCount = reader.ReadInt32();
-        if (fanCurveCount < 0)
-        {
-            throw new InvalidDataException("Invalid fan curve count.");
-        }
-
-        var fanCurves = new FanCurveDto[fanCurveCount];
-        for (var i = 0; i < fanCurveCount; i++)
+        var fanCurves = new FanCurveDto[WireFormat.ReadCount(reader, "fan curve")];
+        for (var i = 0; i < fanCurves.Length; i++)
         {
             var id = reader.ReadString();
-            var fanId = reader.ReadString();
+            var name = reader.ReadString();
             var sensorId = reader.ReadString();
+            var fanIds = WireFormat.ReadStrings(reader);
             var temperatureHysteresisC = reader.ReadSingle();
             var probeIntervalMs = reader.ReadInt32();
-            var hasLastAppliedPercentage = reader.ReadBoolean();
-            float? lastAppliedPercentage = hasLastAppliedPercentage ? reader.ReadSingle() : null;
-            var pointCount = reader.ReadInt32();
-            if (pointCount < 0)
-            {
-                throw new InvalidDataException("Invalid point count.");
-            }
-
-            var points = new CurvePointDto[pointCount];
-            for (var pointIndex = 0; pointIndex < pointCount; pointIndex++)
-            {
-                var temperatureC = reader.ReadSingle();
-                var percentage = reader.ReadInt32();
-                points[pointIndex] = new CurvePointDto(temperatureC, percentage);
-            }
-
-            fanCurves[i] = new FanCurveDto(id, fanId, sensorId, temperatureHysteresisC, probeIntervalMs, lastAppliedPercentage, points);
+            var lastAppliedPercentage = WireFormat.ReadNullableSingle(reader);
+            var points = WireFormat.ReadPoints(reader);
+            fanCurves[i] = new FanCurveDto(id, name, sensorId, fanIds, temperatureHysteresisC, probeIntervalMs, lastAppliedPercentage, points);
         }
 
-        var fanCount = reader.ReadInt32();
-        if (fanCount < 0)
-        {
-            throw new InvalidDataException("Invalid fan count.");
-        }
-
-        var fans = new FanDeviceDto[fanCount];
-        for (var i = 0; i < fanCount; i++)
+        var fans = new FanDeviceDto[WireFormat.ReadCount(reader, "fan")];
+        for (var i = 0; i < fans.Length; i++)
         {
             var id = reader.ReadString();
             var name = reader.ReadString();
-            var hasMinimumSpeed = reader.ReadBoolean();
-            double? minimumSpeed = hasMinimumSpeed ? reader.ReadDouble() : null;
-            var hasMaximumSpeed = reader.ReadBoolean();
-            double? maximumSpeed = hasMaximumSpeed ? reader.ReadDouble() : null;
+            var hardwareName = reader.ReadString();
+            var hardwareKind = (HardwareKindDto)reader.ReadByte();
+            var minimumSpeed = WireFormat.ReadNullableDouble(reader);
+            var maximumSpeed = WireFormat.ReadNullableDouble(reader);
             var isControllable = reader.ReadBoolean();
-            var hasCurrentSpeed = reader.ReadBoolean();
-            float? currentSpeed = hasCurrentSpeed ? reader.ReadSingle() : null;
-            fans[i] = new FanDeviceDto(id, name, minimumSpeed, maximumSpeed, isControllable, currentSpeed);
+            var currentSpeed = WireFormat.ReadNullableSingle(reader);
+            fans[i] = new FanDeviceDto(id, name, hardwareName, hardwareKind, minimumSpeed, maximumSpeed, isControllable, currentSpeed);
         }
 
         return Task.FromResult<IMessage>(new CurrentSnapshotMessage(sensors, fanCurves, fans));
@@ -121,12 +100,9 @@ public sealed record CurrentSnapshotMessage(
         {
             writer.Write(sensor.Id);
             writer.Write(sensor.Name);
-            writer.Write(sensor.CurrentTemperature is not null);
-            if (sensor.CurrentTemperature is not null)
-            {
-                writer.Write(sensor.CurrentTemperature.Value);
-            }
-
+            writer.Write(sensor.HardwareName);
+            writer.Write((byte)sensor.HardwareKind);
+            WireFormat.WriteNullableSingle(writer, sensor.CurrentTemperature);
             writer.Write(sensor.ProbeIntervalMs);
         }
 
@@ -134,22 +110,13 @@ public sealed record CurrentSnapshotMessage(
         foreach (var fanCurve in FanCurves)
         {
             writer.Write(fanCurve.Id);
-            writer.Write(fanCurve.FanId);
+            writer.Write(fanCurve.Name);
             writer.Write(fanCurve.SensorId);
+            WireFormat.WriteStrings(writer, fanCurve.FanIds);
             writer.Write(fanCurve.TemperatureHysteresisC);
             writer.Write(fanCurve.ProbeIntervalMs);
-            writer.Write(fanCurve.LastAppliedPercentage is not null);
-            if (fanCurve.LastAppliedPercentage is not null)
-            {
-                writer.Write(fanCurve.LastAppliedPercentage.Value);
-            }
-
-            writer.Write(fanCurve.Points.Count);
-            foreach (var point in fanCurve.Points)
-            {
-                writer.Write(point.TemperatureC);
-                writer.Write(point.Percentage);
-            }
+            WireFormat.WriteNullableSingle(writer, fanCurve.LastAppliedPercentage);
+            WireFormat.WritePoints(writer, fanCurve.Points);
         }
 
         writer.Write(Fans.Count);
@@ -157,24 +124,12 @@ public sealed record CurrentSnapshotMessage(
         {
             writer.Write(fan.Id);
             writer.Write(fan.Name);
-            writer.Write(fan.MinimumSpeed is not null);
-            if (fan.MinimumSpeed is not null)
-            {
-                writer.Write(fan.MinimumSpeed.Value);
-            }
-
-            writer.Write(fan.MaximumSpeed is not null);
-            if (fan.MaximumSpeed is not null)
-            {
-                writer.Write(fan.MaximumSpeed.Value);
-            }
-
+            writer.Write(fan.HardwareName);
+            writer.Write((byte)fan.HardwareKind);
+            WireFormat.WriteNullableDouble(writer, fan.MinimumSpeed);
+            WireFormat.WriteNullableDouble(writer, fan.MaximumSpeed);
             writer.Write(fan.IsControllable);
-            writer.Write(fan.CurrentSpeed is not null);
-            if (fan.CurrentSpeed is not null)
-            {
-                writer.Write(fan.CurrentSpeed.Value);
-            }
+            WireFormat.WriteNullableSingle(writer, fan.CurrentSpeed);
         }
 
         writer.Flush();

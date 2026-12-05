@@ -19,19 +19,17 @@ public sealed class PipeDaemonClient : IDaemonClient
     public Task<CurrentSnapshotMessage> GetSnapshotAsync(CancellationToken cancellationToken) =>
         SendAsync(new RequestSnapshotMessage(), cancellationToken);
 
-    public Task<CurrentSnapshotMessage> AttachCurveAsync(string fanId, FanCurve curve, CancellationToken cancellationToken)
+    public Task<CurrentSnapshotMessage> SaveCurveAsync(string curveId, FanCurve curve, CancellationToken cancellationToken)
     {
-        var points = curve.Points
-            .Select(point => new AttachFanCurveMessage.CurvePointDto((float)point.TemperatureC, point.Percentage))
-            .ToArray();
+        var points = curve.Points.Select(point => point.ToDto()).ToArray();
 
         return SendAsync(
-            new AttachFanCurveMessage(fanId, curve.SensorId, points, curve.HysteresisC, curve.ProbeIntervalMs),
+            new SaveFanCurveMessage(curveId, curve.Name, curve.SensorId, curve.FanIds, points, curve.HysteresisC, curve.ProbeIntervalMs),
             cancellationToken);
     }
 
-    public Task<CurrentSnapshotMessage> DetachCurveAsync(string fanId, CancellationToken cancellationToken) =>
-        SendAsync(new DetachFanCurveMessage(fanId), cancellationToken);
+    public Task<CurrentSnapshotMessage> DeleteCurveAsync(string curveId, CancellationToken cancellationToken) =>
+        SendAsync(new DeleteFanCurveMessage(curveId), cancellationToken);
 
     private async Task<CurrentSnapshotMessage> SendAsync(IMessage message, CancellationToken cancellationToken)
     {

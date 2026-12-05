@@ -9,15 +9,28 @@ public sealed partial class SensorViewModel : ObservableObject
     public SensorViewModel(SensorInfo info)
     {
         Id = info.Id;
-        Name = info.Name;
-        TemperatureC = info.TemperatureC;
+        Update(info);
         TemperatureText = Format.Temperature(info.TemperatureC);
     }
 
     public string Id { get; }
 
+    /// <summary>Full name as the hardware reports it, for tooltips and screen readers.</summary>
     [ObservableProperty]
-    public partial string Name { get; set; }
+    public partial string Name { get; private set; } = "";
+
+    /// <summary>The sensor's own name without the hardware in front, e.g. "Temperature #1".</summary>
+    [ObservableProperty]
+    public partial string ShortName { get; private set; } = "";
+
+    [ObservableProperty]
+    public partial string HardwareName { get; private set; } = "";
+
+    [ObservableProperty]
+    public partial DeviceIconKind Icon { get; private set; }
+
+    /// <summary>Short word for the hardware ("CPU", "GPU"), used to suggest curve names.</summary>
+    public string KindLabel { get; private set; } = "";
 
     [ObservableProperty]
     public partial float? TemperatureC { get; set; }
@@ -34,6 +47,10 @@ public sealed partial class SensorViewModel : ObservableObject
     internal void Update(SensorInfo info)
     {
         Name = info.Name;
+        ShortName = DeviceNames.Short(info.Name, info.HardwareName);
+        HardwareName = info.HardwareName;
+        Icon = DeviceIcons.ForSensor(info.Kind);
+        KindLabel = DeviceIcons.Label(info.Kind);
         TemperatureC = info.TemperatureC;
     }
 }

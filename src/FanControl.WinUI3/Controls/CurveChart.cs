@@ -17,7 +17,7 @@ using Windows.UI;
 namespace FanControl.WinUI3.Controls;
 
 /// <summary>
-/// Interactive plot of a fan's drafted curve, drawn as a dot matrix: each column of square cells is a slice of
+/// Interactive plot of a drafted fan curve, drawn as a dot matrix: each column of square cells is a slice of
 /// temperature, lit up to the fan speed the curve gives there. Drag a handle to move a point, double-click empty
 /// space to add one. The column at the sensor's current temperature is highlighted. Disabling the control fades it
 /// and ignores input.
@@ -28,11 +28,11 @@ namespace FanControl.WinUI3.Controls;
 /// </remarks>
 public sealed partial class CurveChart : UserControl
 {
-    public static readonly DependencyProperty FanProperty = DependencyProperty.Register(
-        nameof(Fan),
-        typeof(FanViewModel),
+    public static readonly DependencyProperty CurveProperty = DependencyProperty.Register(
+        nameof(Curve),
+        typeof(CurveViewModel),
         typeof(CurveChart),
-        new PropertyMetadata(null, (d, e) => ((CurveChart)d).OnFanChanged((FanViewModel?)e.OldValue)));
+        new PropertyMetadata(null, (d, e) => ((CurveChart)d).OnCurveSet((CurveViewModel?)e.OldValue)));
 
     private const double HandleSize = 12;
     private const double SelectedHandleSize = 16;
@@ -81,19 +81,19 @@ public sealed partial class CurveChart : UserControl
         {
             ApplyEnabledState();
             if (XamlRoot is { } root) root.Changed += OnXamlRootChanged;
-            Subscribe(Fan);
+            Subscribe(Curve);
         };
         Unloaded += (_, _) =>
         {
             if (XamlRoot is { } root) root.Changed -= OnXamlRootChanged;
-            Unsubscribe(Fan);
+            Unsubscribe(Curve);
         };
     }
 
-    public FanViewModel? Fan
+    public CurveViewModel? Curve
     {
-        get => (FanViewModel?)GetValue(FanProperty);
-        set => SetValue(FanProperty, value);
+        get => (CurveViewModel?)GetValue(CurveProperty);
+        set => SetValue(CurveProperty, value);
     }
 
     // Snapped to device pixels so the bitmap lands on whole pixels.
@@ -112,29 +112,29 @@ public sealed partial class CurveChart : UserControl
         _canvas.IsHitTestVisible = IsEnabled;
     }
 
-    private void OnFanChanged(FanViewModel? oldFan)
+    private void OnCurveSet(CurveViewModel? oldCurve)
     {
         _dragged = null;
-        Unsubscribe(oldFan);
-        if (IsLoaded) Subscribe(Fan);
+        Unsubscribe(oldCurve);
+        if (IsLoaded) Subscribe(Curve);
         Redraw();
     }
 
-    private void Subscribe(FanViewModel? fan)
+    private void Subscribe(CurveViewModel? curve)
     {
-        if (fan is null) return;
-        fan.CurveChanged -= OnCurveChanged;
-        fan.CurveChanged += OnCurveChanged;
+        if (curve is null) return;
+        curve.CurveChanged -= OnCurveChanged;
+        curve.CurveChanged += OnCurveChanged;
         Redraw();
     }
 
-    private void Unsubscribe(FanViewModel? fan)
+    private void Unsubscribe(CurveViewModel? curve)
     {
-        if (fan is not null) fan.CurveChanged -= OnCurveChanged;
+        if (curve is not null) curve.CurveChanged -= OnCurveChanged;
     }
 
     /// <summary>
-    /// A service refresh or a single drag step raises <see cref="FanViewModel.CurveChanged"/> several times; redraw
+    /// A service refresh or a single drag step raises <see cref="CurveViewModel.CurveChanged"/> several times; redraw
     /// once, after the burst.
     /// </summary>
     private void OnCurveChanged(object? sender, EventArgs e)
@@ -181,33 +181,33 @@ public sealed partial class CurveChart : UserControl
     private void Redraw()
     {
         UpdateLayoutMetrics();
-        var fan = Fan is { } current && _columns >= 4 && _rows >= 4 ? current : null;
-        var operating = fan?.OperatingPoint;
-        var key = fan is null ? null : DrawKey(fan, operating);
+        var curve = Curve is { } current && _columns >= 4 && _rows >= 4 ? current : null;
+        var operating = curve?.OperatingPoint;
+        var key = curve is null ? null : DrawKey(curve, operating);
 
         // Most refreshes change nothing shown: the reading moved within the same degree and column.
         if (key == _drawnKey) return;
         _drawnKey = key;
         _canvas.Children.Clear();
-        if (fan is null) return;
+        if (curve is null) return;
 
-        DrawMatrix(fan, operating);
+        DrawMatrix(curve, operating);
         DrawAxisLabels();
 
         if (operating is { } now) DrawOperatingLabel(now.TemperatureC, now.Percentage);
 
-        DrawHandles(fan);
+        DrawHandles(curve);
     }
 
     /// <summary>Everything the drawing depends on, as one comparable value.</summary>
-    private string DrawKey(FanViewModel fan, (double TemperatureC, double Percentage)? operating)
+    private string DrawKey(CurveViewModel curve, (double TemperatureC, double Percentage)? operating)
     {
-        var selected = fan.SelectedPoint is { } point ? fan.Points.IndexOf(point) : -1;
+        var selected = curve.SelectedPoint is { } point ? curve.Points.IndexOf(point) : -1;
         var key = new StringBuilder(96).Append(
             CultureInfo.InvariantCulture,
-            $"{_scale}|{_columns}x{_rows}|{ActualTheme}|{fan.Id}|{selected}");
+            $"{_scale}|{_columns}x{_rows}|{ActualTheme}|{curve.Id}|{selected}");
 
-        foreach (var p in fan.Points)
+        foreach (var p in curve.Points)
         {
             key.Append(CultureInfo.InvariantCulture, $"|{p.TemperatureC},{p.Percentage}");
         }
@@ -221,7 +221,7 @@ public sealed partial class CurveChart : UserControl
         return key.ToString();
     }
 
-    private void DrawMatrix(FanViewModel fan, (double TemperatureC, double Percentage)? operating)
+    private void DrawMatrix(CurveViewModel curve, (double TemperatureC, double Percentage)? operating)
     {
         var widthPx = (_columns * _pitchPx) - _gapPx;
         var heightPx = (_rows * _pitchPx) - _gapPx;
@@ -242,7 +242,7 @@ public sealed partial class CurveChart : UserControl
         (uint Cap, uint Body, uint Off) highlighted = (Premultiply(caution), Premultiply(WithAlpha(caution, 0.55)), Premultiply(WithAlpha(idle, 2)));
 
         var pixels = MemoryMarshal.Cast<byte, uint>(_pixels.AsSpan());
-        var points = fan.DraftPoints();
+        var points = curve.DraftPoints();
         var operatingColumn = operating is { } now ? ColumnAt(now.TemperatureC) : -1;
 
         for (var column = 0; column < _columns; column++)
@@ -342,14 +342,14 @@ public sealed partial class CurveChart : UserControl
             brush);
     }
 
-    private void DrawHandles(FanViewModel fan)
+    private void DrawHandles(CurveViewModel curve)
     {
         var accent = ThemeBrush("AccentFillColorDefaultBrush");
         var surface = ThemeBrush("SolidBackgroundFillColorBaseBrush");
 
-        foreach (var point in fan.Points)
+        foreach (var point in curve.Points)
         {
-            var selected = ReferenceEquals(point, fan.SelectedPoint);
+            var selected = ReferenceEquals(point, curve.SelectedPoint);
             var size = selected ? SelectedHandleSize : HandleSize;
             var handle = new Rectangle
             {
@@ -391,7 +391,7 @@ public sealed partial class CurveChart : UserControl
 
     private void OnHandlePressed(object sender, PointerRoutedEventArgs e)
     {
-        if (sender is not FrameworkElement { Tag: CurvePointViewModel point } || Fan is not { } fan) return;
+        if (sender is not FrameworkElement { Tag: CurvePointViewModel point } || Curve is not { } curve) return;
 
         var pointer = e.GetCurrentPoint(_canvas);
         if (pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Mouse && !pointer.Properties.IsLeftButtonPressed) return;
@@ -399,16 +399,16 @@ public sealed partial class CurveChart : UserControl
         _dragged = point;
         _dragPointerId = e.Pointer.PointerId;
         _canvas.CapturePointer(e.Pointer);
-        fan.SelectedPoint = point;
+        curve.SelectedPoint = point;
         e.Handled = true;
     }
 
     private void OnPointerMoved(object sender, PointerRoutedEventArgs e)
     {
-        if (_dragged is null || Fan is not { } fan || e.Pointer.PointerId != _dragPointerId) return;
+        if (_dragged is null || Curve is not { } curve || e.Pointer.PointerId != _dragPointerId) return;
 
         var position = e.GetCurrentPoint(_canvas).Position;
-        fan.MovePoint(_dragged, TemperatureAt(position.X), PercentageAt(position.Y));
+        curve.MovePoint(_dragged, TemperatureAt(position.X), PercentageAt(position.Y));
         e.Handled = true;
     }
 
@@ -423,7 +423,7 @@ public sealed partial class CurveChart : UserControl
 
     private void OnDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
     {
-        if (Fan is not { } fan || e.OriginalSource is FrameworkElement { Tag: CurvePointViewModel }) return;
+        if (Curve is not { } curve || e.OriginalSource is FrameworkElement { Tag: CurvePointViewModel }) return;
 
         var position = e.GetPosition(_canvas);
         if (position.X < PlotLeft || position.X > PlotLeft + PlotWidth || position.Y < PlotTop || position.Y > PlotTop + PlotHeight)
@@ -431,7 +431,7 @@ public sealed partial class CurveChart : UserControl
             return;
         }
 
-        fan.AddPointAt(TemperatureAt(position.X), PercentageAt(position.Y));
+        curve.AddPointAt(TemperatureAt(position.X), PercentageAt(position.Y));
         e.Handled = true;
     }
 

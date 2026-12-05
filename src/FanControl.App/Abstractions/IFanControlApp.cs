@@ -11,12 +11,9 @@ public interface IFanControlApp : IAsyncDisposable, IDisposable
 
         FanControlReadiness Readiness { get; }
 
-        Task<FanCurve> AttachFanCurveAsync(
-                string fanId,
-                string sensorId,
-                IEnumerable<(float TemperatureC, int Percentage)> points,
-                float temperatureHysteresisC = 0f,
-                int probeIntervalMs = FanCurve.DefaultProbeIntervalMs,
+        /// <summary>Creates a curve, or replaces the one with the same id. Its fans leave any other curve.</summary>
+        Task<FanCurve> SaveFanCurveAsync(
+                FanCurveDefinition definition,
                 CancellationToken cancellationToken = default);
 
         Task AttachFanControllerAsync(
@@ -24,8 +21,9 @@ public interface IFanControlApp : IAsyncDisposable, IDisposable
                 string controllerId,
                 CancellationToken cancellationToken = default);
 
-        Task DetachFanCurveAsync(
-                string fanId,
+        /// <summary>Removes a curve. Its fans keep the last speed they were set to. Unknown ids are ignored.</summary>
+        Task DeleteFanCurveAsync(
+                Guid curveId,
                 CancellationToken cancellationToken = default);
 
         Task InitAsync(CancellationToken cancellationToken = default);

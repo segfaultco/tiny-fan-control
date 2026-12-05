@@ -16,8 +16,8 @@ public sealed class StreamProtocol
         {
             IMessage.IpcMessageType.CurrentSnapshot => new CurrentSnapshotMessage([], [], []).ReadPayloadAsync(stream),
             IMessage.IpcMessageType.RequestSnapshot => new RequestSnapshotMessage().ReadPayloadAsync(stream),
-            IMessage.IpcMessageType.AttachFanCurve => new AttachFanCurveMessage(string.Empty, string.Empty, [], 0, 0).ReadPayloadAsync(stream),
-            IMessage.IpcMessageType.DetachFanCurve => new DetachFanCurveMessage(string.Empty).ReadPayloadAsync(stream),
+            IMessage.IpcMessageType.SaveFanCurve => SaveFanCurveMessage.ReadAsync(stream),
+            IMessage.IpcMessageType.DeleteFanCurve => DeleteFanCurveMessage.ReadAsync(stream),
             _ => throw new InvalidDataException($"Unknown message type: {identifier}."),
         };
     }

@@ -7,10 +7,16 @@ namespace FanControl.CLI.Commands;
 
 public sealed class AttachFanCurveCommand : Command
 {
-    private Option<string> FanIdOption { get; } = new("--fan-id")
+    private Option<string[]> FanIdOption { get; } = new("--fan-id")
     {
-        Description = "Fan identifier",
-        Required = true
+        Description = "Fan identifier. Repeat to drive several fans with the same curve.",
+        Required = true,
+        AllowMultipleArgumentsPerToken = true
+    };
+
+    private Option<string?> NameOption { get; } = new("--name")
+    {
+        Description = "Curve name. Defaults to the first fan's name."
     };
 
     private Option<string> SensorIdOption { get; } = new("--sensor-id")
@@ -38,9 +44,10 @@ public sealed class AttachFanCurveCommand : Command
     };
 
     public AttachFanCurveCommand(IFanControlApp app)
-            : base("attach-curve", "Attach a fan curve to a fan")
+            : base("attach-curve", "Create a fan curve that drives one or more fans")
     {
         Options.Add(FanIdOption);
+        Options.Add(NameOption);
         Options.Add(SensorIdOption);
         Options.Add(PointsOption);
         Options.Add(HysteresisOption);
@@ -48,8 +55,10 @@ public sealed class AttachFanCurveCommand : Command
 
         SetAction(async result =>
         {
-            var fanId = result.GetValue(FanIdOption)
-                                        ?? throw new InvalidOperationException("--fan-id is required.");
+            var fanIds = result.GetValue(FanIdOption) is { Length: > 0 } ids
+                                        ? ids
+                                        : throw new InvalidOperationException("--fan-id is required.");
+            var name = result.GetValue(NameOption);
             var sensorId = result.GetValue(SensorIdOption)
                                         ?? throw new InvalidOperationException("--sensor-id is required.");
             var pointsRaw = result.GetValue(PointsOption)
@@ -64,17 +73,26 @@ public sealed class AttachFanCurveCommand : Command
 
             var points = ParsePoints(pointsRaw);
 
-            var fanCurve = await app.AttachFanCurveAsync(
-                                 fanId,
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                var firstFan = app.Fans.FirstOrDefault(fan => string.Equals(fan.Id, fanIds[0], StringComparison.OrdinalIgnoreCase));
+                name = firstFan is null ? fanIds[0] : FanCurve.DefaultNameFor(firstFan);
+            }
+
+            var fanCurve = await app.SaveFanCurveAsync(new FanCurveDefinition(
+                                 null,
+                                 name,
                                  sensorId,
+                                 fanIds,
                                  points,
                                  hysteresis,
-                                 probeIntervalMs).ConfigureAwait(false);
+                                 probeIntervalMs)).ConfigureAwait(false);
 
             AnsiConsole.MarkupLine(
-                                 "[green]Attached[/] curve [blue]{0}[/] to fan [blue]{1}[/] using sensor [blue]{2}[/] with probe interval [blue]{3} ms[/].",
+                                 "[green]Created[/] curve [blue]{0}[/] ({1}) for fans [blue]{2}[/] using sensor [blue]{3}[/] with probe interval [blue]{4} ms[/].",
+                                 Markup.Escape(fanCurve.Name),
                                  fanCurve.Id.ToString("N"),
-                                 fanCurve.Fan.Id,
+                                 Markup.Escape(string.Join(", ", fanCurve.Fans.Select(fan => fan.Id))),
                                  fanCurve.Sensor.Id,
                                  fanCurve.ProbeIntervalMs);
         });

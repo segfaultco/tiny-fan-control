@@ -7,10 +7,10 @@
     xmlns:vm="using:FanControl.WinUI3.ViewModels"
     xmlns:winex="using:WinUIEx"
     Title="Fan Control"
-    Width="1000"
-    Height="680"
-    MinWidth="860"
-    MinHeight="540">
+    Width="1040"
+    Height="700"
+    MinWidth="880"
+    MinHeight="560">
 
     <Window.SystemBackdrop>
         <MicaBackdrop Kind="Base"/>
@@ -27,10 +27,15 @@
             <TitleBar.IconSource>
                 <ImageIconSource ImageSource="{ThemeResource AppLogoImage}"/>
             </TitleBar.IconSource>
-            <TitleBar.RightHeader>
-                <controls:ConnectionIndicator Margin="0,0,12,0" ViewModel="{x:Bind ViewModel}"/>
-            </TitleBar.RightHeader>
         </TitleBar>
+
+        <!-- Centered on the whole window, not on the space the title bar leaves between its title and the caption
+             buttons. It ignores the pointer, so the title bar stays draggable underneath it. -->
+        <controls:ConnectionIndicator
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            IsHitTestVisible="False"
+            ViewModel="{x:Bind ViewModel}"/>
 
         <InfoBar
             Grid.Row="1"
@@ -48,71 +53,197 @@
 
         <Grid Grid.Row="2" Padding="8,0,8,8" ColumnSpacing="8">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="224"/>
+                <ColumnDefinition Width="280"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
+            <!-- Curves first; fans that no curve drives sit apart, below. -->
             <Grid>
-                <ListView
-                    x:Name="FanList"
-                    AutomationProperties.Name="Fans"
-                    ItemsSource="{x:Bind ViewModel.Fans}"
-                    SelectedItem="{x:Bind ViewModel.SelectedFan, Mode=OneWay}"
-                    SelectionChanged="OnFanSelectionChanged">
-                    <ListView.ItemContainerStyle>
-                        <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
-                            <Setter Property="MinHeight" Value="0"/>
-                            <Setter Property="Padding" Value="12,0,12,0"/>
-                        </Style>
-                    </ListView.ItemContainerStyle>
-                    <ListView.ItemTemplate>
-                        <DataTemplate x:DataType="vm:FanViewModel">
-                            <Grid Padding="0,7" ColumnSpacing="8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                </Grid.RowDefinitions>
+                <ScrollViewer HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Padding="0,0,0,8" Spacing="4">
+                        <Grid Padding="12,4,4,0">
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Style="{StaticResource BodyStrongTextBlockStyle}"
+                                Text="Curves"/>
+                            <Button
+                                Width="32"
+                                Height="32"
+                                Padding="0"
+                                HorizontalAlignment="Right"
+                                AutomationProperties.Name="New curve"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                Click="OnNewCurveClicked"
+                                IsEnabled="{x:Bind ViewModel.IsConnected, Mode=OneWay}"
+                                ToolTipService.ToolTip="New curve">
+                                <FontIcon FontSize="14" Glyph="&#xE710;"/>
+                            </Button>
+                        </Grid>
 
-                                <StackPanel Orientation="Horizontal" Spacing="6">
+                        <ListView
+                            x:Name="CurveList"
+                            AutomationProperties.Name="Curves"
+                            ItemContainerStyle="{StaticResource SidebarListItemStyle}"
+                            ItemsSource="{x:Bind ViewModel.Curves}"
+                            ScrollViewer.VerticalScrollMode="Disabled"
+                            SelectionChanged="OnCurveSelectionChanged">
+                            <ListView.ItemTemplate>
+                                <DataTemplate x:DataType="vm:CurveViewModel">
+                                    <Grid Padding="0,8" ColumnSpacing="12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+
+                                        <controls:DeviceIcon
+                                            Grid.RowSpan="2"
+                                            Width="20"
+                                            Height="20"
+                                            VerticalAlignment="Center"
+                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                            Kind="{x:Bind Icon, Mode=OneWay}"/>
+                                        <StackPanel
+                                            Grid.Column="1"
+                                            Orientation="Horizontal"
+                                            Spacing="6">
+                                            <TextBlock
+                                                Style="{StaticResource BodyStrongTextBlockStyle}"
+                                                Text="{x:Bind Name, Mode=OneWay}"
+                                                TextTrimming="CharacterEllipsis"/>
+                                            <Ellipse
+                                                Width="6"
+                                                Height="6"
+                                                VerticalAlignment="Center"
+                                                Fill="{ThemeResource SystemFillColorCautionBrush}"
+                                                ToolTipService.ToolTip="Unsaved changes"
+                                                Visibility="{x:Bind IsDirty, Mode=OneWay}"/>
+                                        </StackPanel>
+                                        <TextBlock
+                                            Grid.Column="2"
+                                            HorizontalAlignment="Right"
+                                            VerticalAlignment="Center"
+                                            Text="{x:Bind SensorTemperatureText, Mode=OneWay}"/>
+                                        <TextBlock
+                                            Grid.Row="1"
+                                            Grid.Column="1"
+                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                            Style="{StaticResource CaptionTextBlockStyle}"
+                                            Text="{x:Bind Summary, Mode=OneWay}"
+                                            TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock
+                                            Grid.Row="1"
+                                            Grid.Column="2"
+                                            HorizontalAlignment="Right"
+                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                            Style="{StaticResource CaptionTextBlockStyle}"
+                                            Text="{x:Bind TargetText, Mode=OneWay}"
+                                            Visibility="{x:Bind HasTarget, Mode=OneWay}"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListView.ItemTemplate>
+                        </ListView>
+
+                        <TextBlock
+                            Margin="12,4,12,8"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Style="{StaticResource CaptionTextBlockStyle}"
+                            Text="No curves yet. A curve sets fan speeds from a temperature."
+                            TextWrapping="Wrap"
+                            Visibility="{x:Bind ViewModel.HasNoCurves, Mode=OneWay}"/>
+
+                        <StackPanel Spacing="4" Visibility="{x:Bind ViewModel.HasUnassignedFans, Mode=OneWay}">
+                            <Button
+                                x:Name="UnassignedToggle"
+                                Margin="0,12,0,0"
+                                Padding="12,6"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Stretch"
+                                AutomationProperties.Name="{x:Bind ViewModel.UnassignedHeader, Mode=OneWay}"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                Click="OnUnassignedToggleClicked">
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
                                     <TextBlock
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                         Style="{StaticResource BodyStrongTextBlockStyle}"
-                                        Text="{x:Bind Name, Mode=OneWay}"
-                                        TextTrimming="CharacterEllipsis"/>
-                                    <Ellipse
-                                        Width="6"
-                                        Height="6"
-                                        VerticalAlignment="Center"
-                                        Fill="{ThemeResource SystemFillColorCautionBrush}"
-                                        ToolTipService.ToolTip="Unsaved changes"
-                                        Visibility="{x:Bind IsDirty, Mode=OneWay}"/>
-                                </StackPanel>
-                                <TextBlock
-                                    Grid.Column="1"
-                                    HorizontalAlignment="Right"
-                                    VerticalAlignment="Center"
-                                    Text="{x:Bind RpmText, Mode=OneWay}"/>
-                                <TextBlock
-                                    Grid.Row="1"
-                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                    Style="{StaticResource CaptionTextBlockStyle}"
-                                    Text="{x:Bind StatusText, Mode=OneWay}"
-                                    TextTrimming="CharacterEllipsis"/>
-                                <TextBlock
-                                    Grid.Row="1"
-                                    Grid.Column="1"
-                                    HorizontalAlignment="Right"
-                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                    Style="{StaticResource CaptionTextBlockStyle}"
-                                    Text="{x:Bind TargetText, Mode=OneWay}"
-                                    Visibility="{x:Bind HasTarget, Mode=OneWay}"/>
-                            </Grid>
-                        </DataTemplate>
-                    </ListView.ItemTemplate>
-                </ListView>
+                                        Text="{x:Bind ViewModel.UnassignedHeader, Mode=OneWay}"/>
+                                    <FontIcon
+                                        x:Name="UnassignedChevron"
+                                        Grid.Column="1"
+                                        FontSize="12"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Glyph="&#xE70E;"/>
+                                </Grid>
+                            </Button>
+
+                            <ListView
+                                x:Name="UnassignedList"
+                                AutomationProperties.Name="Unassigned fans"
+                                ItemContainerStyle="{StaticResource SidebarListItemStyle}"
+                                ItemsSource="{x:Bind ViewModel.UnassignedFans}"
+                                ScrollViewer.VerticalScrollMode="Disabled"
+                                SelectionChanged="OnUnassignedSelectionChanged">
+                                <ListView.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:FanViewModel">
+                                        <Grid
+                                            Padding="0,8"
+                                            ColumnSpacing="12"
+                                            ToolTipService.ToolTip="{x:Bind Name, Mode=OneWay}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
+                                            </Grid.RowDefinitions>
+
+                                            <controls:DeviceIcon
+                                                Grid.RowSpan="2"
+                                                Width="20"
+                                                Height="20"
+                                                VerticalAlignment="Center"
+                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                Kind="{x:Bind Icon, Mode=OneWay}"/>
+                                            <TextBlock
+                                                Grid.Column="1"
+                                                Text="{x:Bind ShortName, Mode=OneWay}"
+                                                TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock
+                                                Grid.Column="2"
+                                                HorizontalAlignment="Right"
+                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                Text="{x:Bind RpmText, Mode=OneWay}"/>
+                                            <TextBlock
+                                                Grid.Row="1"
+                                                Grid.Column="1"
+                                                Grid.ColumnSpan="2"
+                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                Style="{StaticResource CaptionTextBlockStyle}"
+                                                TextTrimming="CharacterEllipsis">
+                                                <Run Text="{x:Bind HardwareName, Mode=OneWay}"/>
+                                                <Run Text="·"/>
+                                                <Run Text="{x:Bind StatusText, Mode=OneWay}"/>
+                                            </TextBlock>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListView.ItemTemplate>
+                            </ListView>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
 
                 <!-- Collapsed when idle: an inactive ring would otherwise stay templated behind the list. -->
                 <ProgressRing
@@ -134,9 +265,43 @@
                 Background="{ThemeResource LayerFillColorDefaultBrush}"
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                 BorderThickness="1"
-                CornerRadius="{StaticResource OverlayCornerRadius}"
-                Visibility="{x:Bind ViewModel.HasSelection, Mode=OneWay}">
-                <controls:FanDetailView Fan="{x:Bind ViewModel.SelectedFan, Mode=OneWay}"/>
+                CornerRadius="{StaticResource OverlayCornerRadius}">
+                <Grid>
+                    <controls:CurveDetailView
+                        Curve="{x:Bind ViewModel.SelectedCurve, Mode=OneWay}"/>
+                    <controls:FanDetailView
+                        Fan="{x:Bind ViewModel.SelectedFan, Mode=OneWay}"
+                        NewCurveRequested="OnNewCurveForFanRequested"/>
+
+                    <!-- First run: nothing drives the fans yet. -->
+                    <StackPanel
+                        MaxWidth="360"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Spacing="12"
+                        Visibility="{x:Bind ViewModel.ShowEmptyState, Mode=OneWay}">
+                        <controls:DeviceIcon
+                            Width="40"
+                            Height="40"
+                            Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                            Kind="Fan"/>
+                        <TextBlock
+                            HorizontalAlignment="Center"
+                            Style="{StaticResource SubtitleTextBlockStyle}"
+                            Text="Set up your first curve"/>
+                        <TextBlock
+                            HorizontalAlignment="Center"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Text="A curve reads one temperature and sets the speed of the fans you connect to it."
+                            TextAlignment="Center"
+                            TextWrapping="Wrap"/>
+                        <Button
+                            HorizontalAlignment="Center"
+                            Click="OnNewCurveClicked"
+                            Content="Create a curve"
+                            Style="{StaticResource AccentButtonStyle}"/>
+                    </StackPanel>
+                </Grid>
             </Border>
         </Grid>
     </Grid>

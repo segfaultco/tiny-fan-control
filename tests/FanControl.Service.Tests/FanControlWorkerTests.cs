@@ -68,13 +68,7 @@ public sealed class FanControlWorkerTests
         public int RefreshCallCount { get; private set; }
         public int StopCallCount { get; private set; }
 
-        public Task<FanCurve> AttachFanCurveAsync(
-            string fanId,
-            string sensorId,
-            IEnumerable<(float TemperatureC, int Percentage)> points,
-            float temperatureHysteresisC = 0f,
-            int probeIntervalMs = FanCurve.DefaultProbeIntervalMs,
-            CancellationToken cancellationToken = default)
+        public Task<FanCurve> SaveFanCurveAsync(FanCurveDefinition definition, CancellationToken cancellationToken = default)
         {
             throw new NotSupportedException();
         }
@@ -84,7 +78,7 @@ public sealed class FanControlWorkerTests
             throw new NotSupportedException();
         }
 
-        public Task DetachFanCurveAsync(string fanId, CancellationToken cancellationToken = default)
+        public Task DeleteFanCurveAsync(Guid curveId, CancellationToken cancellationToken = default)
         {
             throw new NotSupportedException();
         }

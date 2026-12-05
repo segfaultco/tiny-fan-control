@@ -85,8 +85,8 @@ public sealed class BackgroundGateway(
         return message switch
         {
             RequestSnapshotMessage => await GetSnapshotAsync(cancellationToken).ConfigureAwait(false),
-            AttachFanCurveMessage attachFanCurveMessage => await AttachFanCurveAsync(attachFanCurveMessage, cancellationToken).ConfigureAwait(false),
-            DetachFanCurveMessage detachFanCurveMessage => await DetachFanCurveAsync(detachFanCurveMessage, cancellationToken).ConfigureAwait(false),
+            SaveFanCurveMessage saveFanCurveMessage => await SaveFanCurveAsync(saveFanCurveMessage, cancellationToken).ConfigureAwait(false),
+            DeleteFanCurveMessage deleteFanCurveMessage => await DeleteFanCurveAsync(deleteFanCurveMessage, cancellationToken).ConfigureAwait(false),
             _ => throw new InvalidDataException($"Unsupported IPC message type: {message.Identifier}.")
         };
     }
@@ -96,24 +96,30 @@ public sealed class BackgroundGateway(
         return CreateSnapshot();
     }
 
-    private async Task<CurrentSnapshotMessage> AttachFanCurveAsync(AttachFanCurveMessage message, CancellationToken cancellationToken)
+    private async Task<CurrentSnapshotMessage> SaveFanCurveAsync(SaveFanCurveMessage message, CancellationToken cancellationToken)
     {
-        await App.AttachFanCurveAsync(
-            message.FanId,
-            message.SensorId,
-            message.Points.Select(point => (point.TemperatureC, point.Percentage)),
-            message.TemperatureHysteresisC,
-            message.ProbeIntervalMs,
+        await App.SaveFanCurveAsync(
+            new FanCurveDefinition(
+                ParseCurveId(message.CurveId),
+                message.Name,
+                message.SensorId,
+                message.FanIds,
+                message.Points.Select(point => (point.TemperatureC, point.Percentage)).ToArray(),
+                message.TemperatureHysteresisC,
+                message.ProbeIntervalMs),
             cancellationToken).ConfigureAwait(false);
 
         return CreateSnapshot();
     }
 
-    private async Task<CurrentSnapshotMessage> DetachFanCurveAsync(DetachFanCurveMessage message, CancellationToken cancellationToken)
+    private async Task<CurrentSnapshotMessage> DeleteFanCurveAsync(DeleteFanCurveMessage message, CancellationToken cancellationToken)
     {
-        await App.DetachFanCurveAsync(message.FanId, cancellationToken).ConfigureAwait(false);
+        await App.DeleteFanCurveAsync(ParseCurveId(message.CurveId), cancellationToken).ConfigureAwait(false);
         return CreateSnapshot();
     }
+
+    private static Guid ParseCurveId(string curveId) =>
+        Guid.TryParse(curveId, out var parsed) ? parsed : throw new InvalidDataException($"'{curveId}' is not a valid curve id.");
 
     private CurrentSnapshotMessage CreateSnapshot()
     {
@@ -121,6 +127,8 @@ public sealed class BackgroundGateway(
             .Select(sensor => new CurrentSnapshotMessage.TemperatureSensorDto(
                 sensor.Id,
                 sensor.Name,
+                sensor.HardwareName,
+                (HardwareKindDto)sensor.HardwareKind,
                 sensor.CurrentTemperature,
                 sensor.ProbeIntervalMs))
             .ToArray();
@@ -128,13 +136,14 @@ public sealed class BackgroundGateway(
         var fanCurves = App.FanCurves
             .Select(curve => new CurrentSnapshotMessage.FanCurveDto(
                 curve.Id.ToString(),
-                curve.Fan.Id,
+                curve.Name,
                 curve.Sensor.Id,
+                curve.Fans.Select(fan => fan.Id).ToArray(),
                 curve.TemperatureHysteresisC,
                 curve.ProbeIntervalMs,
                 curve.LastAppliedPercentage,
                 curve.Points
-                    .Select(point => new CurrentSnapshotMessage.CurvePointDto(point.TemperatureC, point.Percentage))
+                    .Select(point => new CurvePointDto(point.TemperatureC, point.Percentage))
                     .ToArray()))
             .ToArray();
 
@@ -142,6 +151,8 @@ public sealed class BackgroundGateway(
             .Select(fan => new CurrentSnapshotMessage.FanDeviceDto(
                 fan.Id,
                 fan.Name,
+                fan.HardwareName,
+                (HardwareKindDto)fan.HardwareKind,
                 fan.MinimumSpeed,
                 fan.MaximumSpeed,
                 fan.IsControllable,

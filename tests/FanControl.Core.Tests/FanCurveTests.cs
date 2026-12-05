@@ -394,4 +394,41 @@ public sealed class FanCurveTests
         // back, so allow one skip. The old strict elapsed >= interval check applied on only about half the ticks.
         Assert.InRange(applied, 8, 9);
     }
+
+    [Fact]
+    public async Task ApplyAsync_DrivesEveryFanEvenWhenOneRejectsTheUpdate()
+    {
+        var applied = new List<string>();
+        FanDevice Fan(string id, bool fails) => new(id)
+        {
+            FanController = new FanController($"control-{id}")
+            {
+                UpdateSpeedHandler = (_, _) =>
+                {
+                    if (fails) throw new InvalidOperationException($"{id} is stuck.");
+                    applied.Add(id);
+                    return Task.CompletedTask;
+                }
+            }
+        };
+
+        var sensor = new TemperatureSensor("sensor-1") { RefreshHandler = _ => ValueTask.FromResult(50f) };
+        var curve = new FanCurve("Case", sensor, [Fan("fan-1", false), Fan("fan-2", true), Fan("fan-3", false)], [(20f, 30), (60f, 90)]);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => curve.ApplyAsync());
+
+        Assert.Contains("fan-2", exception.Message);
+        Assert.Equal(["fan-1", "fan-3"], applied);
+        Assert.Null(curve.LastAppliedPercentage);
+    }
+
+    [Fact]
+    public void Equality_UsesIdOnly()
+    {
+        var sensor = new TemperatureSensor("sensor-1");
+        var curve = new FanCurve("Case", sensor, [], [(20f, 30)]);
+
+        Assert.Equal(curve, curve.WithFans([]));
+        Assert.NotEqual(curve, new FanCurve("Case", sensor, [], [(20f, 30)]));
+    }
 }

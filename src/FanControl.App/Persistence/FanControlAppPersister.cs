@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using FanControl.Core.Models;
 
 namespace FanControl.App.Persistence;
@@ -18,7 +19,19 @@ public sealed class FanControlAppPersister : IFanControlPersister
         public required int Percentage { get; init; }
     }
 
-    private sealed record class PersistedFanCurve
+    private sealed record class PersistedCurve
+    {
+        public required Guid Id { get; init; }
+        public required string Name { get; init; }
+        public required string SensorId { get; init; }
+        public required IReadOnlyCollection<string> FanIds { get; init; }
+        public float TemperatureHysteresisC { get; init; }
+        public int ProbeIntervalMs { get; init; }
+        public required IReadOnlyCollection<PersistedFanCurvePoint> Points { get; init; }
+    }
+
+    /// <summary>A per-fan curve, as written before curves had names and several fans. Only read, to migrate.</summary>
+    private sealed record class PersistedLegacyFanCurve
     {
         public required string FanId { get; init; }
         public required string SensorId { get; init; }
@@ -29,8 +42,12 @@ public sealed class FanControlAppPersister : IFanControlPersister
 
     private sealed record class PersistedState
     {
-        public required IReadOnlyCollection<PersistedFanCurve> FanCurves { get; init; }
-        public required IReadOnlyCollection<PersistedFanControllerMapping> FanControllerMappings { get; init; }
+        public IReadOnlyCollection<PersistedCurve> Curves { get; init; } = [];
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IReadOnlyCollection<PersistedLegacyFanCurve>? FanCurves { get; init; }
+
+        public IReadOnlyCollection<PersistedFanControllerMapping> FanControllerMappings { get; init; } = [];
     }
 
     private static JsonSerializerOptions SerializerOptions { get; } = new(JsonSerializerDefaults.Web)
@@ -83,7 +100,7 @@ public sealed class FanControlAppPersister : IFanControlPersister
                 .GroupBy(controller => controller.Id, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(group => group.Key, group => group.Last(), StringComparer.OrdinalIgnoreCase);
 
-        var mappingsByFanId = persistedState.FanControllerMappings
+        var mappingsByFanId = (persistedState.FanControllerMappings ?? [])
                 .GroupBy(mapping => mapping.FanId, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(group => group.Key, group => group.Last().ControllerId, StringComparer.OrdinalIgnoreCase);
 
@@ -111,45 +128,80 @@ public sealed class FanControlAppPersister : IFanControlPersister
                 .GroupBy(sensor => sensor.Id, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(group => group.Key, group => group.Last(), StringComparer.OrdinalIgnoreCase);
 
-        var fanCurvesByFanId = new Dictionary<string, FanCurve>(StringComparer.OrdinalIgnoreCase);
+        var curves = new List<FanCurve>();
+        var curveIds = new HashSet<Guid>();
 
-        foreach (var persistedCurve in persistedState.FanCurves)
+        // A fan follows one curve; the first curve that claims it keeps it.
+        var claimedFanIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        IEnumerable<FanDevice> ClaimFans(IEnumerable<string> fanIds)
         {
-            if (!configuredFansById.TryGetValue(persistedCurve.FanId, out var fan))
+            foreach (var fanId in fanIds)
             {
-                continue;
+                if (configuredFansById.TryGetValue(fanId, out var fan) && fan.IsControllable && claimedFanIds.Add(fan.Id))
+                {
+                    yield return fan;
+                }
             }
+        }
 
+        void TryAddCurve(Func<FanCurve> create)
+        {
+            try
+            {
+                var curve = create();
+                if (curveIds.Add(curve.Id))
+                {
+                    curves.Add(curve);
+                }
+            }
+            catch (ArgumentException)
+            {
+            }
+            catch (InvalidOperationException)
+            {
+            }
+        }
+
+        foreach (var persistedCurve in persistedState.Curves ?? [])
+        {
             if (!sensorsById.TryGetValue(persistedCurve.SensorId, out var sensor))
             {
                 continue;
             }
 
-            if (!fan.IsControllable)
-            {
-                continue;
-            }
-
-            try
-            {
-                fanCurvesByFanId[fan.Id] = new FanCurve(
-                    fan,
-                    sensor,
-                    persistedCurve.Points.Select(p => (p.TemperatureC, p.Percentage)),
-                    persistedCurve.TemperatureHysteresisC,
-                    persistedCurve.ProbeIntervalMs);
-            }
-            catch (ArgumentException)
-            {
-                continue;
-            }
-            catch (InvalidOperationException)
-            {
-                continue;
-            }
+            TryAddCurve(() => new FanCurve(
+                persistedCurve.Name,
+                sensor,
+                ClaimFans(persistedCurve.FanIds ?? []).ToArray(),
+                ToTuples(persistedCurve.Points),
+                persistedCurve.TemperatureHysteresisC,
+                persistedCurve.ProbeIntervalMs,
+                persistedCurve.Id));
         }
 
-        return (configuredFans, fanCurvesByFanId.Values.ToArray());
+        // Each per-fan curve from an older state file becomes a curve named after its fan.
+        foreach (var legacyCurve in persistedState.FanCurves ?? [])
+        {
+            if (!sensorsById.TryGetValue(legacyCurve.SensorId, out var sensor))
+            {
+                continue;
+            }
+
+            if (ClaimFans([legacyCurve.FanId]).FirstOrDefault() is not { } fan)
+            {
+                continue;
+            }
+
+            TryAddCurve(() => new FanCurve(
+                fan,
+                sensor,
+                ToTuples(legacyCurve.Points),
+                legacyCurve.TemperatureHysteresisC,
+                legacyCurve.ProbeIntervalMs));
+        }
+
+        return (configuredFans, curves);
     }
 
     public async Task PersistAsync(
@@ -165,18 +217,17 @@ public sealed class FanControlAppPersister : IFanControlPersister
         cancellationToken.ThrowIfCancellationRequested();
 
         var sensorIds = new HashSet<string>(sensors.Select(sensor => sensor.Id), StringComparer.OrdinalIgnoreCase);
-        var persistedFanCurves = fanCurves
+        var persistedCurves = fanCurves
                 .Where(fanCurve => sensorIds.Contains(fanCurve.Sensor.Id))
-                .Select(fanCurve =>
+                .Select(fanCurve => new PersistedCurve
                 {
-                    return new PersistedFanCurve
-                    {
-                        FanId = fanCurve.Fan.Id,
-                        SensorId = fanCurve.Sensor.Id,
-                        TemperatureHysteresisC = fanCurve.TemperatureHysteresisC,
-                        ProbeIntervalMs = fanCurve.ProbeIntervalMs,
-                        Points = fanCurve.Points.Select(p => new PersistedFanCurvePoint { TemperatureC = p.TemperatureC, Percentage = p.Percentage }).ToArray()
-                    };
+                    Id = fanCurve.Id,
+                    Name = fanCurve.Name,
+                    SensorId = fanCurve.Sensor.Id,
+                    FanIds = fanCurve.Fans.Select(fan => fan.Id).ToArray(),
+                    TemperatureHysteresisC = fanCurve.TemperatureHysteresisC,
+                    ProbeIntervalMs = fanCurve.ProbeIntervalMs,
+                    Points = fanCurve.Points.Select(p => new PersistedFanCurvePoint { TemperatureC = p.TemperatureC, Percentage = p.Percentage }).ToArray()
                 })
                 .ToArray();
 
@@ -193,7 +244,7 @@ public sealed class FanControlAppPersister : IFanControlPersister
 
         var persistedState = new PersistedState
         {
-            FanCurves = persistedFanCurves,
+            Curves = persistedCurves,
             FanControllerMappings = persistedMappings
         };
 
@@ -261,17 +312,16 @@ public sealed class FanControlAppPersister : IFanControlPersister
         _ => false,
     };
 
+    private static IEnumerable<(float TemperatureC, int Percentage)> ToTuples(IReadOnlyCollection<PersistedFanCurvePoint>? points) =>
+        (points ?? []).Select(p => (p.TemperatureC, p.Percentage));
+
     private async Task<PersistedState> RehydrateStateAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
         if (!File.Exists(FilePath))
         {
-            return new PersistedState
-            {
-                FanCurves = Array.Empty<PersistedFanCurve>(),
-                FanControllerMappings = Array.Empty<PersistedFanControllerMapping>()
-            };
+            return new PersistedState();
         }
 
         await using var stream = File.OpenRead(FilePath);

@@ -10,7 +10,8 @@ public interface IDaemonClient
 {
     Task<CurrentSnapshotMessage> GetSnapshotAsync(CancellationToken cancellationToken);
 
-    Task<CurrentSnapshotMessage> AttachCurveAsync(string fanId, FanCurve curve, CancellationToken cancellationToken);
+    /// <summary>Creates the curve with <paramref name="curveId"/>, or replaces it. Its fans leave any other curve.</summary>
+    Task<CurrentSnapshotMessage> SaveCurveAsync(string curveId, FanCurve curve, CancellationToken cancellationToken);
 
-    Task<CurrentSnapshotMessage> DetachCurveAsync(string fanId, CancellationToken cancellationToken);
+    Task<CurrentSnapshotMessage> DeleteCurveAsync(string curveId, CancellationToken cancellationToken);
 }

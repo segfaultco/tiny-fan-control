@@ -1,19 +1,47 @@
+using System;
 using System.Collections.Generic;
 
 namespace FanControl.WinUI3.Models;
 
-public sealed record CurvePreset(string Name, IReadOnlyList<CurvePoint> Points);
+/// <param name="Description">One line for pickers: what the preset trades off.</param>
+public sealed record CurvePreset(string Name, string Description, IReadOnlyList<CurvePoint> Points);
 
 public static class CurvePresets
 {
+    /// <summary>Shown in place of a preset name once the points no longer match any preset.</summary>
+    public const string CustomName = "Custom";
+
     public static IReadOnlyList<CurvePreset> All { get; } =
     [
-        new("Silent", [new(40, 20), new(60, 35), new(75, 60), new(85, 100)]),
-        new("Balanced", [new(30, 25), new(50, 40), new(65, 65), new(80, 100)]),
-        new("Performance", [new(30, 40), new(45, 55), new(60, 80), new(70, 100)]),
-        new("Full speed", [new(0, 100)]),
+        new("Silent", "Quiet until it gets warm; ramps up late.", [new(40, 20), new(60, 35), new(75, 60), new(85, 100)]),
+        new("Balanced", "A steady ramp for everyday use.", [new(30, 25), new(50, 40), new(65, 65), new(80, 100)]),
+        new("Performance", "Cools early and hard; louder.", [new(30, 40), new(45, 55), new(60, 80), new(70, 100)]),
+        new("Full speed", "Always at 100%.", [new(0, 100)]),
     ];
 
-    /// <summary>Starting curve for a fan that has none yet.</summary>
+    /// <summary>Starting curve for a new curve.</summary>
     public static CurvePreset Default => All[1];
+
+    /// <summary>The preset with exactly these points, or null when they have been edited into a custom shape.</summary>
+    public static CurvePreset? Match(IReadOnlyList<CurvePoint> points)
+    {
+        foreach (var preset in All)
+        {
+            if (SamePoints(preset.Points, points)) return preset;
+        }
+
+        return null;
+    }
+
+    private static bool SamePoints(IReadOnlyList<CurvePoint> a, IReadOnlyList<CurvePoint> b)
+    {
+        if (a.Count != b.Count) return false;
+
+        for (var i = 0; i < a.Count; i++)
+        {
+            if (Math.Abs(a[i].TemperatureC - b[i].TemperatureC) > 0.001 || a[i].Percentage != b[i].Percentage) return false;
+        }
+
+        return true;
+    }
 }

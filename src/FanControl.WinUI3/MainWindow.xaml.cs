@@ -1,15 +1,21 @@
 using System;
+using System.ComponentModel;
+using System.Threading.Tasks;
+using FanControl.WinUI3.Controls;
 using FanControl.WinUI3.Services;
 using FanControl.WinUI3.ViewModels;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using WinUIEx;
 
 namespace FanControl.WinUI3;
 
-/// <summary>Fan list on the left, the selected fan's readings and curve on the right.</summary>
+/// <summary>Curves and unassigned fans on the left; the selected curve's editor, or the selected fan, on the right.</summary>
 public sealed partial class MainWindow : WindowEx
 {
     private readonly IDisposable _polling;
+    private bool _syncingSelection;
+    private bool _dialogOpen;
 
     public MainWindow(MainViewModel viewModel)
     {
@@ -22,16 +28,76 @@ public sealed partial class MainWindow : WindowEx
 
         // Keep readings fresh while the window exists; closing it returns the app to tray-only idle.
         _polling = viewModel.Service.BeginPolling();
-        Closed += (_, _) => _polling.Dispose();
+        viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        Closed += (_, _) =>
+        {
+            _polling.Dispose();
+            viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        };
 
+        ShowSelection();
         DebugSnapshot.TryRun(this);
     }
 
     public MainViewModel ViewModel { get; }
 
-    // x:Bind can't two-way bind SelectedItem (object) to a typed property, so selection flows back here.
-    private void OnFanSelectionChanged(object sender, SelectionChangedEventArgs e)
+    /// <summary>Opens the new-curve wizard, with <paramref name="fan"/> already picked when given.</summary>
+    public async Task ShowNewCurveDialogAsync(FanViewModel? fan = null)
     {
-        if (FanList.SelectedItem is FanViewModel fan) ViewModel.SelectedFan = fan;
+        // Only one dialog can be open per window.
+        if (_dialogOpen || Content?.XamlRoot is not { } root) return;
+
+        _dialogOpen = true;
+        try
+        {
+            await new NewCurveDialog(ViewModel, fan) { XamlRoot = root }.ShowAsync();
+        }
+        finally
+        {
+            _dialogOpen = false;
+        }
     }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MainViewModel.SelectedItem)) ShowSelection();
+    }
+
+    /// <summary>One selection spans both lists: picking in one clears the other.</summary>
+    private void ShowSelection()
+    {
+        _syncingSelection = true;
+        try
+        {
+            CurveList.SelectedItem = ViewModel.SelectedCurve;
+            UnassignedList.SelectedItem = ViewModel.SelectedFan;
+        }
+        finally
+        {
+            _syncingSelection = false;
+        }
+    }
+
+    // x:Bind can't two-way bind SelectedItem (object) to a typed property, so selection flows back here.
+    // Nulls are ignored: they come from the lists resetting, not from the user.
+    private void OnCurveSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_syncingSelection && CurveList.SelectedItem is CurveViewModel curve) ViewModel.SelectedItem = curve;
+    }
+
+    private void OnUnassignedSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_syncingSelection && UnassignedList.SelectedItem is FanViewModel fan) ViewModel.SelectedItem = fan;
+    }
+
+    private void OnUnassignedToggleClicked(object sender, RoutedEventArgs e)
+    {
+        var expand = UnassignedList.Visibility == Visibility.Collapsed;
+        UnassignedList.Visibility = expand ? Visibility.Visible : Visibility.Collapsed;
+        UnassignedChevron.Glyph = expand ? "" : "";
+    }
+
+    private async void OnNewCurveClicked(object sender, RoutedEventArgs e) => await ShowNewCurveDialogAsync();
+
+    private async void OnNewCurveForFanRequested(object? sender, FanViewModel fan) => await ShowNewCurveDialogAsync(fan);
 }

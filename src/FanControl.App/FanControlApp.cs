@@ -12,14 +12,14 @@ public sealed class FanControlApp(
     EnumerateHardwareUseCase enumerateHardwareUseCase,
     ConfigureHardwareUseCase configureHardwareUseCase,
     AttachFanControllerUseCase attachFanControllerUseCase,
-    AttachFanCurveUseCase attachFanCurveUseCase) : IFanControlApp
+    SaveFanCurveUseCase saveFanCurveUseCase) : IFanControlApp
 {
     private IHardwareProviderFacade Facade { get; } = facade ?? throw new ArgumentNullException(nameof(facade));
     private IFanControlPersister Persister { get; } = persister ?? throw new ArgumentNullException(nameof(persister));
     private EnumerateHardwareUseCase EnumerateHardwareUseCase { get; } = enumerateHardwareUseCase ?? throw new ArgumentNullException(nameof(enumerateHardwareUseCase));
     private ConfigureHardwareUseCase ConfigureHardwareUseCase { get; } = configureHardwareUseCase ?? throw new ArgumentNullException(nameof(configureHardwareUseCase));
     private AttachFanControllerUseCase AttachFanControllerUseCase { get; } = attachFanControllerUseCase ?? throw new ArgumentNullException(nameof(attachFanControllerUseCase));
-    private AttachFanCurveUseCase AttachFanCurveUseCase { get; } = attachFanCurveUseCase ?? throw new ArgumentNullException(nameof(attachFanCurveUseCase));
+    private SaveFanCurveUseCase SaveFanCurveUseCase { get; } = saveFanCurveUseCase ?? throw new ArgumentNullException(nameof(saveFanCurveUseCase));
 
     public IReadOnlyCollection<FanDevice> Fans { get; private set; } = Array.Empty<FanDevice>();
     public IReadOnlyCollection<FanController> FanControllers { get; private set; } = Array.Empty<FanController>();
@@ -28,26 +28,18 @@ public sealed class FanControlApp(
 
     public FanControlReadiness Readiness { get; private set; } = FanControlReadiness.NotInitialized;
 
-    public async Task<FanCurve> AttachFanCurveAsync(
-        string fanId,
-        string sensorId,
-        IEnumerable<(float TemperatureC, int Percentage)> points,
-        float temperatureHysteresisC = FanCurve.DefaultTemperatureHysteresisC,
-        int probeIntervalMs = FanCurve.DefaultProbeIntervalMs,
+    public async Task<FanCurve> SaveFanCurveAsync(
+        FanCurveDefinition definition,
         CancellationToken cancellationToken = default)
     {
         if (Readiness is not FanControlReadiness.Ready)
         {
-            throw new InvalidOperationException("The app must be ready before attaching a fan curve.");
+            throw new InvalidOperationException("The app must be ready before saving a fan curve.");
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        var output = await AttachFanCurveUseCase.ExecuteAsync(new AttachFanCurveInput(
-            fanId,
-            sensorId,
-            points,
-            temperatureHysteresisC,
-            probeIntervalMs,
+        var output = await SaveFanCurveUseCase.ExecuteAsync(new SaveFanCurveInput(
+            definition,
             Fans,
             TemperatureSensors,
             FanCurves), cancellationToken).ConfigureAwait(false);
@@ -79,24 +71,19 @@ public sealed class FanControlApp(
         await PersistChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task DetachFanCurveAsync(
-        string fanId,
+    public async Task DeleteFanCurveAsync(
+        Guid curveId,
         CancellationToken cancellationToken = default)
     {
         if (Readiness is not FanControlReadiness.Ready)
         {
-            throw new InvalidOperationException("The app must be ready before detaching a fan curve.");
-        }
-
-        if (string.IsNullOrWhiteSpace(fanId))
-        {
-            throw new ArgumentException("Value cannot be null or whitespace.", nameof(fanId));
+            throw new InvalidOperationException("The app must be ready before deleting a fan curve.");
         }
 
         cancellationToken.ThrowIfCancellationRequested();
 
         FanCurves = FanCurves
-            .Where(curve => !string.Equals(curve.Fan.Id, fanId, StringComparison.OrdinalIgnoreCase))
+            .Where(curve => curve.Id != curveId)
             .ToArray();
 
         await PersistChangesAsync(cancellationToken).ConfigureAwait(false);

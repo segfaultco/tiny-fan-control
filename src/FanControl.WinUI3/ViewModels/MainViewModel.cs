@@ -15,6 +15,10 @@ namespace FanControl.WinUI3.ViewModels;
 /// App-wide view state shared by the main window and the tray flyout. Lives as long as the app, so the
 /// selection and unsaved drafts survive closing and reopening the window.
 /// </summary>
+/// <remarks>
+/// Curves come first: each curve reads one sensor and drives a set of fans. Fans that no curve drives are listed
+/// apart, as unassigned. Exactly one curve or one fan is selected at a time.
+/// </remarks>
 public sealed partial class MainViewModel : ObservableObject
 {
     private readonly DispatcherQueue _dispatcher;
@@ -30,7 +34,13 @@ public sealed partial class MainViewModel : ObservableObject
 
     public FanControlService Service { get; }
 
+    public ObservableCollection<CurveViewModel> Curves { get; } = [];
+
+    /// <summary>Every fan the service reports, in its order.</summary>
     public ObservableCollection<FanViewModel> Fans { get; } = [];
+
+    /// <summary>Fans that no curve drives, in service order.</summary>
+    public ObservableCollection<FanViewModel> UnassignedFans { get; } = [];
 
     public ObservableCollection<SensorViewModel> Sensors { get; } = [];
 
@@ -41,11 +51,14 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty]
     public partial string? ConnectionError { get; set; }
 
+    /// <summary>The curve or the fan shown in the detail pane.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasSelection))]
-    public partial FanViewModel? SelectedFan { get; set; }
+    [NotifyPropertyChangedFor(nameof(SelectedCurve), nameof(SelectedFan), nameof(ShowEmptyState))]
+    public partial object? SelectedItem { get; set; }
 
-    public bool HasSelection => SelectedFan is not null;
+    public CurveViewModel? SelectedCurve => SelectedItem as CurveViewModel;
+
+    public FanViewModel? SelectedFan => SelectedItem as FanViewModel;
 
     public bool IsConnected => Connection == ConnectionStatus.Connected;
 
@@ -56,7 +69,24 @@ public sealed partial class MainViewModel : ObservableObject
     public partial bool IsLoading { get; private set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowEmptyState))]
+    public partial bool HasNoCurves { get; private set; }
+
+    /// <summary>The detail pane invites creating a first curve while there is none and nothing is picked.</summary>
+    public bool ShowEmptyState => HasNoCurves && SelectedItem is null;
+
+    [ObservableProperty]
     public partial bool HasNoFans { get; private set; }
+
+    [ObservableProperty]
+    public partial bool HasUnassignedFans { get; private set; }
+
+    [ObservableProperty]
+    public partial string UnassignedHeader { get; private set; } = "";
+
+    /// <summary>Unassigned fans the tray mentions in one line, e.g. "2 fans not managed".</summary>
+    [ObservableProperty]
+    public partial string UnassignedSummary { get; private set; } = "";
 
     public string ConnectionText => Connection switch
     {
@@ -66,10 +96,58 @@ public sealed partial class MainViewModel : ObservableObject
     };
 
     public SensorViewModel? FindSensor(string? id) =>
-        id is null ? null : Sensors.FirstOrDefault(sensor => string.Equals(sensor.Id, id, StringComparison.Ordinal));
+        id is null ? null : Sensors.FirstOrDefault(sensor => string.Equals(sensor.Id, id, StringComparison.OrdinalIgnoreCase));
 
-    public void SelectFan(string fanId) =>
-        SelectedFan = Fans.FirstOrDefault(fan => string.Equals(fan.Id, fanId, StringComparison.Ordinal)) ?? SelectedFan;
+    public FanViewModel? FindFan(string? id) =>
+        id is null ? null : Fans.FirstOrDefault(fan => string.Equals(fan.Id, id, StringComparison.OrdinalIgnoreCase));
+
+    public CurveViewModel? FindCurve(string? id) =>
+        id is null ? null : Curves.FirstOrDefault(curve => string.Equals(curve.Id, id, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Selects a curve, or a fan by id: a fan that follows a curve opens that curve.</summary>
+    public void Select(string id)
+    {
+        if (FindCurve(id) is { } curve)
+        {
+            SelectedItem = curve;
+        }
+        else if (FindFan(id) is { } fan)
+        {
+            SelectedItem = (object?)FindCurve(fan.CurveId) ?? fan;
+        }
+    }
+
+    /// <summary>A curve name not used yet, built from <paramref name="stem"/>: "CPU", then "CPU 2", ...</summary>
+    public string UniqueCurveName(string stem)
+    {
+        var name = stem;
+        for (var i = 2; Curves.Any(curve => string.Equals(curve.Name, name, StringComparison.OrdinalIgnoreCase)); i++)
+        {
+            name = $"{stem} {i}";
+        }
+
+        return name;
+    }
+
+    /// <summary>Creates a curve on the service and selects it. Throws when the service rejects it.</summary>
+    public async Task CreateCurveAsync(FanCurve curve)
+    {
+        var id = Guid.NewGuid().ToString();
+        await Service.SaveCurveAsync(id, curve);
+        Sync();
+
+        if (FindCurve(id) is { } created) SelectedItem = created;
+    }
+
+    /// <summary>
+    /// Removes a curve on the service. Its fans become unassigned and the selection moves to the first curve left.
+    /// Throws when the service rejects it.
+    /// </summary>
+    public async Task DeleteCurveAsync(CurveViewModel curve)
+    {
+        await Service.DeleteCurveAsync(curve.Id);
+        Sync();
+    }
 
     /// <summary>Pulls the service's latest state into the view models. UI thread only.</summary>
     public void Sync()
@@ -80,55 +158,60 @@ public sealed partial class MainViewModel : ObservableObject
 
         if (state.Connection == ConnectionStatus.Connected)
         {
-            // Sensors first: new fans pick their default sensor from this list.
-            SyncSensors(state.Sensors);
-            SyncFans(state.Fans); // Updates each fan's live values too.
-        }
-        else
-        {
-            if (state.Connection == ConnectionStatus.Disconnected)
-            {
-                // Keep the fans (and any drafts) but stop showing readings that are no longer live.
-                foreach (var sensor in Sensors) sensor.TemperatureC = null;
-                foreach (var fan in Fans) fan.MarkStale();
-            }
+            // Sensors and fans first: curves look both up by id.
+            SyncById(Sensors, state.Sensors, sensor => sensor.Id, info => info.Id, info => new SensorViewModel(info), (sensor, info) => sensor.Update(info));
+            SyncById(Fans, state.Fans, fan => fan.Id, info => info.Id, info => new FanViewModel(this, info), (fan, info) => fan.Update(info));
+            SyncById(Curves, state.Curves, curve => curve.Id, info => info.Id, info => new CurveViewModel(this, info), (curve, info) => curve.Update(info));
 
-            foreach (var fan in Fans) fan.RefreshLive();
+            var unassigned = Fans.Where(fan => fan.CurveId is null).ToArray();
+            SyncById(UnassignedFans, unassigned, fan => fan.Id, fan => fan.Id, fan => fan, (_, _) => { });
+        }
+        else if (state.Connection == ConnectionStatus.Disconnected)
+        {
+            // Keep the curves (and any drafts) but stop showing readings that are no longer live.
+            foreach (var sensor in Sensors) sensor.TemperatureC = null;
+            foreach (var fan in Fans) fan.MarkStale();
+            foreach (var curve in Curves) curve.MarkStale();
         }
 
-        if (SelectedFan is null || !Fans.Contains(SelectedFan))
+        // Every item is synced by now, so live values (like a fan's "Follows CPU") can look each other up.
+        foreach (var curve in Curves) curve.RefreshLive();
+        foreach (var fan in Fans) fan.RefreshLive();
+
+        // A fan that gets a curve leaves the unassigned list; follow it to its curve.
+        if (SelectedItem is FanViewModel { CurveId: { } curveId } && FindCurve(curveId) is { } followed)
         {
-            SelectedFan = Fans.FirstOrDefault();
+            SelectedItem = followed;
+        }
+
+        var selectionGone = SelectedItem switch
+        {
+            CurveViewModel curve => !Curves.Contains(curve),
+            FanViewModel fan => !Fans.Contains(fan),
+            _ => true,
+        };
+
+        if (selectionGone)
+        {
+            // Never falls back to a fan: with no curves, the pane invites creating one instead.
+            SelectedItem = Curves.FirstOrDefault();
         }
 
         IsLoading = Connection == ConnectionStatus.Connecting && Fans.Count == 0;
         HasNoFans = IsConnected && Fans.Count == 0;
+        HasNoCurves = IsConnected && Curves.Count == 0;
+        HasUnassignedFans = UnassignedFans.Count > 0;
+        UnassignedHeader = $"Unassigned fans · {UnassignedFans.Count}";
+        UnassignedSummary = UnassignedFans.Count switch
+        {
+            0 => "",
+            1 => "1 fan isn't following a curve",
+            var count => $"{count} fans aren't following a curve",
+        };
     }
 
     [RelayCommand]
     private Task RetryAsync() => Service.RefreshAsync();
-
-    private void SyncSensors(IReadOnlyList<SensorInfo> sensors)
-    {
-        SyncById(
-            Sensors,
-            sensors,
-            sensor => sensor.Id,
-            info => info.Id,
-            info => new SensorViewModel(info),
-            (sensor, info) => sensor.Update(info));
-    }
-
-    private void SyncFans(IReadOnlyList<FanInfo> fans)
-    {
-        SyncById(
-            Fans,
-            fans,
-            fan => fan.Id,
-            info => info.Id,
-            info => new FanViewModel(this, info),
-            (fan, info) => fan.Update(info));
-    }
 
     /// <summary>Updates <paramref name="target"/> in place to match <paramref name="source"/>, reusing items by id.</summary>
     private static void SyncById<TItem, TInfo>(
@@ -139,7 +222,7 @@ public sealed partial class MainViewModel : ObservableObject
         Func<TInfo, TItem> create,
         Action<TItem, TInfo> update)
     {
-        var liveIds = source.Select(infoId).ToHashSet(StringComparer.Ordinal);
+        var liveIds = source.Select(infoId).ToHashSet(StringComparer.OrdinalIgnoreCase);
         for (var i = target.Count - 1; i >= 0; i--)
         {
             if (!liveIds.Contains(itemId(target[i]))) target.RemoveAt(i);
@@ -151,7 +234,7 @@ public sealed partial class MainViewModel : ObservableObject
             var existing = -1;
             for (var j = 0; j < target.Count; j++)
             {
-                if (string.Equals(itemId(target[j]), id, StringComparison.Ordinal))
+                if (string.Equals(itemId(target[j]), id, StringComparison.OrdinalIgnoreCase))
                 {
                     existing = j;
                     break;

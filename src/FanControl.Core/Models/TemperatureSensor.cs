@@ -23,6 +23,16 @@ public sealed record class TemperatureSensor
     public string Name { get; init; } = string.Empty;
 
     /// <summary>
+    /// Gets the name of the hardware this device belongs to, such as a GPU or a motherboard chip.
+    /// </summary>
+    public string HardwareName { get; init; } = string.Empty;
+
+    /// <summary>
+    /// Gets the kind of hardware this device belongs to.
+    /// </summary>
+    public HardwareKind HardwareKind { get; init; }
+
+    /// <summary>
     /// Gets the latest refreshed sensor temperature in °C.
     /// </summary>
     public float? CurrentTemperature { get; private set; }

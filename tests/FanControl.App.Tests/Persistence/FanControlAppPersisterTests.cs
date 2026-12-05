@@ -37,7 +37,7 @@ public sealed class FanControlAppPersisterTests
             Assert.Equal("/gpu/control/1", restoredFan.FanController?.Id);
 
             var restoredCurve = Assert.Single(rehydrated.FanCurves);
-            Assert.Equal("/gpu/fan/1", restoredCurve.Fan.Id);
+            Assert.Equal("/gpu/fan/1", Assert.Single(restoredCurve.Fans).Id);
             Assert.Equal("sensor-gpu", restoredCurve.Sensor.Id);
         }
         finally
@@ -103,6 +103,78 @@ public sealed class FanControlAppPersisterTests
 
             var rehydrated = await persister.RehydrateAsync([fan], [fan.FanController!], [sensor]);
             Assert.Single(rehydrated.FanCurves);
+        }
+        finally
+        {
+            DeleteTempStateFile(stateFilePath);
+        }
+    }
+
+    [Fact]
+    public async Task RehydrateAsync_RestoresNamedCurveWithItsIdAndEveryFan()
+    {
+        var stateFilePath = GetTempStateFilePath();
+
+        try
+        {
+            var persister = new FanControlAppPersister(stateFilePath);
+            var controller1 = new FanController("control-1") { UpdateSpeedHandler = (_, _) => Task.CompletedTask };
+            var controller2 = new FanController("control-2") { UpdateSpeedHandler = (_, _) => Task.CompletedTask };
+            var fan1 = new FanDevice("fan-1") { FanController = controller1 };
+            var fan2 = new FanDevice("fan-2") { FanController = controller2 };
+            var sensor = new TemperatureSensor("sensor-cpu");
+            var curve = new FanCurve("Case fans", sensor, [fan1, fan2], [(30f, 25), (70f, 90)], 2f, 1500);
+
+            await persister.PersistAsync([fan1, fan2], [sensor], [curve]);
+
+            var rehydrated = await persister.RehydrateAsync(
+                [new FanDevice("fan-1"), new FanDevice("fan-2")],
+                [controller1, controller2],
+                [sensor]);
+
+            var restored = Assert.Single(rehydrated.FanCurves);
+            Assert.Equal(curve.Id, restored.Id);
+            Assert.Equal("Case fans", restored.Name);
+            Assert.Equal(["fan-1", "fan-2"], restored.Fans.Select(fan => fan.Id));
+            Assert.Equal(2f, restored.TemperatureHysteresisC);
+            Assert.Equal(1500, restored.ProbeIntervalMs);
+        }
+        finally
+        {
+            DeleteTempStateFile(stateFilePath);
+        }
+    }
+
+    [Fact]
+    public async Task RehydrateAsync_MigratesPerFanCurvesToCurvesNamedAfterTheirFan()
+    {
+        var stateFilePath = GetTempStateFilePath();
+
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(stateFilePath)!);
+            await File.WriteAllTextAsync(stateFilePath, """
+                {
+                  "fanCurves": [
+                    { "fanId": "fan-1", "sensorId": "sensor-cpu", "temperatureHysteresisC": 1, "probeIntervalMs": 2000,
+                      "points": [ { "temperatureC": 30, "percentage": 25 }, { "temperatureC": 70, "percentage": 90 } ] }
+                  ],
+                  "fanControllerMappings": [ { "fanId": "fan-1", "controllerId": "control-1" } ]
+                }
+                """);
+
+            var persister = new FanControlAppPersister(stateFilePath);
+            var controller = new FanController("control-1") { UpdateSpeedHandler = (_, _) => Task.CompletedTask };
+
+            var rehydrated = await persister.RehydrateAsync(
+                [new FanDevice("fan-1") { Name = "Chassis Fan #1" }],
+                [controller],
+                [new TemperatureSensor("sensor-cpu")]);
+
+            var migrated = Assert.Single(rehydrated.FanCurves);
+            Assert.Equal("Chassis Fan #1", migrated.Name);
+            Assert.Equal("fan-1", Assert.Single(migrated.Fans).Id);
+            Assert.Equal("sensor-cpu", migrated.Sensor.Id);
         }
         finally
         {

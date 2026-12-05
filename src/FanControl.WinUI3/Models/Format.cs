@@ -8,4 +8,7 @@ public static class Format
     public static string Temperature(float? temperatureC) => temperatureC is { } value ? $"{value:0} °C" : "—";
 
     public static string Percent(double? percentage) => percentage is { } value ? $"{value:0}%" : "—";
+
+    /// <summary>A count with its noun: "1 fan", "3 fans".</summary>
+    public static string Count(int count, string noun) => count == 1 ? $"1 {noun}" : $"{count} {noun}s";
 }

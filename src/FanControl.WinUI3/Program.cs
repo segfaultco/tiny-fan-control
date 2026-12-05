@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using FanControl.WinUI3.Services;
 using Microsoft.Windows.AppLifecycle;
 using Windows.ApplicationModel.Activation;
 
@@ -21,7 +22,8 @@ public static partial class Program
     {
         WinRT.ComWrappersSupport.InitializeComWrappers();
 
-        var mainInstance = AppInstance.FindOrRegisterForKey(InstanceKey);
+        // A debug snapshot run must not hand itself to (or block) an instance the developer is using.
+        var mainInstance = AppInstance.FindOrRegisterForKey(DebugSnapshot.IsRequested ? $"{InstanceKey}.Snapshot.{Environment.ProcessId}" : InstanceKey);
         if (!mainInstance.IsCurrent)
         {
             RedirectToMainInstance(mainInstance);

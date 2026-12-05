@@ -207,7 +207,8 @@ public class ListCommand : Command
         var curveTable = new Table()
                     .Border(TableBorder.Rounded)
                     .AddColumn("Curve ID", c => c.NoWrap())
-                    .AddColumn("Fan")
+                    .AddColumn("Name")
+                    .AddColumn("Fans")
                     .AddColumn("Sensor")
                     .AddColumn("Probe Interval", c => c.RightAligned())
                     .AddColumn("Sensor Temp", c => c.RightAligned())
@@ -222,7 +223,8 @@ public class ListCommand : Command
 
             curveTable.AddRow(
                         curve.Id.ToString("N"),
-                        $"{curve.Fan.Name} ({curve.Fan.Id})",
+                        Markup.Escape(curve.Name),
+                        curve.Fans.Count == 0 ? "[grey]None[/]" : Markup.Escape(string.Join(", ", curve.Fans.Select(fan => $"{fan.Name} ({fan.Id})"))),
                         $"{curve.Sensor.Name} ({curve.Sensor.Id})",
                         $"{curve.ProbeIntervalMs} ms",
                         sensorTemperature is null ? "N/A" : $"{sensorTemperature:F1} °C",

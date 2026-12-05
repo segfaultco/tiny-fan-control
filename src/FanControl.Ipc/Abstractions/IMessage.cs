@@ -6,8 +6,9 @@ public interface IMessage
     {
         CurrentSnapshot = 0,
         RequestSnapshot = 1,
-        AttachFanCurve = 2,
-        DetachFanCurve = 3,
+        // 2 and 3 carried per-fan curve attach/detach before curves had names; kept unused so an old peer fails loudly.
+        SaveFanCurve = 4,
+        DeleteFanCurve = 5,
     }
 
     IpcMessageType Identifier { get; init; }

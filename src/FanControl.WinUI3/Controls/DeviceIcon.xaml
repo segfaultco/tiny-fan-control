@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="FanControl.WinUI3.Controls.DeviceIcon"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Width="16"
+    Height="16"
+    IsTabStop="False">
+
+    <!--
+        Outline icons on a 16 px grid, drawn with the control's Foreground so they follow text color and theme.
+        One Path per icon: lists show dozens of these, so each costs a single element.
+    -->
+    <Viewbox Stretch="Uniform">
+        <Grid Width="16" Height="16">
+            <Path
+                x:Name="Glyph"
+                Stroke="{x:Bind Foreground, Mode=OneWay}"
+                StrokeEndLineCap="Round"
+                StrokeLineJoin="Round"
+                StrokeStartLineCap="Round"
+                StrokeThickness="1.25"/>
+        </Grid>
+    </Viewbox>
+</UserControl>

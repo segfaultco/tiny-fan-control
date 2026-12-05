@@ -36,7 +36,7 @@ public static class Program
         builder.Services.AddSingleton<EnumerateHardwareUseCase>();
         builder.Services.AddSingleton<ConfigureHardwareUseCase>();
         builder.Services.AddSingleton<AttachFanControllerUseCase>();
-        builder.Services.AddSingleton<AttachFanCurveUseCase>();
+        builder.Services.AddSingleton<SaveFanCurveUseCase>();
         builder.Services.AddSingleton<IFanControlApp, FanControlApp>();
         builder.Services.AddSingleton<ClientActivity>();
 

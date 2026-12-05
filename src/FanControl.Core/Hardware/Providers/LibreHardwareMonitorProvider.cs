@@ -43,6 +43,8 @@ public class LibreHardwareMonitorProvider : IHardwareProvider, IDisposable
                             return new FanDevice($"{snapshot.Sensor.Identifier}")
                             {
                                 Name = $"{snapshot.Hardware.Name} - {snapshot.Sensor.Name}",
+                                HardwareName = snapshot.Hardware.Name,
+                                HardwareKind = KindOf(snapshot.Hardware),
                                 MinimumSpeed = null,
                                 MaximumSpeed = null,
                                 RefreshHandler = cancellationToken =>
@@ -90,6 +92,8 @@ public class LibreHardwareMonitorProvider : IHardwareProvider, IDisposable
                         .Select(snapshot => new TemperatureSensor($"{snapshot.Sensor.Identifier}")
                         {
                             Name = $"{snapshot.Hardware.Name} - {snapshot.Sensor.Name}",
+                            HardwareName = snapshot.Hardware.Name,
+                            HardwareKind = KindOf(snapshot.Hardware),
                             RefreshHandler = cancellationToken =>
                                                     {
                                                         if (cancellationToken.IsCancellationRequested)
@@ -133,6 +137,18 @@ public class LibreHardwareMonitorProvider : IHardwareProvider, IDisposable
     {
         Computer?.Close();
     }
+
+    /// <summary>Fan headers sit on the Super I/O chip, a sub-device of the motherboard, so both count as motherboard.</summary>
+    private static HardwareKind KindOf(IHardware hardware) => hardware.HardwareType switch
+    {
+        HardwareType.Motherboard or HardwareType.SuperIO or HardwareType.EmbeddedController => HardwareKind.Motherboard,
+        HardwareType.Cpu => HardwareKind.Cpu,
+        HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel => HardwareKind.Gpu,
+        HardwareType.Cooler => HardwareKind.Cooler,
+        HardwareType.Storage => HardwareKind.Storage,
+        HardwareType.Memory => HardwareKind.Memory,
+        _ => HardwareKind.Other,
+    };
 }
 
 internal class UpdateVisitor : IVisitor
