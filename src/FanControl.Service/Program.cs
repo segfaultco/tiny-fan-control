@@ -11,8 +11,15 @@ namespace FanControl.Service;
 [System.Runtime.Versioning.SupportedOSPlatform("windows")]
 public static class Program
 {
-    public static Task Main(string[] args)
+    public static async Task Main(string[] args)
     {
+        using var singleInstance = new Mutex(true, @"Local\FanControlDaemon", out var createdNew);
+
+        if (!createdNew)
+        {
+            return;
+        }
+
         var builder = Host.CreateApplicationBuilder(args);
 
         if (OperatingSystem.IsWindows())
@@ -37,6 +44,6 @@ public static class Program
 
         var host = builder.Build();
 
-        return host.RunAsync();
+        await host.RunAsync().ConfigureAwait(false);
     }
 }

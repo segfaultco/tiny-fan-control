@@ -1,0 +1,19 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:bal="http://wixtoolset.org/schemas/v4/wxs/bal">
+  <Bundle
+    Name="Fan Control"
+    Manufacturer="FanControl"
+    Version="$(var.ProductVersion)"
+    UpgradeCode="{A0C6550E-3E92-48A8-B8D9-0FD479EEDB25}">
+
+    <BootstrapperApplication>
+      <bal:WixStandardBootstrapperApplication Theme="none" ShowVersion="yes" />
+    </BootstrapperApplication>
+
+    <Chain>
+      <MsiPackage Id="FanControlX86" SourceFile="$(var.MsiOutputRoot)\x86\FanControl-win-x86.msi" InstallCondition="NativeMachine = 332" Vital="yes" />
+      <MsiPackage Id="FanControlX64" SourceFile="$(var.MsiOutputRoot)\x64\FanControl-win-x64.msi" InstallCondition="NativeMachine = 34404" Vital="yes" />
+      <MsiPackage Id="FanControlArm64" SourceFile="$(var.MsiOutputRoot)\arm64\FanControl-win-arm64.msi" InstallCondition="NativeMachine = 43620" Vital="yes" />
+    </Chain>
+  </Bundle>
+</Wix>

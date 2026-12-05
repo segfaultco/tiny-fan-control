@@ -34,7 +34,6 @@ public sealed partial class DaemonStatusBar : UserControl
 
     private async Task RefreshStatusAsync()
     {
-        CheckingRing.IsActive = true;
         StatusTitleText.Text = "Checking daemon connection";
         StatusDetailText.Text = "Trying to reach the background service.";
 
@@ -55,10 +54,6 @@ public sealed partial class DaemonStatusBar : UserControl
         {
             StatusTitleText.Text = "Daemon unavailable";
             StatusDetailText.Text = exception.Message;
-        }
-        finally
-        {
-            CheckingRing.IsActive = false;
         }
     }
 }

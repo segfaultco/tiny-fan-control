@@ -1,16 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<Window
+<winex:WindowEx
     x:Class="FanControl.WinUI3.FanCurveEditorWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:winex="using:WinUIEx"
     xmlns:controls="using:FanControl.WinUI3.Controls"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d"
-    Title="Fan curve editor">
+    Title="Fan curve editor"
+    Width="1280"
+    Height="900"
+    MinWidth="1280"
+    MinHeight="900">
 
     <Window.SystemBackdrop>
-        <MicaBackdrop Kind="BaseAlt"/>
+        <MicaBackdrop Kind="Base"/>
     </Window.SystemBackdrop>
 
     <Grid>
@@ -29,4 +34,4 @@
             <controls:FanCurveEditor x:Name="Editor"/>
         </Grid>
     </Grid>
-</Window>
+</winex:WindowEx>

@@ -1,0 +1,47 @@
+<Project Sdk="WixToolset.Sdk/6.0.2">
+  <PropertyGroup>
+    <OutputType>Package</OutputType>
+    <Platform Condition="'$(Platform)' == '' or '$(Platform)' == 'AnyCPU'">x64</Platform>
+    <SuppressValidation>true</SuppressValidation>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Platform)' == 'x86'">
+    <RuntimeIdentifier>win-x86</RuntimeIdentifier>
+    <InstallerPlatform>x86</InstallerPlatform>
+    <AppPlatform>x86</AppPlatform>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Platform)' == 'x64'">
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <AppPlatform>x64</AppPlatform>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Platform)' == 'ARM64' or '$(Platform)' == 'arm64'">
+    <RuntimeIdentifier>win-arm64</RuntimeIdentifier>
+    <InstallerPlatform>arm64</InstallerPlatform>
+    <AppPlatform>ARM64</AppPlatform>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <OutputName>FanControl-$(RuntimeIdentifier)</OutputName>
+    <PayloadRoot>$(MSBuildProjectDirectory)\obj\payload\$(Configuration)\$(RuntimeIdentifier)</PayloadRoot>
+    <DefineConstants>ProductVersion=$(Version);PayloadRoot=$(PayloadRoot);InstallerProjectDir=$(MSBuildProjectDirectory)\</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="WixToolset.Util.wixext" Version="6.0.2" />
+  </ItemGroup>
+
+  <Target Name="PrepareInstallerPayload" BeforeTargets="BeforeBuild">
+    <Error Condition="'$(RuntimeIdentifier)' == ''" Text="Unsupported installer Platform '$(Platform)'. Use x86, x64, or ARM64." />
+    <RemoveDir Directories="$(PayloadRoot)" />
+    <MakeDir Directories="$(PayloadRoot)" />
+    <Exec Command="dotnet publish &quot;$(MSBuildProjectDirectory)\..\FanControl.WinUI3\FanControl.WinUI3.csproj&quot; -c $(Configuration) -p:Platform=$(AppPlatform) -r $(RuntimeIdentifier) --self-contained true -o &quot;$(PayloadRoot)&quot;" />
+    <Exec Command="dotnet publish &quot;$(MSBuildProjectDirectory)\..\FanControl.Service\FanControl.Service.csproj&quot; -c $(Configuration) -r $(RuntimeIdentifier) --self-contained true -o &quot;$(PayloadRoot)&quot;" />
+  </Target>
+
+  <Target Name="SignMsi" AfterTargets="Build" Condition="'$(SignOutput)' == 'true' and '$(SignToolPath)' != '' and '$(CertificateThumbprint)' != ''">
+    <Exec Command="&quot;$(SignToolPath)&quot; sign /fd SHA256 /sha1 $(CertificateThumbprint) /tr $(TimestampUrl) /td SHA256 &quot;$(TargetPath)&quot;" />
+  </Target>
+</Project>

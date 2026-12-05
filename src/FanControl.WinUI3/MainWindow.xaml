@@ -10,7 +10,7 @@
     Title="Fan Control">
 
     <Window.SystemBackdrop>
-        <MicaBackdrop Kind="BaseAlt"/>
+        <MicaBackdrop Kind="Base"/>
     </Window.SystemBackdrop>
 
     <Grid>
@@ -26,7 +26,7 @@
             </TitleBar.IconSource>
         </TitleBar>
 
-        <Grid Grid.Row="1" Padding="16" RowSpacing="12" ColumnSpacing="16">
+        <Grid Grid.Row="1" RowSpacing="12" ColumnSpacing="16">
             <Grid.RowDefinitions>
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="Auto"/>

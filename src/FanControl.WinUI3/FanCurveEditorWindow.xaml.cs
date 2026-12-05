@@ -1,11 +1,9 @@
 using System.Collections.Generic;
-using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
-using Windows.Graphics;
 
 namespace FanControl.WinUI3;
 
-public sealed partial class FanCurveEditorWindow : Window
+public sealed partial class FanCurveEditorWindow : WinUIEx.WindowEx
 {
     private static readonly HashSet<FanCurveEditorWindow> OpenWindows = [];
 
@@ -19,7 +17,6 @@ public sealed partial class FanCurveEditorWindow : Window
         InitializeComponent();
         ExtendsContentIntoTitleBar = true;
         Editor.ApplyLaunchOptions(options);
-        ConfigureWindow();
     }
 
     public static FanCurveEditorWindow Show(FanCurveEditorLaunchOptions? options = null)
@@ -29,17 +26,6 @@ public sealed partial class FanCurveEditorWindow : Window
         OpenWindows.Add(window);
         window.Activate();
         return window;
-    }
-
-    private void ConfigureWindow()
-    {
-        AppWindow.Resize(new SizeInt32(1080, 760));
-
-        if (AppWindow.Presenter is OverlappedPresenter presenter)
-        {
-            presenter.PreferredMinimumWidth = 900;
-            presenter.PreferredMinimumHeight = 640;
-        }
     }
 
     private static void OnWindowClosed(object sender, WindowEventArgs args)

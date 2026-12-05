@@ -43,6 +43,9 @@ Thumbs.db
 # Rider
 *.sln.iml
 
+# C# Dev Kit / language server cache
+*.lscache
+
 # Temporary files
 *.tmp
 *.temp

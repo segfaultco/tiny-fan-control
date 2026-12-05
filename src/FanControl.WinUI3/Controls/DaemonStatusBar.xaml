@@ -11,34 +11,22 @@
         Padding="0"
         Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
         BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-        BorderThickness="1"
-        CornerRadius="12">
-        <Grid MinHeight="52" ColumnSpacing="10">
+        BorderThickness="0,1,0,0"
+        CornerRadius="0">
+        <Grid ColumnSpacing="10">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="4" />
-                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
             <Border
                 Grid.Column="0"
-                Background="{ThemeResource AccentFillColorDefaultBrush}"
-                CornerRadius="12,0,0,12" />
-
-            <ProgressRing
-                x:Name="CheckingRing"
-                Grid.Column="1"
-                Width="18"
-                Height="18"
-                Margin="12,0,0,0"
-                VerticalAlignment="Center"
-                IsActive="False" />
+                Background="{ThemeResource AccentFillColorDefaultBrush}"/>
 
             <StackPanel
-                Grid.Column="2"
-                Margin="0,8"
-                Spacing="2">
+                Grid.Column="1"
+                Margin="0,8">
                 <TextBlock
                     x:Name="StatusTitleText"
                     Style="{ThemeResource BodyStrongTextBlockStyle}"
@@ -51,7 +39,8 @@
             </StackPanel>
 
             <Button
-                Grid.Column="3"
+                Style="{StaticResource SubtleButtonStyle}"
+                Grid.Column="2"
                 Margin="0,0,12,0"
                 VerticalAlignment="Center"
                 Click="RefreshStatusClicked"

@@ -3,34 +3,96 @@
     x:Class="FanControl.WinUI3.Controls.HardwareSidebar"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:controls="using:FanControl.WinUI3.Controls"
+    xmlns:models="using:FanControl.WinUI3"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
     <Border
-        Padding="16"
+        Padding="12"
         Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
         BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
         BorderThickness="1"
-        CornerRadius="12">
-        <Grid RowSpacing="12">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="*"/>
-            </Grid.RowDefinitions>
-
+        CornerRadius="{StaticResource OverlayCornerRadius}">
+        <StackPanel Spacing="16">
             <StackPanel Spacing="2">
                 <TextBlock
-                    Style="{ThemeResource SubtitleTextBlockStyle}"
+                    Style="{StaticResource BodyStrongTextBlockStyle}"
+                    Foreground="{ThemeResource TextFillColorPrimaryBrush}"
                     Text="Hardware"/>
                 <TextBlock
-                    Opacity="0.72"
-                    Style="{ThemeResource CaptionTextBlockStyle}"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Text="Fans and temperature sensors"/>
             </StackPanel>
 
-            <controls:HardwareTreeView Grid.Row="1"/>
-        </Grid>
+            <StackPanel Spacing="8">
+                <TextBlock
+                    Style="{ThemeResource BodyStrongTextBlockStyle}"
+                    Text="Sensors"/>
+
+                <ItemsControl ItemsSource="{x:Bind Sensors}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="models:MockHardwareDevice">
+                            <Border
+                                Margin="0,0,0,6"
+                                Padding="10,8"
+                                Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+                                CornerRadius="6">
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <TextBlock
+                                        Style="{ThemeResource BodyStrongTextBlockStyle}"
+                                        Text="{x:Bind Name}"/>
+                                    <TextBlock
+                                        Grid.Column="1"
+                                        Opacity="0.72"
+                                        Style="{ThemeResource CaptionTextBlockStyle}"
+                                        Text="{x:Bind Summary}"/>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <TextBlock
+                    Style="{ThemeResource BodyStrongTextBlockStyle}"
+                    Text="Fans"/>
+
+                <ItemsControl ItemsSource="{x:Bind Fans}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="models:MockHardwareDevice">
+                            <Border
+                                Margin="0,0,0,6"
+                                Padding="10,8"
+                                Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+                                CornerRadius="6">
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <TextBlock
+                                        Style="{ThemeResource BodyStrongTextBlockStyle}"
+                                        Text="{x:Bind Name}"/>
+                                    <TextBlock
+                                        Grid.Column="1"
+                                        Opacity="0.72"
+                                        Style="{ThemeResource CaptionTextBlockStyle}"
+                                        Text="{x:Bind Summary}"/>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </StackPanel>
     </Border>
 </UserControl>
