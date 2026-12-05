@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Process-level performance scenarios. Each run starts, does a fixed amount of work, prints key=value
+    results and exits, so Strobe (or any process timer) can compare two builds. See ../README.md.
+
+    RepoRoot selects which checkout's src/ the scenarios run against. It defaults to this repo, and can point
+    at another checkout (e.g. a worktree of the base branch) to build the same harness against older code:
+      dotnet build -c Release -p:RepoRoot=D:\src\fan-control-base -o artifacts\perf\base
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <AssemblyName>fcperf</AssemblyName>
+    <RootNamespace>FanControl.Perf</RootNamespace>
+    <!-- asInvoker: scenarios must run unelevated too; an elevated shell only exposes more sensors. -->
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RepoRoot Condition="'$(RepoRoot)' == ''">$(MSBuildThisFileDirectory)..\..</RepoRoot>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="$(RepoRoot)\src\FanControl.App\FanControl.App.csproj" />
+    <ProjectReference Include="$(RepoRoot)\src\FanControl.Core\FanControl.Core.csproj" />
+  </ItemGroup>
+
+</Project>

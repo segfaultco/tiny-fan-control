@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/FanControl.Perf/FanControl.Perf.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/FanControl.App/FanControl.App.csproj" />
     <Project Path="src/FanControl.CLI/FanControl.CLI.csproj" />

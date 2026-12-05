@@ -1,0 +1,104 @@
+# Benchmarks
+
+`FanControl.Perf` (`fcperf.exe`) is a set of process-level performance scenarios. Each run starts, does a fixed
+amount of work against the real app code, prints `key=value` results and exits. Because every run is one
+process that exits, [Strobe](https://github.com/anomalyco/strobe) can time a base build against a head build,
+and the printed values give the scenario-specific numbers that Strobe can't see.
+
+These are not microbenchmarks. They reproduce the Windows behaviours from
+[Your app feels awful on Windows](https://lukeparker.dev/your-app-feels-awful-on-windows/): timer granularity,
+waking a sleeping dGPU, Defender and indexer file locks, and a busy idle window.
+
+## Scenarios
+
+| Scenario | Measures | Healthy result | Hardware |
+|---|---|---|---|
+| `ticks` | Share of daemon-style timer ticks whose curve reaches the fan when probe interval == tick period | `curve_applies_pct=100` | none |
+| `hw` | Time per tick to refresh every (or every `--filter`-matching) sensor through `LibreHardwareMonitorProvider` | lower `tick_ms` | real, read-only |
+| `idle-tick` | `FanControlApp` tick with no client watching, one curve bound to a real sensor driving a simulated fan | low `idle_tick_ms`, no dGPU wake | real, read-only |
+| `persist` | State saves while another handle holds the file like Defender or the Search indexer (read, no `FILE_SHARE_DELETE`) | `persist_failed=0` | none |
+| `unclean-exit` | Whether an attached curve survives an exit without `StopAsync` | `curves_kept=1/1` | none |
+| `gui` | Idle CPU (ms/s), private memory, threads and handles of the WinUI window | low `idle_cpu_ms_per_s` | none with `-- --demo` |
+
+`fcperf` with no arguments lists every option. Examples:
+
+```powershell
+dotnet build benchmarks\FanControl.Perf -c Release
+$fcperf = 'benchmarks\FanControl.Perf\bin\Release\net10.0-windows\fcperf.exe'
+
+& $fcperf ticks --count 50
+& $fcperf hw --ticks 20 --spacing-ms 300 --filter intelcpu
+& $fcperf idle-tick --ticks 5 --spacing-ms 2000
+& $fcperf persist --iterations 10 --hold-ms 300
+& $fcperf unclean-exit
+& $fcperf gui --exe src\FanControl.WinUI3\bin\x64\Release\net10.0-windows10.0.26100.0\win-x64\FanControl.WinUI3.exe --seconds 20 -- --demo
+```
+
+Exit codes:
+- **0:** the scenario ran. A bad result is still a result, so Strobe can time both sides.
+- **1:** the scenario could not measure: the app crashed or never showed a window, or no sensors matched.
+- **2:** bad usage.
+
+Scenarios never touch the user's state file: each run uses its own file under `%TEMP%\fcperf` and deletes it.
+Hardware scenarios only read sensors; fan speeds are written only to simulated fans.
+
+## Comparing two builds
+
+`Compare-Perf.ps1` builds this checkout's harness twice, once against each side's `src/`, so both sides run
+identical harness code. That includes base commits from before the harness existed. Base can be a git ref, checked out
+into a temporary worktree, or a folder. Head defaults to this checkout.
+
+```powershell
+# Quick sanity check: each side once directly (prints its results) and once under `strobe run --check`.
+.\benchmarks\Compare-Perf.ps1 -Base origin/v2 -Scenario 'ticks'
+
+# Rigorous: Strobe's interleaved paired runs, with a verdict and confidence interval.
+.\benchmarks\Compare-Perf.ps1 -Base origin/v2 -Scenario 'idle-tick --ticks 5' -Paired
+
+# GUI: {root} becomes each side's checkout; -BuildApp builds the WinUI app on both sides first.
+.\benchmarks\Compare-Perf.ps1 -Base origin/v2 -BuildApp -Scenario 'gui --exe {root}\src\FanControl.WinUI3\bin\x64\Release\net10.0-windows10.0.26100.0\win-x64\FanControl.WinUI3.exe --seconds 20 -- --demo'
+```
+
+The script runs Strobe through Bun: `bunx` when it works, otherwise `mise exec bun@latest -- bunx`. Strobe
+0.44.1 is pinned with `-StrobeVersion`. Build output, harness copies and Strobe's working folder go to
+`artifacts/perf/`, which is git-ignored. The script works in Windows PowerShell 5.1 and PowerShell 7.
+
+To call Strobe yourself, pass plain commands without quotes:
+
+```powershell
+bunx @hona/strobe@0.44.1 run --base "<base>\fcperf.exe ticks" --head "<head>\fcperf.exe ticks"
+```
+
+A command with quotes or shell operators runs through `cmd.exe`. Its `conhost` child then fails the run with
+`RunIncomplete`. Add `--require-verdict` to exit 5 when Strobe can't decide.
+
+## Reading results
+
+- **What Strobe sees:** `cpu.work`, wall time and peak memory of the whole process tree. Most scenarios spend most of
+  their time in startup and fixed waits, so a scenario-specific value (e.g. `idle_tick_ms`) usually moves much
+  more than `cpu.work`. Report both.
+- **`--check` is a single cold run per side:** a sanity check, not a verdict. Use `-Paired` for numbers you
+  quote.
+- **Compare like with like:** same machine, same power plan, same kind of shell. Unelevated, LibreHardwareMonitor
+  only exposes some sensors (CPU and GPU on a typical laptop); elevated, it adds Super I/O and MSR-based ones.
+- **Laptop dGPU:** on an Optimus/hybrid laptop the NVIDIA GPU sleeps between polls, and a query that wakes it
+  costs hundreds of ms. Keep `--spacing-ms` long (2000, as in the service) when that is what you measure.
+- **`hw` spacing:** keep `--spacing-ms` above the provider's 250 ms update coalescing window, or ticks share reads.
+- **`gui` single instance:** the app is single-instance, so `gui` refuses to run while it's already open unless
+  you pass `--kill-existing`. `time_to_window_ms` is when the window handle appears, not first paint, so it is noisy.
+- **`gui --minimize`:** currently crashes the app on some machines (WinUI `0xC000027B`); the scenario then
+  reports `app_exited` and exits 1.
+- **Locked session:** Strobe notes it in the result. Window rendering differs while the session is locked.
+
+## Reference results
+
+Single cold runs from the December 2026 Windows performance sweep (i7-10750H, GTX 1650 Ti Optimus, unelevated),
+`v2` before → after each fix:
+
+| PR | Scenario | Before | After |
+|---|---|---|---|
+| #1 | `ticks` | `curve_applies_pct=56` | `100` |
+| #2 | `hw --filter intelcpu` | `tick_ms=9.07` | `5.43` |
+| #3 | `idle-tick` | `idle_tick_ms=700.9` | `2.9` |
+| #4 | `persist` / `unclean-exit` | `0/10` saves, `0/1` kept | `10/10`, `1/1` |
+| #5 | `gui -- --demo` | `idle_cpu_ms_per_s` 29–45 | 15–19 |
