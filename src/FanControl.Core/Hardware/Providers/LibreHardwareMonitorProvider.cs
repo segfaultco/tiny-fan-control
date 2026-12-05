@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using FanControl.Core.Abstractions;
 using FanControl.Core.Models;
 using LibreHardwareMonitor.Hardware;
@@ -6,8 +7,12 @@ namespace FanControl.Core.Hardware.Providers;
 
 public class LibreHardwareMonitorProvider : IHardwareProvider, IDisposable
 {
+    /// <summary>Readings at most this old are reused. Well under the daemon tick (2 s), well over one tick's reads.</summary>
+    internal static readonly TimeSpan UpdateCoalescingWindow = TimeSpan.FromMilliseconds(250);
+
     private Computer Computer { get; }
     private UpdateVisitor Visitor { get; } = new();
+    private Dictionary<IHardware, long> LastUpdateTimestamps { get; } = new();
 
     public string Name => "LibreHardwareMonitor";
 
@@ -45,7 +50,7 @@ public class LibreHardwareMonitorProvider : IHardwareProvider, IDisposable
                                                             if (cancellationToken.IsCancellationRequested)
                                                                 return ValueTask.FromCanceled<float>(cancellationToken);
 
-                                                            snapshot.Hardware.Update();
+                                                            UpdateHardware(snapshot.Hardware);
                                                             return ValueTask.FromResult(snapshot.Sensor.Value ?? 0);
                                                         }
                             };
@@ -69,7 +74,7 @@ public class LibreHardwareMonitorProvider : IHardwareProvider, IDisposable
                                                         if (snapshot.Sensor.Control is null)
                                                             return Task.CompletedTask;
 
-                                                        snapshot.Hardware.Update();
+                                                        // No Update() first: writing the duty cycle needs no fresh readings.
                                                         snapshot.Sensor.Control.SetSoftware(speed);
                                                         return Task.CompletedTask;
                                                     }
@@ -90,13 +95,38 @@ public class LibreHardwareMonitorProvider : IHardwareProvider, IDisposable
                                                         if (cancellationToken.IsCancellationRequested)
                                                             return ValueTask.FromCanceled<float>(cancellationToken);
 
-                                                        snapshot.Hardware.Update();
+                                                        UpdateHardware(snapshot.Hardware);
                                                         return ValueTask.FromResult(snapshot.Sensor.Value ?? 0);
                                                     }
                         })
                         .ToList();
 
         return Task.FromResult<IReadOnlyCollection<TemperatureSensor>>(temperatureSensors);
+    }
+
+    /// <summary>
+    /// Updates <paramref name="hardware"/> unless it was updated within <see cref="UpdateCoalescingWindow"/>.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="IHardware.Update"/> re-reads every sensor on the chip (Super I/O port reads, per-core MSR reads,
+    /// a GPU driver query), but each sensor's refresh handler used to call it. One daemon tick therefore re-read
+    /// the same chip once per sensor. Coalescing keeps it to once per chip per tick.
+    /// </remarks>
+    private void UpdateHardware(IHardware hardware)
+    {
+        lock (LastUpdateTimestamps)
+        {
+            if (LastUpdateTimestamps.TryGetValue(hardware, out var last)
+                && Stopwatch.GetElapsedTime(last) < UpdateCoalescingWindow)
+            {
+                return;
+            }
+
+            hardware.Update();
+
+            // Measured from the end: a slow update must not leave the rest of the tick outside the window.
+            LastUpdateTimestamps[hardware] = Stopwatch.GetTimestamp();
+        }
     }
 
     public void Dispose()
