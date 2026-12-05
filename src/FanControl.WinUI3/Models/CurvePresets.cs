@@ -11,12 +11,14 @@ public static class CurvePresets
     /// <summary>Shown in place of a preset name once the points no longer match any preset.</summary>
     public const string CustomName = "Custom";
 
+    // Explicit array casts: CsWinRT has no trim/AOT-safe concrete type for a collection expression that
+    // targets IReadOnlyList<T> (CsWinRT1032).
     public static IReadOnlyList<CurvePreset> All { get; } =
-    [
-        new("Silent", "Quiet until it gets warm; ramps up late.", [new(40, 20), new(60, 35), new(75, 60), new(85, 100)]),
-        new("Balanced", "A steady ramp for everyday use.", [new(30, 25), new(50, 40), new(65, 65), new(80, 100)]),
-        new("Performance", "Cools early and hard; louder.", [new(30, 40), new(45, 55), new(60, 80), new(70, 100)]),
-        new("Full speed", "Always at 100%.", [new(0, 100)]),
+    (CurvePreset[])[
+        new("Silent", "Quiet until it gets warm; ramps up late.", (CurvePoint[])[new(40, 20), new(60, 35), new(75, 60), new(85, 100)]),
+        new("Balanced", "A steady ramp for everyday use.", (CurvePoint[])[new(30, 25), new(50, 40), new(65, 65), new(80, 100)]),
+        new("Performance", "Cools early and hard; louder.", (CurvePoint[])[new(30, 40), new(45, 55), new(60, 80), new(70, 100)]),
+        new("Full speed", "Always at 100%.", (CurvePoint[])[new(0, 100)]),
     ];
 
     /// <summary>Starting curve for a new curve.</summary>
