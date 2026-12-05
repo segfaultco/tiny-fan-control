@@ -5,7 +5,8 @@
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
     <RootNamespace>FanControl.WinUI3</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <ApplicationIcon>Assets\FanControl.ico</ApplicationIcon>
+    <!-- Explorer/Start icon. At runtime Services\AppIcon swaps tray and window icons to match the taskbar theme. -->
+    <ApplicationIcon>Assets\FanControl.Black.ico</ApplicationIcon>
     <Platforms>x86;x64;ARM64</Platforms>
     <RuntimeIdentifiers>win-x86;win-x64;win-arm64</RuntimeIdentifiers>
     <PublishProfile>win-$(Platform).pubxml</PublishProfile>
@@ -26,7 +27,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Content Include="Assets\FanControl.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\FanControl.Black.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\FanControl.White.ico" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

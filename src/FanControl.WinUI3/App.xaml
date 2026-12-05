@@ -11,6 +11,19 @@
                 <!-- Other merged dictionaries here -->
             </ResourceDictionary.MergedDictionaries>
 
+            <!-- In-app logo: black fan on light surfaces, white fan on dark ones (tray/taskbar: Services\AppIcon). -->
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <BitmapImage x:Key="AppLogoImage" UriSource="ms-appx:///Assets/FanControl.Black.ico"/>
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <BitmapImage x:Key="AppLogoImage" UriSource="ms-appx:///Assets/FanControl.White.ico"/>
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="HighContrast">
+                    <BitmapImage x:Key="AppLogoImage" UriSource="ms-appx:///Assets/FanControl.White.ico"/>
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+
             <!-- The tray flyout scrolls its own fan list, so the presenter must not scroll as well. -->
             <Style x:Key="TrayFlyoutPresenterStyle" TargetType="FlyoutPresenter">
                 <Setter Property="Padding" Value="16"/>

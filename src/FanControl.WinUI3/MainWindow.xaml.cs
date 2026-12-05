@@ -1,4 +1,5 @@
 using System;
+using FanControl.WinUI3.Services;
 using FanControl.WinUI3.ViewModels;
 using Microsoft.UI.Xaml.Controls;
 using WinUIEx;
@@ -17,7 +18,7 @@ public sealed partial class MainWindow : WindowEx
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
-        AppWindow.SetIcon(App.IconPath);
+        AppIcon.Attach(this);
 
         // Keep readings fresh while the window exists; closing it returns the app to tray-only idle.
         _polling = viewModel.Service.BeginPolling();

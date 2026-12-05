@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 using FanControl.WinUI3.Controls;
 using FanControl.WinUI3.Services;
 using FanControl.WinUI3.ViewModels;
@@ -36,8 +35,6 @@ public partial class App : Application
 
     public static DispatcherQueue? UiDispatcher { get; private set; }
 
-    public static string IconPath { get; } = Path.Combine(AppContext.BaseDirectory, "Assets", "FanControl.ico");
-
     private MainViewModel ViewModel => _viewModel ?? throw new InvalidOperationException("The app has not launched yet.");
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
@@ -46,6 +43,7 @@ public partial class App : Application
         IDaemonClient client = options.Demo ? new DemoDaemonClient() : new PipeDaemonClient();
         _viewModel = new MainViewModel(new FanControlService(client));
 
+        AppIcon.StartWatching(UiDispatcher!);
         CreateTrayIcon();
         Activate(options);
     }
@@ -84,6 +82,9 @@ public partial class App : Application
         _flyoutPolling?.Dispose();
         _flyoutPolling = null;
 
+        AppIcon.Changed -= OnAppIconChanged;
+        AppIcon.StopWatching();
+
         if (_trayIcon is not null)
         {
             _trayIcon.CloseFlyout();
@@ -97,12 +98,15 @@ public partial class App : Application
 
     private void CreateTrayIcon()
     {
-        _trayIcon = new TrayIcon(TrayIconId, IconPath, "Fan Control");
+        _trayIcon = new TrayIcon(TrayIconId, AppIcon.CurrentPath, "Fan Control");
         _trayIcon.Selected += (_, e) => e.Flyout = CreateStatusFlyout();
         _trayIcon.ContextMenu += (_, e) => e.Flyout = CreateContextMenu();
         _trayIcon.LeftDoubleClick += (_, _) => ShowMainWindow();
         _trayIcon.IsVisible = true;
+        AppIcon.Changed += OnAppIconChanged;
     }
+
+    private void OnAppIconChanged(object? sender, EventArgs e) => _trayIcon?.SetIcon(AppIcon.CurrentPath);
 
     private Flyout CreateStatusFlyout()
     {

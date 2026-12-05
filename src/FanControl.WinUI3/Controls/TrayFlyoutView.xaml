@@ -25,7 +25,7 @@
                 Width="16"
                 Height="16"
                 VerticalAlignment="Center"
-                Source="ms-appx:///Assets/FanControl.ico"/>
+                Source="{ThemeResource AppLogoImage}"/>
             <TextBlock
                 Grid.Column="1"
                 VerticalAlignment="Center"
