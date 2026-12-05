@@ -134,7 +134,7 @@ public sealed record class FanCurve
     public async Task ApplyAsync(CancellationToken cancellationToken = default)
     {
         var nowTimestamp = Stopwatch.GetTimestamp();
-        if (Stopwatch.GetElapsedTime(LastProbeTimestamp, nowTimestamp).TotalMilliseconds < ProbeIntervalMs)
+        if (!ProbeSchedule.IsDue(LastProbeTimestamp, nowTimestamp, ProbeIntervalMs))
         {
             return;
         }

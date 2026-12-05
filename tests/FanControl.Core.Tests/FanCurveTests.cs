@@ -357,4 +357,38 @@ public sealed class FanCurveTests
 
         Assert.Equal(1, sensorRefreshCount);
     }
+
+    [Fact]
+    public async Task ApplyAsync_AppliesOnEveryTickOfATimerWithTheSamePeriod()
+    {
+        const int periodMs = 100;
+        var applied = 0;
+        var temperature = 20f;
+        var fan = new FanDevice("fan-1")
+        {
+            FanController = new FanController("control-1")
+            {
+                UpdateSpeedHandler = (_, _) =>
+                {
+                    applied++;
+                    return Task.CompletedTask;
+                }
+            }
+        };
+        var sensor = new TemperatureSensor("sensor-1", periodMs)
+        {
+            RefreshHandler = _ => ValueTask.FromResult(temperature += 5)
+        };
+        var curve = new FanCurve(fan, sensor, [(0f, 0), (1000f, 100)], 0f, periodMs);
+
+        await curve.ApplyAsync();
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(periodMs));
+        for (var tick = 0; tick < 10; tick++)
+        {
+            await timer.WaitForNextTickAsync();
+            await curve.ApplyAsync();
+        }
+
+        Assert.Equal(11, applied);
+    }
 }

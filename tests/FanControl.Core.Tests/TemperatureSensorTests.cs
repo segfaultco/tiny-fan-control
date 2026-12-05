@@ -91,4 +91,20 @@ public sealed class TemperatureSensorTests
         Assert.Equal(42f, sensor.CurrentTemperature);
     }
 
+    [Fact]
+    public async Task Refresh_RefreshesWhenTimerTickLandsSlightlyEarly()
+    {
+        // A daemon tick with the same period can fire a few ms early (Windows timer granularity).
+        var refreshCount = 0;
+        var sensor = new TemperatureSensor("sensor-1", probeIntervalMs: 200)
+        {
+            RefreshHandler = _ => ValueTask.FromResult(40f + ++refreshCount)
+        };
+
+        await sensor.Refresh();
+        await Task.Delay(185);
+        await sensor.Refresh();
+
+        Assert.Equal(2, refreshCount);
+    }
 }

@@ -74,7 +74,7 @@ public sealed record class TemperatureSensor
 
         var nowTimestamp = Stopwatch.GetTimestamp();
         if (CurrentTemperature is not null
-            && Stopwatch.GetElapsedTime(LastRefreshTimestamp, nowTimestamp).TotalMilliseconds < ProbeIntervalMs)
+            && !ProbeSchedule.IsDue(LastRefreshTimestamp, nowTimestamp, ProbeIntervalMs))
         {
             return;
         }
