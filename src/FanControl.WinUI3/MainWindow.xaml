@@ -114,7 +114,10 @@
                     </ListView.ItemTemplate>
                 </ListView>
 
-                <ProgressRing IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}"/>
+                <!-- Collapsed when idle: an inactive ring would otherwise stay templated behind the list. -->
+                <ProgressRing
+                    IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}"
+                    Visibility="{x:Bind ViewModel.IsLoading, Mode=OneWay}"/>
                 <TextBlock
                     Margin="16"
                     HorizontalAlignment="Center"

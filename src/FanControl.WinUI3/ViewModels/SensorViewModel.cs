@@ -11,6 +11,7 @@ public sealed partial class SensorViewModel : ObservableObject
         Id = info.Id;
         Name = info.Name;
         TemperatureC = info.TemperatureC;
+        TemperatureText = Format.Temperature(info.TemperatureC);
     }
 
     public string Id { get; }
@@ -19,10 +20,13 @@ public sealed partial class SensorViewModel : ObservableObject
     public partial string Name { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(TemperatureText))]
     public partial float? TemperatureC { get; set; }
 
-    public string TemperatureText => Format.Temperature(TemperatureC);
+    /// <summary>Whole degrees, so it only notifies when the shown value changes, not on every reading.</summary>
+    [ObservableProperty]
+    public partial string TemperatureText { get; private set; } = "";
+
+    partial void OnTemperatureCChanged(float? value) => TemperatureText = Format.Temperature(value);
 
     /// <summary>Lists use this as the item's accessible name.</summary>
     public override string ToString() => Name;

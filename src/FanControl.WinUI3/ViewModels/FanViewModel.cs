@@ -23,6 +23,12 @@ public sealed partial class FanViewModel : ObservableObject
     private readonly MainViewModel _owner;
     private FanInfo _info;
     private bool _batching;
+    private bool _draftChangedInBatch;
+
+    // Last values the commands and the chart were told about; refreshes only notify when these change.
+    private bool _canApply;
+    private bool _canRemovePoint;
+    private float? _chartTemperatureC;
 
     public FanViewModel(MainViewModel owner, FanInfo info)
     {
@@ -32,6 +38,7 @@ public sealed partial class FanViewModel : ObservableObject
         Name = info.Name;
         Points.CollectionChanged += (_, _) => OnDraftChanged();
         ResetDraft();
+        RefreshLive();
     }
 
     /// <summary>Raised when anything the curve chart draws changes.</summary>
@@ -44,36 +51,35 @@ public sealed partial class FanViewModel : ObservableObject
 
     public ObservableCollection<SensorViewModel> Sensors => _owner.Sensors;
 
-    // Live readings.
+    // Live readings. Stored rather than computed so that a refresh notifies only the values that changed:
+    // every notification costs a binding update in each list and view that shows the fan.
 
-    public bool IsControllable => _info.IsControllable;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsReadOnly))]
+    public partial bool IsControllable { get; private set; }
 
-    public bool IsReadOnly => !_info.IsControllable;
+    public bool IsReadOnly => !IsControllable;
 
-    public string RpmText => Format.Rpm(_info.Rpm);
+    [ObservableProperty]
+    public partial string RpmText { get; private set; } = "";
 
-    public string TargetText => _info.Curve is null ? "—" : Format.Percent(_info.TargetPercentage);
+    [ObservableProperty]
+    public partial string TargetText { get; private set; } = "";
 
-    public bool HasTarget => _info.Curve is not null && _info.TargetPercentage is not null;
+    [ObservableProperty]
+    public partial bool HasTarget { get; private set; }
 
-    public double TargetValue => HasTarget ? _info.TargetPercentage!.Value : 0;
+    [ObservableProperty]
+    public partial double TargetValue { get; private set; }
 
     /// <summary>Second line in fan lists: what the service is doing with this fan right now.</summary>
-    public string StatusText
-    {
-        get
-        {
-            if (!_info.IsControllable) return "Monitor only";
-            if (_info.Curve is not { } curve) return "Not managed";
-            return _owner.FindSensor(curve.SensorId) is { } sensor
-                ? $"{sensor.Name} · {sensor.TemperatureText}"
-                : "Sensor unavailable";
-        }
-    }
+    [ObservableProperty]
+    public partial string StatusText { get; private set; } = "";
 
     public string SensorName => SelectedSensor?.Name ?? "No sensor";
 
-    public string SensorTemperatureText => Format.Temperature(SelectedSensor?.TemperatureC);
+    [ObservableProperty]
+    public partial string SensorTemperatureText { get; private set; } = "";
 
     /// <summary>Where the drafted curve puts the fan at the selected sensor's current temperature.</summary>
     public (double TemperatureC, double Percentage)? OperatingPoint =>
@@ -90,14 +96,13 @@ public sealed partial class FanViewModel : ObservableObject
     public bool IsCurveDisabled => !CurveEnabled;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SensorName), nameof(SensorTemperatureText))]
+    [NotifyPropertyChangedFor(nameof(SensorName))]
     public partial SensorViewModel? SelectedSensor { get; set; }
 
     public ObservableCollection<CurvePointViewModel> Points { get; } = [];
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelectedPoint))]
-    [NotifyCanExecuteChangedFor(nameof(RemovePointCommand))]
     public partial CurvePointViewModel? SelectedPoint { get; set; }
 
     public bool HasSelectedPoint => SelectedPoint is not null;
@@ -128,8 +133,8 @@ public sealed partial class FanViewModel : ObservableObject
     [ObservableProperty]
     public partial double ProbeIntervalMs { get; set; }
 
+    /// <remarks>Apply's enabled state follows through <see cref="UpdateCommandStates"/>.</remarks>
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(ApplyCommand))]
     public partial bool IsDirty { get; set; }
 
     [ObservableProperty]
@@ -261,7 +266,8 @@ public sealed partial class FanViewModel : ObservableObject
 
         if (wasDirty)
         {
-            OnDraftChanged();
+            // The kept draft is unchanged; only whether it still differs from the applied curve can change.
+            RefreshDraftState();
         }
         else
         {
@@ -277,24 +283,66 @@ public sealed partial class FanViewModel : ObservableObject
         _info = _info with { Rpm = null, TargetPercentage = null };
     }
 
-    /// <summary>Re-reads values that change on every refresh, including sensor temperatures and connection state.</summary>
+    /// <summary>
+    /// Re-reads values that change on every refresh, including sensor temperatures and connection state. Only the
+    /// values that differ from what is shown raise notifications.
+    /// </summary>
     internal void RefreshLive()
     {
-        OnPropertyChanged(nameof(IsControllable));
-        OnPropertyChanged(nameof(IsReadOnly));
-        OnPropertyChanged(nameof(RpmText));
-        OnPropertyChanged(nameof(TargetText));
-        OnPropertyChanged(nameof(HasTarget));
-        OnPropertyChanged(nameof(TargetValue));
-        OnPropertyChanged(nameof(StatusText));
-        OnPropertyChanged(nameof(SensorTemperatureText));
-        ApplyCommand.NotifyCanExecuteChanged();
-        CurveChanged?.Invoke(this, EventArgs.Empty);
+        var info = _info;
+        IsControllable = info.IsControllable;
+        RpmText = Format.Rpm(info.Rpm);
+        TargetText = info.Curve is null ? "—" : Format.Percent(info.TargetPercentage);
+        HasTarget = info.Curve is not null && info.TargetPercentage is not null;
+        TargetValue = HasTarget ? info.TargetPercentage!.Value : 0;
+        StatusText = FormatStatus(info);
+        SensorTemperatureText = Format.Temperature(SelectedSensor?.TemperatureC);
+        UpdateCommandStates();
+
+        // The chart's "now" marker follows the selected sensor; nothing else it draws changes on a refresh.
+        var temperature = SelectedSensor?.TemperatureC;
+        if (temperature != _chartTemperatureC)
+        {
+            _chartTemperatureC = temperature;
+            CurveChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private string FormatStatus(FanInfo info)
+    {
+        if (!info.IsControllable) return "Monitor only";
+        if (info.Curve is not { } curve) return "Not managed";
+        return _owner.FindSensor(curve.SensorId) is { } sensor
+            ? $"{sensor.Name} · {sensor.TemperatureText}"
+            : "Sensor unavailable";
+    }
+
+    /// <summary>Tells Apply and Remove buttons to re-query only when their answer changes.</summary>
+    private void UpdateCommandStates()
+    {
+        var canApply = CanApply();
+        if (canApply != _canApply)
+        {
+            _canApply = canApply;
+            ApplyCommand.NotifyCanExecuteChanged();
+        }
+
+        var canRemovePoint = CanRemovePoint();
+        if (canRemovePoint != _canRemovePoint)
+        {
+            _canRemovePoint = canRemovePoint;
+            RemovePointCommand.NotifyCanExecuteChanged();
+        }
     }
 
     partial void OnCurveEnabledChanged(bool value) => OnDraftChanged();
 
-    partial void OnSelectedSensorChanged(SensorViewModel? value) => OnDraftChanged();
+    partial void OnSelectedSensorChanged(SensorViewModel? value)
+    {
+        SensorTemperatureText = Format.Temperature(value?.TemperatureC);
+        _chartTemperatureC = value?.TemperatureC;
+        OnDraftChanged();
+    }
 
     partial void OnHysteresisCChanged(double value)
     {
@@ -322,12 +370,14 @@ public sealed partial class FanViewModel : ObservableObject
     partial void OnSelectedPointChanged(CurvePointViewModel? value)
     {
         NotifySelectedPoint();
+        UpdateCommandStates();
         CurveChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private void ResetDraft()
     {
         _batching = true;
+        _draftChangedInBatch = false;
         try
         {
             var curve = _info.Curve;
@@ -345,17 +395,34 @@ public sealed partial class FanViewModel : ObservableObject
             _batching = false;
         }
 
-        OnDraftChanged();
+        // Every refresh of an unedited fan resets its draft; usually to what it already was.
+        if (_draftChangedInBatch)
+        {
+            OnDraftChanged();
+        }
+        else
+        {
+            RefreshDraftState();
+        }
     }
 
     private void OnDraftChanged()
     {
-        if (_batching) return;
+        if (_batching)
+        {
+            _draftChangedInBatch = true;
+            return;
+        }
 
-        IsDirty = ComputeIsDirty();
-        ApplyCommand.NotifyCanExecuteChanged();
-        RemovePointCommand.NotifyCanExecuteChanged();
+        RefreshDraftState();
         CurveChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>The applied curve can change without the draft changing, so this runs on every reset.</summary>
+    private void RefreshDraftState()
+    {
+        IsDirty = ComputeIsDirty();
+        UpdateCommandStates();
     }
 
     private bool ComputeIsDirty()
@@ -370,11 +437,22 @@ public sealed partial class FanViewModel : ObservableObject
                !SamePoints(applied.Points);
     }
 
-    private bool SamePoints(IReadOnlyList<CurvePoint> points) =>
-        points.Count == Points.Count &&
-        points.Zip(Points).All(pair =>
-            Math.Abs(pair.First.TemperatureC - pair.Second.TemperatureC) < DraftTolerance &&
-            Math.Abs(pair.First.Percentage - pair.Second.Percentage) < DraftTolerance);
+    // Runs twice per fan on every refresh, so no LINQ.
+    private bool SamePoints(IReadOnlyList<CurvePoint> points)
+    {
+        if (points.Count != Points.Count) return false;
+
+        for (var i = 0; i < points.Count; i++)
+        {
+            if (Math.Abs(points[i].TemperatureC - Points[i].TemperatureC) >= DraftTolerance ||
+                Math.Abs(points[i].Percentage - Points[i].Percentage) >= DraftTolerance)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     private void ReplacePoints(IEnumerable<CurvePoint> points)
     {

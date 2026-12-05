@@ -52,9 +52,11 @@ public sealed partial class MainViewModel : ObservableObject
     public bool IsDisconnected => Connection == ConnectionStatus.Disconnected;
 
     /// <summary>Still waiting for the first answer, with nothing to show yet.</summary>
-    public bool IsLoading => Connection == ConnectionStatus.Connecting && Fans.Count == 0;
+    [ObservableProperty]
+    public partial bool IsLoading { get; private set; }
 
-    public bool HasNoFans => IsConnected && Fans.Count == 0;
+    [ObservableProperty]
+    public partial bool HasNoFans { get; private set; }
 
     public string ConnectionText => Connection switch
     {
@@ -96,8 +98,8 @@ public sealed partial class MainViewModel : ObservableObject
             SelectedFan = Fans.FirstOrDefault();
         }
 
-        OnPropertyChanged(nameof(IsLoading));
-        OnPropertyChanged(nameof(HasNoFans));
+        IsLoading = Connection == ConnectionStatus.Connecting && Fans.Count == 0;
+        HasNoFans = IsConnected && Fans.Count == 0;
     }
 
     [RelayCommand]
