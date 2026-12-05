@@ -1,18 +1,30 @@
 # 003 — Every sensor refreshed every tick, even unused ones
 
-- **Area:** Core / App — `src/FanControl.App/FanControlApp.cs:140-163`, provider enumeration
+- **Status:** Partially fixed — `1273d4d` (`perf(service): stop waking the dGPU on idle ticks`) closed the idle case.
+  Two parts remain open, see below.
+- **Area:** Core / App / Service — `src/FanControl.Service/Services/BackgroundDeamon.cs:30-43`,
+  `src/FanControl.Service/Services/ClientActivity.cs`, `src/FanControl.Core/Hardware/Providers/LibreHardwareMonitorProvider.cs:89-109`
 - **Kind:** Idle CPU
-- **Priority:** Medium (changes behaviour — confirm before doing)
+- **Priority:** Medium
 
-## Problem
-`RefreshAsync` refreshes all fans and all temperature sensors every 2 s, whether or not a curve uses them
-and whether or not a UI client is connected. The UI pulls snapshots on demand.
-Even with 001 fixed, an unused GPU still gets a full driver query every 2 s.
+## Problem (as found at `05b0ea8`)
+`RefreshAsync` refreshed all fans and temperature sensors every 2 s, whether or not a curve used them or a UI was connected.
 
-The provider also lists derived/duplicate temperatures (e.g. "Distance to TjMax", per-core readings),
-roughly doubling the sensor count and the snapshot payload.
+## What was fixed
+`ClientActivity` records the last IPC request. While a client has asked for state in the last 10 s
+(`ClientActivity.WatchWindow`), ticks call `RefreshAsync` (everything). Otherwise they call `ApplyCurvesAsync`,
+which reads only the sensors bound to curves. The CLI daemon only applies curves.
 
-## Proposed fix
-- Every tick, refresh only sensors bound to a curve.
-- Refresh the rest when a snapshot is requested, or on a slower schedule (5–10 s).
-- Filter out derived temperatures such as "Distance to TjMax" during enumeration.
+Evidence: `fcperf idle-tick`: `idle_tick_ms` 700.9 → 2.9 on an Optimus laptop (no dGPU wake), single cold run.
+
+## Still open
+1. **Derived temperatures are still enumerated.** The provider lists every LHM temperature, including
+   "Distance to TjMax", per-core, Core Max and Core Average. While watched, each is refreshed every tick, and all of them are
+   serialized into every snapshot. Filter derived readings during enumeration.
+2. **"Watched" is true whenever the main window exists, even minimized.** See **012**. The full refresh, including
+   the dGPU wake, then runs every tick for as long as the app window is open.
+
+## Notes
+- After a long unwatched period, the first snapshot a client gets returns stale values for unbound sensors and fans
+  (the refresh only starts on the next tick), and snapshots carry no timestamp to show that. That's a cosmetic issue.
+- `PLAN-hardware-backends.md` Phase 1 absorbs the rest of this item.

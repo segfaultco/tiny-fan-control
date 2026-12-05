@@ -1,8 +1,55 @@
 # Plan — Verification loop for memory and idle CPU
 
-**Status:** proposed, not started.
+**Status:** proposed, not started. Revision 2 (re-review at `e19d0e5`) is below; it overrides the sections it names.
 **Goal:** measure memory and idle CPU of the daemon before and after each fix, and turn each `.issue` item's
 claim into a pass/fail check, so every item closes with evidence.
+
+## Revision 2 — what changed since this plan was written
+
+**Fixes landed without the loop.** 001, 002 and 004 are closed, and 003 is partly closed (idle ticks only apply curves).
+Their evidence is single cold `fcperf` runs (`benchmarks/README.md`). Their acceptance checks in §4 stay in the plan
+as **regression guards**, and 001's update-count claim is still unmeasured: the first counter run should confirm
+one update per chip per tick.
+
+**A process-level harness now exists:** `benchmarks/FanControl.Perf` (`fcperf.exe`, scenarios `ticks`, `hw`,
+`idle-tick`, `persist`, `unclean-exit`, `gui`) and `benchmarks/Compare-Perf.ps1` (base-vs-head through Strobe).
+Build on it instead of starting a parallel toolchain:
+
+- **§3a (BenchmarkDotNet):** dropped. Add `alloc_bytes_per_tick` (via `GC.GetTotalAllocatedBytes(true)`) to the
+  `ticks` and `idle-tick` scenarios instead. That covers 005 and 007 without a new package.
+- **§3b (`soak.ps1`):** becomes an fcperf `service` scenario. It starts `FanControl.Service` in console mode with
+  `--FanControl:StatePath` and reports `cpu_ms_per_tick`, `private_mb`, `working_set_mb`, `threads`, `handles`
+  and `icu_loaded`. It optionally runs a polling client (`--watched`) to measure the watched path (012, 013).
+  Strobe/`Compare-Perf.ps1 -Paired` gives the A/B verdict.
+- **§6 (`verify.ps1`):** a thin wrapper. It builds, runs the tests, runs the fcperf scenarios, writes `result.json`
+  and compares against `.issue/measurements/baseline.json`. The tolerance table in §5 is unchanged.
+- **Still needed, unchanged:** `FanControlMetrics` (§1), the `TimeProvider` seam, the `IComputer` provider seam and
+  `FanControl.Simulation` (§2). Today `hw` and `idle-tick` need real hardware and can't count updates per chip.
+- **`StatePath` config key** (§1.7): still required. The fcperf scenarios use their own temp file, but the service
+  scenario runs the real `Program.cs`.
+
+**New items:**
+
+| # | Hardware-free check | Measurement |
+|---|---|---|
+| 012 | Service test: an unwatched tick leaves unbound GPU hardware at 0 updates. WinUI: a minimized window releases its polling lease. | fcperf `service --watched` with a minimized client: updates per tick equal the unwatched case. |
+| 013 | Gateway test: one `PipeSecurity` instance across requests. | fcperf `service --watched`: `cpu_ms_per_tick` and `handles` do not regress, ideally drop. |
+| 014 | App test: save a curve on fan A, attach controller C to A, apply. C receives the write and nothing throws. | — |
+
+**Updated fix order:**
+1. **009** (fail-safe plus per-curve and per-tick error isolation). The daemon currently stops on any write failure,
+   so every later soak depends on this.
+2. **014**, which removes one source of those failures.
+3. **012:** blocked by the WinUI minimize crash. Do the client-side lease release once that crash is understood.
+4. **005, 010, 011-rest:** small, test-led.
+5. **003-rest** (derived temperature filter), **007**, **013**.
+6. **006, 008:** decisions driven by the Phase 0 matrices. Measure after the .NET 11 retarget lands.
+
+`PLAN-hardware-backends.md` Phase 1 absorbs 003-rest, 006 and 010. Don't fix them twice.
+
+**Decisions:** 003's policy is settled (bound-only while unwatched, everything while watched). 012 asks whether a
+minimized window counts as "watching". The 009 fail-safe target is now tracked in `PLAN-hardware-backends.md`
+(release to Auto, or 100 %).
 
 ## Constraints found in the code (commit `be6be5b`)
 
@@ -232,7 +279,7 @@ Instrumentation lands before the baseline, so "before" and "after" are measured 
 4. **Re-baseline:** after merge, on a clean tree, run `-UpdateBaseline`.
 5. **Final:** compare the last result against `baseline-initial.json`.
 
-### Fix order
+### Fix order (superseded by Revision 2 above)
 1. **009:** safety first; it also adds per-tick error isolation that every later soak relies on.
 2. **004:** throttle tolerance (uses the time seam).
 3. **011, 010:** small, test-led.
@@ -272,7 +319,8 @@ Real-hardware soaks are required to close 001, 003, 006 and 008.
 
 ## Decisions needed
 
-- **003 refresh policy:** bound-only refresh plus a 5 s or 10 s slow refresh, or refresh on snapshot.
+- **003 refresh policy:** *(settled in `1273d4d`: bound-only while unwatched, everything while a client watches.)*
+  Original options: bound-only refresh plus a 5 s or 10 s slow refresh, or refresh on snapshot.
   Also decide whether WinUI tray polling counts as "idle"; if it does, add a soak client that polls `RequestSnapshotMessage`.
 - **009 fail-safe speed:** fixed 100 % or a configurable value.
 - **Version pins** (not checked offline): pin whatever `dotnet add package` / `dotnet tool install --local` resolve for
