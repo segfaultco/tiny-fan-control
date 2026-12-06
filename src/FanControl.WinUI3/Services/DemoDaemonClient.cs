@@ -94,6 +94,7 @@ public sealed class DemoDaemonClient : IDaemonClient
     [
         ("6f0c3a52-58b6-4f7e-9a51-1d6c0f6a2c01", new("CPU", "demo-temp-cpu", (string[])["demo-fan-1", "demo-fan-2", "demo-fan-4"], CurvePresets.Default.Points, FanCurve.DefaultHysteresisC, FanCurve.DefaultProbeIntervalMs)),
         ("0d4b8e7f-2f13-4c55-8a9e-6b1f8d2e7c02", new("Graphics card", "demo-temp-gpu", (string[])["demo-fan-gpu"], CurvePresets.All[0].Points, FanCurve.DefaultHysteresisC, FanCurve.DefaultProbeIntervalMs)),
+        ("9a7c1e35-7b2d-4f08-b6c4-3e5d2a1f9c03", new("Exhaust", "demo-temp-board", (string[])["demo-fan-3"], CurvePresets.All[0].Points, FanCurve.DefaultHysteresisC, FanCurve.DefaultProbeIntervalMs)),
     ];
 
     private readonly HashSet<string> _autoFanIds = ["demo-fan-2"];

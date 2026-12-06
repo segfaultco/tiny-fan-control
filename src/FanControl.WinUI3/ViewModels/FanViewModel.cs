@@ -1,12 +1,17 @@
+using System;
 using System.Linq;
+using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using FanControl.Ipc;
 using FanControl.WinUI3.Models;
+using FanControl.WinUI3.Services;
 
 namespace FanControl.WinUI3.ViewModels;
 
 /// <summary>
-/// One fan as the service reports it. Fans are edited through the curve that drives them; this only holds readings
-/// and which curve, if any, the fan follows.
+/// One fan as the service reports it. Fans are edited through the curve that drives them; this holds readings, which
+/// curve the fan follows, and its mode: a fan can be left to its firmware (Auto) whatever curve lists it.
 /// </summary>
 public sealed partial class FanViewModel : ObservableObject
 {
@@ -47,6 +52,26 @@ public sealed partial class FanViewModel : ObservableObject
 
     public bool IsReadOnly => !IsControllable;
 
+    /// <summary>What drives the fan and its limits, or null when it can only be monitored.</summary>
+    [ObservableProperty]
+    public partial FanControlDto? Control { get; private set; }
+
+    /// <summary>What drives the fan, in a few words, e.g. "Duty cycle", "4 levels", "Firmware curve, 7 steps".</summary>
+    [ObservableProperty]
+    public partial string ControlText { get; private set; } = "";
+
+    /// <summary>True while the fan is left to its firmware, whatever curve lists it.</summary>
+    [ObservableProperty]
+    public partial bool IsAuto { get; private set; }
+
+    /// <summary>What the fan was last set to, e.g. "62%", "Medium", "+18%" or "Table 30–90%"; "Auto" while its firmware runs it.</summary>
+    [ObservableProperty]
+    public partial string OutputText { get; private set; } = "";
+
+    /// <summary>The error from the last mode change, or null.</summary>
+    [ObservableProperty]
+    public partial string? ModeError { get; private set; }
+
     [ObservableProperty]
     public partial string RpmText { get; private set; } = "";
 
@@ -85,6 +110,9 @@ public sealed partial class FanViewModel : ObservableObject
         HardwareName = info.HardwareName;
         Icon = DeviceIcons.ForFan(info.Kind);
         IsControllable = info.IsControllable;
+        Control = info.Control;
+        ControlText = DescribeControl(info.Control);
+        IsAuto = info.Mode == FanModeDto.Auto;
         CurveId = info.CurveId;
     }
 
@@ -102,12 +130,54 @@ public sealed partial class FanViewModel : ObservableObject
         StatusText = FormatStatus();
         Placement = _owner.Profile?.PlacementOf(Id, _owner.Fans.Select(fan => fan.Id));
         LocationText = Placement ?? HardwareName;
+        OutputText = FormatOutput();
+    }
+
+    /// <summary>Leaves the fan to its firmware (Auto), or lets its curve drive it again.</summary>
+    [RelayCommand]
+    private async Task SetModeAsync(FanModeDto mode)
+    {
+        ModeError = null;
+        try
+        {
+            await _owner.Service.SetFanModeAsync(Id, mode);
+        }
+        catch (Exception ex)
+        {
+            ModeError = FanControlService.Describe(ex);
+        }
+    }
+
+    private static string DescribeControl(FanControlDto? control) => control?.Kind switch
+    {
+        null => "Monitor only",
+        ControlKindDto.Duty => "Duty cycle",
+        ControlKindDto.Levels => Format.Count(control.Levels.Count, "level"),
+        ControlKindDto.FirmwareCurve => $"Firmware curve, {control.FirmwareTemperaturesC.Count} steps",
+        ControlKindDto.Boost => $"Boost up to {control.MaxPercent:0}%",
+        _ => "Unknown control",
+    };
+
+    private string FormatOutput()
+    {
+        if (_info.Control is not { } control) return "";
+        if (_info.Mode == FanModeDto.Auto) return "Auto";
+
+        return control.Kind switch
+        {
+            ControlKindDto.Levels when _info.AppliedLevel is { } level => control.Levels[level].Label,
+            ControlKindDto.Boost when _info.AppliedPercentage is { } boost => $"+{boost:0}%",
+            ControlKindDto.FirmwareCurve when _info.UploadedTable is [var first, .., var last] => $"Table {first}–{last}%",
+            _ when _info.AppliedPercentage is { } percentage => Format.Percent(percentage),
+            _ => "Auto",
+        };
     }
 
     private string FormatStatus()
     {
         if (!_info.IsControllable) return "Monitor only";
-        if (_info.CurveId is not { } curveId) return "Not managed";
+        if (_info.Mode == FanModeDto.Auto) return "Auto";
+        if (_info.CurveId is not { } curveId) return "Auto, no curve";
         return _owner.FindCurve(curveId) is { } curve ? $"Follows {curve.Name}" : "Follows a curve";
     }
 }
