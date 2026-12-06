@@ -1,16 +1,16 @@
 using FanControl.Core.Hardware;
 
-namespace FanControl.Hardware.Handhelds;
+namespace FanControl.Hardware.Platform;
 
-internal static class HandheldProbe
+public static class ExperimentalProbe
 {
-    /// <summary>Probes for a handheld whose backend nobody has tested on the device yet.</summary>
+    /// <summary>Probes for a device whose backend nobody has tested on it yet.</summary>
     /// <param name="backendId">The backend's id, which its options are configured under.</param>
     /// <param name="device">What the device is called.</param>
     /// <param name="isDevice">Whether this machine is the device.</param>
     /// <param name="options">Whether the user accepted an untested backend.</param>
     /// <param name="open">Opens the device's firmware interface, or returns <see langword="null"/> when there is none.</param>
-    public static BackendProbe Run(string backendId, string device, bool isDevice, HandheldOptions options, Func<IDisposable?> open)
+    public static BackendProbe Run(string backendId, string device, bool isDevice, ExperimentalOptions options, Func<IDisposable?> open)
     {
         if (!isDevice)
             return BackendProbe.Unsupported($"This machine is not a {device}.");
@@ -18,7 +18,7 @@ internal static class HandheldProbe
         if (!options.Experimental)
         {
             return BackendProbe.Experimental(
-                $"Not tested on a {device} yet. To try it, set FanControl:Backends:{backendId}:{nameof(HandheldOptions.Experimental)} to true in the service's configuration.");
+                $"Not tested on a {device} yet. To try it, set FanControl:Backends:{backendId}:{nameof(ExperimentalOptions.Experimental)} to true in the service's configuration.");
         }
 
         using var firmware = open();

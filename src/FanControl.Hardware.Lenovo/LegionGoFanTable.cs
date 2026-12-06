@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
 using FanControl.Core.Models;
 
-namespace FanControl.Hardware.Handhelds.Lenovo;
+namespace FanControl.Hardware.Lenovo;
 
 /// <summary>The fan table of a Legion Go: ten speeds, in percent, at fixed temperatures.</summary>
 internal static class LegionGoFanTable

@@ -1,8 +1,8 @@
 using FanControl.Core.Hardware;
-using FanControl.Hardware.Handhelds;
-using FanControl.Hardware.Handhelds.Asus;
+using FanControl.Hardware.Asus;
+using FanControl.Hardware.Platform;
 
-namespace FanControl.Hardware.Tests.Handhelds;
+namespace FanControl.Hardware.Tests.Asus;
 
 public sealed class AllyBackendContractTests : BackendContractTests, IDisposable
 {
@@ -13,7 +13,7 @@ public sealed class AllyBackendContractTests : BackendContractTests, IDisposable
     {
         // The mark is the file's existence; only its unique name is wanted.
         File.Delete(markPath);
-        Backend = new AllyBackend(new HandheldOptions { Experimental = true }, markPath, FakeAlly.Machine, () => device);
+        Backend = new AllyBackend(new ExperimentalOptions { Experimental = true }, markPath, FakeAlly.Machine, () => device);
     }
 
     protected override IHardwareBackend Backend { get; }

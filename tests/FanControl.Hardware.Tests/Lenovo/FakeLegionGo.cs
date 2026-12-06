@@ -1,8 +1,8 @@
 using System.Buffers.Binary;
-using FanControl.Hardware.Handhelds;
-using FanControl.Hardware.Handhelds.Lenovo;
+using FanControl.Hardware.Lenovo;
+using FanControl.Hardware.Platform;
 
-namespace FanControl.Hardware.Tests.Handhelds;
+namespace FanControl.Hardware.Tests.Lenovo;
 
 /// <summary>A Legion Go that behaves as <c>.issue/hw/handhelds.md</c> says its firmware does.</summary>
 internal sealed class FakeLegionGo : ILegionGoFirmware

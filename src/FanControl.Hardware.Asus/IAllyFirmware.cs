@@ -1,4 +1,4 @@
-namespace FanControl.Hardware.Handhelds.Asus;
+namespace FanControl.Hardware.Asus;
 
 /// <summary>The calls a ROG Ally's firmware takes. Protocol: <c>.issue/hw/handhelds.md</c>.</summary>
 internal interface IAllyFirmware : IDisposable

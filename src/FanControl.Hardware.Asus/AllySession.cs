@@ -1,8 +1,9 @@
 using System.Buffers.Binary;
 using FanControl.Core.Hardware;
 using FanControl.Core.Models;
+using FanControl.Hardware.Platform;
 
-namespace FanControl.Hardware.Handhelds.Asus;
+namespace FanControl.Hardware.Asus;
 
 /// <summary>A ROG Ally's two fans, its CPU temperature and its thermal modes.</summary>
 internal sealed class AllySession : IHardwareSession

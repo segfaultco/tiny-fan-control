@@ -1,10 +1,10 @@
 using System.Runtime.Versioning;
 using Microsoft.Win32;
 
-namespace FanControl.Hardware.Handhelds;
+namespace FanControl.Hardware.Platform;
 
 /// <summary>Which machine this is, as its firmware tells Windows. A value it doesn't tell is empty.</summary>
-internal sealed record MachineIdentity(string Manufacturer, string Product, string Board, string BiosVersion)
+public sealed record MachineIdentity(string Manufacturer, string Product, string Board, string BiosVersion)
 {
     public static MachineIdentity Current() => OperatingSystem.IsWindows() ? FromRegistry() : new("", "", "", "");
 

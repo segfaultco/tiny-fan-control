@@ -3,7 +3,7 @@ using System.Management;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 
-namespace FanControl.Hardware.Handhelds.Lenovo;
+namespace FanControl.Hardware.Lenovo;
 
 /// <summary>A Legion Go's firmware through WMI, which needs no driver.</summary>
 [SupportedOSPlatform("windows")]

@@ -1,4 +1,4 @@
-namespace FanControl.Hardware.Handhelds.Lenovo;
+namespace FanControl.Hardware.Lenovo;
 
 /// <summary>The calls a Legion Go's firmware takes. Protocol: <c>.issue/hw/handhelds.md</c>.</summary>
 internal interface ILegionGoFirmware : IDisposable

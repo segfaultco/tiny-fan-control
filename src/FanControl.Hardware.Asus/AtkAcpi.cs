@@ -3,7 +3,7 @@ using System.ComponentModel;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
-namespace FanControl.Hardware.Handhelds.Asus;
+namespace FanControl.Hardware.Asus;
 
 /// <summary>A ROG Ally's firmware through the ASUS System Control Interface driver.</summary>
 internal sealed class AtkAcpi : IAllyFirmware

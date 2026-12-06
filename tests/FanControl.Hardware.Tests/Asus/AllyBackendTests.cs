@@ -1,10 +1,10 @@
 using FanControl.Core.Hardware;
 using FanControl.Core.Models;
-using FanControl.Hardware.Handhelds;
-using FanControl.Hardware.Handhelds.Asus;
+using FanControl.Hardware.Asus;
+using FanControl.Hardware.Platform;
 using Xunit;
 
-namespace FanControl.Hardware.Tests.Handhelds;
+namespace FanControl.Hardware.Tests.Asus;
 
 public sealed class AllyBackendTests : IDisposable
 {
@@ -36,7 +36,7 @@ public sealed class AllyBackendTests : IDisposable
     [Fact]
     public void Probe_StaysExperimentalUntilTheUserAllowsIt()
     {
-        var backend = new AllyBackend(new HandheldOptions(), markPath, FakeAlly.Machine, () => throw new InvalidOperationException("Opened."));
+        var backend = new AllyBackend(new ExperimentalOptions(), markPath, FakeAlly.Machine, () => throw new InvalidOperationException("Opened."));
 
         var probe = backend.Probe();
 
@@ -47,7 +47,7 @@ public sealed class AllyBackendTests : IDisposable
     [Fact]
     public void Probe_IsUnsupportedWithoutTheDriver()
     {
-        var backend = new AllyBackend(new HandheldOptions { Experimental = true }, markPath, FakeAlly.Machine, () => null);
+        var backend = new AllyBackend(new ExperimentalOptions { Experimental = true }, markPath, FakeAlly.Machine, () => null);
 
         Assert.Equal(ProbeResult.Unsupported, backend.Probe().Result);
     }
@@ -138,5 +138,5 @@ public sealed class AllyBackendTests : IDisposable
     }
 
     private AllyBackend Backend(MachineIdentity machine) =>
-        new(new HandheldOptions { Experimental = true }, markPath, machine, () => device);
+        new(new ExperimentalOptions { Experimental = true }, markPath, machine, () => device);
 }

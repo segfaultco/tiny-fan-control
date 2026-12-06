@@ -1,6 +1,6 @@
 using FanControl.Core.Models;
 
-namespace FanControl.Hardware.Handhelds.Asus;
+namespace FanControl.Hardware.Asus;
 
 /// <summary>The fan curve of a ROG Ally: eight points, each a temperature and a speed in percent.</summary>
 internal static class AllyFanCurve

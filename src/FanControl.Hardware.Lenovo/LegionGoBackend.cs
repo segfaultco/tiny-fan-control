@@ -1,6 +1,7 @@
 using FanControl.Core.Hardware;
+using FanControl.Hardware.Platform;
 
-namespace FanControl.Hardware.Handhelds.Lenovo;
+namespace FanControl.Hardware.Lenovo;
 
 /// <summary>
 /// The Lenovo Legion Go, through the WMI classes its firmware publishes. Built from public documentation of the
@@ -16,7 +17,7 @@ public sealed class LegionGoBackend : IHardwareBackend
 
     /// <param name="options">Whether the backend may be opened.</param>
     /// <param name="drivenMarkPath">The file that remembers, across a crash, that the fan may be driven.</param>
-    public LegionGoBackend(HandheldOptions options, string drivenMarkPath)
+    public LegionGoBackend(ExperimentalOptions options, string drivenMarkPath)
         : this(options, drivenMarkPath, MachineIdentity.Current(), () => OperatingSystem.IsWindows() ? LegionGoWmi.TryOpen() : null)
     {
     }
@@ -25,7 +26,7 @@ public sealed class LegionGoBackend : IHardwareBackend
     /// <param name="drivenMarkPath">The file that remembers, across a crash, that the fan may be driven.</param>
     /// <param name="machine">The machine to probe; tests pass one.</param>
     /// <param name="open">Opens the firmware; tests pass a fake.</param>
-    internal LegionGoBackend(HandheldOptions options, string drivenMarkPath, MachineIdentity machine, Func<ILegionGoFirmware?> open)
+    internal LegionGoBackend(ExperimentalOptions options, string drivenMarkPath, MachineIdentity machine, Func<ILegionGoFirmware?> open)
     {
         ArgumentNullException.ThrowIfNull(options);
         Options = options;
@@ -36,9 +37,9 @@ public sealed class LegionGoBackend : IHardwareBackend
 
     public string Id => BackendId;
 
-    public HandheldOptions Options { get; }
+    public ExperimentalOptions Options { get; }
 
-    public BackendProbe Probe() => HandheldProbe.Run(BackendId, model?.Name ?? "Legion Go", model is not null, Options, open);
+    public BackendProbe Probe() => ExperimentalProbe.Run(BackendId, model?.Name ?? "Legion Go", model is not null, Options, open);
 
     public Task<IHardwareSession> OpenAsync(CancellationToken cancellationToken)
     {

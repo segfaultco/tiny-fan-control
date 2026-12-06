@@ -1,6 +1,7 @@
 using FanControl.Core.Hardware;
+using FanControl.Hardware.Platform;
 
-namespace FanControl.Hardware.Handhelds.Asus;
+namespace FanControl.Hardware.Asus;
 
 /// <summary>
 /// The ASUS ROG Ally and Ally X, through the ASUS System Control Interface driver. Built from public documentation of
@@ -17,7 +18,7 @@ public sealed class AllyBackend : IHardwareBackend
 
     /// <param name="options">Whether the backend may be opened.</param>
     /// <param name="drivenMarkPath">The file that remembers, across a crash, that the fans may be driven.</param>
-    public AllyBackend(HandheldOptions options, string drivenMarkPath)
+    public AllyBackend(ExperimentalOptions options, string drivenMarkPath)
         : this(options, drivenMarkPath, MachineIdentity.Current(), () => OperatingSystem.IsWindows() ? AtkAcpi.TryOpen() : null)
     {
     }
@@ -26,7 +27,7 @@ public sealed class AllyBackend : IHardwareBackend
     /// <param name="drivenMarkPath">The file that remembers, across a crash, that the fans may be driven.</param>
     /// <param name="machine">The machine to probe; tests pass one.</param>
     /// <param name="open">Opens the firmware; tests pass a fake.</param>
-    internal AllyBackend(HandheldOptions options, string drivenMarkPath, MachineIdentity machine, Func<IAllyFirmware?> open)
+    internal AllyBackend(ExperimentalOptions options, string drivenMarkPath, MachineIdentity machine, Func<IAllyFirmware?> open)
     {
         ArgumentNullException.ThrowIfNull(options);
         Options = options;
@@ -37,9 +38,9 @@ public sealed class AllyBackend : IHardwareBackend
 
     public string Id => BackendId;
 
-    public HandheldOptions Options { get; }
+    public ExperimentalOptions Options { get; }
 
-    public BackendProbe Probe() => HandheldProbe.Run(BackendId, model ?? "ROG Ally", model is not null, Options, open);
+    public BackendProbe Probe() => ExperimentalProbe.Run(BackendId, model ?? "ROG Ally", model is not null, Options, open);
 
     public Task<IHardwareSession> OpenAsync(CancellationToken cancellationToken)
     {

@@ -1,6 +1,6 @@
-namespace FanControl.Hardware.Handhelds;
+namespace FanControl.Hardware.Platform;
 
-public sealed record HandheldOptions
+public sealed record ExperimentalOptions
 {
     /// <summary>
     /// Gets whether to open the backend although nobody has tested it on the device. Off by default: a wrong write

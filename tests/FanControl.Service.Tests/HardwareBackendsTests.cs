@@ -1,8 +1,8 @@
 using FanControl.Core.Hardware;
-using FanControl.Hardware.Handhelds;
-using FanControl.Hardware.Handhelds.Asus;
-using FanControl.Hardware.Handhelds.Lenovo;
+using FanControl.Hardware.Asus;
+using FanControl.Hardware.Lenovo;
 using FanControl.Hardware.Lhm;
+using FanControl.Hardware.Platform;
 using FanControl.Hardware.Simulation;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

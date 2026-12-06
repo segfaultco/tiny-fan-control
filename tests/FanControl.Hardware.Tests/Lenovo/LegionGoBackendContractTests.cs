@@ -1,8 +1,8 @@
 using FanControl.Core.Hardware;
-using FanControl.Hardware.Handhelds;
-using FanControl.Hardware.Handhelds.Lenovo;
+using FanControl.Hardware.Lenovo;
+using FanControl.Hardware.Platform;
 
-namespace FanControl.Hardware.Tests.Handhelds;
+namespace FanControl.Hardware.Tests.Lenovo;
 
 public sealed class LegionGoBackendContractTests : BackendContractTests, IDisposable
 {
@@ -13,7 +13,7 @@ public sealed class LegionGoBackendContractTests : BackendContractTests, IDispos
     {
         // The mark is the file's existence; only its unique name is wanted.
         File.Delete(markPath);
-        Backend = new LegionGoBackend(new HandheldOptions { Experimental = true }, markPath, FakeLegionGo.Machine, () => device);
+        Backend = new LegionGoBackend(new ExperimentalOptions { Experimental = true }, markPath, FakeLegionGo.Machine, () => device);
     }
 
     protected override IHardwareBackend Backend { get; }

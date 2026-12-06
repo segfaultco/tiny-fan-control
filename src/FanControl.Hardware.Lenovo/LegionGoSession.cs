@@ -1,7 +1,8 @@
 using FanControl.Core.Hardware;
 using FanControl.Core.Models;
+using FanControl.Hardware.Platform;
 
-namespace FanControl.Hardware.Handhelds.Lenovo;
+namespace FanControl.Hardware.Lenovo;
 
 /// <summary>A Legion Go's one fan, its CPU temperature and its thermal modes.</summary>
 internal sealed class LegionGoSession : IHardwareSession

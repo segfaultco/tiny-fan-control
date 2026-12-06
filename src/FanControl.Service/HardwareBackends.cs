@@ -1,10 +1,10 @@
 using FanControl.App.Hardware;
 using FanControl.App.Persistence;
 using FanControl.Core.Hardware;
-using FanControl.Hardware.Handhelds;
-using FanControl.Hardware.Handhelds.Asus;
-using FanControl.Hardware.Handhelds.Lenovo;
+using FanControl.Hardware.Asus;
+using FanControl.Hardware.Lenovo;
 using FanControl.Hardware.Lhm;
+using FanControl.Hardware.Platform;
 using FanControl.Hardware.Simulation;
 
 namespace FanControl.Service;
@@ -29,10 +29,10 @@ public static class HardwareBackends
         {
             services.AddSingleton<IHardwareBackend>(new LhmBackend(OptionsOf<LhmOptions>(configuration, LhmBackend.BackendId)));
             services.AddSingleton<IHardwareBackend>(new LegionGoBackend(
-                OptionsOf<HandheldOptions>(configuration, LegionGoBackend.BackendId),
+                OptionsOf<ExperimentalOptions>(configuration, LegionGoBackend.BackendId),
                 DrivenMarkPath(LegionGoBackend.BackendId)));
             services.AddSingleton<IHardwareBackend>(new AllyBackend(
-                OptionsOf<HandheldOptions>(configuration, AllyBackend.BackendId),
+                OptionsOf<ExperimentalOptions>(configuration, AllyBackend.BackendId),
                 DrivenMarkPath(AllyBackend.BackendId)));
         }
 

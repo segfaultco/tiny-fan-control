@@ -1,6 +1,7 @@
 using System.Globalization;
+using FanControl.Hardware.Platform;
 
-namespace FanControl.Hardware.Handhelds.Lenovo;
+namespace FanControl.Hardware.Lenovo;
 
 /// <param name="Name">What the device is called.</param>
 /// <param name="HasFanTable">Whether a fan table can be uploaded and handed back safely.</param>

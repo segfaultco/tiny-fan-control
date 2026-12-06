@@ -1,8 +1,8 @@
 using System.Buffers.Binary;
-using FanControl.Hardware.Handhelds;
-using FanControl.Hardware.Handhelds.Asus;
+using FanControl.Hardware.Asus;
+using FanControl.Hardware.Platform;
 
-namespace FanControl.Hardware.Tests.Handhelds;
+namespace FanControl.Hardware.Tests.Asus;
 
 /// <summary>A ROG Ally that behaves as <c>.issue/hw/handhelds.md</c> says its firmware does.</summary>
 internal sealed class FakeAlly : IAllyFirmware

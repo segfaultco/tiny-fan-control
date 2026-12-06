@@ -6,8 +6,10 @@
     <Project Path="src/FanControl.App/FanControl.App.csproj" />
     <Project Path="src/FanControl.CLI/FanControl.CLI.csproj" />
     <Project Path="src/FanControl.Core/FanControl.Core.csproj" />
-    <Project Path="src/FanControl.Hardware.Handhelds/FanControl.Hardware.Handhelds.csproj" />
+    <Project Path="src/FanControl.Hardware.Asus/FanControl.Hardware.Asus.csproj" />
+    <Project Path="src/FanControl.Hardware.Lenovo/FanControl.Hardware.Lenovo.csproj" />
     <Project Path="src/FanControl.Hardware.Lhm/FanControl.Hardware.Lhm.csproj" />
+    <Project Path="src/FanControl.Hardware.Platform/FanControl.Hardware.Platform.csproj" />
     <Project Path="src/FanControl.Hardware.Simulation/FanControl.Hardware.Simulation.csproj" />
     <Project Path="src/FanControl.Ipc/FanControl.Ipc.csproj" />
     <Project Path="src/FanControl.Service/FanControl.Service.csproj" />

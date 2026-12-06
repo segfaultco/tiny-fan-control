@@ -1,10 +1,10 @@
 using FanControl.Core.Hardware;
 using FanControl.Core.Models;
-using FanControl.Hardware.Handhelds;
-using FanControl.Hardware.Handhelds.Lenovo;
+using FanControl.Hardware.Lenovo;
+using FanControl.Hardware.Platform;
 using Xunit;
 
-namespace FanControl.Hardware.Tests.Handhelds;
+namespace FanControl.Hardware.Tests.Lenovo;
 
 public sealed class LegionGoBackendTests : IDisposable
 {
@@ -36,7 +36,7 @@ public sealed class LegionGoBackendTests : IDisposable
     [Fact]
     public void Probe_StaysExperimentalUntilTheUserAllowsIt()
     {
-        var backend = new LegionGoBackend(new HandheldOptions(), markPath, FakeLegionGo.Machine, () => throw new InvalidOperationException("Opened."));
+        var backend = new LegionGoBackend(new ExperimentalOptions(), markPath, FakeLegionGo.Machine, () => throw new InvalidOperationException("Opened."));
 
         var probe = backend.Probe();
 
@@ -47,7 +47,7 @@ public sealed class LegionGoBackendTests : IDisposable
     [Fact]
     public void Probe_IsUnsupportedWithoutTheFirmwareInterface()
     {
-        var backend = new LegionGoBackend(new HandheldOptions { Experimental = true }, markPath, FakeLegionGo.Machine, () => null);
+        var backend = new LegionGoBackend(new ExperimentalOptions { Experimental = true }, markPath, FakeLegionGo.Machine, () => null);
 
         Assert.Equal(ProbeResult.Unsupported, backend.Probe().Result);
     }
@@ -111,5 +111,5 @@ public sealed class LegionGoBackendTests : IDisposable
     }
 
     private LegionGoBackend Backend(MachineIdentity machine) =>
-        new(new HandheldOptions { Experimental = true }, markPath, machine, () => device);
+        new(new ExperimentalOptions { Experimental = true }, markPath, machine, () => device);
 }
