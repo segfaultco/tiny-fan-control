@@ -15,7 +15,7 @@ waking a sleeping dGPU, Defender and indexer file locks, and a busy idle window.
 |---|---|---|---|
 | `ticks` | Share of daemon-style timer ticks whose curve reaches the fan when probe interval == tick period | `curve_applies_pct=100` | none |
 | `hw` | Time per tick to update and read every (or every `--filter`-matching) sensor through the LHM backend | lower `tick_ms` | real, read-only |
-| `idle-tick` | `FanControlApp` tick with no client watching, one curve bound to a real sensor driving a simulated fan; also memory per tick | low `idle_tick_ms` and `alloc_bytes_per_tick`, no dGPU wake | real, read-only |
+| `idle-tick` | `FanControlApp` tick with no client watching, one curve bound to a real sensor (the CPU's if it gives a reading) driving a simulated fan; also memory and hardware reads per tick | low `idle_tick_ms` and `alloc_bytes_per_tick`, `hw_updates_per_tick=1` | real, read-only |
 | `persist` | State saves while another handle holds the file like Defender or the Search indexer (read, no `FILE_SHARE_DELETE`) | `persist_failed=0` | none |
 | `unclean-exit` | Whether an attached curve survives an exit without `StopAsync` | `curves_kept=1/1` | none |
 | `sim-tick` | Memory a warm tick allocates while driving every kind of fan, with no client or with one (`--watched`) | `alloc_bytes_per_tick=0`, every tick synchronous | simulated |
@@ -53,9 +53,9 @@ Hardware scenarios only read sensors; fan speeds are written only to simulated f
 identical harness code. That includes base commits from before the harness existed. Base can be a git ref, checked out
 into a temporary worktree, or a folder. Head defaults to this checkout.
 
-The harness builds against the hardware backend API (`IHardwareBackend`, `HardwareRuntime`). A base from before the
-backends existed doesn't compile with it: build that base's own `fcperf` in its own checkout and run Strobe on the two
-executables directly.
+The harness builds against the hardware backend API (`IHardwareBackend`, `HardwareRuntime`) and the meter
+(`FanControlMetrics`). A base from before them doesn't compile with it: build that base's own `fcperf` in its own
+checkout and run Strobe on the two executables directly.
 
 ```powershell
 # Quick sanity check: each side once directly (prints its results) and once under `strobe run --check`.
@@ -92,6 +92,7 @@ A command with quotes or shell operators runs through `cmd.exe`. Its `conhost` c
   only exposes some sensors (CPU and GPU on a typical laptop); elevated, it adds Super I/O and MSR-based ones.
 - **Laptop dGPU:** on an Optimus/hybrid laptop the NVIDIA GPU sleeps between polls, and a query that wakes it
   costs hundreds of ms. Keep `--spacing-ms` long (2000, as in the service) when that is what you measure.
+  Unelevated, `idle-tick` may find no CPU temperature and put its curve on the GPU: see its `curve_sensor`.
 - **`service` CPU:** compare `cpu_mcycles_per_tick`, which is exact. `cpu_ms_per_tick` moves in 15.6 ms steps, about as
   much as an idle service uses in several ticks; it only shows that the cycles make sense.
 - **`service` single instance:** the scenario refuses to run while a service is running. Close the app too: it would
