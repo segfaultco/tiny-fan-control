@@ -52,6 +52,10 @@ public sealed partial class FanViewModel : ObservableObject
     [ObservableProperty]
     public partial string? CurveId { get; private set; }
 
+    /// <summary>Measured speed in whole RPM, 0 when stopped or unknown. Fan icons turn at a pace set by it.</summary>
+    [ObservableProperty]
+    public partial double Rpm { get; private set; }
+
     /// <summary>What the service does with this fan right now, in a few words.</summary>
     [ObservableProperty]
     public partial string StatusText { get; private set; } = "";
@@ -80,6 +84,7 @@ public sealed partial class FanViewModel : ObservableObject
     internal void RefreshLive()
     {
         RpmText = Format.Rpm(_info.Rpm);
+        Rpm = System.Math.Round(_info.Rpm ?? 0);
         StatusText = FormatStatus();
     }
 

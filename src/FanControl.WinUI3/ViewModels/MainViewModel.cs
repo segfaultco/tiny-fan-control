@@ -136,7 +136,11 @@ public sealed partial class MainViewModel : ObservableObject
         await Service.SaveCurveAsync(id, curve);
         Sync();
 
-        if (FindCurve(id) is { } created) SelectedItem = created;
+        if (FindCurve(id) is { } created)
+        {
+            created.RequestReveal();
+            SelectedItem = created;
+        }
     }
 
     /// <summary>

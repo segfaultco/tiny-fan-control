@@ -24,7 +24,8 @@
                 Height="24"
                 VerticalAlignment="Center"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Kind="{x:Bind Fan.Icon, Mode=OneWay}"/>
+                Kind="{x:Bind Fan.Icon, Mode=OneWay}"
+                SpinRpm="{x:Bind Fan.Rpm, Mode=OneWay}"/>
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                 <TextBlock
                     Style="{StaticResource SubtitleTextBlockStyle}"

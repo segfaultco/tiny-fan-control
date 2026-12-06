@@ -1,13 +1,26 @@
 using System;
 using System.Linq;
+using System.Numerics;
 using FanControl.WinUI3.Models;
 using FanControl.WinUI3.Services;
 using FanControl.WinUI3.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Hosting;
+using Microsoft.UI.Xaml.Shapes;
 
 namespace FanControl.WinUI3.Controls;
+
+/// <summary>A starting shape as the wizard offers it: the preset, and what it would do at the current reading.</summary>
+/// <param name="NowTemperatureC">The picked sensor's reading, or NaN when it has none.</param>
+public sealed record PresetChoice(CurvePreset Preset, double NowTemperatureC)
+{
+    /// <summary>The speed the preset gives at the current reading, e.g. "40%".</summary>
+    public double? NowPercentage => double.IsNaN(NowTemperatureC) ? null : CurveMath.Evaluate(Preset.Points, NowTemperatureC);
+
+    /// <summary>Follows the preset's name: "· 40% now", or nothing without a reading.</summary>
+    public string NowText => NowPercentage is { } percentage ? $"· {Format.Percent(percentage)} now" : "";
+}
 
 /// <summary>
 /// Creates a curve in three steps: the sensor it follows, the fans it drives, then its name and starting shape.
@@ -57,8 +70,7 @@ public sealed partial class NewCurveDialog : ContentDialog
             };
         MonitorOnlyNote.Visibility = MonitorOnlyNote.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-        PresetChoices.ItemsSource = CurvePresets.All;
-        PresetChoices.SelectedItem = CurvePresets.Default;
+        ShowPresets(CurvePresets.Default);
 
         if (fan is not null)
         {
@@ -86,10 +98,11 @@ public sealed partial class NewCurveDialog : ContentDialog
 
     private SensorViewModel? SelectedSensor => SensorList.SelectedItem as SensorViewModel;
 
-    private CurvePreset SelectedPreset => PresetChoices.SelectedItem as CurvePreset ?? CurvePresets.Default;
+    private CurvePreset SelectedPreset => (PresetChoices.SelectedItem as PresetChoice)?.Preset ?? CurvePresets.Default;
 
     private void ShowStep(int step)
     {
+        var previous = _step;
         _step = step;
         var (caption, title, help) = Steps[step];
 
@@ -97,11 +110,8 @@ public sealed partial class NewCurveDialog : ContentDialog
         StepTitle.Text = title;
         StepHelp.Text = help;
 
-        var done = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
-        var upcoming = (Brush)Application.Current.Resources["ControlStrongStrokeColorDisabledBrush"];
-        StepBar1.Fill = done;
-        StepBar2.Fill = step >= 1 ? done : upcoming;
-        StepBar3.Fill = step >= 2 ? done : upcoming;
+        Rectangle[] fills = [StepFill1, StepFill2, StepFill3];
+        for (var i = 0; i < fills.Length; i++) FillStep(fills[i], i <= step, animate: i <= Math.Max(step, previous) && i > Math.Min(step, previous));
 
         SensorList.Visibility = step == 0 ? Visibility.Visible : Visibility.Collapsed;
         FansStep.Visibility = step == 1 ? Visibility.Visible : Visibility.Collapsed;
@@ -113,6 +123,7 @@ public sealed partial class NewCurveDialog : ContentDialog
         if (step == LastStep)
         {
             SuggestName();
+            ShowPresets(SelectedPreset);
             UpdateSummary();
         }
 
@@ -136,15 +147,55 @@ public sealed partial class NewCurveDialog : ContentDialog
         NameBox.Text = _suggestedName;
     }
 
+    /// <summary>Lists the presets against the picked sensor's reading, keeping <paramref name="selected"/> picked.</summary>
+    private void ShowPresets(CurvePreset selected)
+    {
+        var now = SelectedSensor?.TemperatureC is { } temperature ? temperature : double.NaN;
+        var choices = CurvePresets.All.Select(preset => new PresetChoice(preset, now)).ToArray();
+        PresetChoices.ItemsSource = choices;
+        PresetChoices.SelectedItem = choices.First(choice => choice.Preset == selected);
+    }
+
+    /// <summary>Says what creating the curve does right now: which fans, from which reading, at what speed.</summary>
     private void UpdateSummary()
     {
         var fans = Format.Count(FanList.SelectedItems.Count, "fan");
-        Summary.Text = SelectedSensor is { } sensor
-            ? $"Drives {fans} from {sensor.ShortName} on {sensor.HardwareName}, now {sensor.TemperatureText}."
-            : "";
+        var choice = PresetChoices.SelectedItem as PresetChoice;
+        Summary.Text = SelectedSensor switch
+        {
+            null => "",
+            { TemperatureC: null } sensor => $"Drives {fans} from {sensor.ShortName} on {sensor.HardwareName}.",
+            var sensor => $"{sensor.ShortName} reads {sensor.TemperatureText} now, so {SelectedPreset.Name} will run {fans} at {Format.Percent(choice?.NowPercentage)}.",
+        };
+    }
+
+    /// <summary>Fills or empties one step's bar; when animated, the fill grows from the left or shrinks back.</summary>
+    private static void FillStep(Rectangle fill, bool done, bool animate)
+    {
+        var visual = ElementCompositionPreview.GetElementVisual(fill);
+        var target = done ? 1f : 0f;
+        visual.StopAnimation("Scale.X");
+
+        if (!animate || !Motion.IsEnabled)
+        {
+            visual.Scale = new Vector3(target, 1, 1);
+            return;
+        }
+
+        var compositor = visual.Compositor;
+        var grow = compositor.CreateScalarKeyFrameAnimation();
+        grow.InsertKeyFrame(0, 1 - target);
+        grow.InsertKeyFrame(1, target, Motion.EaseOut(compositor));
+        grow.Duration = TimeSpan.FromMilliseconds(360);
+        visual.StartAnimation("Scale.X", grow);
     }
 
     private void OnSelectionChanged(object sender, SelectionChangedEventArgs e) => UpdatePrimaryButton();
+
+    private void OnPresetSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_step == LastStep) UpdateSummary();
+    }
 
     private void OnNameChanged(object sender, TextChangedEventArgs e) => UpdatePrimaryButton();
 

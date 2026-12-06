@@ -136,6 +136,10 @@ public sealed partial class CurveViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsDirty { get; set; }
 
+    /// <summary>True for a moment after Apply succeeds, so the editor can confirm the change is running.</summary>
+    [ObservableProperty]
+    public partial bool JustApplied { get; private set; }
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasError))]
     public partial string? ErrorMessage { get; set; }
@@ -261,11 +265,40 @@ public sealed partial class CurveViewModel : ObservableObject
             // Take the service's answer now rather than when its Changed event is dispatched, then adopt it.
             _owner.Sync();
             ResetDraft();
+            _ = ConfirmAppliedAsync();
         }
         catch (Exception ex)
         {
             ErrorMessage = FanControlService.Describe(ex);
         }
+    }
+
+    private const int AppliedConfirmationMs = 2400;
+    private int _appliedCount;
+
+    /// <summary>
+    /// Shows the confirmation, then hides it unless another Apply came since. Not awaited by Apply, so the command
+    /// is free again at once.
+    /// </summary>
+    private async Task ConfirmAppliedAsync()
+    {
+        var count = ++_appliedCount;
+        JustApplied = true;
+        await Task.Delay(AppliedConfirmationMs);
+        if (count == _appliedCount) JustApplied = false;
+    }
+
+    private bool _revealPending;
+
+    /// <summary>Asks the chart to play the curve's first appearance the next time it draws it.</summary>
+    internal void RequestReveal() => _revealPending = true;
+
+    /// <summary>True once after <see cref="RequestReveal"/>, for the chart that plays it.</summary>
+    public bool TakeReveal()
+    {
+        var pending = _revealPending;
+        _revealPending = false;
+        return pending;
     }
 
     [RelayCommand]
@@ -337,6 +370,12 @@ public sealed partial class CurveViewModel : ObservableObject
     }
 
     partial void OnNameChanged(string value) => OnDraftChanged();
+
+    // A new edit makes the last confirmation stale.
+    partial void OnIsDirtyChanged(bool value)
+    {
+        if (value) JustApplied = false;
+    }
 
     partial void OnSelectedSensorChanged(SensorViewModel? value)
     {

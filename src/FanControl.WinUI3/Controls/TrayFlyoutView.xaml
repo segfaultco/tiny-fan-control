@@ -53,9 +53,11 @@
                 </InfoBar.ActionButton>
             </InfoBar>
 
+            <!-- Bleeds into the presenter's padding so row content lines up with the header and footer, while the
+                 hover plates keep a small inset from the flyout's edge. -->
             <ListView
                 Grid.Row="1"
-                Margin="-8,0"
+                Margin="-16,0,-12,0"
                 AutomationProperties.Name="Curves"
                 IsItemClickEnabled="True"
                 ItemClick="OnCurveClicked"

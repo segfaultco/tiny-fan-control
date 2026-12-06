@@ -1,13 +1,17 @@
 using System;
 using System.Globalization;
+using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Text;
 using FanControl.WinUI3.Models;
+using FanControl.WinUI3.Services;
 using FanControl.WinUI3.ViewModels;
 using Microsoft.UI;
+using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -45,6 +49,10 @@ public sealed partial class CurveChart : UserControl
     private const double CellGap = 2.5;
 
     private const double DisabledOpacity = 0.35;
+
+    /// <summary>The new-curve sweep; it waits for the wizard to finish closing.</summary>
+    private static readonly TimeSpan RevealDuration = TimeSpan.FromMilliseconds(700);
+    private static readonly TimeSpan RevealDelay = TimeSpan.FromMilliseconds(150);
 
     private readonly Canvas _canvas = new() { Background = new SolidColorBrush(Colors.Transparent) };
     private readonly Image _matrix = new() { Stretch = Stretch.Fill, IsHitTestVisible = false };
@@ -197,7 +205,67 @@ public sealed partial class CurveChart : UserControl
         if (operating is { } now) DrawOperatingLabel(now.TemperatureC, now.Percentage);
 
         DrawHandles(curve);
+
+        if (curve.TakeReveal() && Motion.IsEnabled) PlayReveal();
     }
+
+    /// <summary>
+    /// A new curve's first appearance: the lit cells sweep in from cold to hot and each point lands as the sweep
+    /// reaches it. Runs on the compositor, so dragging a point mid-sweep is never held up.
+    /// </summary>
+    private void PlayReveal()
+    {
+        var matrix = ElementCompositionPreview.GetElementVisual(_matrix);
+        var compositor = matrix.Compositor;
+        var width = (float)_matrix.Width;
+
+        // Ease-out quadratic, so a point's landing time can be found from where it sits.
+        var easing = compositor.CreateCubicBezierEasingFunction(new Vector2(0.25f, 0.46f), new Vector2(0.45f, 0.94f));
+        var clip = compositor.CreateInsetClip(0, 0, width, 0);
+        matrix.Clip = clip;
+        var sweep = compositor.CreateScalarKeyFrameAnimation();
+        sweep.InsertKeyFrame(0, width);
+        sweep.InsertKeyFrame(1, 0, easing);
+        sweep.Duration = RevealDuration;
+        sweep.DelayTime = RevealDelay;
+        sweep.DelayBehavior = AnimationDelayBehavior.SetInitialValueBeforeDelay;
+        clip.StartAnimation(nameof(InsetClip.RightInset), sweep);
+
+        foreach (var child in _canvas.Children)
+        {
+            if (child is not Rectangle { Tag: CurvePointViewModel } handle) continue;
+
+            var progress = Math.Clamp((Canvas.GetLeft(handle) + (handle.Width / 2) - PlotLeft) / PlotWidth, 0, 1);
+            var reached = 1 - Math.Sqrt(1 - progress);
+            var land = compositor.CreateScalarKeyFrameAnimation();
+            land.InsertKeyFrame(0, 0);
+            land.InsertKeyFrame(1, 1);
+            land.Duration = TimeSpan.FromMilliseconds(160);
+            land.DelayTime = RevealDelay + (RevealDuration * reached);
+            land.DelayBehavior = AnimationDelayBehavior.SetInitialValueBeforeDelay;
+            ElementCompositionPreview.GetElementVisual(handle).StartAnimation(nameof(Visual.Opacity), land);
+        }
+    }
+
+#if DEBUG
+    /// <summary>
+    /// Debug snapshots only: shows the reveal stopped at <paramref name="progress"/> (0 to 1 of its duration), drawn
+    /// with XAML clip and opacity, which a RenderTargetBitmap captures where compositor animations are skipped.
+    /// </summary>
+    internal void DebugFreezeReveal(double progress)
+    {
+        var swept = 1 - ((1 - progress) * (1 - progress));
+        _matrix.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, _matrix.Width * swept, _matrix.Height) };
+
+        foreach (var child in _canvas.Children)
+        {
+            if (child is not Rectangle { Tag: CurvePointViewModel } handle) continue;
+
+            var position = Math.Clamp((Canvas.GetLeft(handle) + (handle.Width / 2) - PlotLeft) / PlotWidth, 0, 1);
+            handle.Opacity = swept >= position ? 1 : 0;
+        }
+    }
+#endif
 
     /// <summary>Everything the drawing depends on, as one comparable value.</summary>
     private string DrawKey(CurveViewModel curve, (double TemperatureC, double Percentage)? operating)

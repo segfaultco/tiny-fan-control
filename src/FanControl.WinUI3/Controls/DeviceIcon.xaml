@@ -9,10 +9,11 @@
 
     <!--
         Outline icons on a 16 px grid, drawn with the control's Foreground so they follow text color and theme.
-        One Path per icon: lists show dozens of these, so each costs a single element.
+        One Path per icon: lists show dozens of these, so each costs a single element. A spinning fan adds a second
+        Path for its blades, made only while it spins.
     -->
     <Viewbox Stretch="Uniform">
-        <Grid Width="16" Height="16">
+        <Grid x:Name="Surface" Width="16" Height="16">
             <Path
                 x:Name="Glyph"
                 Stroke="{x:Bind Foreground, Mode=OneWay}"

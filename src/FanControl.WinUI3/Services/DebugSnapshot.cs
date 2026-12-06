@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading.Tasks;
@@ -24,6 +25,9 @@ namespace FanControl.WinUI3.Services;
 /// <item><c>FANCONTROL_SNAPSHOT_CURVE</c>: index of the curve to select.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_FAN</c>: index of the unassigned fan to select.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_EDIT</c>: 1 to select a curve point and nudge it, leaving unsaved changes.</item>
+/// <item><c>FANCONTROL_SNAPSHOT_APPLIED</c>: 1, with EDIT, to apply that change and show its confirmation.</item>
+/// <item><c>FANCONTROL_SNAPSHOT_REVEAL</c>: 0 to 1, how far into a new curve's reveal to show the selected curve.</item>
+/// <item><c>FANCONTROL_SNAPSHOT_TRAY</c>: 1 to render the tray flyout instead.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_NONE</c>: 1 to clear the selection, as on a first run.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_WIZARD</c>: 1, 2 or 3 to render the new-curve wizard at that step instead.</item>
 /// </list>
@@ -89,13 +93,50 @@ internal static class DebugSnapshot
                 var point = curve.Points[2];
                 curve.SelectedPoint = point;
                 curve.MovePoint(point, point.TemperatureC, point.Percentage + 8);
+
+                if (Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_APPLIED") == "1")
+                {
+                    await curve.ApplyCommand.ExecuteAsync(null);
+                    curve.SelectedPoint = null;
+                }
             }
 
             // Mica isn't part of the XAML tree, so stand in for it with the matching solid fill.
             root.Background = (Brush)Application.Current.Resources["SolidBackgroundFillColorBaseBrush"];
             await Task.Delay(1000);
 
+#if DEBUG
+            // The reveal runs on the compositor, which a RenderTargetBitmap can't see; freeze a frame of it instead.
+            if (double.TryParse(Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_REVEAL"), CultureInfo.InvariantCulture, out var progress) &&
+                FindDescendant<CurveChart>(root) is { } chart)
+            {
+                chart.DebugFreezeReveal(progress);
+            }
+#endif
+
             UIElement target = root;
+            if (Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_TRAY") == "1")
+            {
+                // The real flyout opens from the notification area. A presenter outside a popup never sizes, so frame
+                // the same view the way the presenter does: its fill, stroke, corners and the tray style's padding.
+                var resources = Application.Current.Resources;
+                var presenter = new Border
+                {
+                    Child = new TrayFlyoutView(viewModel),
+                    Padding = new Thickness(16),
+                    Background = (Brush)resources["FlyoutPresenterBackground"],
+                    BorderBrush = (Brush)resources["FlyoutBorderThemeBrush"],
+                    BorderThickness = (Thickness)resources["FlyoutBorderThemeThickness"],
+                    CornerRadius = (CornerRadius)resources["OverlayCornerRadius"],
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
+                Grid.SetRowSpan(presenter, 3);
+                root.Children.Add(presenter);
+                await Task.Delay(1000);
+                target = presenter;
+            }
+
             if (int.TryParse(Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_WIZARD"), out var step) && step is >= 1 and <= 3)
             {
                 // A dialog opens in a popup outside the window's tree; render the popup's content.
@@ -126,9 +167,26 @@ internal static class DebugSnapshot
                 pixels);
             await encoder.FlushAsync();
         }
+        catch (Exception ex)
+        {
+            // An async void method has no caller to report to; leave the reason next to the missing picture.
+            await File.WriteAllTextAsync(path + ".error.txt", ex.ToString());
+        }
         finally
         {
             App.Instance?.ExitApplication();
         }
+    }
+
+    private static T? FindDescendant<T>(DependencyObject parent) where T : DependencyObject
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is T match && (child is not UIElement element || element.Visibility == Visibility.Visible)) return match;
+            if (FindDescendant<T>(child) is { } nested) return nested;
+        }
+
+        return null;
     }
 }

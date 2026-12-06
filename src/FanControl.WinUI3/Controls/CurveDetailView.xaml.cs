@@ -21,6 +21,7 @@ public sealed partial class CurveDetailView : UserControl
     {
         InitializeComponent();
         OnCurveChanged();
+        Motion.AttachFade(AppliedNote);
     }
 
     public CurveViewModel? Curve
