@@ -23,8 +23,8 @@ namespace FanControl.WinUI3.Controls;
 /// <summary>
 /// Interactive plot of a drafted fan curve, drawn as a dot matrix: each column of square cells is a slice of
 /// temperature, lit up to the fan speed the curve gives there. Drag a handle to move a point, double-click empty
-/// space to add one. The column at the sensor's current temperature is highlighted. Disabling the control fades it
-/// and ignores input.
+/// space to add one. The column at the sensor's current temperature is highlighted. Fans that don't run the curve as
+/// drawn (levels, a firmware table, boost) are overlaid on it. Disabling the control fades it and ignores input.
 /// </summary>
 /// <remarks>
 /// The matrix can hold thousands of cells, so it is painted into one bitmap at the screen's pixel density
@@ -43,6 +43,8 @@ public sealed partial class CurveChart : UserControl
     private const double AxisWidth = 36;
     private const double AxisHeight = 18;
     private const double EdgePadding = 8;
+    private const double AxisTitleHeight = 16;
+    private const double MarkerSize = 6;
 
     /// <summary>Distance from one cell to the next, and the empty space between them, in DIPs.</summary>
     private const double CellPitch = 10;
@@ -107,7 +109,10 @@ public sealed partial class CurveChart : UserControl
     // Snapped to device pixels so the bitmap lands on whole pixels.
     private double PlotLeft => Math.Round(AxisWidth * _scale) / _scale;
 
-    private double PlotTop => Math.Round(EdgePadding * _scale) / _scale;
+    private double PlotTop => Math.Round(TopMargin * _scale) / _scale;
+
+    /// <summary>Space above the plot: the edge, plus a line for the y-axis title when the curve has one.</summary>
+    private double TopMargin => EdgePadding + (Curve?.YAxisTitle is null ? 0 : AxisTitleHeight);
 
     private double PlotWidth => _columns * _pitchPx / _scale;
 
@@ -179,7 +184,7 @@ public sealed partial class CurveChart : UserControl
         _gapPx = Math.Clamp((int)Math.Round(CellGap * _scale), 1, _pitchPx - 2);
 
         var widthPx = (_canvas.ActualWidth - AxisWidth - EdgePadding) * _scale;
-        var heightPx = (_canvas.ActualHeight - AxisHeight - EdgePadding) * _scale;
+        var heightPx = (_canvas.ActualHeight - AxisHeight - TopMargin) * _scale;
 
         // The last cell needs no trailing gap.
         _columns = Math.Max(0, (int)((widthPx + _gapPx) / _pitchPx));
@@ -200,6 +205,8 @@ public sealed partial class CurveChart : UserControl
         if (curve is null) return;
 
         DrawMatrix(curve, operating);
+        DrawOverlay(curve);
+        DrawBoostAxis(curve);
         DrawAxisLabels();
 
         if (operating is { } now) DrawOperatingLabel(now.TemperatureC, now.Percentage);
@@ -279,6 +286,18 @@ public sealed partial class CurveChart : UserControl
         {
             key.Append(CultureInfo.InvariantCulture, $"|{p.TemperatureC},{p.Percentage}");
         }
+
+        // The fans' modes can change the overlay and boost limit without the points moving.
+        if (curve.Overlay is { } overlay)
+        {
+            key.Append(CultureInfo.InvariantCulture, $"|{overlay.Kind}|{overlay.Caption}");
+            foreach (var (temperatureC, percentage) in overlay.Points)
+            {
+                key.Append(CultureInfo.InvariantCulture, $"|{temperatureC},{percentage}");
+            }
+        }
+
+        key.Append(CultureInfo.InvariantCulture, $"|{curve.YAxisTitle}|{curve.BoostLimitPercent}");
 
         // The label shows whole numbers, so finer movement of the reading changes nothing on screen.
         if (operating is { } now)
@@ -386,6 +405,84 @@ public sealed partial class CurveChart : UserControl
             };
             AddLabel($"{temperature} °C", left, PlotTop + PlotHeight + 2, labelWidth, alignment, labelBrush);
         }
+    }
+
+    /// <summary>
+    /// How the fans that follow the curve really run, drawn over the matrix. Nothing here takes pointer input, so the
+    /// handles stay draggable.
+    /// </summary>
+    private void DrawOverlay(CurveViewModel curve)
+    {
+        if (curve.Overlay is not { } overlay) return;
+
+        var brush = ThemeBrush("SystemFillColorSuccessBrush");
+        var surface = ThemeBrush("SolidBackgroundFillColorBaseBrush");
+
+        // A firmware table is a thin line through its markers; a level fan's staircase is drawn heavier.
+        var line = new Polyline
+        {
+            Stroke = brush,
+            StrokeThickness = overlay.Kind == CurveOverlayKind.Levels ? 2.5 : 1.5,
+            IsHitTestVisible = false,
+        };
+        foreach (var (temperatureC, percentage) in overlay.Points)
+        {
+            line.Points.Add(new Windows.Foundation.Point(X(temperatureC), Y(percentage)));
+        }
+
+        _canvas.Children.Add(line);
+
+        if (overlay.Kind == CurveOverlayKind.FirmwareTable)
+        {
+            foreach (var (temperatureC, percentage) in overlay.Points)
+            {
+                var marker = new Ellipse
+                {
+                    Width = MarkerSize,
+                    Height = MarkerSize,
+                    Fill = brush,
+                    Stroke = surface,
+                    StrokeThickness = 1.5,
+                    IsHitTestVisible = false,
+                };
+                Canvas.SetLeft(marker, X(temperatureC) - (MarkerSize / 2));
+                Canvas.SetTop(marker, Y(percentage) - (MarkerSize / 2));
+                _canvas.Children.Add(marker);
+            }
+        }
+
+        // Curves rise with temperature, so the top-left of the plot is usually unlit and the caption stays readable.
+        AddLabel(overlay.Caption, PlotLeft + 6, PlotTop + 4, PlotWidth - 12, TextAlignment.Left, ThemeBrush("TextFillColorSecondaryBrush"));
+    }
+
+    /// <summary>
+    /// A boost curve's y axis is the boost over what the firmware runs, so it is titled, and the most a fan can add is
+    /// marked.
+    /// </summary>
+    private void DrawBoostAxis(CurveViewModel curve)
+    {
+        if (curve.YAxisTitle is not { } title) return;
+
+        var labelBrush = ThemeBrush("TextFillColorSecondaryBrush");
+        AddLabel(title, 0, 0, PlotLeft + PlotWidth, TextAlignment.Left, labelBrush);
+
+        if (curve.BoostLimitPercent is not { } limit) return;
+
+        const double labelWidth = 120;
+        var y = Y(limit);
+        _canvas.Children.Add(new Line
+        {
+            X1 = PlotLeft,
+            X2 = PlotLeft + PlotWidth,
+            Y1 = y,
+            Y2 = y,
+            Stroke = labelBrush,
+            StrokeThickness = 1,
+            StrokeDashArray = new DoubleCollection { 4, 3 },
+            IsHitTestVisible = false,
+        });
+        // Boost curves rise with temperature, so the space above the limit on the left is usually unlit.
+        AddLabel($"Limit +{limit:0}%", PlotLeft + 6, y - 16, labelWidth, TextAlignment.Left, labelBrush);
     }
 
     private void DrawOperatingLabel(double temperatureC, double percentage)

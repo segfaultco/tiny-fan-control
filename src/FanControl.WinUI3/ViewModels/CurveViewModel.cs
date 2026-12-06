@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using FanControl.Ipc;
 using FanControl.WinUI3.Models;
 using FanControl.WinUI3.Services;
 
@@ -71,6 +72,17 @@ public sealed partial class CurveViewModel : ObservableObject
         SelectedSensor?.TemperatureC is { } temperature && Points.Count > 0
             ? (temperature, CurveMath.Evaluate(DraftPoints(), temperature))
             : null;
+
+    // What the chart draws for the fans that follow this curve. Recomputed with the draft and on every refresh.
+
+    /// <summary>How a fan that doesn't run the curve as drawn follows it; null when none needs one.</summary>
+    public CurveOverlay? Overlay { get; private set; }
+
+    /// <summary>"Boost over auto" when every fan the curve drives boosts over its firmware; otherwise null.</summary>
+    public string? YAxisTitle { get; private set; }
+
+    /// <summary>The most the first boost fan adds, which the chart marks; null unless <see cref="YAxisTitle"/> is set.</summary>
+    public double? BoostLimitPercent { get; private set; }
 
     // Draft.
 
@@ -342,9 +354,10 @@ public sealed partial class CurveViewModel : ObservableObject
         TargetValue = _info.TargetPercentage ?? 0;
         UpdateCommandStates();
 
-        // The chart's "now" marker follows the selected sensor; nothing else it draws changes on a refresh.
+        // The chart's "now" marker follows the selected sensor, and its overlay follows the fans' modes and controls.
         var temperature = SelectedSensor?.TemperatureC;
-        if (temperature != _chartTemperatureC)
+        var overlayChanged = UpdateOverlay();
+        if (temperature != _chartTemperatureC || overlayChanged)
         {
             _chartTemperatureC = temperature;
             CurveChanged?.Invoke(this, EventArgs.Empty);
@@ -470,6 +483,7 @@ public sealed partial class CurveViewModel : ObservableObject
         }
 
         PresetName = CurvePresets.Match(DraftPoints())?.Name ?? CurvePresets.CustomName;
+        UpdateOverlay();
         RefreshDraftState();
         CurveChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -588,4 +602,156 @@ public sealed partial class CurveViewModel : ObservableObject
 
     /// <summary>The drafted points as the service will receive them.</summary>
     internal CurvePoint[] DraftPoints() => Points.Select(point => point.ToModel()).ToArray();
+
+    /// <summary>Recomputes what the chart draws for the fans; true when it differs from what it drew before.</summary>
+    private bool UpdateOverlay()
+    {
+        var overlay = ComputeOverlay();
+        var boost = BoostControl();
+        var title = boost is null ? null : "Boost over auto";
+        double? limit = boost?.MaxPercent;
+        var changed = title != YAxisTitle || limit != BoostLimitPercent || !SameOverlay(overlay, Overlay);
+
+        Overlay = overlay;
+        YAxisTitle = title;
+        BoostLimitPercent = limit;
+        return changed;
+    }
+
+    /// <summary>
+    /// What the chart draws over the matrix: the first fan that follows the curve other than as drawn, a firmware
+    /// table in preference to levels. Null when every fan runs the curve as drawn or is left to its firmware.
+    /// </summary>
+    private CurveOverlay? ComputeOverlay()
+    {
+        var fan = FirstFollowing(ControlKindDto.FirmwareCurve) ?? FirstFollowing(ControlKindDto.Levels);
+        if (fan is not { Control: { } control }) return null;
+
+        var others = FollowingCount() - 1;
+        var more = others > 0 ? $" · +{others} more" : "";
+        var points = DraftPoints();
+
+        return control.Kind == ControlKindDto.FirmwareCurve
+            ? new CurveOverlay(
+                CurveOverlayKind.FirmwareTable,
+                $"{fan.ShortName} runs this table in its firmware{more}",
+                FirmwareTable(points, control))
+            : new CurveOverlay(
+                CurveOverlayKind.Levels,
+                $"{fan.ShortName} runs {Format.Count(control.Levels.Count, "level")}{more}",
+                LevelStaircase(points, control.Levels));
+    }
+
+    /// <summary>The first fan, in order, that is left to the curve and runs it with <paramref name="kind"/>.</summary>
+    private FanViewModel? FirstFollowing(ControlKindDto kind)
+    {
+        foreach (var fan in Fans)
+        {
+            if (!fan.IsAuto && fan.Control?.Kind == kind) return fan;
+        }
+
+        return null;
+    }
+
+    /// <summary>Fans that follow the curve other than as drawn. Boost fans count, though the chart draws no overlay for them.</summary>
+    private int FollowingCount()
+    {
+        var count = 0;
+        foreach (var fan in Fans)
+        {
+            if (!fan.IsAuto && fan.Control is { Kind: not ControlKindDto.Duty }) count++;
+        }
+
+        return count;
+    }
+
+    /// <summary>The first fan's boost control when every fan the curve drives boosts over auto; otherwise null.</summary>
+    private FanControlDto? BoostControl()
+    {
+        FanControlDto? first = null;
+        foreach (var fan in Fans)
+        {
+            if (fan.IsAuto) continue;
+            if (fan.Control is not { Kind: ControlKindDto.Boost } control) return null;
+
+            first ??= control;
+        }
+
+        return first;
+    }
+
+    /// <summary>One point per firmware step: the step's temperature and the output the firmware table gives there.</summary>
+    private static List<(double TemperatureC, double Percentage)> FirmwareTable(CurvePoint[] points, FanControlDto firmware)
+    {
+        var table = CurveMath.Resample(points, firmware);
+        var steps = new List<(double TemperatureC, double Percentage)>(table.Length);
+        for (var i = 0; i < table.Length; i++)
+        {
+            steps.Add((firmware.FirmwareTemperaturesC[i], table[i]));
+        }
+
+        return steps;
+    }
+
+    /// <summary>
+    /// The staircase a level fan follows across the chart, as a line. The curve is linear between its points, so each
+    /// switch is found where the curve crosses it rather than sampled.
+    /// </summary>
+    private static List<(double TemperatureC, double Percentage)> LevelStaircase(CurvePoint[] points, IReadOnlyList<FanLevelDto> levels)
+    {
+        // The curve bends only at its points, and a level can only change where the curve crosses a switch.
+        var cuts = new SortedSet<double> { CurveMath.MinTemperatureC, CurveMath.MaxTemperatureC };
+        foreach (var point in points) cuts.Add(point.TemperatureC);
+
+        var breaks = cuts.ToArray();
+        for (var i = 1; i < breaks.Length; i++)
+        {
+            var from = breaks[i - 1];
+            var to = breaks[i];
+            var fromPercentage = CurveMath.Evaluate(points, from);
+            var toPercentage = CurveMath.Evaluate(points, to);
+            for (var level = 0; level < levels.Count - 1; level++)
+            {
+                // The switch point CurveMath.LevelFor uses.
+                var switchAt = (levels[level].Percent + levels[level + 1].Percent) / 2;
+                if ((fromPercentage - switchAt) * (toPercentage - switchAt) < 0)
+                {
+                    cuts.Add(from + ((switchAt - fromPercentage) / (toPercentage - fromPercentage) * (to - from)));
+                }
+            }
+        }
+
+        // Each step runs between two cuts, at the level the curve gives in its middle.
+        var edges = cuts.ToArray();
+        var staircase = new List<(double TemperatureC, double Percentage)>(edges.Length * 2);
+        for (var i = 0; i + 1 < edges.Length; i++)
+        {
+            var percentage = levels[CurveMath.LevelFor(levels, CurveMath.Evaluate(points, (edges[i] + edges[i + 1]) / 2))].Percent;
+            staircase.Add((edges[i], percentage));
+            staircase.Add((edges[i + 1], percentage));
+        }
+
+        return staircase;
+    }
+
+    /// <summary>Compares by content: the points are lists, which records would compare by reference.</summary>
+    private static bool SameOverlay(CurveOverlay? a, CurveOverlay? b) =>
+        a is null || b is null
+            ? a is null && b is null
+            : a.Kind == b.Kind && a.Caption == b.Caption && a.Points.SequenceEqual(b.Points);
+}
+
+/// <summary>
+/// How the fans a curve drives follow it, where that differs from the curve as drawn. Points are in chart units: °C and
+/// percent.
+/// </summary>
+public sealed record CurveOverlay(CurveOverlayKind Kind, string Caption, IReadOnlyList<(double TemperatureC, double Percentage)> Points);
+
+public enum CurveOverlayKind
+{
+    /// <summary>One output per firmware temperature step; the firmware runs nothing between them.</summary>
+    FirmwareTable,
+
+    /// <summary>A staircase of discrete speeds.</summary>
+    Levels,
 }
