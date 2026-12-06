@@ -44,10 +44,10 @@ internal sealed class LhmSession : IHardwareSession
 
         FanControllers = controllers;
         Fans = sensors.Where(sensor => sensor.SensorType == SensorType.Fan).Select(sensor => CreateFan(sensor, controllersById)).ToArray();
-        TemperatureSensors = sensors.Where(sensor => sensor.SensorType == SensorType.Temperature).Select(CreateTemperatureSensor).ToArray();
+        TemperatureSensors = sensors.Where(IsTemperatureReading).Select(CreateTemperatureSensor).ToArray();
 
         owners = sensors
-            .Where(sensor => sensor.SensorType is SensorType.Fan or SensorType.Temperature)
+            .Where(sensor => sensor.SensorType == SensorType.Fan || IsTemperatureReading(sensor))
             .Select(sensor => (DeviceIdOf(sensor.Identifier), sensor.Hardware))
             .ToArray();
     }
@@ -117,6 +117,14 @@ internal sealed class LhmSession : IHardwareSession
     private static IEnumerable<IHardware> Flatten(IEnumerable<IHardware> hardware) =>
         hardware.SelectMany(item => Flatten(item.SubHardware).Prepend(item));
 
+    /// <summary>
+    /// Whether a temperature sensor is a reading a curve should follow. "Distance to TjMax" is derived from the core
+    /// temperature, and listing it would double the per-core sensors listed and serialized, so it is left out.
+    /// </summary>
+    private static bool IsTemperatureReading(ISensor sensor) =>
+        sensor.SensorType == SensorType.Temperature &&
+        !sensor.Name.EndsWith("Distance to TjMax", StringComparison.OrdinalIgnoreCase);
+
     private static FanDevice CreateFan(ISensor sensor, IReadOnlyDictionary<string, DutyController> controllersById)
     {
         // A fan header's tachometer and its PWM output share a number: /fan/N is driven by /control/N.
@@ -133,17 +141,23 @@ internal sealed class LhmSession : IHardwareSession
         };
     }
 
-    private static DutyController CreateController(ISensor sensor) => new(DeviceIdOf(sensor.Identifier))
+    /// <remarks>
+    /// Dispose closes the chip behind each control, so the handlers refuse once the session is disposed rather than
+    /// write to a closed chip.
+    /// </remarks>
+    private DutyController CreateController(ISensor sensor) => new(DeviceIdOf(sensor.Identifier))
     {
         Name = NameOf(sensor),
         SetDutyHandler = (speed, _) =>
         {
+            ObjectDisposedException.ThrowIf(disposed, this);
             // No Update() first: writing the duty cycle needs no fresh readings.
             sensor.Control?.SetSoftware(speed);
             return Task.CompletedTask;
         },
         ReleaseHandler = _ =>
         {
+            ObjectDisposedException.ThrowIf(disposed, this);
             Release(sensor.Control);
             return Task.CompletedTask;
         },

@@ -48,6 +48,16 @@ public sealed class LhmSessionTests
     }
 
     [Fact]
+    public async Task OpenAsync_LeavesOutDistanceToTjMax()
+    {
+        using var session = await desktop.Backend.OpenAsync(Token);
+
+        Assert.DoesNotContain(session.TemperatureSensors, sensor => sensor.Name.EndsWith("Distance to TjMax", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(session.TemperatureSensors, sensor => sensor.Id == "lhm:/intelcpu/0/temperature/1");
+        Assert.Contains(session.TemperatureSensors, sensor => sensor.Id == "lhm:/intelcpu/0/temperature/3");
+    }
+
+    [Fact]
     public async Task UpdateAsync_ReadsOnlyTheChipsOfTheDevicesInScope()
     {
         using var session = await desktop.Backend.OpenAsync(Token);
@@ -59,6 +69,16 @@ public sealed class LhmSessionTests
     }
 
     [Fact]
+    public async Task UpdateAsync_DoesNotReadForADistanceToTjMaxAlone()
+    {
+        using var session = await desktop.Backend.OpenAsync(Token);
+
+        await session.UpdateAsync(ReadScope.Only(new HashSet<string> { "lhm:/intelcpu/0/temperature/2" }), Token);
+
+        Assert.Equal(1, desktop.Cpu.Updates);
+    }
+
+    [Fact]
     public async Task Dispose_ClosesTheHardwareOnce()
     {
         var session = await desktop.Backend.OpenAsync(Token);
@@ -67,5 +87,20 @@ public sealed class LhmSessionTests
         session.Dispose();
 
         Assert.Equal(1, desktop.Closes);
+    }
+
+    [Fact]
+    public async Task DisposedSession_RefusesToWriteToItsControllers()
+    {
+        var session = await desktop.Backend.OpenAsync(Token);
+        var controller = session.FanControllers.OfType<DutyController>().Single(item => item.Id == "lhm:/lpc/nct6798d/0/control/0");
+        var control = desktop.Controls.Single(item => item.Identifier.ToString() == "/lpc/nct6798d/0/control/0");
+        await controller.AcquireAsync(Token);
+        var writes = control.Writes;
+
+        session.Dispose();
+
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => controller.SetDutyAsync(50, Token));
+        Assert.Equal(writes, control.Writes);
     }
 }

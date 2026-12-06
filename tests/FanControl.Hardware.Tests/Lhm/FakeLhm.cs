@@ -35,10 +35,13 @@ internal sealed class FakeHardware(HardwareType type, string name, params string
         return this;
     }
 
-    /// <summary>Adds a sensor; a <see cref="SensorType.Control"/> sensor also gets a <see cref="FakeControl"/>.</summary>
-    public FakeSensor AddSensor(SensorType sensorType, string kind, int index, float? value)
+    /// <summary>
+    /// Adds a sensor, named <paramref name="name"/> or else "<paramref name="kind"/> #<paramref name="index"/>". A
+    /// <see cref="SensorType.Control"/> sensor also gets a <see cref="FakeControl"/>.
+    /// </summary>
+    public FakeSensor AddSensor(SensorType sensorType, string kind, int index, float? value, string? name = null)
     {
-        var sensor = new FakeSensor(this, sensorType, new Identifier(Identifier, kind, $"{index}"), $"{kind} #{index}", value);
+        var sensor = new FakeSensor(this, sensorType, new Identifier(Identifier, kind, $"{index}"), name ?? $"{kind} #{index}", value);
         sensors.Add(sensor);
         return sensor;
     }

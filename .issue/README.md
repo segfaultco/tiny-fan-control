@@ -9,13 +9,13 @@ Each file states where the problem is, what it costs, and a proposed fix.
 - **Backend plan Phase 1:** closed 007, 009 and 010.
 - **Live device objects:** closed 011 and 014.
 - **LHM backend options:** closed 006.
+- **Backend plan Phase 2:** closed 003.
 
 ## Open
 
 | # | Title | Area | Kind | Priority |
 |---|-------|------|------|----------|
 | [012](012-minimized-window-keeps-daemon-watched.md) | A minimized main window keeps the daemon in full-refresh mode | WinUI / Service | Idle CPU | Medium |
-| [003](003-refresh-unused-sensors.md) | Derived temperatures still enumerated and refreshed while watched (partly fixed) | Core | Idle CPU | Medium |
 | [008](008-service-runtime-config.md) | Service runtime/GC settings not tuned for an idle daemon | Service | Memory | Medium |
 | [005](005-fake-parallel-refresh.md) | Refresh loop is not really parallel | App | Allocations | Low |
 | [013](013-pipe-recreated-per-request.md) | The IPC pipe and its ACL are recreated for every request | Service | Idle CPU | Low |
@@ -26,6 +26,7 @@ Each file states where the problem is, what it costs, and a proposed fix.
 |---|-------|----------|----------|
 | [001](001-hardware-update-per-sensor.md) | Hardware updated once per sensor instead of once per tick | `969f1c6` | `fcperf hw` `tick_ms` 9.07 → 5.43 (CPU only, unelevated) |
 | [002](002-update-before-set-software.md) | Full chip update before every fan speed write | `969f1c6` | code review |
+| [003](003-refresh-unused-sensors.md) | Derived temperatures still enumerated (its watched-refresh part is 012) | Backend plan Phase 2 | `LhmSessionTests.OpenAsync_LeavesOutDistanceToTjMax` |
 | [004](004-throttle-equals-timer-period.md) | Throttle interval equals timer period, so ticks get skipped | `056b08d` | `fcperf ticks` `curve_applies_pct` 56 → 100 |
 | [007](007-visitor-retention-and-double-visit.md) | Visitor tables retained and sub-hardware sensors visited twice | Backend plan Phase 1 | code review |
 | [009](009-missing-reading-reads-as-zero.md) | Missing reading becomes 0 °C, and one failing write stops the daemon | Backend plan Phase 1 | `FanControlAppTests`, `Worker_KeepsTickingWhenACurveFails` |
