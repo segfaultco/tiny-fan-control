@@ -21,9 +21,9 @@ public sealed class DemoDaemonClient : IDaemonClient
     private const string Cpu = "AMD Ryzen 7 7700X";
     private const string Gpu = "AMD Radeon RX 9070 XT";
 
-    private static readonly FanControlDto Duty = new(ControlKindDto.Duty, 0f, 100f, 0f, [], [], null);
+    private static readonly FanControlDto Duty = new(ControlKindDto.Duty, 0f, 100f, 0f, [], [], [], null);
 
-    private static readonly FanControlDto Boost = new(ControlKindDto.Boost, 0f, 50f, 0f, [], [], null);
+    private static readonly FanControlDto Boost = new(ControlKindDto.Boost, 0f, 50f, 0f, [], [], [], null);
 
     private static readonly FanControlDto Levels = new(
         ControlKindDto.Levels,
@@ -31,6 +31,7 @@ public sealed class DemoDaemonClient : IDaemonClient
         100f,
         0f,
         (FanLevelDto[])[new("Off", 0f), new("Low", 35f), new("Medium", 65f), new("High", 100f)],
+        [],
         [],
         null);
 
@@ -41,6 +42,7 @@ public sealed class DemoDaemonClient : IDaemonClient
         0f,
         [],
         (float[])[30f, 40f, 50f, 60f, 70f, 80f, 90f],
+        (int[])[20, 20, 20, 20, 20, 20, 20],
         "demo:temp-gpu");
 
     private static readonly (string Id, string Hardware, HardwareKindDto Kind, string Name, FanControlDto? Control, float MaxRpm)[] Fans =

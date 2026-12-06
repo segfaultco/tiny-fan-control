@@ -313,7 +313,7 @@ public class ListCommand : Command
         {
             backendTable.AddRow(
                         backend.Id,
-                        backend.Probe.Result == ProbeResult.Supported ? "[green]Supported[/]" : "[grey]Unsupported[/]",
+                        $"[{(backend.Probe.Result == ProbeResult.Supported ? "green" : "grey")}]{backend.Probe.Result}[/]",
                         Markup.Escape(backend.Probe.Reason));
         }
 

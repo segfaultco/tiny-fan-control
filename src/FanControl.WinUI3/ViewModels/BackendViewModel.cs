@@ -44,7 +44,7 @@ public sealed partial class BackendViewModel : ObservableObject
     internal void Update(CurrentSnapshotMessage.BackendDto info, ControlState state)
     {
         IsSupported = info.Probe == ProbeResultDto.Supported;
-        StateText = IsSupported ? "Supported" : "Unsupported";
+        StateText = info.Probe.ToString();
         Reason = info.Reason;
 
         // A fan names the backend it came from; a sensor id starts with the backend's id and a colon.

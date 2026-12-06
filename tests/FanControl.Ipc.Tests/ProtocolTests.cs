@@ -32,6 +32,7 @@ public sealed class ProtocolTests
             [
                 new CurrentSnapshotMessage.BackendDto("lhm", ProbeResultDto.Supported, "Found a Super I/O chip."),
                 new CurrentSnapshotMessage.BackendDto("legion", ProbeResultDto.Unsupported, "Not a Legion."),
+                new CurrentSnapshotMessage.BackendDto("ally", ProbeResultDto.Experimental, "Never tested on an Ally."),
             ],
             [new CurrentSnapshotMessage.TemperatureSensorDto("sensor-1", "Ryzen 7 - Tctl", "Ryzen 7", HardwareKindDto.Cpu, 42.5f, 2000)],
             [new CurrentSnapshotMessage.FanCurveDto(
@@ -46,15 +47,15 @@ public sealed class ProtocolTests
             [
                 new CurrentSnapshotMessage.FanDeviceDto(
                     "lhm:fan-1", "NCT6798D - Fan #1", "NCT6798D", HardwareKindDto.Motherboard, "lhm",
-                    new FanControlDto(ControlKindDto.Duty, 20f, 100f, 5f, [], [], null),
+                    new FanControlDto(ControlKindDto.Duty, 20f, 100f, 5f, [], [], [], null),
                     FanModeDto.Curve, 1234f, 65f, null, null),
                 new CurrentSnapshotMessage.FanDeviceDto(
                     "ec:cpu", "EC - CPU fan", "EC", HardwareKindDto.Other, "ec",
-                    new FanControlDto(ControlKindDto.Levels, 0f, 100f, 0f, [new FanLevelDto("Off", 0f), new FanLevelDto("Max", 100f)], [], null),
+                    new FanControlDto(ControlKindDto.Levels, 0f, 100f, 0f, [new FanLevelDto("Off", 0f), new FanLevelDto("Max", 100f)], [], [], null),
                     FanModeDto.Curve, 4000f, 100f, 1, null),
                 new CurrentSnapshotMessage.FanDeviceDto(
                     "ec:gpu", "EC - GPU fan", "EC", HardwareKindDto.Other, "ec",
-                    new FanControlDto(ControlKindDto.FirmwareCurve, 20f, 100f, 0f, [], [40f, 60f, 80f], "ec:gpu-temperature"),
+                    new FanControlDto(ControlKindDto.FirmwareCurve, 20f, 100f, 0f, [], [40f, 60f, 80f], [20, 30, 45], "ec:gpu-temperature"),
                     FanModeDto.Auto, null, null, null, [30, 55, 90]),
                 new CurrentSnapshotMessage.FanDeviceDto(
                     "lhm:fan-2", "RX 9070 - Fan", "RX 9070", HardwareKindDto.Gpu, "lhm", null, FanModeDto.Curve, null, null, null, null),
@@ -97,6 +98,7 @@ public sealed class ProtocolTests
                     (received.Control!.Kind, received.Control.MinPercent, received.Control.MaxPercent, received.Control.StepPercent, received.Control.FirmwareSensorId));
                 Assert.Equal(control.Levels, received.Control.Levels);
                 Assert.Equal(control.FirmwareTemperaturesC, received.Control.FirmwareTemperaturesC);
+                Assert.Equal(control.FirmwareMinPercents, received.Control.FirmwareMinPercents);
             }
         }
 

@@ -36,6 +36,7 @@ public enum ProbeResultDto : byte
 {
     Supported = 0,
     Unsupported = 1,
+    Experimental = 2,
 }
 
 /// <summary>One of a level fan's discrete speeds.</summary>
@@ -44,8 +45,9 @@ public sealed record FanLevelDto(string Label, float Percent);
 /// <summary>
 /// What drives a fan, and its limits. Duty: MinPercent–MaxPercent in StepPercent steps (0 = any value). Boost: 0–MaxPercent
 /// over the firmware's own speed. Levels: <see cref="Levels"/>, slowest first, Min/Max = the first and last level's
-/// percent. FirmwareCurve: one output per <see cref="FirmwareTemperaturesC"/> step within MinPercent–MaxPercent, read
-/// against <see cref="FirmwareSensorId"/> when the firmware says which sensor it reads.
+/// percent. FirmwareCurve: one output per <see cref="FirmwareTemperaturesC"/> step, from that step's
+/// <see cref="FirmwareMinPercents"/> (MinPercent = the first, the lowest) to MaxPercent, read against
+/// <see cref="FirmwareSensorId"/> when the firmware says which sensor it reads.
 /// Lists that don't apply to the kind are empty.
 /// </summary>
 public sealed record FanControlDto(
@@ -55,6 +57,7 @@ public sealed record FanControlDto(
     float StepPercent,
     IReadOnlyList<FanLevelDto> Levels,
     IReadOnlyList<float> FirmwareTemperaturesC,
+    IReadOnlyList<int> FirmwareMinPercents,
     string? FirmwareSensorId);
 
 /// <summary>Encodings shared by several messages.</summary>
@@ -244,8 +247,9 @@ internal static class WireFormat
         var stepPercent = reader.ReadSingle();
         var levels = ReadLevels(reader);
         var firmwareTemperaturesC = ReadSingles(reader);
+        var firmwareMinPercents = ReadInt32s(reader);
         var firmwareSensorId = ReadNullableString(reader);
-        return new FanControlDto(kind, minPercent, maxPercent, stepPercent, levels, firmwareTemperaturesC, firmwareSensorId);
+        return new FanControlDto(kind, minPercent, maxPercent, stepPercent, levels, firmwareTemperaturesC, firmwareMinPercents, firmwareSensorId);
     }
 
     public static void WriteControl(BinaryWriter writer, FanControlDto control)
@@ -256,6 +260,7 @@ internal static class WireFormat
         writer.Write(control.StepPercent);
         WriteLevels(writer, control.Levels);
         WriteSingles(writer, control.FirmwareTemperaturesC);
+        WriteInt32s(writer, control.FirmwareMinPercents);
         WriteNullableString(writer, control.FirmwareSensorId);
     }
 

@@ -6,6 +6,8 @@ public sealed record BackendProbe(ProbeResult Result, string Reason)
     public static BackendProbe Supported(string reason) => new(ProbeResult.Supported, reason);
 
     public static BackendProbe Unsupported(string reason) => new(ProbeResult.Unsupported, reason);
+
+    public static BackendProbe Experimental(string reason) => new(ProbeResult.Experimental, reason);
 }
 
 public enum ProbeResult
@@ -15,4 +17,10 @@ public enum ProbeResult
 
     /// <summary>The machine doesn't have the hardware; the backend stays closed.</summary>
     Unsupported = 1,
+
+    /// <summary>
+    /// The machine has the hardware, but nobody has tested the backend on it; it stays closed until the configuration
+    /// allows it.
+    /// </summary>
+    Experimental = 2,
 }

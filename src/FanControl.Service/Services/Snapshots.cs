@@ -68,13 +68,14 @@ public static class Snapshots
     private static FanControlDto? ControlOf(FanController? controller) => controller switch
     {
         null => null,
-        DutyController duty => new(ControlKindDto.Duty, duty.MinPercent, duty.MaxPercent, duty.StepPercent, [], [], null),
+        DutyController duty => new(ControlKindDto.Duty, duty.MinPercent, duty.MaxPercent, duty.StepPercent, [], [], [], null),
         LevelController levels => new(
             ControlKindDto.Levels,
             levels.Levels[0].Percent,
             levels.Levels[^1].Percent,
             0f,
             levels.Levels.Select(level => new FanLevelDto(level.Label, level.Percent)).ToArray(),
+            [],
             [],
             null),
         FirmwareCurveController firmware => new(
@@ -84,8 +85,9 @@ public static class Snapshots
             0f,
             [],
             firmware.Shape.TemperaturesC,
+            firmware.Shape.MinPercents,
             firmware.Shape.SensorId),
-        BoostController boost => new(ControlKindDto.Boost, 0f, boost.MaxBoostPercent, 0f, [], [], null),
+        BoostController boost => new(ControlKindDto.Boost, 0f, boost.MaxBoostPercent, 0f, [], [], [], null),
         _ => throw new InvalidOperationException($"Unknown fan controller kind '{controller.GetType().Name}'."),
     };
 

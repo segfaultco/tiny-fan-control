@@ -49,7 +49,7 @@ public static class CurveMath
         for (var i = 0; i < table.Length; i++)
         {
             var percent = (int)Math.Round(Evaluate(points, steps[i]), MidpointRounding.AwayFromZero);
-            percent = Math.Clamp(percent, (int)firmware.MinPercent, (int)firmware.MaxPercent);
+            percent = Math.Clamp(percent, firmware.FirmwareMinPercents[i], (int)firmware.MaxPercent);
             table[i] = i == 0 ? percent : Math.Max(percent, table[i - 1]);
         }
 

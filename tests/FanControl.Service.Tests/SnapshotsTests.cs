@@ -55,6 +55,7 @@ public sealed class SnapshotsTests : IAsyncLifetime
         var shape = ((FirmwareCurveController)ControllerOf("sim:gpu-fan")).Shape;
         Assert.Equal(ControlKindDto.FirmwareCurve, firmware.Kind);
         Assert.Equal(shape.TemperaturesC, firmware.FirmwareTemperaturesC);
+        Assert.Equal(shape.MinPercents, firmware.FirmwareMinPercents);
         Assert.Equal((shape.MinPercent, shape.MaxPercent), ((int)firmware.MinPercent, (int)firmware.MaxPercent));
 
         var boost = fans["sim:exhaust"].Control!;

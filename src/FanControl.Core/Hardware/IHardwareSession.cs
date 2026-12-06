@@ -32,8 +32,9 @@ public interface IHardwareSession : IDisposable
     ValueTask UpdateAsync(ReadScope scope, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Hands every fan back to its firmware's automatic control, including fans a crashed run left driven. Thermal
-    /// profiles are not touched.
+    /// Hands every fan back to its firmware's automatic control, including fans a crashed run left driven. The thermal
+    /// profile stays as it is, unless the firmware only takes a driven fan back by selecting one and can't say which is
+    /// active.
     /// </summary>
     ValueTask ReleaseAllAsync(CancellationToken cancellationToken);
 }

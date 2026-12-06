@@ -26,6 +26,15 @@ public sealed class FirmwareCurveControllerTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new FirmwareCurveShape([40f, 50f], 60, 50));
     }
 
+    [Theory]
+    [InlineData(new int[] { 20, 30 })]
+    [InlineData(new int[] { 20, 30, 20 })]
+    [InlineData(new int[] { 20, 30, 95 })]
+    public void Shape_ThrowsWhenTheMinimumsDoNotFitTheSteps(int[] minimums)
+    {
+        Assert.Throws<ArgumentException>(() => new FirmwareCurveShape([40f, 50f, 60f], maxPercent: 90) { MinPercents = minimums });
+    }
+
     [Fact]
     public void Resample_EvaluatesTheCurveAtEachStep()
     {
@@ -44,6 +53,16 @@ public sealed class FirmwareCurveControllerTests
         var table = shape.Resample(CurveFrom((40f, 0), (80f, 100)));
 
         Assert.Equal(new FirmwareCurveTable([30, 30, 50, 75, 90]), table);
+    }
+
+    [Fact]
+    public void Resample_KeepsEachStepAboveItsOwnMinimum()
+    {
+        var shape = new FirmwareCurveShape([40f, 50f, 60f]) { MinPercents = [10, 30, 70] };
+
+        var table = shape.Resample(CurveFrom((40f, 0), (50f, 50), (60f, 60)));
+
+        Assert.Equal(new FirmwareCurveTable([10, 50, 70]), table);
     }
 
     [Fact]
