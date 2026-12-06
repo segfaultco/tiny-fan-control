@@ -2,7 +2,7 @@ using System.Text;
 
 namespace FanControl.Ipc;
 
-/// <summary>Removes a fan curve; its fans keep their last speed. Answered with a snapshot.</summary>
+/// <summary>Removes a fan curve; its fans go back to their firmware (Auto). Answered with a snapshot.</summary>
 public sealed record DeleteFanCurveMessage(string CurveId) : IMessage
 {
     public IMessage.IpcMessageType Identifier { get; init; } = IMessage.IpcMessageType.DeleteFanCurve;

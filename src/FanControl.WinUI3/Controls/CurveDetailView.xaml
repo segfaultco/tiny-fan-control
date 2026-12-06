@@ -16,7 +16,6 @@
         <Style x:Key="CompactNumberBoxStyle" TargetType="NumberBox">
             <Setter Property="SpinButtonPlacementMode" Value="Compact"/>
         </Style>
-        <controls:ErrorVisibilityConverter x:Key="ErrorVisibilityConverter"/>
     </UserControl.Resources>
 
     <Grid x:Name="Root" Padding="20,16,20,16" RowSpacing="12">
@@ -245,20 +244,6 @@
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <!-- A fan left to its firmware is listed here but not driven by this curve, so its name reads quieter. -->
-                            <!-- A fan left to its firmware is listed here but not driven by this curve, so its name reads quieter. -->
-                            <VisualStateManager.VisualStateGroups>
-                                <VisualStateGroup>
-                                    <VisualState x:Name="FirmwareControlled">
-                                        <VisualState.StateTriggers>
-                                            <StateTrigger IsActive="{Binding IsAuto}"/>
-                                        </VisualState.StateTriggers>
-                                        <VisualState.Setters>
-                                            <Setter Target="ShortNameText.Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
-                                        </VisualState.Setters>
-                                    </VisualState>
-                                </VisualStateGroup>
-                            </VisualStateManager.VisualStateGroups>
                             <controls:DeviceIcon
                                 VerticalAlignment="Center"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -271,11 +256,11 @@
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
                                     <TextBlock
-                                        x:Name="ShortNameText"
                                         Text="{x:Bind PlacedName, Mode=OneWay}"
                                         TextTrimming="CharacterEllipsis"/>
                                     <TextBlock
                                         Grid.Column="1"
+                                        VerticalAlignment="Center"
                                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                         Style="{StaticResource CaptionTextBlockStyle}"
                                         Text="{x:Bind RpmText, Mode=OneWay}"/>
@@ -294,7 +279,7 @@
                                 Foreground="{ThemeResource SystemFillColorCriticalBrush}"
                                 Glyph="&#xE7BA;"
                                 ToolTipService.ToolTip="{x:Bind ModeError, Mode=OneWay}"
-                                Visibility="{x:Bind ModeError, Mode=OneWay, Converter={StaticResource ErrorVisibilityConverter}}"/>
+                                Visibility="{x:Bind HasModeError, Mode=OneWay}"/>
                             <Button
                                 Grid.Column="3"
                                 Width="28"

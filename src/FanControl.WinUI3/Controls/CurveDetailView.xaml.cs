@@ -6,19 +6,8 @@ using FanControl.WinUI3.Services;
 using FanControl.WinUI3.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Data;
 
 namespace FanControl.WinUI3.Controls;
-
-/// <summary>Shows a fan's mode-change warning only while there is an error to show.</summary>
-public sealed class ErrorVisibilityConverter : IValueConverter
-{
-    public object Convert(object value, Type targetType, object parameter, string language) =>
-        value is string { Length: > 0 } ? Visibility.Visible : Visibility.Collapsed;
-
-    public object ConvertBack(object value, Type targetType, object parameter, string language) =>
-        throw new NotSupportedException();
-}
 
 /// <summary>Readings, fans and curve editor for one fan curve.</summary>
 public sealed partial class CurveDetailView : UserControl

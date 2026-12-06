@@ -70,7 +70,10 @@ public sealed partial class FanViewModel : ObservableObject
 
     /// <summary>The error from the last mode change, or null.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasModeError))]
     public partial string? ModeError { get; private set; }
+
+    public bool HasModeError => ModeError is not null;
 
     [ObservableProperty]
     public partial string RpmText { get; private set; } = "";
