@@ -297,7 +297,11 @@ public sealed partial class CurveChart : UserControl
             }
         }
 
-        key.Append(CultureInfo.InvariantCulture, $"|{curve.YAxisTitle}|{curve.BoostLimitPercent}");
+        key.Append(CultureInfo.InvariantCulture, $"|{curve.YAxisTitle}");
+        foreach (var limit in curve.BoostLimits)
+        {
+            key.Append(CultureInfo.InvariantCulture, $"|{limit.Percent},{limit.Label}");
+        }
 
         // The label shows whole numbers, so finer movement of the reading changes nothing on screen.
         if (operating is { } now)
@@ -456,8 +460,8 @@ public sealed partial class CurveChart : UserControl
     }
 
     /// <summary>
-    /// A boost curve's y axis is the boost over what the firmware runs, so it is titled, and the most a fan can add is
-    /// marked.
+    /// A boost curve's y axis is the boost over what the firmware runs, so it is titled, and the most each fan can add
+    /// is marked.
     /// </summary>
     private void DrawBoostAxis(CurveViewModel curve)
     {
@@ -466,23 +470,28 @@ public sealed partial class CurveChart : UserControl
         var labelBrush = ThemeBrush("TextFillColorSecondaryBrush");
         AddLabel(title, 0, 0, PlotLeft + PlotWidth, TextAlignment.Left, labelBrush);
 
-        if (curve.BoostLimitPercent is not { } limit) return;
-
-        const double labelWidth = 120;
-        var y = Y(limit);
-        _canvas.Children.Add(new Line
+        const double labelWidth = 200;
+        for (var i = 0; i < curve.BoostLimits.Count; i++)
         {
-            X1 = PlotLeft,
-            X2 = PlotLeft + PlotWidth,
-            Y1 = y,
-            Y2 = y,
-            Stroke = labelBrush,
-            StrokeThickness = 1,
-            StrokeDashArray = new DoubleCollection { 4, 3 },
-            IsHitTestVisible = false,
-        });
-        // Boost curves rise with temperature, so the space above the limit on the left is usually unlit.
-        AddLabel($"Limit +{limit:0}%", PlotLeft + 6, y - 16, labelWidth, TextAlignment.Left, labelBrush);
+            var limit = curve.BoostLimits[i];
+            var y = Y(limit.Percent);
+            _canvas.Children.Add(new Line
+            {
+                X1 = PlotLeft,
+                X2 = PlotLeft + PlotWidth,
+                Y1 = y,
+                Y2 = y,
+                Stroke = labelBrush,
+                StrokeThickness = 1,
+                StrokeDashArray = new DoubleCollection { 4, 3 },
+                IsHitTestVisible = false,
+            });
+
+            // Boost curves rise with temperature, so the left end is usually unlit. The highest limit is labelled above
+            // its line and the others below theirs, so two close limits don't overlap.
+            var labelY = i == curve.BoostLimits.Count - 1 ? y - 16 : y + 1;
+            AddLabel(limit.Label, PlotLeft + 6, labelY, labelWidth, TextAlignment.Left, labelBrush);
+        }
     }
 
     private void DrawOperatingLabel(double temperatureC, double percentage)

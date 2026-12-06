@@ -81,8 +81,8 @@ public sealed partial class CurveViewModel : ObservableObject
     /// <summary>"Boost over auto" when every fan the curve drives boosts over its firmware; otherwise null.</summary>
     public string? YAxisTitle { get; private set; }
 
-    /// <summary>The most the first boost fan adds, which the chart marks; null unless <see cref="YAxisTitle"/> is set.</summary>
-    public double? BoostLimitPercent { get; private set; }
+    /// <summary>The most the boost fans add, one mark per distinct limit; empty unless <see cref="YAxisTitle"/> is set.</summary>
+    public IReadOnlyList<BoostLimit> BoostLimits { get; private set; } = [];
 
     // Draft.
 
@@ -607,14 +607,14 @@ public sealed partial class CurveViewModel : ObservableObject
     private bool UpdateOverlay()
     {
         var overlay = ComputeOverlay();
-        var boost = BoostControl();
-        var title = boost is null ? null : "Boost over auto";
-        double? limit = boost?.MaxPercent;
-        var changed = title != YAxisTitle || limit != BoostLimitPercent || !SameOverlay(overlay, Overlay);
+        var limits = ComputeBoostLimits();
+        var title = limits is null ? null : "Boost over auto";
+        limits ??= [];
+        var changed = title != YAxisTitle || !limits.SequenceEqual(BoostLimits) || !SameOverlay(overlay, Overlay);
 
         Overlay = overlay;
         YAxisTitle = title;
-        BoostLimitPercent = limit;
+        BoostLimits = limits;
         return changed;
     }
 
@@ -665,19 +665,31 @@ public sealed partial class CurveViewModel : ObservableObject
         return count;
     }
 
-    /// <summary>The first fan's boost control when every fan the curve drives boosts over auto; otherwise null.</summary>
-    private FanControlDto? BoostControl()
+    /// <summary>
+    /// One mark per distinct limit, lowest first, when every fan the curve drives boosts over auto; otherwise null.
+    /// Fans that share one limit get a plain "Limit" label; different limits name the fans each one caps.
+    /// </summary>
+    private BoostLimit[]? ComputeBoostLimits()
     {
-        FanControlDto? first = null;
+        var fansByLimit = new SortedDictionary<double, List<string>>();
         foreach (var fan in Fans)
         {
             if (fan.IsAuto) continue;
             if (fan.Control is not { Kind: ControlKindDto.Boost } control) return null;
 
-            first ??= control;
+            if (!fansByLimit.TryGetValue(control.MaxPercent, out var names))
+            {
+                fansByLimit[control.MaxPercent] = names = [];
+            }
+
+            names.Add(fan.ShortName);
         }
 
-        return first;
+        if (fansByLimit.Count == 0) return null;
+
+        return fansByLimit.Count == 1
+            ? fansByLimit.Select(limit => new BoostLimit(limit.Key, $"Limit +{limit.Key:0}%")).ToArray()
+            : fansByLimit.Select(limit => new BoostLimit(limit.Key, $"{string.Join(", ", limit.Value)} +{limit.Key:0}%")).ToArray();
     }
 
     /// <summary>One point per firmware step: the step's temperature and the output the firmware table gives there.</summary>
@@ -746,6 +758,9 @@ public sealed partial class CurveViewModel : ObservableObject
 /// percent.
 /// </summary>
 public sealed record CurveOverlay(CurveOverlayKind Kind, string Caption, IReadOnlyList<(double TemperatureC, double Percentage)> Points);
+
+/// <summary>The most a boost fan adds over auto, as the chart marks it.</summary>
+public sealed record BoostLimit(double Percent, string Label);
 
 public enum CurveOverlayKind
 {

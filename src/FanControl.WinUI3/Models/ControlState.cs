@@ -83,14 +83,23 @@ public sealed record ControlState(
 /// <summary>Names as the hardware reports them repeat the device in front of every sensor; lists show the rest.</summary>
 public static class DeviceNames
 {
-    /// <summary>"Nuvoton NCT6792D - Fan #2" from hardware "Nuvoton NCT6792D" becomes "Fan #2".</summary>
+    /// <summary>Names that only say what kind of device it is, so they need their hardware to mean anything.</summary>
+    private static readonly string[] KindOnlyNames = ["Fan", "Pump", "Temperature"];
+
+    /// <summary>
+    /// "Nuvoton NCT6792D - Fan #2" from hardware "Nuvoton NCT6792D" becomes "Fan #2". A graphics card's lone "Fan"
+    /// keeps its hardware instead: "NVIDIA GeForce RTX 4070 - Fan" becomes "NVIDIA GeForce RTX 4070 fan".
+    /// </summary>
     public static string Short(string name, string hardwareName)
     {
         if (hardwareName.Length > 0 &&
             name.StartsWith(hardwareName, StringComparison.OrdinalIgnoreCase) &&
             name.AsSpan(hardwareName.Length).TrimStart(" -–:".AsSpan()) is { Length: > 0 } rest)
         {
-            return rest.ToString();
+            var shortName = rest.ToString();
+            return Array.Exists(KindOnlyNames, kind => kind.Equals(shortName, StringComparison.OrdinalIgnoreCase))
+                ? $"{hardwareName} {shortName.ToLowerInvariant()}"
+                : shortName;
         }
 
         return name;

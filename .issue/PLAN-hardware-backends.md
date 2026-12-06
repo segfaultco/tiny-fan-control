@@ -52,7 +52,7 @@ Simplified on purpose:
 - **No sensor lock.** The editor doesn't lock the sensor picker for a firmware fan bound to a sensor. Saving such a
   curve on another sensor is rejected by the service (`SaveFanCurveUseCase`) with a clear message.
 - **First overlay only.** A curve whose fans need different overlays shows the first (firmware, else levels), and the
-  caption says how many more there are. With several boost fans, the limit line is the first one's.
+  caption says how many more there are. Boost limits are the exception: each distinct limit gets its own line.
 - **Midpoint staircase.** The levels preview switches at each midpoint, the centre of `QuantizedStrategy`'s band.
   The band and the dwell only delay a switch, so they aren't drawn.
 - **No conflicts or identity yet.** Conflict detection, `MachineIdentity` and allowlists wait for the first vendor
