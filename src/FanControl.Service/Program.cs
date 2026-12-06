@@ -37,7 +37,8 @@ public static class Program
         var stateFileName = HardwareBackends.IsSimulated(builder.Configuration)
             ? "fan-control-state.simulation.json"
             : FanControlAppPersister.StateFileName;
-        builder.Services.AddSingleton<IFanControlPersister>(new FanControlAppPersister(FanControlAppPersister.AppDataPath(stateFileName)));
+        var statePath = builder.Configuration["FanControl:StatePath"] ?? FanControlAppPersister.AppDataPath(stateFileName);
+        builder.Services.AddSingleton<IFanControlPersister>(new FanControlAppPersister(statePath));
         builder.Services.AddSingleton<AttachFanControllerUseCase>();
         builder.Services.AddSingleton<SaveFanCurveUseCase>();
         builder.Services.AddSingleton<IFanControlApp, FanControlApp>();
