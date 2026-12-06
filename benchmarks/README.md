@@ -18,7 +18,7 @@ waking a sleeping dGPU, Defender and indexer file locks, and a busy idle window.
 | `idle-tick` | `FanControlApp` tick with no client watching, one curve bound to a real sensor (the CPU's if it gives a reading) driving a simulated fan; also memory and hardware reads per tick | low `idle_tick_ms` and `alloc_bytes_per_tick`, `hw_updates_per_tick=1` | real, read-only |
 | `persist` | State saves while another handle holds the file like Defender or the Search indexer (read, no `FILE_SHARE_DELETE`) | `persist_failed=0` | none |
 | `unclean-exit` | Whether an attached curve survives an exit without `StopAsync` | `curves_kept=1/1` | none |
-| `sim-tick` | Memory a warm tick allocates while driving every kind of fan, with no client or with one (`--watched`) | `alloc_bytes_per_tick=0`, every tick synchronous | simulated |
+| `sim-tick` | Memory a warm tick allocates while driving every kind of fan, with no client or with one (`--watched`) | `alloc_bytes_per_tick=0` (256 with `--watched`), every tick synchronous | simulated |
 | `service` | CPU per tick, memory, threads and handles of the real service, with no client or with one polling it (`--watched`) | low `cpu_mcycles_per_tick` and `private_mb` | simulated |
 | `gui` | Idle CPU (ms/s), private memory, threads and handles of the WinUI window | low `idle_cpu_ms_per_s` | none with `-- --demo` |
 
@@ -46,6 +46,56 @@ Exit codes:
 
 Scenarios never touch the user's state file: each run uses its own file under `%TEMP%\fcperf` and deletes it.
 Hardware scenarios only read sensors; fan speeds are written only to simulated fans.
+
+## Verification loop
+
+`Verify-Perf.ps1` builds and tests this checkout, runs the scenarios that need no hardware (`sim-tick` and `service`,
+with and without `--watched`), and compares the median of every metric with the baseline in
+`.issue/measurements/baseline.json`. With the default three runs it takes about 15 minutes. Close the app and stop the
+service first, and leave the machine alone meanwhile.
+
+```powershell
+.\benchmarks\Verify-Perf.ps1
+
+# Shorter, to see that it runs. CPU and memory only compare with a baseline measured for as long.
+.\benchmarks\Verify-Perf.ps1 -Runs 1 -WarmupSeconds 15 -WindowSeconds 10
+
+# Compare an earlier result again, without measuring.
+.\benchmarks\Verify-Perf.ps1 -Result artifacts\verify\<run>\result.json
+```
+
+It exits 1 when the build or a test fails, when a scenario can't measure, or when one of these metrics is worse than
+the baseline by more than:
+
+| Metric | Tolerance |
+|---|---|
+| `alloc_bytes_per_tick` | 8 bytes |
+| `cpu_mcycles_per_tick` | 20 % |
+| `private_mb` | 5 % or 2 MB, whichever is larger |
+| `threads` | 2 |
+| `handles` | 20 |
+
+The other metrics are only shown. A baseline from another CPU compares only `alloc_bytes_per_tick`, and without a
+baseline there is nothing to fail. Each run leaves its `result.json`, `summary.md` and test reports in
+`artifacts/verify/`.
+
+To set the baseline, measure a commit and commit the file it writes. Uncommitted changes are refused; a regression is
+not, since accepting one is a reason to set a new baseline, but it still exits 1.
+
+```powershell
+.\benchmarks\Verify-Perf.ps1 -Label baseline -UpdateBaseline
+```
+
+Two more checks the loop leaves to you:
+
+```powershell
+# The tests that read this machine's real sensors. Read-only.
+$env:FANCONTROL_HARDWARE_TESTS = 1
+dotnet test --project tests\FanControl.Hardware.Tests
+
+# A live service's meter and runtime counters. An installed service needs an elevated shell.
+dnx dotnet-counters monitor -n FanControl.Service --counters FanControl,System.Runtime
+```
 
 ## Comparing two builds
 
