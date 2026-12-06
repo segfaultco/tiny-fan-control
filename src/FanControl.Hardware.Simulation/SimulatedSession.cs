@@ -5,11 +5,20 @@ namespace FanControl.Hardware.Simulation;
 
 internal sealed class SimulatedSession : IHardwareSession
 {
+    private static readonly FanLevel[] Levels = [new("Off", 0f), new("Low", 35f), new("Medium", 65f), new("High", 100f)];
+
+    private static readonly FirmwareCurveShape Shape = new([30, 40, 50, 60, 70, 80, 90], minPercent: 20, maxPercent: 100);
+
+    private static readonly string ProfilesId = DeviceIdOf("profiles");
+
     private readonly SimulatedBackend backend;
 
     /// <summary>What the last update read, by index into the backend's sensors and fans.</summary>
     private readonly float?[] temperatures;
     private readonly float?[] rpms;
+
+    /// <summary>The name of the thermal profile the last update read.</summary>
+    private string? activeProfile;
 
     private bool disposed;
 
@@ -30,11 +39,13 @@ internal sealed class SimulatedSession : IHardwareSession
         {
             Name = fan.LocalId,
             HardwareName = "Simulation",
-            FanController = fan.IsControllable ? CreateController(fan) : null,
+            FanController = CreateController(fan),
             RefreshHandler = _ => ValueTask.FromResult(rpms[index]),
         }).ToArray();
 
         FanControllers = Fans.Select(fan => fan.FanController).OfType<FanController>().ToArray();
+
+        ThermalProfiles = backend.ThermalProfiles.Count > 0 ? [CreateProfileControl()] : [];
     }
 
     public IReadOnlyList<FanDevice> Fans { get; }
@@ -43,7 +54,7 @@ internal sealed class SimulatedSession : IHardwareSession
 
     public IReadOnlyList<TemperatureSensor> TemperatureSensors { get; }
 
-    public IReadOnlyList<ThermalProfileControl> ThermalProfiles => [];
+    public IReadOnlyList<ThermalProfileControl> ThermalProfiles { get; }
 
     public ValueTask UpdateAsync(ReadScope scope, CancellationToken cancellationToken)
     {
@@ -69,6 +80,12 @@ internal sealed class SimulatedSession : IHardwareSession
             }
         }
 
+        if (scope.Includes(ProfilesId))
+        {
+            activeProfile = backend.ActiveThermalProfile;
+            read = true;
+        }
+
         if (read)
         {
             backend.Reads++;
@@ -90,31 +107,118 @@ internal sealed class SimulatedSession : IHardwareSession
 
     public void Dispose() => disposed = true;
 
-    private DutyController CreateController(SimulatedFan fan) => new(DeviceIdOf(fan.LocalId))
+    private FanController? CreateController(SimulatedFan fan) => fan.Control switch
     {
-        Name = fan.LocalId,
-        SetDutyHandler = (speed, _) =>
-        {
-            fan.Duty = speed;
-            backend.Writes++;
-            return Task.CompletedTask;
-        },
-        ReleaseHandler = _ =>
-        {
-            Release(fan);
-            return Task.CompletedTask;
-        },
+        SimulatedControl.Duty => CreateDutyController(fan),
+        SimulatedControl.Levels => CreateLevelController(fan),
+        SimulatedControl.FirmwareCurve => CreateFirmwareCurveController(fan),
+        SimulatedControl.Boost => CreateBoostController(fan),
+        SimulatedControl.None => null,
+        _ => throw new ArgumentOutOfRangeException(nameof(fan), fan.Control, "Unknown simulated control."),
     };
 
-    /// <summary>Hands <paramref name="fan"/> back to its firmware, unless the firmware already has it.</summary>
-    private void Release(SimulatedFan fan)
+    private DutyController CreateDutyController(SimulatedFan fan) => new(DeviceIdOf(fan.LocalId))
     {
-        if (fan.Duty is not null)
+        Name = fan.LocalId,
+        AcquireHandler = Acquire(fan),
+        ReleaseHandler = Release(fan),
+        SetDutyHandler = WriteHandler<float>(fan, percent => fan.Percent = percent),
+    };
+
+    private LevelController CreateLevelController(SimulatedFan fan) => new(DeviceIdOf(fan.LocalId), Levels)
+    {
+        Name = fan.LocalId,
+        AcquireHandler = Acquire(fan),
+        ReleaseHandler = Release(fan),
+        SetLevelHandler = WriteHandler<int>(fan, level => fan.Level = level),
+    };
+
+    private FirmwareCurveController CreateFirmwareCurveController(SimulatedFan fan) => new(DeviceIdOf(fan.LocalId), Shape)
+    {
+        Name = fan.LocalId,
+        AcquireHandler = Acquire(fan),
+        ReleaseHandler = Release(fan),
+        UploadHandler = WriteHandler<FirmwareCurveTable>(fan, table => fan.Table = table),
+        ReadBackHandler = _ => ReadTable(fan),
+    };
+
+    private BoostController CreateBoostController(SimulatedFan fan) => new(DeviceIdOf(fan.LocalId), maxBoostPercent: 50f)
+    {
+        Name = fan.LocalId,
+        AcquireHandler = Acquire(fan),
+        ReleaseHandler = Release(fan),
+        SetBoostHandler = WriteHandler<float>(fan, percent => fan.Percent = percent),
+    };
+
+    /// <summary>Takes <paramref name="fan"/> from its firmware. Counts as one write.</summary>
+    private Func<CancellationToken, Task> Acquire(SimulatedFan fan) => _ =>
+    {
+        ThrowIfDisposed();
+        fan.IsAuto = false;
+        backend.Writes++;
+        return Task.CompletedTask;
+    };
+
+    /// <summary>Hands <paramref name="fan"/> back to its firmware, unless the firmware already runs it.</summary>
+    private Func<CancellationToken, Task> Release(SimulatedFan fan) => _ =>
+    {
+        ThrowIfDisposed();
+        if (!fan.IsAuto)
         {
-            fan.Duty = null;
+            fan.IsAuto = true;
+            fan.Percent = null;
+            fan.Level = null;
+            fan.Table = null;
             backend.Writes++;
         }
+
+        return Task.CompletedTask;
+    };
+
+    /// <summary>Stores an output written to <paramref name="fan"/>, which the firmware refuses while it runs the fan.</summary>
+    private Func<T, CancellationToken, Task> WriteHandler<T>(SimulatedFan fan, Action<T> store) => (value, _) =>
+    {
+        ThrowIfDisposed();
+        if (fan.IsAuto)
+        {
+            throw new InvalidOperationException($"Fan '{fan.LocalId}' is under firmware control.");
+        }
+
+        store(value);
+        backend.Writes++;
+        return Task.CompletedTask;
+    };
+
+    private ValueTask<FirmwareCurveTable> ReadTable(SimulatedFan fan)
+    {
+        ThrowIfDisposed();
+        return ValueTask.FromResult(fan.Table
+            ?? throw new InvalidOperationException($"Fan '{fan.LocalId}' has no table; its firmware runs it on its own."));
     }
 
+    private ThermalProfileControl CreateProfileControl() =>
+        new(ProfilesId, backend.ThermalProfiles.Select(name => new ThermalProfile(ProfileIdOf(name), name)))
+        {
+            Name = "Simulation",
+            RefreshHandler = _ => ReadActiveProfile(),
+            SelectHandler = (profileId, _) => SelectProfile(profileId),
+        };
+
+    private ValueTask<string?> ReadActiveProfile() =>
+        ValueTask.FromResult(activeProfile is null ? null : ProfileIdOf(activeProfile));
+
+    /// <summary>Switches the firmware to the profile with id <paramref name="profileId"/>. Counts as one write.</summary>
+    private Task SelectProfile(string profileId)
+    {
+        ThrowIfDisposed();
+        backend.ActiveThermalProfile = backend.ThermalProfiles.Single(name => ProfileIdOf(name) == profileId);
+        backend.Writes++;
+        return Task.CompletedTask;
+    }
+
+    private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(disposed, this);
+
     private static string DeviceIdOf(string localId) => $"{SimulatedBackend.BackendId}:{localId}";
+
+    private static string ProfileIdOf(string name) => DeviceIdOf($"profile/{name.ToLowerInvariant()}");
 }

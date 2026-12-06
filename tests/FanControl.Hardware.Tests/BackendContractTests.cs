@@ -32,6 +32,30 @@ public abstract class BackendContractTests
     /// <summary>Makes every fan and sensor stop giving readings.</summary>
     protected abstract void LoseEveryReading();
 
+    /// <summary>Acquires <paramref name="controller"/>, then writes a mid output to it.</summary>
+    protected static async Task DriveAsync(FanController controller)
+    {
+        await controller.AcquireAsync(Token);
+        await WriteMidOutputAsync(controller);
+    }
+
+    /// <summary>Writes a mid output to <paramref name="controller"/>, whatever its kind, without acquiring it first.</summary>
+    protected static Task WriteMidOutputAsync(FanController controller) => controller switch
+    {
+        DutyController duty => duty.SetDutyAsync(duty.Snap(50f), Token),
+        BoostController boost => boost.SetBoostAsync(boost.Snap(25f), Token),
+        LevelController level => level.SetLevelAsync(1, Token),
+        FirmwareCurveController curve => curve.UploadAsync(curve.Shape.Resample(RampOver(curve.Shape)), Token),
+        _ => throw new ArgumentException($"Unknown fan controller kind: {controller.GetType().Name}.", nameof(controller)),
+    };
+
+    /// <summary>A curve that climbs from the shape's first step at its minimum to its last step at its maximum.</summary>
+    private static FanCurve RampOver(FirmwareCurveShape shape) => new(
+        "Ramp",
+        new TemperatureSensor("ramp"),
+        [],
+        [(shape.TemperaturesC[0], shape.MinPercent), (shape.TemperaturesC[^1], shape.MaxPercent)]);
+
     [Fact]
     public void Probe_FindsTheHardwareWithoutWritingToIt()
     {
@@ -73,6 +97,20 @@ public abstract class BackendContractTests
     }
 
     [Fact]
+    public async Task Controllers_RefuseWritesUntilAcquired()
+    {
+        using var session = await Backend.OpenAsync(Token);
+        Assert.NotEmpty(session.FanControllers);
+
+        foreach (var controller in session.FanControllers)
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => WriteMidOutputAsync(controller));
+        }
+
+        Assert.Equal(0, Writes);
+    }
+
+    [Fact]
     public async Task ReleaseAllAsync_HandsEveryDrivenFanBackToItsFirmware()
     {
         using var session = await Backend.OpenAsync(Token);
@@ -81,9 +119,7 @@ public abstract class BackendContractTests
 
         foreach (var fan in controllable)
         {
-            var controller = (DutyController)fan.FanController!;
-            await controller.AcquireAsync(Token);
-            await controller.SetDutyAsync(50f, Token);
+            await DriveAsync(fan.FanController!);
         }
 
         Assert.All(controllable, fan => Assert.False(IsUnderFirmwareControl(fan.Id)));
@@ -147,6 +183,60 @@ public abstract class BackendContractTests
         await Assert.ThrowsAsync<ObjectDisposedException>(() => session.ReleaseAllAsync(Token).AsTask());
 
         Assert.Equal((readsBefore, writesBefore), (Reads, Writes));
+    }
+
+    [Fact]
+    public async Task DisposedSession_RefusesToDriveItsFans()
+    {
+        var session = await Backend.OpenAsync(Token);
+        var controllers = session.FanControllers;
+        Assert.NotEmpty(controllers);
+        session.Dispose();
+        var (readsBefore, writesBefore) = (Reads, Writes);
+
+        foreach (var controller in controllers)
+        {
+            await Assert.ThrowsAsync<ObjectDisposedException>(() => DriveAsync(controller));
+        }
+
+        Assert.Equal((readsBefore, writesBefore), (Reads, Writes));
+    }
+
+    [Fact]
+    public async Task ThermalProfiles_SelectingOneMakesItActive()
+    {
+        using var session = await Backend.OpenAsync(Token);
+
+        foreach (var control in session.ThermalProfiles)
+        {
+            var profile = control.Profiles[^1];
+            await control.SelectAsync(profile.Id, Token);
+            await session.UpdateAsync(ReadScope.All, Token);
+            await control.Refresh(Token);
+
+            Assert.Equal(profile.Id, control.ActiveProfileId);
+        }
+    }
+
+    [Fact]
+    public async Task ReleaseAllAsync_LeavesTheThermalProfileAlone()
+    {
+        using var session = await Backend.OpenAsync(Token);
+        foreach (var controller in session.FanControllers)
+        {
+            await DriveAsync(controller);
+        }
+
+        foreach (var control in session.ThermalProfiles)
+        {
+            var profile = control.Profiles[^1];
+            await control.SelectAsync(profile.Id, Token);
+            await session.ReleaseAllAsync(Token);
+            await session.UpdateAsync(ReadScope.All, Token);
+            await control.Refresh(Token);
+
+            Assert.Equal(profile.Id, control.ActiveProfileId);
+        }
     }
 
     private static string[] DeviceIds(IHardwareSession session) =>

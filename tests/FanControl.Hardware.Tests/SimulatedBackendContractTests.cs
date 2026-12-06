@@ -7,7 +7,14 @@ public sealed class SimulatedBackendContractTests : BackendContractTests
 {
     private readonly SimulatedBackend machine = new(
         [new SimulatedSensor("cpu", 45f), new SimulatedSensor("gpu", 60f)],
-        [new SimulatedFan("case") { Rpm = 900f }, new SimulatedFan("pump") { Rpm = 2400f, IsControllable = false }]);
+        [
+            new SimulatedFan("case") { Control = SimulatedControl.Duty, Rpm = 900f },
+            new SimulatedFan("cpu-fan") { Control = SimulatedControl.Levels, Rpm = 1400f },
+            new SimulatedFan("gpu-fan") { Control = SimulatedControl.FirmwareCurve, Rpm = 1800f },
+            new SimulatedFan("exhaust") { Control = SimulatedControl.Boost, Rpm = 1100f },
+            new SimulatedFan("pump") { Control = SimulatedControl.None, Rpm = 2400f },
+        ],
+        ["Quiet", "Balanced"]);
 
     protected override IHardwareBackend Backend => machine;
 
@@ -18,7 +25,7 @@ public sealed class SimulatedBackendContractTests : BackendContractTests
     protected override int Writes => machine.Writes;
 
     protected override bool IsUnderFirmwareControl(string fanId) =>
-        machine.Fans.Single(fan => $"sim:{fan.LocalId}" == fanId).Duty is null;
+        machine.Fans.Single(fan => $"sim:{fan.LocalId}" == fanId).IsAuto;
 
     protected override void LoseEveryReading()
     {

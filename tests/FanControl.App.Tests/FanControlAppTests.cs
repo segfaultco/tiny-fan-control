@@ -41,12 +41,12 @@ public sealed class FanControlAppTests : IDisposable
         var crashed = await StartAsync();
         await SaveCurveAsync(crashed, "sim:cpu", "sim:case");
         await crashed.ApplyCurvesAsync(Token);
-        Assert.NotNull(caseFan.Duty);
+        Assert.NotNull(caseFan.Percent);
 
         // No StopAsync: the first run crashed.
         using var restarted = await StartAsync();
 
-        Assert.Null(caseFan.Duty);
+        Assert.Null(caseFan.Percent);
     }
 
     [Fact]
@@ -59,8 +59,8 @@ public sealed class FanControlAppTests : IDisposable
         await app.ApplyCurvesAsync(Token);
 
         Assert.Equal(1, machine.Reads);
-        Assert.NotNull(caseFan.Duty);
-        Assert.NotNull(gpuFan.Duty);
+        Assert.NotNull(caseFan.Percent);
+        Assert.NotNull(gpuFan.Percent);
     }
 
     [Fact]
@@ -81,7 +81,7 @@ public sealed class FanControlAppTests : IDisposable
         using var app = await StartAsync();
         var curve = await SaveCurveAsync(app, "sim:gpu", "sim:case");
         await app.ApplyCurvesAsync(Token);
-        Assert.NotNull(caseFan.Duty);
+        Assert.NotNull(caseFan.Percent);
 
         // The curve moves to a sensor that gives no reading; another curve keeps working.
         cpu.Temperature = null;
@@ -90,8 +90,8 @@ public sealed class FanControlAppTests : IDisposable
 
         await Assert.ThrowsAsync<FanCurvesFailedException>(() => app.ApplyCurvesAsync(Token));
 
-        Assert.Null(caseFan.Duty);
-        Assert.NotNull(gpuFan.Duty);
+        Assert.Null(caseFan.Percent);
+        Assert.NotNull(gpuFan.Percent);
     }
 
     [Fact]
@@ -106,7 +106,7 @@ public sealed class FanControlAppTests : IDisposable
         await Task.Delay(20, Token); // Past the curve's 1 ms probe interval, with room for a coarse timer.
         await app.ApplyCurvesAsync(Token);
 
-        Assert.NotNull(caseFan.Duty);
+        Assert.NotNull(caseFan.Percent);
     }
 
     [Fact]
@@ -115,15 +115,15 @@ public sealed class FanControlAppTests : IDisposable
         using var app = await StartAsync();
         await SaveCurveAsync(app, "sim:cpu", "sim:case");
         await app.ApplyCurvesAsync(Token);
-        Assert.NotNull(caseFan.Duty);
+        Assert.NotNull(caseFan.Percent);
 
         // The case fan turns out to be wired to the other header.
         await app.AttachFanControllerAsync("sim:case", "sim:gpu-fan", Token);
         await Task.Delay(20, Token);
         await app.ApplyCurvesAsync(Token);
 
-        Assert.Null(caseFan.Duty);
-        Assert.NotNull(gpuFan.Duty);
+        Assert.Null(caseFan.Percent);
+        Assert.NotNull(gpuFan.Percent);
     }
 
     [Fact]
@@ -137,7 +137,7 @@ public sealed class FanControlAppTests : IDisposable
             await app.StopAsync(Token);
         }
 
-        Assert.Null(caseFan.Duty);
+        Assert.Null(caseFan.Percent);
         using var restarted = await StartAsync();
         Assert.Equal("sim:case", Assert.Single(Assert.Single(restarted.FanCurves).Fans).Id);
     }
