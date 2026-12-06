@@ -33,34 +33,51 @@ public sealed record FanCurve(
     public const int MaxNameLength = 64;
 }
 
-/// <param name="TargetPercentage">The duty the curve last applied to its fans.</param>
+/// <param name="TargetPercentage">What the curve gives at its last reading, or null while its fans are released.</param>
 public sealed record CurveInfo(string Id, FanCurve Curve, float? TargetPercentage);
 
 /// <param name="Name">Full name; usually <paramref name="HardwareName"/> followed by the sensor's own name.</param>
 /// <param name="Rpm">Measured speed; hardware fan sensors report RPM.</param>
-/// <param name="IsControllable">False when no speed controller is paired with the fan, so it can only be monitored.</param>
+/// <param name="Control">What drives the fan and its limits, or null when it can only be monitored.</param>
+/// <param name="Mode">Whether the service drives the fan (Curve) or leaves it to its firmware (Auto).</param>
+/// <param name="AppliedPercentage">The duty, boost or level percentage last set; null while the firmware runs the fan.</param>
+/// <param name="AppliedLevel">The index in the control's levels last set, for a level fan.</param>
+/// <param name="UploadedTable">The table the firmware runs, one output per firmware step, for a firmware-curve fan.</param>
 /// <param name="CurveId">The curve the service drives this fan with, or null when it leaves the fan alone.</param>
 public sealed record FanInfo(
     string Id,
     string Name,
     string HardwareName,
     HardwareKindDto Kind,
+    string BackendId,
     float? Rpm,
-    bool IsControllable,
-    string? CurveId);
+    FanControlDto? Control,
+    FanModeDto Mode,
+    float? AppliedPercentage,
+    int? AppliedLevel,
+    IReadOnlyList<int>? UploadedTable,
+    string? CurveId)
+{
+    /// <summary>False when nothing can drive the fan, so it can only be monitored.</summary>
+    public bool IsControllable => Control is not null;
+}
 
 /// <param name="Name">Full name; usually <paramref name="HardwareName"/> followed by the sensor's own name.</param>
 public sealed record SensorInfo(string Id, string Name, string HardwareName, HardwareKindDto Kind, float? TemperatureC);
 
+/// <param name="Backends">Every hardware backend the service knows, and whether this machine has its hardware.</param>
+/// <param name="Profiles">The firmware's thermal profiles, with the one it runs marked active.</param>
 /// <param name="Error">Why the service is unreachable, when <paramref name="Connection"/> is Disconnected.</param>
 public sealed record ControlState(
     IReadOnlyList<CurveInfo> Curves,
     IReadOnlyList<FanInfo> Fans,
     IReadOnlyList<SensorInfo> Sensors,
+    IReadOnlyList<CurrentSnapshotMessage.BackendDto> Backends,
+    IReadOnlyList<CurrentSnapshotMessage.ThermalProfileDto> Profiles,
     ConnectionStatus Connection,
     string? Error)
 {
-    public static ControlState Initial { get; } = new([], [], [], ConnectionStatus.Connecting, null);
+    public static ControlState Initial { get; } = new([], [], [], [], [], ConnectionStatus.Connecting, null);
 }
 
 /// <summary>Names as the hardware reports them repeat the device in front of every sensor; lists show the rest.</summary>

@@ -84,9 +84,20 @@ public sealed class FanControlService(IDaemonClient client)
     public Task SaveCurveAsync(string curveId, FanCurve curve) =>
         RunCommandAsync(token => client.SaveCurveAsync(curveId, curve, token));
 
-    /// <summary>Removes a curve; its fans keep their last speed. Throws when the service rejects it or doesn't answer.</summary>
+    /// <summary>Removes a curve; its fans go back to their firmware. Throws when the service rejects it or doesn't answer.</summary>
     public Task DeleteCurveAsync(string curveId) =>
         RunCommandAsync(token => client.DeleteCurveAsync(curveId, token));
+
+    /// <summary>
+    /// Leaves a fan to its firmware (Auto), or lets its curve drive it again (Curve). Throws when the service rejects it
+    /// or doesn't answer.
+    /// </summary>
+    public Task SetFanModeAsync(string fanId, FanModeDto mode) =>
+        RunCommandAsync(token => client.SetFanModeAsync(fanId, mode, token));
+
+    /// <summary>Switches the firmware to a thermal profile. Throws when the service rejects it or doesn't answer.</summary>
+    public Task SetThermalProfileAsync(string profileId) =>
+        RunCommandAsync(token => client.SetThermalProfileAsync(profileId, token));
 
     public static string Describe(Exception ex) => ex switch
     {
@@ -168,7 +179,7 @@ public sealed class FanControlService(IDaemonClient client)
                 dto.TemperatureHysteresisC,
                 dto.ProbeIntervalMs);
 
-            return new CurveInfo(dto.Id, curve, dto.LastAppliedPercentage);
+            return new CurveInfo(dto.Id, curve, dto.TargetPercentage);
         }).ToArray();
 
         var fans = snapshot.Fans
@@ -177,12 +188,17 @@ public sealed class FanControlService(IDaemonClient client)
                 fan.Name,
                 fan.HardwareName,
                 fan.HardwareKind,
+                fan.BackendId,
                 fan.CurrentSpeed,
-                fan.IsControllable,
+                fan.Control,
+                fan.Mode,
+                fan.AppliedPercentage,
+                fan.AppliedLevel,
+                fan.UploadedTable,
                 curveByFan.GetValueOrDefault(fan.Id)))
             .ToArray();
 
-        return new ControlState(curves, fans, sensors, ConnectionStatus.Connected, null);
+        return new ControlState(curves, fans, sensors, snapshot.Backends, snapshot.Profiles, ConnectionStatus.Connected, null);
     }
 
     private sealed class PollingLease(FanControlService owner) : IDisposable

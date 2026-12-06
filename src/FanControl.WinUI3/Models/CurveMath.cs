@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using FanControl.Ipc;
 
 namespace FanControl.WinUI3.Models;
 
@@ -34,5 +36,37 @@ public static class CurveMath
         }
 
         return points[^1].Percentage;
+    }
+
+    /// <summary>
+    /// The table a firmware-curve fan runs for <paramref name="points"/>, one output per firmware step, resampled the
+    /// way the service does: evaluated at each step, rounded, clamped to the firmware's limits, and never falling.
+    /// </summary>
+    public static int[] Resample(IReadOnlyList<CurvePoint> points, FanControlDto firmware)
+    {
+        var steps = firmware.FirmwareTemperaturesC;
+        var table = new int[steps.Count];
+        for (var i = 0; i < table.Length; i++)
+        {
+            var percent = (int)Math.Round(Evaluate(points, steps[i]), MidpointRounding.AwayFromZero);
+            percent = Math.Clamp(percent, (int)firmware.MinPercent, (int)firmware.MaxPercent);
+            table[i] = i == 0 ? percent : Math.Max(percent, table[i - 1]);
+        }
+
+        return table;
+    }
+
+    /// <summary>
+    /// The level a level fan settles on for <paramref name="percentage"/>: the nearest one, switching halfway between
+    /// two levels. The service also holds a level within a band around each switch and steps down only after a
+    /// while, so the fan doesn't hunt; this ignores both, as a preview of where the curve leads.
+    /// </summary>
+    public static int LevelFor(IReadOnlyList<FanLevelDto> levels, double percentage)
+    {
+        var level = 0;
+        while (level < levels.Count - 1 && percentage >= (levels[level].Percent + levels[level + 1].Percent) / 2)
+            level++;
+
+        return level;
     }
 }

@@ -10,23 +10,47 @@ namespace FanControl.WinUI3.Services;
 
 /// <summary>
 /// In-memory stand-in for the service, used with <c>--demo</c> to work on the UI without the service or fan
-/// hardware. Never used as a fallback: real launches show the service as unavailable instead of fake fans.
+/// hardware. It has every kind of fan control and three thermal profiles. Never used as a fallback: real launches
+/// show the service as unavailable instead of fake fans.
 /// </summary>
 public sealed class DemoDaemonClient : IDaemonClient
 {
     private const float UnmanagedPercentage = 40f;
+    private const string BackendId = "demo";
     private const string Board = "Nuvoton NCT6798D";
     private const string Cpu = "AMD Ryzen 7 7700X";
     private const string Gpu = "AMD Radeon RX 9070 XT";
 
-    private static readonly (string Id, string Hardware, HardwareKindDto Kind, string Name, bool IsControllable, float MaxRpm)[] Fans =
+    private static readonly FanControlDto Duty = new(ControlKindDto.Duty, 0f, 100f, 0f, [], [], null);
+
+    private static readonly FanControlDto Boost = new(ControlKindDto.Boost, 0f, 50f, 0f, [], [], null);
+
+    private static readonly FanControlDto Levels = new(
+        ControlKindDto.Levels,
+        0f,
+        100f,
+        0f,
+        (FanLevelDto[])[new("Off", 0f), new("Low", 35f), new("Medium", 65f), new("High", 100f)],
+        [],
+        null);
+
+    private static readonly FanControlDto FirmwareCurve = new(
+        ControlKindDto.FirmwareCurve,
+        20f,
+        100f,
+        0f,
+        [],
+        (float[])[30f, 40f, 50f, 60f, 70f, 80f, 90f],
+        "demo-temp-gpu");
+
+    private static readonly (string Id, string Hardware, HardwareKindDto Kind, string Name, FanControlDto? Control, float MaxRpm)[] Fans =
     [
-        ("demo-fan-1", Board, HardwareKindDto.Motherboard, "Fan #1", true, 2200f),
-        ("demo-fan-2", Board, HardwareKindDto.Motherboard, "Fan #2", true, 1600f),
-        ("demo-fan-3", Board, HardwareKindDto.Motherboard, "Fan #3", true, 1500f),
-        ("demo-fan-4", Board, HardwareKindDto.Motherboard, "Fan #4", true, 1400f),
-        ("demo-fan-5", Board, HardwareKindDto.Motherboard, "Fan #5", false, 1200f),
-        ("demo-fan-gpu", Gpu, HardwareKindDto.Gpu, "Fan", true, 3000f),
+        ("demo-fan-1", Board, HardwareKindDto.Motherboard, "Fan #1", Duty, 2200f),
+        ("demo-fan-2", Board, HardwareKindDto.Motherboard, "Fan #2", Duty, 1600f),
+        ("demo-fan-3", Board, HardwareKindDto.Motherboard, "Fan #3", Boost, 1500f),
+        ("demo-fan-4", Board, HardwareKindDto.Motherboard, "Fan #4", Levels, 1400f),
+        ("demo-fan-5", Board, HardwareKindDto.Motherboard, "Fan #5", null, 1200f),
+        ("demo-fan-gpu", Gpu, HardwareKindDto.Gpu, "Fan", FirmwareCurve, 3000f),
     ];
 
     private static readonly (string Id, string Hardware, HardwareKindDto Kind, string Name, float BaseTemperatureC)[] Sensors =
@@ -50,14 +74,31 @@ public sealed class DemoDaemonClient : IDaemonClient
             ["demo-fan-gpu"] = FanPosition.GraphicsCard,
         });
 
+    private static readonly CurrentSnapshotMessage.BackendDto[] Backends =
+    [
+        new(BackendId, ProbeResultDto.Supported, "Made-up hardware for --demo, with every kind of fan control."),
+        new("lhm", ProbeResultDto.Unsupported, "LibreHardwareMonitor isn't opened in demo mode."),
+    ];
+
+    private static readonly (string Id, string Name)[] Profiles =
+    [
+        ("demo-profile-quiet", "Quiet"),
+        ("demo-profile-balanced", "Balanced"),
+        ("demo-profile-performance", "Performance"),
+    ];
+
     private readonly object _gate = new();
 
     // Insertion order is list order, as in the service.
     private readonly List<(string Id, FanCurve Curve)> _curves =
     [
-        ("6f0c3a52-58b6-4f7e-9a51-1d6c0f6a2c01", new("CPU", "demo-temp-cpu", (string[])["demo-fan-1", "demo-fan-2"], CurvePresets.Default.Points, FanCurve.DefaultHysteresisC, FanCurve.DefaultProbeIntervalMs)),
+        ("6f0c3a52-58b6-4f7e-9a51-1d6c0f6a2c01", new("CPU", "demo-temp-cpu", (string[])["demo-fan-1", "demo-fan-2", "demo-fan-4"], CurvePresets.Default.Points, FanCurve.DefaultHysteresisC, FanCurve.DefaultProbeIntervalMs)),
         ("0d4b8e7f-2f13-4c55-8a9e-6b1f8d2e7c02", new("Graphics card", "demo-temp-gpu", (string[])["demo-fan-gpu"], CurvePresets.All[0].Points, FanCurve.DefaultHysteresisC, FanCurve.DefaultProbeIntervalMs)),
     ];
+
+    private readonly HashSet<string> _autoFanIds = ["demo-fan-2"];
+
+    private string _activeProfileId = "demo-profile-balanced";
 
     public Task<CurrentSnapshotMessage> GetSnapshotAsync(CancellationToken cancellationToken) =>
         Task.FromResult(Snapshot());
@@ -65,9 +106,14 @@ public sealed class DemoDaemonClient : IDaemonClient
     public async Task<CurrentSnapshotMessage> SaveCurveAsync(string curveId, FanCurve curve, CancellationToken cancellationToken)
     {
         await Task.Delay(300, cancellationToken).ConfigureAwait(false);
-        if (curve.FanIds.FirstOrDefault(id => !Fans.Any(fan => fan.Id == id && fan.IsControllable)) is { } stuck)
+        if (curve.FanIds.FirstOrDefault(id => !Fans.Any(fan => fan.Id == id && fan.Control is not null)) is { } stuck)
         {
             throw new InvalidOperationException($"Fan '{stuck}' does not support speed updates.");
+        }
+
+        if (curve.FanIds.Contains("demo-fan-gpu") && curve.SensorId != FirmwareCurve.FirmwareSensorId)
+        {
+            throw new InvalidOperationException($"The firmware of fan 'demo-fan-gpu' reads '{FirmwareCurve.FirmwareSensorId}'; its curve must too.");
         }
 
         lock (_gate)
@@ -97,6 +143,35 @@ public sealed class DemoDaemonClient : IDaemonClient
         return Snapshot();
     }
 
+    public async Task<CurrentSnapshotMessage> SetFanModeAsync(string fanId, FanModeDto mode, CancellationToken cancellationToken)
+    {
+        await Task.Delay(300, cancellationToken).ConfigureAwait(false);
+        if (!Fans.Any(fan => fan.Id == fanId && fan.Control is not null))
+        {
+            throw new InvalidOperationException($"Fan '{fanId}' can only be monitored.");
+        }
+
+        lock (_gate)
+        {
+            if (mode == FanModeDto.Auto) _autoFanIds.Add(fanId);
+            else _autoFanIds.Remove(fanId);
+        }
+
+        return Snapshot();
+    }
+
+    public async Task<CurrentSnapshotMessage> SetThermalProfileAsync(string profileId, CancellationToken cancellationToken)
+    {
+        await Task.Delay(300, cancellationToken).ConfigureAwait(false);
+        if (!Profiles.Any(profile => profile.Id == profileId))
+        {
+            throw new InvalidOperationException($"No thermal profile has the id '{profileId}'.");
+        }
+
+        lock (_gate) _activeProfileId = profileId;
+        return Snapshot();
+    }
+
     private CurrentSnapshotMessage Snapshot()
     {
         // Temperatures drift slowly so the live marker on the chart visibly moves.
@@ -111,7 +186,9 @@ public sealed class DemoDaemonClient : IDaemonClient
             .ToArray();
 
         var curves = new List<CurrentSnapshotMessage.FanCurveDto>();
-        var percentageByFan = new Dictionary<string, float>();
+        var curveByFan = new Dictionary<string, (FanCurve Curve, float Percentage)>();
+        HashSet<string> autoFanIds;
+        string activeProfileId;
 
         lock (_gate)
         {
@@ -119,7 +196,7 @@ public sealed class DemoDaemonClient : IDaemonClient
             {
                 var sensorIndex = Array.FindIndex(Sensors, sensor => sensor.Id == curve.SensorId);
                 var percentage = sensorIndex >= 0 ? (float)CurveMath.Evaluate(curve.Points, temperatures[sensorIndex]) : UnmanagedPercentage;
-                foreach (var fanId in curve.FanIds) percentageByFan[fanId] = percentage;
+                foreach (var fanId in curve.FanIds) curveByFan[fanId] = (curve, percentage);
 
                 curves.Add(new CurrentSnapshotMessage.FanCurveDto(
                     id,
@@ -131,20 +208,58 @@ public sealed class DemoDaemonClient : IDaemonClient
                     percentage,
                     curve.Points.Select(point => point.ToDto()).ToArray()));
             }
+
+            autoFanIds = [.. _autoFanIds];
+            activeProfileId = _activeProfileId;
         }
 
-        var fans = Fans
-            .Select(fan => new CurrentSnapshotMessage.FanDeviceDto(
+        var fans = Fans.Select(fan =>
+        {
+            var driven = fan.Control is not null && !autoFanIds.Contains(fan.Id) && curveByFan.ContainsKey(fan.Id);
+            var (curve, percentage) = driven ? curveByFan[fan.Id] : ((FanCurve?)null, UnmanagedPercentage);
+            float? applied = null;
+            int? level = null;
+            int[]? table = null;
+
+            if (driven)
+            {
+                switch (fan.Control!.Kind)
+                {
+                    case ControlKindDto.Duty:
+                        applied = percentage;
+                        break;
+                    case ControlKindDto.Boost:
+                        applied = Math.Clamp(percentage, 0f, fan.Control.MaxPercent);
+                        percentage = Math.Min(100f, UnmanagedPercentage + applied.Value);
+                        break;
+                    case ControlKindDto.Levels:
+                        level = CurveMath.LevelFor(fan.Control.Levels, percentage);
+                        applied = percentage = fan.Control.Levels[level.Value].Percent;
+                        break;
+                    case ControlKindDto.FirmwareCurve:
+                        table = CurveMath.Resample(curve!.Points, fan.Control);
+                        break;
+                }
+            }
+
+            return new CurrentSnapshotMessage.FanDeviceDto(
                 fan.Id,
                 $"{fan.Hardware} - {fan.Name}",
                 fan.Hardware,
                 fan.Kind,
-                null,
-                null,
-                fan.IsControllable,
-                fan.MaxRpm * percentageByFan.GetValueOrDefault(fan.Id, UnmanagedPercentage) / 100f))
+                BackendId,
+                fan.Control,
+                autoFanIds.Contains(fan.Id) ? FanModeDto.Auto : FanModeDto.Curve,
+                fan.MaxRpm * percentage / 100f,
+                applied,
+                level,
+                table);
+        }).ToArray();
+
+        var profiles = Profiles
+            .Select(profile => new CurrentSnapshotMessage.ThermalProfileDto(profile.Id, profile.Name, profile.Id == activeProfileId))
             .ToArray();
 
-        return new CurrentSnapshotMessage(sensors, curves, fans);
+        return new CurrentSnapshotMessage(Backends, sensors, curves, fans, profiles);
     }
 }

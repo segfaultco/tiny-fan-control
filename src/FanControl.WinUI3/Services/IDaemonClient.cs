@@ -14,4 +14,10 @@ public interface IDaemonClient
     Task<CurrentSnapshotMessage> SaveCurveAsync(string curveId, FanCurve curve, CancellationToken cancellationToken);
 
     Task<CurrentSnapshotMessage> DeleteCurveAsync(string curveId, CancellationToken cancellationToken);
+
+    /// <summary>Leaves a fan to its firmware (Auto), or lets its curve drive it again (Curve).</summary>
+    Task<CurrentSnapshotMessage> SetFanModeAsync(string fanId, FanModeDto mode, CancellationToken cancellationToken);
+
+    /// <summary>Switches the firmware to a thermal profile; the service selects it again after every start and resume.</summary>
+    Task<CurrentSnapshotMessage> SetThermalProfileAsync(string profileId, CancellationToken cancellationToken);
 }

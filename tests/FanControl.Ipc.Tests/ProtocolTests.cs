@@ -29,6 +29,10 @@ public sealed class ProtocolTests
     public async Task ReadAsync_ShouldDispatch_CurrentSnapshotMessage()
     {
         var message = new CurrentSnapshotMessage(
+            [
+                new CurrentSnapshotMessage.BackendDto("lhm", ProbeResultDto.Supported, "Found a Super I/O chip."),
+                new CurrentSnapshotMessage.BackendDto("legion", ProbeResultDto.Unsupported, "Not a Legion."),
+            ],
             [new CurrentSnapshotMessage.TemperatureSensorDto("sensor-1", "Ryzen 7 - Tctl", "Ryzen 7", HardwareKindDto.Cpu, 42.5f, 2000)],
             [new CurrentSnapshotMessage.FanCurveDto(
                 "curve-1",
@@ -40,11 +44,29 @@ public sealed class ProtocolTests
                 65f,
                 [new CurvePointDto(35f, 25), new CurvePointDto(60f, 80)])],
             [
-                new CurrentSnapshotMessage.FanDeviceDto("fan-1", "NCT6798D - Fan #1", "NCT6798D", HardwareKindDto.Motherboard, 20d, 100d, true, 1234f),
-                new CurrentSnapshotMessage.FanDeviceDto("fan-2", "RX 9070 - Fan", "RX 9070", HardwareKindDto.Gpu, null, null, false, null),
+                new CurrentSnapshotMessage.FanDeviceDto(
+                    "lhm:fan-1", "NCT6798D - Fan #1", "NCT6798D", HardwareKindDto.Motherboard, "lhm",
+                    new FanControlDto(ControlKindDto.Duty, 20f, 100f, 5f, [], [], null),
+                    FanModeDto.Curve, 1234f, 65f, null, null),
+                new CurrentSnapshotMessage.FanDeviceDto(
+                    "ec:cpu", "EC - CPU fan", "EC", HardwareKindDto.Other, "ec",
+                    new FanControlDto(ControlKindDto.Levels, 0f, 100f, 0f, [new FanLevelDto("Off", 0f), new FanLevelDto("Max", 100f)], [], null),
+                    FanModeDto.Curve, 4000f, 100f, 1, null),
+                new CurrentSnapshotMessage.FanDeviceDto(
+                    "ec:gpu", "EC - GPU fan", "EC", HardwareKindDto.Other, "ec",
+                    new FanControlDto(ControlKindDto.FirmwareCurve, 20f, 100f, 0f, [], [40f, 60f, 80f], "ec:gpu-temperature"),
+                    FanModeDto.Auto, null, null, null, [30, 55, 90]),
+                new CurrentSnapshotMessage.FanDeviceDto(
+                    "lhm:fan-2", "RX 9070 - Fan", "RX 9070", HardwareKindDto.Gpu, "lhm", null, FanModeDto.Curve, null, null, null, null),
+            ],
+            [
+                new CurrentSnapshotMessage.ThermalProfileDto("ec:profile/quiet", "Quiet", false),
+                new CurrentSnapshotMessage.ThermalProfileDto("ec:profile/performance", "Performance", true),
             ]);
 
         var typed = Assert.IsType<CurrentSnapshotMessage>(await RoundTripAsync(message));
+
+        Assert.Equal(message.Backends, typed.Backends);
 
         var sensor = Assert.Single(typed.Sensors);
         Assert.Equal(message.Sensors[0], sensor);
@@ -56,10 +78,53 @@ public sealed class ProtocolTests
         Assert.Equal(["fan-1", "fan-2"], fanCurve.FanIds);
         Assert.Equal(1.5f, fanCurve.TemperatureHysteresisC);
         Assert.Equal(1000, fanCurve.ProbeIntervalMs);
-        Assert.Equal(65f, fanCurve.LastAppliedPercentage);
+        Assert.Equal(65f, fanCurve.TargetPercentage);
         Assert.Equal(message.FanCurves[0].Points, fanCurve.Points);
 
-        Assert.Equal(message.Fans, typed.Fans);
+        // The records hold lists, which compare by reference, so the fans are compared field by field.
+        Assert.Equal(message.Fans.Count, typed.Fans.Count);
+        foreach (var (sent, received) in message.Fans.Zip(typed.Fans))
+        {
+            Assert.Equal(
+                (sent.Id, sent.Name, sent.HardwareName, sent.HardwareKind, sent.BackendId, sent.Mode, sent.CurrentSpeed, sent.AppliedPercentage, sent.AppliedLevel),
+                (received.Id, received.Name, received.HardwareName, received.HardwareKind, received.BackendId, received.Mode, received.CurrentSpeed, received.AppliedPercentage, received.AppliedLevel));
+            Assert.Equal(sent.UploadedTable, received.UploadedTable);
+            Assert.Equal(sent.Control is null, received.Control is null);
+            if (sent.Control is { } control)
+            {
+                Assert.Equal(
+                    (control.Kind, control.MinPercent, control.MaxPercent, control.StepPercent, control.FirmwareSensorId),
+                    (received.Control!.Kind, received.Control.MinPercent, received.Control.MaxPercent, received.Control.StepPercent, received.Control.FirmwareSensorId));
+                Assert.Equal(control.Levels, received.Control.Levels);
+                Assert.Equal(control.FirmwareTemperaturesC, received.Control.FirmwareTemperaturesC);
+            }
+        }
+
+        Assert.Equal(message.Profiles, typed.Profiles);
+    }
+
+    [Fact]
+    public async Task ReadAsync_ShouldDispatch_HelloMessage()
+    {
+        var typed = Assert.IsType<HelloMessage>(await RoundTripAsync(new HelloMessage(StreamProtocol.Version)));
+
+        Assert.Equal(StreamProtocol.Version, typed.ProtocolVersion);
+    }
+
+    [Fact]
+    public async Task ReadAsync_ShouldDispatch_SetFanModeMessage()
+    {
+        var typed = Assert.IsType<SetFanModeMessage>(await RoundTripAsync(new SetFanModeMessage("ec:cpu", FanModeDto.Auto)));
+
+        Assert.Equal(new SetFanModeMessage("ec:cpu", FanModeDto.Auto), typed);
+    }
+
+    [Fact]
+    public async Task ReadAsync_ShouldDispatch_SetThermalProfileMessage()
+    {
+        var typed = Assert.IsType<SetThermalProfileMessage>(await RoundTripAsync(new SetThermalProfileMessage("ec:profile/quiet")));
+
+        Assert.Equal(new SetThermalProfileMessage("ec:profile/quiet"), typed);
     }
 
     [Fact]

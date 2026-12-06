@@ -1,0 +1,114 @@
+using FanControl.App;
+using FanControl.App.Abstractions;
+using FanControl.App.Hardware;
+using FanControl.App.Persistence;
+using FanControl.App.UseCases;
+using FanControl.Core.Models;
+using FanControl.Hardware.Simulation;
+using FanControl.Ipc;
+using Xunit;
+
+namespace FanControl.Service.Tests;
+
+public sealed class SnapshotsTests : IAsyncLifetime
+{
+    private readonly string stateDirectory = Path.Combine(Path.GetTempPath(), "modern-fan-control-tests", Guid.NewGuid().ToString("N"));
+    private readonly FanControlApp app;
+
+    public SnapshotsTests()
+    {
+        app = new FanControlApp(
+            new HardwareRuntime([SimulatedBackend.CreateShowcase()]),
+            new FanControlAppPersister(Path.Combine(stateDirectory, "fan-control-state.json")),
+            new AttachFanControllerUseCase(),
+            new SaveFanCurveUseCase());
+    }
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    public async ValueTask InitializeAsync() => await app.InitAsync(Token);
+
+    public async ValueTask DisposeAsync()
+    {
+        await app.DisposeAsync();
+        if (Directory.Exists(stateDirectory))
+            Directory.Delete(stateDirectory, recursive: true);
+    }
+
+    [Fact]
+    public void Of_DescribesWhatDrivesEachFan()
+    {
+        var fans = Snapshots.Of(app).Fans.ToDictionary(fan => fan.Id);
+
+        Assert.All(fans.Values, fan => Assert.Equal(SimulatedBackend.BackendId, fan.BackendId));
+
+        var duty = fans["sim:case"].Control!;
+        Assert.Equal((ControlKindDto.Duty, 0f, 100f), (duty.Kind, duty.MinPercent, duty.MaxPercent));
+
+        var levels = fans["sim:cpu-fan"].Control!;
+        var levelController = (LevelController)ControllerOf("sim:cpu-fan");
+        Assert.Equal(ControlKindDto.Levels, levels.Kind);
+        Assert.Equal(levelController.Levels.Select(level => new FanLevelDto(level.Label, level.Percent)), levels.Levels);
+        Assert.Equal((levelController.Levels[0].Percent, levelController.Levels[^1].Percent), (levels.MinPercent, levels.MaxPercent));
+
+        var firmware = fans["sim:gpu-fan"].Control!;
+        var shape = ((FirmwareCurveController)ControllerOf("sim:gpu-fan")).Shape;
+        Assert.Equal(ControlKindDto.FirmwareCurve, firmware.Kind);
+        Assert.Equal(shape.TemperaturesC, firmware.FirmwareTemperaturesC);
+        Assert.Equal((shape.MinPercent, shape.MaxPercent), ((int)firmware.MinPercent, (int)firmware.MaxPercent));
+
+        var boost = fans["sim:exhaust"].Control!;
+        Assert.Equal((ControlKindDto.Boost, 0f, 50f), (boost.Kind, boost.MinPercent, boost.MaxPercent));
+
+        Assert.Null(fans["sim:pump"].Control);
+    }
+
+    [Fact]
+    public async Task Of_ReportsWhatEachFanWasLastSetTo()
+    {
+        foreach (var fanId in (string[])["sim:case", "sim:cpu-fan", "sim:gpu-fan", "sim:exhaust"])
+        {
+            await app.SaveFanCurveAsync(new FanCurveDefinition(null, fanId, "sim:cpu", [fanId], [(30f, 20), (70f, 90)], ProbeIntervalMs: 1), Token);
+        }
+
+        await app.ApplyCurvesAsync(Token);
+
+        var fans = Snapshots.Of(app).Fans.ToDictionary(fan => fan.Id);
+        Assert.Equal(((DutyController)ControllerOf("sim:case")).Duty, fans["sim:case"].AppliedPercentage);
+        Assert.Equal(((BoostController)ControllerOf("sim:exhaust")).Boost, fans["sim:exhaust"].AppliedPercentage);
+
+        var levels = (LevelController)ControllerOf("sim:cpu-fan");
+        Assert.Equal(levels.Level, fans["sim:cpu-fan"].AppliedLevel);
+        Assert.Equal(levels.Levels[levels.Level!.Value].Percent, fans["sim:cpu-fan"].AppliedPercentage);
+
+        var firmware = (FirmwareCurveController)ControllerOf("sim:gpu-fan");
+        Assert.Equal(firmware.UploadedTable!.Percentages, fans["sim:gpu-fan"].UploadedTable);
+        Assert.Null(fans["sim:gpu-fan"].AppliedPercentage);
+    }
+
+    [Fact]
+    public async Task Of_ReportsAFanLeftToItsFirmware()
+    {
+        await app.SetFanModeAsync("sim:case", FanMode.Auto, Token);
+
+        var fan = Snapshots.Of(app).Fans.Single(candidate => candidate.Id == "sim:case");
+
+        Assert.Equal(FanModeDto.Auto, fan.Mode);
+        Assert.Null(fan.AppliedPercentage);
+    }
+
+    [Fact]
+    public async Task Of_ListsTheBackendsAndTheThermalProfiles()
+    {
+        await app.RefreshAsync(Token);
+
+        var snapshot = Snapshots.Of(app);
+
+        var backend = Assert.Single(snapshot.Backends);
+        Assert.Equal((SimulatedBackend.BackendId, ProbeResultDto.Supported), (backend.Id, backend.Probe));
+        Assert.Equal(["Quiet", "Balanced", "Performance"], snapshot.Profiles.Select(profile => profile.Name));
+        Assert.Equal("Balanced", Assert.Single(snapshot.Profiles, profile => profile.IsActive).Name);
+    }
+
+    private FanController ControllerOf(string fanId) => app.Fans.Single(fan => fan.Id == fanId).FanController!;
+}

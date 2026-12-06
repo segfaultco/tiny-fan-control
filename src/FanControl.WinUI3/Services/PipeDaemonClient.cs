@@ -31,16 +31,18 @@ public sealed class PipeDaemonClient : IDaemonClient
     public Task<CurrentSnapshotMessage> DeleteCurveAsync(string curveId, CancellationToken cancellationToken) =>
         SendAsync(new DeleteFanCurveMessage(curveId), cancellationToken);
 
+    public Task<CurrentSnapshotMessage> SetFanModeAsync(string fanId, FanModeDto mode, CancellationToken cancellationToken) =>
+        SendAsync(new SetFanModeMessage(fanId, mode), cancellationToken);
+
+    public Task<CurrentSnapshotMessage> SetThermalProfileAsync(string profileId, CancellationToken cancellationToken) =>
+        SendAsync(new SetThermalProfileMessage(profileId), cancellationToken);
+
     private async Task<CurrentSnapshotMessage> SendAsync(IMessage message, CancellationToken cancellationToken)
     {
         await using var pipe = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
 
         await pipe.ConnectAsync(cancellationToken).ConfigureAwait(false);
-        await _protocol.WriteAsync(pipe, message).WaitAsync(cancellationToken).ConfigureAwait(false);
-        await pipe.FlushAsync(cancellationToken).ConfigureAwait(false);
-
-        // The protocol has no cancellation of its own; don't let a stalled service hang the caller.
-        var response = await _protocol.ReadAsync(pipe).WaitAsync(cancellationToken).ConfigureAwait(false);
+        var response = await _protocol.RequestAsync(pipe, message, cancellationToken).ConfigureAwait(false);
 
         return response as CurrentSnapshotMessage
             ?? throw new InvalidDataException($"Unexpected IPC response type: {response.Identifier}.");

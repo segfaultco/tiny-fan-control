@@ -2,7 +2,6 @@ using System.IO.Pipes;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using FanControl.App.Abstractions;
-using FanControl.Core.Models;
 using FanControl.Ipc;
 
 namespace FanControl.Service;
@@ -34,6 +33,10 @@ public sealed class BackgroundGateway(
             {
                 break;
             }
+            catch (ProtocolMismatchException exception)
+            {
+                Logger.LogWarning("A client on another protocol version connected: {Reason}", exception.Message);
+            }
             catch (Exception exception)
             {
                 Logger.LogError(exception, "IPC request handling failed.");
@@ -48,11 +51,11 @@ public sealed class BackgroundGateway(
         await using var pipe = CreatePipeServer();
 
         await pipe.WaitForConnectionAsync(cancellationToken).ConfigureAwait(false);
-        var request = await Protocol.ReadAsync(pipe).ConfigureAwait(false);
-        ClientActivity.RecordRequest();
-        var response = await HandleAsync(request, cancellationToken).ConfigureAwait(false);
-        await Protocol.WriteAsync(pipe, response).ConfigureAwait(false);
-        await pipe.FlushAsync(cancellationToken).ConfigureAwait(false);
+        await Protocol.ServeAsync(pipe, request =>
+        {
+            ClientActivity.RecordRequest();
+            return HandleAsync(request, cancellationToken);
+        }, cancellationToken).ConfigureAwait(false);
     }
 
     public static NamedPipeServerStream CreatePipeServer()
@@ -85,16 +88,13 @@ public sealed class BackgroundGateway(
     {
         return message switch
         {
-            RequestSnapshotMessage => await GetSnapshotAsync(cancellationToken).ConfigureAwait(false),
+            RequestSnapshotMessage => Snapshots.Of(App),
             SaveFanCurveMessage saveFanCurveMessage => await SaveFanCurveAsync(saveFanCurveMessage, cancellationToken).ConfigureAwait(false),
             DeleteFanCurveMessage deleteFanCurveMessage => await DeleteFanCurveAsync(deleteFanCurveMessage, cancellationToken).ConfigureAwait(false),
+            SetFanModeMessage setFanModeMessage => await SetFanModeAsync(setFanModeMessage, cancellationToken).ConfigureAwait(false),
+            SetThermalProfileMessage setThermalProfileMessage => await SetThermalProfileAsync(setThermalProfileMessage, cancellationToken).ConfigureAwait(false),
             _ => throw new InvalidDataException($"Unsupported IPC message type: {message.Identifier}.")
         };
-    }
-
-    private async Task<CurrentSnapshotMessage> GetSnapshotAsync(CancellationToken cancellationToken)
-    {
-        return CreateSnapshot();
     }
 
     private async Task<CurrentSnapshotMessage> SaveFanCurveAsync(SaveFanCurveMessage message, CancellationToken cancellationToken)
@@ -110,56 +110,27 @@ public sealed class BackgroundGateway(
                 message.ProbeIntervalMs),
             cancellationToken).ConfigureAwait(false);
 
-        return CreateSnapshot();
+        return Snapshots.Of(App);
     }
 
     private async Task<CurrentSnapshotMessage> DeleteFanCurveAsync(DeleteFanCurveMessage message, CancellationToken cancellationToken)
     {
         await App.DeleteFanCurveAsync(ParseCurveId(message.CurveId), cancellationToken).ConfigureAwait(false);
-        return CreateSnapshot();
+        return Snapshots.Of(App);
+    }
+
+    private async Task<CurrentSnapshotMessage> SetFanModeAsync(SetFanModeMessage message, CancellationToken cancellationToken)
+    {
+        await App.SetFanModeAsync(message.FanId, (FanMode)message.Mode, cancellationToken).ConfigureAwait(false);
+        return Snapshots.Of(App);
+    }
+
+    private async Task<CurrentSnapshotMessage> SetThermalProfileAsync(SetThermalProfileMessage message, CancellationToken cancellationToken)
+    {
+        await App.SetThermalProfileAsync(message.ProfileId, cancellationToken).ConfigureAwait(false);
+        return Snapshots.Of(App);
     }
 
     private static Guid ParseCurveId(string curveId) =>
         Guid.TryParse(curveId, out var parsed) ? parsed : throw new InvalidDataException($"'{curveId}' is not a valid curve id.");
-
-    private CurrentSnapshotMessage CreateSnapshot()
-    {
-        var sensors = App.TemperatureSensors
-            .Select(sensor => new CurrentSnapshotMessage.TemperatureSensorDto(
-                sensor.Id,
-                sensor.Name,
-                sensor.HardwareName,
-                (HardwareKindDto)sensor.HardwareKind,
-                sensor.CurrentTemperature,
-                sensor.ProbeIntervalMs))
-            .ToArray();
-
-        var fanCurves = App.FanCurves
-            .Select(curve => new CurrentSnapshotMessage.FanCurveDto(
-                curve.Id.ToString(),
-                curve.Name,
-                curve.Sensor.Id,
-                curve.Fans.Select(fan => fan.Id).ToArray(),
-                curve.TemperatureHysteresisC,
-                curve.ProbeIntervalMs,
-                curve.TargetPercentage,
-                curve.Points
-                    .Select(point => new CurvePointDto(point.TemperatureC, point.Percentage))
-                    .ToArray()))
-            .ToArray();
-
-        var fans = App.Fans
-            .Select(fan => new CurrentSnapshotMessage.FanDeviceDto(
-                fan.Id,
-                fan.Name,
-                fan.HardwareName,
-                (HardwareKindDto)fan.HardwareKind,
-                (fan.FanController as DutyController)?.MinPercent,
-                (fan.FanController as DutyController)?.MaxPercent,
-                fan.IsControllable,
-                fan.CurrentSpeed))
-            .ToArray();
-
-        return new CurrentSnapshotMessage(sensors, fanCurves, fans);
-    }
 }
