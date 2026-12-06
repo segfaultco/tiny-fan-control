@@ -493,15 +493,17 @@ public sealed partial class CurveChart : UserControl
         var columnLeft = PlotLeft + (column * cellWidth);
         var top = Y(percentage);
 
-        // Curves rise with temperature, so the space up and to the left of the column is usually unlit.
-        // Near the left edge the label goes to the right instead.
+        // Curves rise with temperature, so the space up and to the left of the column is usually unlit. The label sits
+        // wholly above the lit cells, so a flat stretch of curve doesn't run under it. Near the left edge it goes to
+        // the right instead.
         const double labelWidth = 120;
+        const double labelHeight = 16;
         const double spacing = 6;
         var onLeft = columnLeft - spacing - labelWidth >= PlotLeft;
         AddLabel(
             $"Now {temperatureC:0} °C → {percentage:0}%",
             onLeft ? columnLeft - spacing - labelWidth : columnLeft + cellWidth + spacing,
-            Math.Max(top - 8, PlotTop),
+            Math.Max(top - labelHeight - 2, PlotTop),
             labelWidth,
             onLeft ? TextAlignment.Right : TextAlignment.Left,
             brush);
