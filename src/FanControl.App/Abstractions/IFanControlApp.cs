@@ -28,13 +28,17 @@ public interface IFanControlApp : IAsyncDisposable, IDisposable
 
         Task InitAsync(CancellationToken cancellationToken = default);
         /// <summary>Refreshes every fan and sensor reading and applies the curves.</summary>
+        /// <exception cref="FanCurvesFailedException">Thrown when a curve failed; its fans were released and the others ran.</exception>
         Task RefreshAsync(CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Applies the curves only, which reads just the sensors they are bound to. For ticks when nobody is
         /// looking at the other readings.
         /// </summary>
+        /// <exception cref="FanCurvesFailedException">Thrown when a curve failed; its fans were released and the others ran.</exception>
         Task ApplyCurvesAsync(CancellationToken cancellationToken = default);
+
+        /// <summary>Hands every fan back to its firmware and saves the state.</summary>
         Task StopAsync(CancellationToken cancellationToken = default);
 }
 

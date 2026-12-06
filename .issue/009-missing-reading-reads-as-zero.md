@@ -1,6 +1,8 @@
 # 009 — Missing reading becomes 0 °C, and one failing write stops the daemon
 
-- **Status:** Open — scope widened by the re-review at `e19d0e5`
+- **Status:** Closed — fixed by Phase 1 of [the backend plan](PLAN-hardware-backends.md): missing readings stay `null`, a failing curve
+  releases its fans to firmware control while the other curves still run, and the service and CLI daemons log the
+  failure and keep ticking.
 - **Area:** Core / Service — `src/FanControl.Core/Hardware/Providers/LibreHardwareMonitorProvider.cs:56`, `:103`;
   `src/FanControl.Core/Models/FanCurve.cs:202-256`; `src/FanControl.App/FanControlApp.cs:154-162`;
   `src/FanControl.Service/Services/BackgroundDeamon.cs:30-43`

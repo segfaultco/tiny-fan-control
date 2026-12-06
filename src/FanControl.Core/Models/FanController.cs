@@ -26,6 +26,12 @@ public sealed record class FanController
     public Func<float, CancellationToken, Task> UpdateSpeedHandler { get; init; } = UnsupportedUpdateSpeedHandler;
 
     /// <summary>
+    /// Gets the hardware-specific delegate that hands the fan back to its firmware's automatic control, or
+    /// <see langword="null"/> when the hardware has no such mode.
+    /// </summary>
+    public Func<CancellationToken, Task>? ReleaseHandler { get; init; }
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="FanController"/> class.
     /// </summary>
     /// <param name="id">Unique controller identifier.</param>
@@ -52,4 +58,13 @@ public sealed record class FanController
 
         return UpdateSpeedHandler(speed, cancellationToken);
     }
+
+    /// <summary>
+    /// Hands the fan back to its firmware's automatic control. Hardware without that mode is driven to full speed
+    /// instead, its only other safe state.
+    /// </summary>
+    /// <param name="cancellationToken">A token used to cancel the release.</param>
+    /// <returns>A task that completes when the fan is released.</returns>
+    public Task ReleaseAsync(CancellationToken cancellationToken = default) =>
+        ReleaseHandler?.Invoke(cancellationToken) ?? UpdateSpeed(100f, cancellationToken);
 }

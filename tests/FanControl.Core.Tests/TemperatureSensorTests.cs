@@ -41,7 +41,7 @@ public sealed class TemperatureSensorTests
             RefreshHandler = cancellationToken =>
             {
                 observedToken = cancellationToken;
-                return ValueTask.FromResult(42.25f);
+                return ValueTask.FromResult<float?>(42.25f);
             }
         };
 
@@ -60,7 +60,7 @@ public sealed class TemperatureSensorTests
             RefreshHandler = _ =>
             {
                 refreshCount++;
-                return ValueTask.FromResult(40f);
+                return ValueTask.FromResult<float?>(40f);
             }
         };
 
@@ -79,7 +79,7 @@ public sealed class TemperatureSensorTests
             RefreshHandler = _ =>
             {
                 refreshCount++;
-                return ValueTask.FromResult(40f + refreshCount);
+                return ValueTask.FromResult<float?>(40f + refreshCount);
             }
         };
 
@@ -98,7 +98,7 @@ public sealed class TemperatureSensorTests
         var refreshCount = 0;
         var sensor = new TemperatureSensor("sensor-1", probeIntervalMs: 200)
         {
-            RefreshHandler = _ => ValueTask.FromResult(40f + ++refreshCount)
+            RefreshHandler = _ => ValueTask.FromResult<float?>(40f + ++refreshCount)
         };
 
         await sensor.Refresh(TestContext.Current.CancellationToken);

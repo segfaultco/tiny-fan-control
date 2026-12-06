@@ -42,6 +42,12 @@ public sealed class FanControlAppPersister : IFanControlPersister
 
     private sealed record class PersistedState
     {
+        /// <summary>
+        /// 2: device ids start with their backend's id, e.g. <c>lhm:/lpc/nct6798d/0/fan/0</c>. Files without the
+        /// field are version 1.
+        /// </summary>
+        public int SchemaVersion { get; init; } = 1;
+
         public IReadOnlyCollection<PersistedCurve> Curves { get; init; } = [];
 
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -54,6 +60,11 @@ public sealed class FanControlAppPersister : IFanControlPersister
     {
         WriteIndented = true
     };
+
+    private const int CurrentSchemaVersion = 2;
+
+    /// <summary>Every device in a version 1 file came from LibreHardwareMonitor, the only backend there was.</summary>
+    private const string VersionOneBackendId = "lhm";
 
     private const int ErrorSharingViolation = unchecked((int)0x80070020);
     private const int ErrorLockViolation = unchecked((int)0x80070021);
@@ -244,6 +255,7 @@ public sealed class FanControlAppPersister : IFanControlPersister
 
         var persistedState = new PersistedState
         {
+            SchemaVersion = CurrentSchemaVersion,
             Curves = persistedCurves,
             FanControllerMappings = persistedMappings
         };
@@ -331,6 +343,26 @@ public sealed class FanControlAppPersister : IFanControlPersister
 
         ArgumentNullException.ThrowIfNull(persistedState);
 
-        return persistedState;
+        return persistedState.SchemaVersion < CurrentSchemaVersion ? MigrateFromVersionOne(persistedState) : persistedState;
+    }
+
+    /// <summary>Gives every device id its backend prefix. The file itself is only rewritten by the next save.</summary>
+    private static PersistedState MigrateFromVersionOne(PersistedState state)
+    {
+        static string Migrate(string id) => $"{VersionOneBackendId}:{id}";
+
+        return state with
+        {
+            SchemaVersion = CurrentSchemaVersion,
+            Curves = (state.Curves ?? [])
+                .Select(curve => curve with { SensorId = Migrate(curve.SensorId), FanIds = (curve.FanIds ?? []).Select(Migrate).ToArray() })
+                .ToArray(),
+            FanCurves = state.FanCurves?
+                .Select(curve => curve with { SensorId = Migrate(curve.SensorId), FanId = Migrate(curve.FanId) })
+                .ToArray(),
+            FanControllerMappings = (state.FanControllerMappings ?? [])
+                .Select(mapping => mapping with { FanId = Migrate(mapping.FanId), ControllerId = Migrate(mapping.ControllerId) })
+                .ToArray(),
+        };
     }
 }

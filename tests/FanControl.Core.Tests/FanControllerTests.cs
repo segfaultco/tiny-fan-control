@@ -64,4 +64,47 @@ public sealed class FanControllerTests
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => controller.UpdateSpeed(30f, TestContext.Current.CancellationToken));
     }
+
+    [Fact]
+    public async Task ReleaseAsync_UsesTheReleaseHandler()
+    {
+        var released = false;
+        float? writtenSpeed = null;
+        var controller = new FanController("control-1")
+        {
+            UpdateSpeedHandler = (speed, _) =>
+            {
+                writtenSpeed = speed;
+                return Task.CompletedTask;
+            },
+            ReleaseHandler = _ =>
+            {
+                released = true;
+                return Task.CompletedTask;
+            }
+        };
+
+        await controller.ReleaseAsync(TestContext.Current.CancellationToken);
+
+        Assert.True(released);
+        Assert.Null(writtenSpeed);
+    }
+
+    [Fact]
+    public async Task ReleaseAsync_DrivesToFullSpeedWhenTheHardwareHasNoAutomaticMode()
+    {
+        float? writtenSpeed = null;
+        var controller = new FanController("control-1")
+        {
+            UpdateSpeedHandler = (speed, _) =>
+            {
+                writtenSpeed = speed;
+                return Task.CompletedTask;
+            }
+        };
+
+        await controller.ReleaseAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(100f, writtenSpeed);
+    }
 }

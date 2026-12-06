@@ -1,6 +1,16 @@
 # Plan — Multiple hardware backends (LHM, Lenovo, Dell, handhelds)
 
-**Status:** proposed, not started.
+**Status:** Phase 1 implemented, plus release on startup, on stop and on a failing curve (from Phase 2). Phases 2–5 not started.
+Where Phase 1 is simpler than the design below, on purpose, until a backend needs more:
+- Fans, controllers and sensors are still `FanDevice`, `FanController` and `TemperatureSensor`. A missing reading is `null`
+  (no `Reading<T>` yet). Duty is the only control kind: `FanController.ReleaseHandler` is the release to Auto, and a
+  controller without one is driven to 100 % instead. The `FanActuator` kinds arrive with their strategies in Phase 2.
+- `BackendProbe` has `Supported`/`Unsupported` and no priority. `Probe()` takes no `MachineIdentity` and fans have no
+  `PhysicalKey` yet. Both arrive with the first vendor backend, which is the first that needs them.
+- `IHardwareSession` is `IDisposable`: every planned backend closes its handles synchronously.
+- No per-session scheduler: the tick loop is the only caller that touches the hardware.
+- Backends are registered with plain `AddSingleton<IHardwareBackend, …>()` calls in the Service and CLI.
+- Fail-safe (decision 6): the proposed release to Auto is implemented.
 **Diagrams:** [PLAN-hardware-backends.html](PLAN-hardware-backends.html) (project references, interface map, runtime sequence).
 **Goal:** LibreHardwareMonitor (LHM) becomes one backend among several. The daemon can then read and control
 fans on Lenovo laptops (Legion/LOQ/IdeaPad, later ThinkPad), handhelds (Legion Go first) and Dell laptops

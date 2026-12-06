@@ -63,7 +63,7 @@ public sealed class FanDeviceTests
             RefreshHandler = cancellationToken =>
             {
                 observedToken = cancellationToken;
-                return ValueTask.FromResult(1337f);
+                return ValueTask.FromResult<float?>(1337f);
             }
         };
 
@@ -129,12 +129,13 @@ public sealed class FanDeviceTests
     }
 
     [Fact]
-    public async Task UpdateSpeed_SkipsControllerUpdateWhenSpeedUnchanged()
+    public async Task UpdateSpeed_WritesEvenWhenTheRpmReadingEqualsTheRequestedPercentage()
     {
+        // The reading is in RPM and the request in percent, so equal numbers say nothing (.issue/010).
         var updateCalls = 0;
         var fan = new FanDevice("fan-1")
         {
-            RefreshHandler = _ => ValueTask.FromResult(50f),
+            RefreshHandler = _ => ValueTask.FromResult<float?>(50f),
             FanController = new FanController("control-1")
             {
                 UpdateSpeedHandler = (_, _) =>
@@ -148,7 +149,25 @@ public sealed class FanDeviceTests
         await fan.Refresh(TestContext.Current.CancellationToken);
         await fan.UpdateSpeed(50f, TestContext.Current.CancellationToken);
 
-        Assert.Equal(0, updateCalls);
+        Assert.Equal(1, updateCalls);
+    }
+
+    [Fact]
+    public async Task Refresh_KeepsAMissingReadingMissing()
+    {
+        var fan = new FanDevice("fan-1") { RefreshHandler = _ => ValueTask.FromResult<float?>(null) };
+
+        await fan.Refresh(TestContext.Current.CancellationToken);
+
+        Assert.Null(fan.CurrentSpeed);
+    }
+
+    [Fact]
+    public async Task ReleaseAsync_ThrowsWhenNotControllable()
+    {
+        var fan = new FanDevice("fan-1");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => fan.ReleaseAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]

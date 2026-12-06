@@ -1,10 +1,10 @@
 using FanControl.App;
 using FanControl.App.Abstractions;
+using FanControl.App.Hardware;
 using FanControl.App.Persistence;
 using FanControl.App.UseCases;
-using FanControl.Core.Abstractions;
-using FanControl.Core.Hardware.Providers;
-using FanControl.Core.Services;
+using FanControl.Core.Hardware;
+using FanControl.Hardware.Lhm;
 
 namespace FanControl.Service;
 
@@ -30,11 +30,9 @@ public static class Program
             });
         }
 
-        builder.Services.AddSingleton<IHardwareProvider, LibreHardwareMonitorProvider>();
-        builder.Services.AddSingleton<IHardwareProviderFacade, HardwareProviderFacade>();
+        builder.Services.AddSingleton<IHardwareBackend, LhmBackend>();
+        builder.Services.AddSingleton<HardwareRuntime>();
         builder.Services.AddSingleton<IFanControlPersister, FanControlAppPersister>();
-        builder.Services.AddSingleton<EnumerateHardwareUseCase>();
-        builder.Services.AddSingleton<ConfigureHardwareUseCase>();
         builder.Services.AddSingleton<AttachFanControllerUseCase>();
         builder.Services.AddSingleton<SaveFanCurveUseCase>();
         builder.Services.AddSingleton<IFanControlApp, FanControlApp>();

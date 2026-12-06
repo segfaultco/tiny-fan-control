@@ -1,6 +1,6 @@
 # 007 — Visitor tables retained and sub-hardware sensors visited twice
 
-- **Status:** Open (code unchanged)
+- **Status:** Closed — fixed by Phase 1 of [the backend plan](PLAN-hardware-backends.md): the LHM session walks the hardware tree directly and keeps no visitor tables.
 - **Area:** Core — `src/FanControl.Core/Hardware/Providers/LibreHardwareMonitorProvider.cs:154-210`
 - **Kind:** Memory (minor)
 - **Priority:** Low

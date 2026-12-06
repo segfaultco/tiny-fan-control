@@ -30,14 +30,30 @@ public class DaemonCommand : Command
 
     private async Task ExecuteAsync(IFanControlApp app, int intervalMs, CancellationToken cancellationToken)
     {
-        await app.RefreshAsync(cancellationToken).ConfigureAwait(false);
+        await TickAsync(app.RefreshAsync(cancellationToken)).ConfigureAwait(false);
 
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(intervalMs));
 
         while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
         {
             // No output, so only the sensors the curves need are read.
-            await app.ApplyCurvesAsync(cancellationToken).ConfigureAwait(false);
+            await TickAsync(app.ApplyCurvesAsync(cancellationToken)).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Runs one tick. A curve that fails has already handed its fans back to their firmware, so the failure goes to
+    /// stderr and the next tick tries again.
+    /// </summary>
+    private static async Task TickAsync(Task tick)
+    {
+        try
+        {
+            await tick.ConfigureAwait(false);
+        }
+        catch (FanCurvesFailedException exception)
+        {
+            await Console.Error.WriteLineAsync(exception.Message).ConfigureAwait(false);
         }
     }
 }

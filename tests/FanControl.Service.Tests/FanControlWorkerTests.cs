@@ -56,8 +56,25 @@ public sealed class FanControlWorkerTests
         Assert.Equal(0, app.ApplyCurvesCallCount);
     }
 
+    [Fact]
+    public async Task Worker_KeepsTickingWhenACurveFails()
+    {
+        var app = new FakeFanControlApp { CurvesFail = true };
+        var worker = new BackgroundDeamon(app, new ClientActivity(), NullLogger<BackgroundDeamon>.Instance);
+
+        await worker.StartAsync(CancellationToken.None);
+        await Task.Delay(2300, TestContext.Current.CancellationToken);
+        await worker.StopAsync(CancellationToken.None);
+
+        Assert.Equal(1, app.RefreshCallCount);
+        Assert.True(app.ApplyCurvesCallCount >= 1);
+        Assert.Equal(1, app.StopCallCount);
+    }
+
     private sealed class FakeFanControlApp : IFanControlApp
     {
+        public bool CurvesFail { get; init; }
+
         public IReadOnlyCollection<FanDevice> Fans { get; } = Array.Empty<FanDevice>();
         public IReadOnlyCollection<FanController> FanControllers { get; } = Array.Empty<FanController>();
         public IReadOnlyCollection<FanCurve> FanCurves { get; } = Array.Empty<FanCurve>();
@@ -95,7 +112,7 @@ public sealed class FanControlWorkerTests
         {
             cancellationToken.ThrowIfCancellationRequested();
             RefreshCallCount++;
-            return Task.CompletedTask;
+            return ApplyCurves();
         }
 
         public int ApplyCurvesCallCount { get; private set; }
@@ -104,8 +121,11 @@ public sealed class FanControlWorkerTests
         {
             cancellationToken.ThrowIfCancellationRequested();
             ApplyCurvesCallCount++;
-            return Task.CompletedTask;
+            return ApplyCurves();
         }
+
+        private Task ApplyCurves() =>
+            CurvesFail ? Task.FromException(new FanCurvesFailedException([new InvalidOperationException("No reading.")])) : Task.CompletedTask;
 
         public Task StopAsync(CancellationToken cancellationToken = default)
         {

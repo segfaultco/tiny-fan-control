@@ -26,12 +26,12 @@ public sealed record class FanDevice
     public HardwareKind HardwareKind { get; init; }
 
     /// <summary>
-    /// Gets the minimum accepted speed for this fan, when defined.
+    /// Gets the minimum accepted speed for this fan, in percent, when defined.
     /// </summary>
     public double? MinimumSpeed { get; init; }
 
     /// <summary>
-    /// Gets the maximum accepted speed for this fan, when defined.
+    /// Gets the maximum accepted speed for this fan, in percent, when defined.
     /// </summary>
     public double? MaximumSpeed { get; init; }
 
@@ -46,14 +46,14 @@ public sealed record class FanDevice
     public bool IsControllable => FanController is not null;
 
     /// <summary>
-    /// Gets the latest refreshed fan speed.
+    /// Gets the latest refreshed fan speed, in RPM, or <see langword="null"/> when the hardware gave no reading.
     /// </summary>
     public float? CurrentSpeed { get; private set; }
 
     /// <summary>
     /// Gets the delegate used to refresh the current speed from hardware.
     /// </summary>
-    public Func<CancellationToken, ValueTask<float>>? RefreshHandler { get; init; }
+    public Func<CancellationToken, ValueTask<float?>>? RefreshHandler { get; init; }
 
     /// <summary>
     /// Initializes a new instance of the <see cref="FanDevice"/> class.
@@ -91,8 +91,7 @@ public sealed record class FanDevice
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="speed"/> is non-finite or outside configured bounds.</exception>
     public Task UpdateSpeed(float speed, CancellationToken cancellationToken = default)
     {
-        if (FanController is null)
-            throw new InvalidOperationException("This fan does not support speed updates.");
+        var controller = ControllerOrThrow();
         if (float.IsNaN(speed) || float.IsInfinity(speed))
             throw new ArgumentOutOfRangeException(nameof(speed), "Speed must be a finite number.");
         if (MinimumSpeed is not null && speed < MinimumSpeed)
@@ -100,9 +99,18 @@ public sealed record class FanDevice
         if (MaximumSpeed is not null && speed > MaximumSpeed)
             throw new ArgumentOutOfRangeException(nameof(speed), $"Speed must be <= {MaximumSpeed}.");
 
-        if (CurrentSpeed is not null && MathF.Abs(speed - CurrentSpeed.Value) < float.Epsilon)
-            return Task.CompletedTask;
-
-        return FanController.UpdateSpeed(speed, cancellationToken);
+        return controller.UpdateSpeed(speed, cancellationToken);
     }
+
+    /// <summary>
+    /// Hands the fan back to its firmware's automatic control through the associated <see cref="FanController"/>.
+    /// </summary>
+    /// <param name="cancellationToken">A token used to cancel the release.</param>
+    /// <returns>A task that completes when the fan is released.</returns>
+    /// <exception cref="InvalidOperationException">Thrown when this fan is not controllable.</exception>
+    public Task ReleaseAsync(CancellationToken cancellationToken = default) =>
+        ControllerOrThrow().ReleaseAsync(cancellationToken);
+
+    private FanController ControllerOrThrow() =>
+        FanController ?? throw new InvalidOperationException("This fan does not support speed updates.");
 }

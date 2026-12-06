@@ -117,7 +117,7 @@ public sealed class FanCurveTests
 
         var sensor = new TemperatureSensor("sensor-1")
         {
-            RefreshHandler = _ => ValueTask.FromResult(currentTemperature)
+            RefreshHandler = _ => ValueTask.FromResult<float?>(currentTemperature)
         };
 
         var curve = new FanCurve(
@@ -171,7 +171,7 @@ public sealed class FanCurveTests
 
         var sensor = new TemperatureSensor("sensor-1")
         {
-            RefreshHandler = _ => ValueTask.FromResult(88f)
+            RefreshHandler = _ => ValueTask.FromResult<float?>(88f)
         };
 
         var curve = new FanCurve(
@@ -203,7 +203,7 @@ public sealed class FanCurveTests
         var nextTemperature = 20f;
         var sensor = new TemperatureSensor("sensor-1", probeIntervalMs: 1)
         {
-            RefreshHandler = _ => ValueTask.FromResult(nextTemperature)
+            RefreshHandler = _ => ValueTask.FromResult<float?>(nextTemperature)
         };
 
         var curve = new FanCurve(
@@ -255,7 +255,7 @@ public sealed class FanCurveTests
             RefreshHandler = _ =>
             {
                 refreshCount++;
-                return ValueTask.FromResult(30f);
+                return ValueTask.FromResult<float?>(30f);
             }
         };
 
@@ -291,7 +291,7 @@ public sealed class FanCurveTests
 
         var sensor = new TemperatureSensor("sensor-1", probeIntervalMs: 1)
         {
-            RefreshHandler = _ => ValueTask.FromResult(nextTemperature)
+            RefreshHandler = _ => ValueTask.FromResult<float?>(nextTemperature)
         };
 
         var curve = new FanCurve(
@@ -320,7 +320,7 @@ public sealed class FanCurveTests
             RefreshHandler = _ =>
             {
                 sensorRefreshCount++;
-                return ValueTask.FromResult(nextTemperature);
+                return ValueTask.FromResult<float?>(nextTemperature);
             }
         };
 
@@ -380,7 +380,7 @@ public sealed class FanCurveTests
         };
         var sensor = new TemperatureSensor("sensor-1", periodMs)
         {
-            RefreshHandler = _ => ValueTask.FromResult(temperature += 5)
+            RefreshHandler = _ => ValueTask.FromResult<float?>(temperature += 5)
         };
         var curve = new FanCurve(fan, sensor, [(0f, 0), (1000f, 100)], 0f, periodMs);
 
@@ -414,7 +414,7 @@ public sealed class FanCurveTests
             }
         };
 
-        var sensor = new TemperatureSensor("sensor-1") { RefreshHandler = _ => ValueTask.FromResult(50f) };
+        var sensor = new TemperatureSensor("sensor-1") { RefreshHandler = _ => ValueTask.FromResult<float?>(50f) };
         var curve = new FanCurve("Case", sensor, [Fan("fan-1", false), Fan("fan-2", true), Fan("fan-3", false)], [(20f, 30), (60f, 90)]);
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => curve.ApplyAsync(TestContext.Current.CancellationToken));
@@ -422,6 +422,73 @@ public sealed class FanCurveTests
         Assert.Contains("fan-2", exception.Message);
         Assert.Equal(["fan-1", "fan-3"], applied);
         Assert.Null(curve.LastAppliedPercentage);
+    }
+
+    [Fact]
+    public async Task ReleaseAsync_ReleasesEveryFanEvenWhenOneFails()
+    {
+        var released = new List<string>();
+        FanDevice Fan(string id, bool fails) => new(id)
+        {
+            FanController = new FanController($"control-{id}")
+            {
+                UpdateSpeedHandler = (_, _) => Task.CompletedTask,
+                ReleaseHandler = _ =>
+                {
+                    if (fails) throw new InvalidOperationException($"{id} is stuck.");
+                    released.Add(id);
+                    return Task.CompletedTask;
+                }
+            }
+        };
+
+        var sensor = new TemperatureSensor("sensor-1") { RefreshHandler = _ => ValueTask.FromResult<float?>(50f) };
+        var curve = new FanCurve("Case", sensor, [Fan("fan-1", false), Fan("fan-2", true), Fan("fan-3", false)], [(20f, 30), (60f, 90)]);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => curve.ReleaseAsync(TestContext.Current.CancellationToken));
+
+        Assert.Contains("fan-2", exception.Message);
+        Assert.Equal(["fan-1", "fan-3"], released);
+    }
+
+    [Fact]
+    public async Task ApplyAsync_TakesReleasedFansOverAgainAtTheSameTemperature()
+    {
+        var appliedSpeeds = new List<float>();
+        var fan = new FanDevice("fan-1")
+        {
+            FanController = new FanController("control-1")
+            {
+                UpdateSpeedHandler = (speed, _) =>
+                {
+                    appliedSpeeds.Add(speed);
+                    return Task.CompletedTask;
+                },
+                ReleaseHandler = _ => Task.CompletedTask
+            }
+        };
+        var sensor = new TemperatureSensor("sensor-1", probeIntervalMs: 1) { RefreshHandler = _ => ValueTask.FromResult<float?>(40f) };
+        var curve = new FanCurve(fan, sensor, [(20f, 30), (60f, 90)], temperatureHysteresisC: 5f, probeIntervalMs: 1);
+
+        await curve.ApplyAsync(TestContext.Current.CancellationToken);
+        await curve.ReleaseAsync(TestContext.Current.CancellationToken);
+        await Task.Delay(5, TestContext.Current.CancellationToken);
+        await curve.ApplyAsync(TestContext.Current.CancellationToken);
+
+        // Neither hysteresis nor the unchanged speed may keep a released fan under firmware control.
+        Assert.Equal([60f, 60f], appliedSpeeds);
+        Assert.Equal(60f, curve.LastAppliedPercentage);
+    }
+
+    [Fact]
+    public async Task IsProbeDue_IsFalseRightAfterAProbe()
+    {
+        var sensor = new TemperatureSensor("sensor-1") { RefreshHandler = _ => ValueTask.FromResult<float?>(40f) };
+        var curve = new FanCurve("Case", sensor, [], [(20f, 30)], probeIntervalMs: 60_000);
+
+        Assert.True(curve.IsProbeDue);
+        await curve.ApplyAsync(TestContext.Current.CancellationToken);
+        Assert.False(curve.IsProbeDue);
     }
 
     [Fact]

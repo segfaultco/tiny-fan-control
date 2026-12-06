@@ -33,7 +33,7 @@ public sealed record class TemperatureSensor
     public HardwareKind HardwareKind { get; init; }
 
     /// <summary>
-    /// Gets the latest refreshed sensor temperature in °C.
+    /// Gets the latest refreshed sensor temperature in °C, or <see langword="null"/> when the hardware gave no reading.
     /// </summary>
     public float? CurrentTemperature { get; private set; }
 
@@ -45,7 +45,7 @@ public sealed record class TemperatureSensor
     /// <summary>
     /// Gets the delegate used to refresh the current temperature from hardware.
     /// </summary>
-    public Func<CancellationToken, ValueTask<float>>? RefreshHandler { get; init; }
+    public Func<CancellationToken, ValueTask<float?>>? RefreshHandler { get; init; }
 
     /// <summary>
     /// Gets or sets the timestamp of the last successful refresh probe.

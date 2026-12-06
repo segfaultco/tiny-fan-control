@@ -30,7 +30,7 @@ internal sealed class TicksScenario : IScenario
             {
                 reads++;
                 high = !high;
-                return ValueTask.FromResult(high ? 60f : 40f);
+                return ValueTask.FromResult<float?>(high ? 60f : 40f);
             },
         };
         var fan = new FanDevice("fan")

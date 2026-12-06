@@ -1,0 +1,71 @@
+using FanControl.Core.Hardware;
+using FanControl.Core.Models;
+using Xunit;
+
+namespace FanControl.Hardware.Tests.Lhm;
+
+public sealed class LhmSessionTests
+{
+    private readonly FakeDesktop desktop = new();
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task OpenAsync_ReadsEveryChipOnceSoDevicesStartWithValues()
+    {
+        using var session = await desktop.Backend.OpenAsync(Token);
+
+        Assert.All(desktop.Chips, chip => Assert.Equal(1, chip.Updates));
+    }
+
+    [Fact]
+    public async Task OpenAsync_PairsEachFanWithTheControlOfTheSameNumber()
+    {
+        using var session = await desktop.Backend.OpenAsync(Token);
+
+        var caseFan = session.Fans.Single(fan => fan.Id == "lhm:/lpc/nct6798d/0/fan/0");
+        var pumpFan = session.Fans.Single(fan => fan.Id == "lhm:/lpc/nct6798d/0/fan/1");
+
+        Assert.Equal("lhm:/lpc/nct6798d/0/control/0", caseFan.FanController?.Id);
+        Assert.Null(pumpFan.FanController);
+        Assert.Equal(
+            ["lhm:/lpc/nct6798d/0/control/0", "lhm:/lpc/nct6798d/0/control/2"],
+            session.FanControllers.Select(controller => controller.Id));
+    }
+
+    [Fact]
+    public async Task OpenAsync_DescribesDevicesByTheirChip()
+    {
+        using var session = await desktop.Backend.OpenAsync(Token);
+
+        var caseFan = session.Fans.Single(fan => fan.Id == "lhm:/lpc/nct6798d/0/fan/0");
+        var cpuTemperature = session.TemperatureSensors.Single(sensor => sensor.Id == "lhm:/intelcpu/0/temperature/0");
+
+        Assert.Equal("Nuvoton NCT6798D - fan #0", caseFan.Name);
+        Assert.Equal(HardwareKind.Motherboard, caseFan.HardwareKind);
+        Assert.Equal("Intel Core i7", cpuTemperature.HardwareName);
+        Assert.Equal(HardwareKind.Cpu, cpuTemperature.HardwareKind);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_ReadsOnlyTheChipsOfTheDevicesInScope()
+    {
+        using var session = await desktop.Backend.OpenAsync(Token);
+
+        await session.UpdateAsync(ReadScope.Only(new HashSet<string> { "lhm:/intelcpu/0/temperature/0" }), Token);
+
+        Assert.Equal(2, desktop.Cpu.Updates);
+        Assert.Equal(1, desktop.SuperIo.Updates);
+    }
+
+    [Fact]
+    public async Task Dispose_ClosesTheHardwareOnce()
+    {
+        var session = await desktop.Backend.OpenAsync(Token);
+
+        session.Dispose();
+        session.Dispose();
+
+        Assert.Equal(1, desktop.Closes);
+    }
+}

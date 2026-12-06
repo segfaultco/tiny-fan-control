@@ -14,8 +14,8 @@ waking a sleeping dGPU, Defender and indexer file locks, and a busy idle window.
 | Scenario | Measures | Healthy result | Hardware |
 |---|---|---|---|
 | `ticks` | Share of daemon-style timer ticks whose curve reaches the fan when probe interval == tick period | `curve_applies_pct=100` | none |
-| `hw` | Time per tick to refresh every (or every `--filter`-matching) sensor through `LibreHardwareMonitorProvider` | lower `tick_ms` | real, read-only |
-| `idle-tick` | `FanControlApp` tick with no client watching, one curve bound to a real sensor driving a simulated fan | low `idle_tick_ms`, no dGPU wake | real, read-only |
+| `hw` | Time per tick to update and read every (or every `--filter`-matching) sensor through the LHM backend | lower `tick_ms` | real, read-only |
+| `idle-tick` | `FanControlApp` tick with no client watching, one curve bound to a real sensor driving a simulated fan; also memory per tick | low `idle_tick_ms` and `alloc_bytes_per_tick`, no dGPU wake | real, read-only |
 | `persist` | State saves while another handle holds the file like Defender or the Search indexer (read, no `FILE_SHARE_DELETE`) | `persist_failed=0` | none |
 | `unclean-exit` | Whether an attached curve survives an exit without `StopAsync` | `curves_kept=1/1` | none |
 | `gui` | Idle CPU (ms/s), private memory, threads and handles of the WinUI window | low `idle_cpu_ms_per_s` | none with `-- --demo` |
@@ -47,6 +47,10 @@ Hardware scenarios only read sensors; fan speeds are written only to simulated f
 `Compare-Perf.ps1` builds this checkout's harness twice, once against each side's `src/`, so both sides run
 identical harness code. That includes base commits from before the harness existed. Base can be a git ref, checked out
 into a temporary worktree, or a folder. Head defaults to this checkout.
+
+The harness builds against the hardware backend API (`IHardwareBackend`, `HardwareRuntime`). A base from before the
+backends existed doesn't compile with it: build that base's own `fcperf` in its own checkout and run Strobe on the two
+executables directly.
 
 ```powershell
 # Quick sanity check: each side once directly (prints its results) and once under `strobe run --check`.
@@ -83,7 +87,6 @@ A command with quotes or shell operators runs through `cmd.exe`. Its `conhost` c
   only exposes some sensors (CPU and GPU on a typical laptop); elevated, it adds Super I/O and MSR-based ones.
 - **Laptop dGPU:** on an Optimus/hybrid laptop the NVIDIA GPU sleeps between polls, and a query that wakes it
   costs hundreds of ms. Keep `--spacing-ms` long (2000, as in the service) when that is what you measure.
-- **`hw` spacing:** keep `--spacing-ms` above the provider's 250 ms update coalescing window, or ticks share reads.
 - **`gui` single instance:** the app is single-instance, so `gui` refuses to run while it's already open unless
   you pass `--kill-existing`. `time_to_window_ms` is when the window handle appears, not first paint, so it is noisy.
 - **`gui --minimize`:** currently crashes the app on some machines (WinUI `0xC000027B`); the scenario then

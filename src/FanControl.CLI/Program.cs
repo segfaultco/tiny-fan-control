@@ -1,9 +1,9 @@
 using FanControl.App;
 using FanControl.App.Abstractions;
+using FanControl.App.Hardware;
 using FanControl.App.Persistence;
-using FanControl.Core.Abstractions;
-using FanControl.Core.Hardware.Providers;
-using FanControl.Core.Services;
+using FanControl.Core.Hardware;
+using FanControl.Hardware.Lhm;
 using FanControl.CLI.Commands;
 using FanControl.App.UseCases;
 using Microsoft.Extensions.DependencyInjection;
@@ -21,11 +21,9 @@ class Program
 
         var services = new ServiceCollection();
 
-        services.AddSingleton<IHardwareProvider, LibreHardwareMonitorProvider>();
-        services.AddSingleton<IHardwareProviderFacade, HardwareProviderFacade>();
+        services.AddSingleton<IHardwareBackend, LhmBackend>();
+        services.AddSingleton<HardwareRuntime>();
         services.AddSingleton<IFanControlPersister, FanControlAppPersister>();
-        services.AddSingleton<EnumerateHardwareUseCase>();
-        services.AddSingleton<ConfigureHardwareUseCase>();
         services.AddSingleton<AttachFanControllerUseCase>();
         services.AddSingleton<SaveFanCurveUseCase>();
         services.AddSingleton<IFanControlApp, FanControlApp>();

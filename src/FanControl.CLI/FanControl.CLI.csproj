@@ -22,6 +22,7 @@
   <ItemGroup>
     <ProjectReference Include="..\FanControl.App\FanControl.App.csproj" />
     <ProjectReference Include="..\FanControl.Core\FanControl.Core.csproj" />
+    <ProjectReference Include="..\FanControl.Hardware.Lhm\FanControl.Hardware.Lhm.csproj" />
   </ItemGroup>
 
 </Project>

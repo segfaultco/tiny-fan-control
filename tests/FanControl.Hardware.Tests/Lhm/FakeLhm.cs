@@ -1,0 +1,135 @@
+using LibreHardwareMonitor.Hardware;
+
+namespace FanControl.Hardware.Tests.Lhm;
+
+/// <summary>A LibreHardwareMonitor chip that counts its updates. Only what <c>LhmSession</c> uses is implemented.</summary>
+internal sealed class FakeHardware(HardwareType type, string name, params string[] identifier) : IHardware
+{
+    private readonly List<ISensor> sensors = [];
+    private readonly List<IHardware> subHardware = [];
+
+    public int Updates { get; private set; }
+
+    public HardwareType HardwareType => type;
+
+    public Identifier Identifier { get; } = new(identifier);
+
+    public string Name { get; set; } = name;
+
+    public IHardware? Parent { get; private set; }
+
+    public ISensor[] Sensors => [.. sensors];
+
+    public IHardware[] SubHardware => [.. subHardware];
+
+    public IDictionary<string, string> Properties { get; } = new Dictionary<string, string>();
+
+    public event SensorEventHandler? SensorAdded { add { } remove { } }
+
+    public event SensorEventHandler? SensorRemoved { add { } remove { } }
+
+    public FakeHardware Add(FakeHardware child)
+    {
+        child.Parent = this;
+        subHardware.Add(child);
+        return this;
+    }
+
+    /// <summary>Adds a sensor; a <see cref="SensorType.Control"/> sensor also gets a <see cref="FakeControl"/>.</summary>
+    public FakeSensor AddSensor(SensorType sensorType, string kind, int index, float? value)
+    {
+        var sensor = new FakeSensor(this, sensorType, new Identifier(Identifier, kind, $"{index}"), $"{kind} #{index}", value);
+        sensors.Add(sensor);
+        return sensor;
+    }
+
+    public void Update() => Updates++;
+
+    public string GetReport() => throw new NotSupportedException();
+
+    public void Accept(IVisitor visitor) => throw new NotSupportedException();
+
+    public void Traverse(IVisitor visitor) => throw new NotSupportedException();
+}
+
+internal sealed class FakeSensor : ISensor
+{
+    public FakeSensor(IHardware hardware, SensorType sensorType, Identifier identifier, string name, float? value)
+    {
+        Hardware = hardware;
+        SensorType = sensorType;
+        Identifier = identifier;
+        Name = name;
+        Value = value;
+        Control = sensorType == SensorType.Control ? new FakeControl(this) : null;
+    }
+
+    public FakeControl? Control { get; }
+
+    IControl? ISensor.Control => Control;
+
+    public IHardware Hardware { get; }
+
+    public Identifier Identifier { get; }
+
+    public int Index => 0;
+
+    public bool IsDefaultHidden => false;
+
+    public float? Max => null;
+
+    public float? Min => null;
+
+    public string Name { get; set; }
+
+    public IReadOnlyList<IParameter> Parameters => [];
+
+    public SensorType SensorType { get; }
+
+    public float? Value { get; set; }
+
+    public IEnumerable<SensorValue> Values => [];
+
+    public TimeSpan ValuesTimeWindow { get; set; }
+
+    public void ResetMin() => throw new NotSupportedException();
+
+    public void ResetMax() => throw new NotSupportedException();
+
+    public void ClearValues() => throw new NotSupportedException();
+
+    public void Accept(IVisitor visitor) => throw new NotSupportedException();
+
+    public void Traverse(IVisitor visitor) => throw new NotSupportedException();
+}
+
+/// <summary>A fan's PWM output that counts what was written to it.</summary>
+internal sealed class FakeControl(ISensor sensor) : IControl
+{
+    public int Writes { get; private set; }
+
+    public ControlMode ControlMode { get; private set; } = ControlMode.Default;
+
+    public Identifier Identifier => sensor.Identifier;
+
+    public float MaxSoftwareValue => 100;
+
+    public float MinSoftwareValue => 0;
+
+    public ISensor Sensor => sensor;
+
+    public float SoftwareValue { get; private set; }
+
+    public void SetDefault()
+    {
+        ControlMode = ControlMode.Default;
+        Writes++;
+    }
+
+    public void SetSoftware(float value)
+    {
+        ControlMode = ControlMode.Software;
+        SoftwareValue = value;
+        Writes++;
+    }
+}

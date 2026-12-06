@@ -167,18 +167,82 @@ public sealed class FanControlAppPersisterTests
                 """, TestContext.Current.CancellationToken);
 
             var persister = new FanControlAppPersister(stateFilePath);
-            var controller = new FanController("control-1") { UpdateSpeedHandler = (_, _) => Task.CompletedTask };
+            var controller = new FanController("lhm:control-1") { UpdateSpeedHandler = (_, _) => Task.CompletedTask };
 
             var rehydrated = await persister.RehydrateAsync(
-                [new FanDevice("fan-1") { Name = "Chassis Fan #1" }],
+                [new FanDevice("lhm:fan-1") { Name = "Chassis Fan #1" }],
                 [controller],
-                [new TemperatureSensor("sensor-cpu")],
+                [new TemperatureSensor("lhm:sensor-cpu")],
                 TestContext.Current.CancellationToken);
 
             var migrated = Assert.Single(rehydrated.FanCurves);
             Assert.Equal("Chassis Fan #1", migrated.Name);
-            Assert.Equal("fan-1", Assert.Single(migrated.Fans).Id);
-            Assert.Equal("sensor-cpu", migrated.Sensor.Id);
+            Assert.Equal("lhm:fan-1", Assert.Single(migrated.Fans).Id);
+            Assert.Equal("lhm:sensor-cpu", migrated.Sensor.Id);
+        }
+        finally
+        {
+            DeleteTempStateFile(stateFilePath);
+        }
+    }
+
+    [Fact]
+    public async Task RehydrateAsync_BindsAVersionOneFileToTheSameLibreHardwareMonitorDevices()
+    {
+        var stateFilePath = GetTempStateFilePath();
+
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(stateFilePath)!);
+            await File.WriteAllTextAsync(stateFilePath, """
+                {
+                  "curves": [
+                    { "id": "6f0c3a52-58b6-4f7e-9a51-1d6c0f6a2c01", "name": "CPU", "sensorId": "/intelcpu/0/temperature/0",
+                      "fanIds": [ "/lpc/nct6798d/0/fan/1" ], "temperatureHysteresisC": 1, "probeIntervalMs": 2000,
+                      "points": [ { "temperatureC": 30, "percentage": 25 }, { "temperatureC": 70, "percentage": 90 } ] }
+                  ],
+                  "fanControllerMappings": [ { "fanId": "/lpc/nct6798d/0/fan/1", "controllerId": "/lpc/nct6798d/0/control/2" } ]
+                }
+                """, TestContext.Current.CancellationToken);
+
+            var persister = new FanControlAppPersister(stateFilePath);
+            var pairedController = new FanController("lhm:/lpc/nct6798d/0/control/1");
+            var mappedController = new FanController("lhm:/lpc/nct6798d/0/control/2");
+
+            var rehydrated = await persister.RehydrateAsync(
+                [new FanDevice("lhm:/lpc/nct6798d/0/fan/1") { FanController = pairedController }],
+                [pairedController, mappedController],
+                [new TemperatureSensor("lhm:/intelcpu/0/temperature/0")],
+                TestContext.Current.CancellationToken);
+
+            var curve = Assert.Single(rehydrated.FanCurves);
+            Assert.Equal("lhm:/intelcpu/0/temperature/0", curve.Sensor.Id);
+            Assert.Equal("lhm:/lpc/nct6798d/0/fan/1", Assert.Single(curve.Fans).Id);
+            Assert.Same(mappedController, Assert.Single(rehydrated.Fans).FanController);
+        }
+        finally
+        {
+            DeleteTempStateFile(stateFilePath);
+        }
+    }
+
+    [Fact]
+    public async Task PersistAsync_WritesSchemaVersionTwoWhichIsReadBackUnchanged()
+    {
+        var stateFilePath = GetTempStateFilePath();
+
+        try
+        {
+            var persister = new FanControlAppPersister(stateFilePath);
+            var fan = new FanDevice("sim:fan") { FanController = new FanController("sim:fan") };
+            var sensor = new TemperatureSensor("sim:temperature");
+            var curve = new FanCurve("Case", sensor, [fan], [(30f, 25)]);
+
+            await persister.PersistAsync([fan], [sensor], [curve], TestContext.Current.CancellationToken);
+            var rehydrated = await persister.RehydrateAsync([fan], [fan.FanController!], [sensor], TestContext.Current.CancellationToken);
+
+            Assert.Contains("\"schemaVersion\": 2", await File.ReadAllTextAsync(stateFilePath, TestContext.Current.CancellationToken));
+            Assert.Equal("sim:fan", Assert.Single(Assert.Single(rehydrated.FanCurves).Fans).Id);
         }
         finally
         {

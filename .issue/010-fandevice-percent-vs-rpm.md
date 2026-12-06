@@ -1,6 +1,7 @@
 # 010 — `FanDevice.UpdateSpeed` compares a percentage with RPM
 
-- **Status:** Open (code unchanged)
+- **Status:** Closed — fixed by Phase 1 of [the backend plan](PLAN-hardware-backends.md): the percent-vs-RPM comparison is gone;
+  `MinimumSpeed`/`MaximumSpeed` are documented as percent.
 - **Area:** Core — `src/FanControl.Core/Models/FanDevice.cs:92-107`
 - **Kind:** Bug (dead logic)
 - **Priority:** Low

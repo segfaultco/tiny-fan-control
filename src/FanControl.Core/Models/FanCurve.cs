@@ -67,9 +67,16 @@ public sealed class FanCurve : IEquatable<FanCurve>
     public int ProbeIntervalMs { get; }
 
     /// <summary>
-    /// Gets the last percentage value successfully applied to every fan.
+    /// Gets the last percentage value successfully applied to every fan, or <see langword="null"/> while the fans
+    /// are under firmware control.
     /// </summary>
     public float? LastAppliedPercentage { get; private set; }
+
+    /// <summary>
+    /// Gets a value indicating whether <see cref="ProbeIntervalMs"/> has passed since the last probe, so the next
+    /// <see cref="ApplyAsync"/> reads the sensor.
+    /// </summary>
+    public bool IsProbeDue => ProbeSchedule.IsDue(LastProbeTimestamp, Stopwatch.GetTimestamp(), ProbeIntervalMs);
 
     /// <summary>
     /// Gets or sets the previous temperature used for hysteresis comparisons.
@@ -218,7 +225,9 @@ public sealed class FanCurve : IEquatable<FanCurve>
 
         var currentTemperature = Sensor.CurrentTemperature.Value;
 
-        if (MathF.Abs(currentTemperature - PreviousTemperature) < TemperatureHysteresisC)
+        // Hysteresis only holds a speed the curve has set; released fans take the first reading.
+        if (LastAppliedPercentage is not null
+            && MathF.Abs(currentTemperature - PreviousTemperature) < TemperatureHysteresisC)
         {
             return;
         }
@@ -232,27 +241,24 @@ public sealed class FanCurve : IEquatable<FanCurve>
             return;
         }
 
-        List<Exception>? failures = null;
-        foreach (var fan in Fans)
-        {
-            try
-            {
-                await fan.UpdateSpeed(desiredPercentage, cancellationToken).ConfigureAwait(false);
-            }
-            catch (Exception exception) when (exception is not OperationCanceledException)
-            {
-                (failures ??= []).Add(exception);
-            }
-        }
-
-        if (failures is [var single])
-            ExceptionDispatchInfo.Throw(single);
-
-        if (failures is not null)
-            throw new AggregateException($"{failures.Count} fans of curve '{Name}' rejected the update.", failures);
+        await UpdateFansAsync(desiredPercentage, cancellationToken).ConfigureAwait(false);
 
         PreviousTemperature = currentTemperature;
         LastAppliedPercentage = desiredPercentage;
+    }
+
+    /// <summary>
+    /// Hands every fan back to its firmware's automatic control. The next <see cref="ApplyAsync"/> takes them over
+    /// again.
+    /// </summary>
+    /// <param name="cancellationToken">A token used to cancel the release.</param>
+    /// <returns>A task that completes when every fan is released.</returns>
+    /// <exception cref="AggregateException">Thrown when more than one fan could not be released.</exception>
+    /// <remarks>A fan that can't be released does not stop the others from being released.</remarks>
+    public async Task ReleaseAsync(CancellationToken cancellationToken = default)
+    {
+        LastAppliedPercentage = null;
+        await ForEachFanAsync(fan => fan.ReleaseAsync(cancellationToken), "could not be released").ConfigureAwait(false);
     }
 
     public bool Equals(FanCurve? other) => other is not null && Id == other.Id;
@@ -266,6 +272,33 @@ public sealed class FanCurve : IEquatable<FanCurve>
     {
         var name = string.IsNullOrWhiteSpace(fan.Name) ? fan.Id : fan.Name.Trim();
         return name.Length <= MaxNameLength ? name : name[..MaxNameLength];
+    }
+
+    // Its own method so the lambda's closure is allocated only on ticks that write, not on every ApplyAsync.
+    private Task UpdateFansAsync(float percentage, CancellationToken cancellationToken) =>
+        ForEachFanAsync(fan => fan.UpdateSpeed(percentage, cancellationToken), "rejected the update");
+
+    /// <summary>Runs <paramref name="action"/> on every fan, then rethrows what failed: one exception as is, several aggregated.</summary>
+    private async Task ForEachFanAsync(Func<FanDevice, Task> action, string failureVerb)
+    {
+        List<Exception>? failures = null;
+        foreach (var fan in Fans)
+        {
+            try
+            {
+                await action(fan).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                (failures ??= []).Add(exception);
+            }
+        }
+
+        if (failures is [var single])
+            ExceptionDispatchInfo.Throw(single);
+
+        if (failures is not null)
+            throw new AggregateException($"{failures.Count} fans of curve '{Name}' {failureVerb}.", failures);
     }
 
     private static IReadOnlyList<(float TemperatureC, int Percentage)> NormalizePoints(

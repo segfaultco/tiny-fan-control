@@ -20,12 +20,12 @@ internal sealed class UncleanExitScenario : IScenario
 
         try
         {
-            var app = AppFactory.Create(statePath, new SimulatedProvider(includeTemperatureSensor: true));
+            var app = AppFactory.Create(statePath, SimulatedHardware.Create(includeTemperatureSensor: true));
             await app.InitAsync();
-            await app.SaveFanCurveAsync(new FanCurveDefinition(null, "Bench", SimulatedProvider.SensorId, [SimulatedProvider.FanId], [(30f, 20), (90f, 100)]));
+            await app.SaveFanCurveAsync(new FanCurveDefinition(null, "Bench", SimulatedHardware.SensorId, [SimulatedHardware.FanId], [(30f, 20), (90f, 100)]));
 
             // No StopAsync: the process "ends" here.
-            var restarted = AppFactory.Create(statePath, new SimulatedProvider(includeTemperatureSensor: true));
+            var restarted = AppFactory.Create(statePath, SimulatedHardware.Create(includeTemperatureSensor: true));
             await restarted.InitAsync();
 
             var kept = restarted.FanCurves.Count;

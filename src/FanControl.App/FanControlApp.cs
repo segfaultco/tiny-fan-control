@@ -1,30 +1,32 @@
-using FanControl.Core.Abstractions;
+using FanControl.Core.Hardware;
 using FanControl.Core.Models;
 using FanControl.App.Abstractions;
+using FanControl.App.Hardware;
 using FanControl.App.Persistence;
 using FanControl.App.UseCases;
 
 namespace FanControl.App;
 
 public sealed class FanControlApp(
-    IHardwareProviderFacade facade,
+    HardwareRuntime hardware,
     IFanControlPersister persister,
-    EnumerateHardwareUseCase enumerateHardwareUseCase,
-    ConfigureHardwareUseCase configureHardwareUseCase,
     AttachFanControllerUseCase attachFanControllerUseCase,
     SaveFanCurveUseCase saveFanCurveUseCase) : IFanControlApp
 {
-    private IHardwareProviderFacade Facade { get; } = facade ?? throw new ArgumentNullException(nameof(facade));
+    private HardwareRuntime Hardware { get; } = hardware ?? throw new ArgumentNullException(nameof(hardware));
     private IFanControlPersister Persister { get; } = persister ?? throw new ArgumentNullException(nameof(persister));
-    private EnumerateHardwareUseCase EnumerateHardwareUseCase { get; } = enumerateHardwareUseCase ?? throw new ArgumentNullException(nameof(enumerateHardwareUseCase));
-    private ConfigureHardwareUseCase ConfigureHardwareUseCase { get; } = configureHardwareUseCase ?? throw new ArgumentNullException(nameof(configureHardwareUseCase));
     private AttachFanControllerUseCase AttachFanControllerUseCase { get; } = attachFanControllerUseCase ?? throw new ArgumentNullException(nameof(attachFanControllerUseCase));
     private SaveFanCurveUseCase SaveFanCurveUseCase { get; } = saveFanCurveUseCase ?? throw new ArgumentNullException(nameof(saveFanCurveUseCase));
 
+    // An array, and buffers refilled by every tick (only the tick loop ticks), so that a tick allocates nothing here.
+    private FanCurve[] fanCurves = [];
+    private readonly List<FanCurve> dueCurves = [];
+    private readonly HashSet<string> dueSensorIds = new(StringComparer.OrdinalIgnoreCase);
+
     public IReadOnlyCollection<FanDevice> Fans { get; private set; } = Array.Empty<FanDevice>();
-    public IReadOnlyCollection<FanController> FanControllers { get; private set; } = Array.Empty<FanController>();
-    public IReadOnlyCollection<TemperatureSensor> TemperatureSensors { get; private set; } = Array.Empty<TemperatureSensor>();
-    public IReadOnlyCollection<FanCurve> FanCurves { get; private set; } = Array.Empty<FanCurve>();
+    public IReadOnlyCollection<FanController> FanControllers => Hardware.FanControllers;
+    public IReadOnlyCollection<TemperatureSensor> TemperatureSensors => Hardware.TemperatureSensors;
+    public IReadOnlyCollection<FanCurve> FanCurves => fanCurves;
 
     public FanControlReadiness Readiness { get; private set; } = FanControlReadiness.NotInitialized;
 
@@ -44,7 +46,7 @@ public sealed class FanControlApp(
             TemperatureSensors,
             FanCurves), cancellationToken).ConfigureAwait(false);
 
-        FanCurves = output.FanCurves;
+        fanCurves = [.. output.FanCurves];
         await PersistChangesAsync(cancellationToken).ConfigureAwait(false);
         return output.FanCurve;
     }
@@ -82,7 +84,7 @@ public sealed class FanControlApp(
 
         cancellationToken.ThrowIfCancellationRequested();
 
-        FanCurves = FanCurves
+        fanCurves = fanCurves
             .Where(curve => curve.Id != curveId)
             .ToArray();
 
@@ -101,22 +103,15 @@ public sealed class FanControlApp(
 
         try
         {
-            var enumerateResult = await EnumerateHardwareUseCase.ExecuteAsync(new EnumerateHardwareInput(), cancellationToken).ConfigureAwait(false);
+            await Hardware.OpenAsync(cancellationToken).ConfigureAwait(false);
             var (rehydratedFans, rehydratedFanCurves) = await Persister.RehydrateAsync(
-                enumerateResult.Fans,
-                enumerateResult.FanControllers,
-                enumerateResult.TemperatureSensors,
+                Hardware.Fans,
+                Hardware.FanControllers,
+                Hardware.TemperatureSensors,
                 cancellationToken).ConfigureAwait(false);
 
-            FanControllers = enumerateResult.FanControllers;
-            TemperatureSensors = enumerateResult.TemperatureSensors;
-
-            var configureResult = await ConfigureHardwareUseCase.ExecuteAsync(
-                new ConfigureHardwareInput(rehydratedFans, enumerateResult.FanControllers),
-                cancellationToken).ConfigureAwait(false);
-
-            Fans = configureResult.Fans;
-            FanCurves = rehydratedFanCurves;
+            Fans = rehydratedFans;
+            fanCurves = [.. rehydratedFanCurves];
             Readiness = FanControlReadiness.Ready;
         }
         catch
@@ -130,44 +125,106 @@ public sealed class FanControlApp(
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        // Refresh values for already-enumerated devices only. Do not re-enumerate.
-        var refreshTasks = new List<Task>();
+        await Hardware.UpdateAsync(ReadScope.All, cancellationToken).ConfigureAwait(false);
 
         foreach (var fan in Fans)
         {
-            refreshTasks.Add(fan.Refresh(cancellationToken));
+            await fan.Refresh(cancellationToken).ConfigureAwait(false);
         }
 
         foreach (var sensor in TemperatureSensors)
         {
-            refreshTasks.Add(sensor.Refresh(cancellationToken));
+            await sensor.Refresh(cancellationToken).ConfigureAwait(false);
         }
 
-        foreach (var curve in FanCurves)
-        {
-            refreshTasks.Add(curve.ApplyAsync(cancellationToken));
-        }
-
-        await Task.WhenAll(refreshTasks).ConfigureAwait(false);
+        CollectDueCurves();
+        await ApplyDueCurvesAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public async Task ApplyCurvesAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        foreach (var curve in FanCurves)
-        {
-            await curve.ApplyAsync(cancellationToken).ConfigureAwait(false);
-        }
+        CollectDueCurves();
+        if (dueCurves.Count == 0)
+            return;
+
+        await Hardware.UpdateAsync(ReadScope.Only(dueSensorIds), cancellationToken).ConfigureAwait(false);
+        await ApplyDueCurvesAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>Hands every fan back to its firmware, then saves. An app that never became ready has nothing to save.</summary>
     public async Task StopAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        await Persister.PersistAsync(Fans, TemperatureSensors, FanCurves, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await Hardware.ReleaseAllAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (Readiness is FanControlReadiness.Ready)
+            {
+                await Persister.PersistAsync(Fans, TemperatureSensors, FanCurves, cancellationToken).ConfigureAwait(false);
+            }
 
-        Readiness = FanControlReadiness.Stopped;
+            Readiness = FanControlReadiness.Stopped;
+        }
+    }
+
+    /// <summary>
+    /// Takes the curves due to probe now, once, so the curves a tick reads hardware for are the curves it applies.
+    /// </summary>
+    private void CollectDueCurves()
+    {
+        dueCurves.Clear();
+        dueSensorIds.Clear();
+        foreach (var curve in fanCurves)
+        {
+            if (curve.IsProbeDue)
+            {
+                dueCurves.Add(curve);
+                dueSensorIds.Add(curve.Sensor.Id);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Applies each due curve on its own. A curve that fails, e.g. because its sensor stopped giving readings, hands
+    /// its fans back to their firmware until it works again, and the other curves still run.
+    /// </summary>
+    /// <exception cref="FanCurvesFailedException">Thrown after every curve ran, when any of them failed.</exception>
+    private async Task ApplyDueCurvesAsync(CancellationToken cancellationToken)
+    {
+        List<Exception>? failures = null;
+        foreach (var curve in dueCurves)
+        {
+            try
+            {
+                await curve.ApplyAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                (failures ??= []).Add(exception);
+                await ReleaseAsync(curve, failures, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        if (failures is not null)
+            throw new FanCurvesFailedException(failures);
+    }
+
+    private static async Task ReleaseAsync(FanCurve curve, List<Exception> failures, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await curve.ReleaseAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            failures.Add(exception);
+        }
     }
 
     /// <summary>
@@ -192,21 +249,10 @@ public sealed class FanControlApp(
         }
     }
 
-    public void Dispose()
-    {
-        if (Facade is IDisposable disposable)
-        {
-            disposable.Dispose();
-        }
-    }
+    public void Dispose() => Hardware.Dispose();
 
     public ValueTask DisposeAsync()
     {
-        if (Facade is IAsyncDisposable asyncDisposable)
-        {
-            return asyncDisposable.DisposeAsync();
-        }
-
         Dispose();
         return ValueTask.CompletedTask;
     }
