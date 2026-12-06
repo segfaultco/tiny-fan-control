@@ -37,14 +37,25 @@
                     Style="{StaticResource CaptionTextBlockStyle}"
                     Text="{x:Bind Fan.LocationText, Mode=OneWay}"
                     TextTrimming="CharacterEllipsis"/>
+                <TextBlock
+                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Text="{x:Bind Fan.ControlText, Mode=OneWay}"
+                    TextTrimming="CharacterEllipsis"/>
             </StackPanel>
-            <StackPanel Grid.Column="2">
-                <TextBlock Style="{StaticResource StatValueStyle}" Text="{x:Bind Fan.RpmText, Mode=OneWay}"/>
-                <TextBlock Style="{StaticResource StatLabelStyle}" Text="Speed"/>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="24">
+                <StackPanel Visibility="{x:Bind Fan.IsControllable, Mode=OneWay}">
+                    <TextBlock Style="{StaticResource StatValueStyle}" Text="{x:Bind Fan.OutputText, Mode=OneWay}"/>
+                    <TextBlock Style="{StaticResource StatLabelStyle}" Text="Output"/>
+                </StackPanel>
+                <StackPanel>
+                    <TextBlock Style="{StaticResource StatValueStyle}" Text="{x:Bind Fan.RpmText, Mode=OneWay}"/>
+                    <TextBlock Style="{StaticResource StatLabelStyle}" Text="Speed"/>
+                </StackPanel>
             </StackPanel>
         </Grid>
 
-        <!-- A fan only changes speed through a curve, so the way forward is to give it one. -->
+        <!-- A fan with no curve runs on its firmware (Auto); giving it a curve is how Fan Control takes over. -->
         <Border
             Grid.Row="1"
             Padding="16"
@@ -55,10 +66,10 @@
             Visibility="{x:Bind Fan.IsControllable, Mode=OneWay}">
             <StackPanel Spacing="12">
                 <StackPanel Spacing="4">
-                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Not following a curve"/>
+                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Its firmware sets its speed"/>
                     <TextBlock
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        Text="Fan Control isn't changing this fan's speed. It keeps the last speed it was set to."
+                        Text="This fan isn't on a curve, so it's on Auto. Give it a curve and Fan Control sets its speed instead."
                         TextWrapping="Wrap"/>
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Spacing="8">

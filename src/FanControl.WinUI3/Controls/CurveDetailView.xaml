@@ -16,6 +16,7 @@
         <Style x:Key="CompactNumberBoxStyle" TargetType="NumberBox">
             <Setter Property="SpinButtonPlacementMode" Value="Compact"/>
         </Style>
+        <controls:ErrorVisibilityConverter x:Key="ErrorVisibilityConverter"/>
     </UserControl.Resources>
 
     <Grid x:Name="Root" Padding="20,16,20,16" RowSpacing="12">
@@ -229,8 +230,8 @@
                 <ItemsRepeater.ItemTemplate>
                     <DataTemplate x:DataType="vm:FanViewModel">
                         <Grid
-                            Height="36"
-                            Padding="10,0,2,0"
+                            MinHeight="36"
+                            Padding="10,4,2,4"
                             AutomationProperties.Name="{x:Bind Name, Mode=OneWay}"
                             Background="{ThemeResource ControlFillColorSecondaryBrush}"
                             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
@@ -244,33 +245,70 @@
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
+                            <!-- A fan left to its firmware is listed here but not driven by this curve, so its name reads quieter. -->
+                            <!-- A fan left to its firmware is listed here but not driven by this curve, so its name reads quieter. -->
+                            <VisualStateManager.VisualStateGroups>
+                                <VisualStateGroup>
+                                    <VisualState x:Name="FirmwareControlled">
+                                        <VisualState.StateTriggers>
+                                            <StateTrigger IsActive="{Binding IsAuto}"/>
+                                        </VisualState.StateTriggers>
+                                        <VisualState.Setters>
+                                            <Setter Target="ShortNameText.Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                </VisualStateGroup>
+                            </VisualStateManager.VisualStateGroups>
                             <controls:DeviceIcon
                                 VerticalAlignment="Center"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 Kind="{x:Bind Icon, Mode=OneWay}"
                                 SpinRpm="{x:Bind Rpm, Mode=OneWay}"/>
-                            <TextBlock
-                                Grid.Column="1"
-                                VerticalAlignment="Center"
-                                Text="{x:Bind PlacedName, Mode=OneWay}"
-                                TextTrimming="CharacterEllipsis"/>
-                            <TextBlock
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock
+                                        x:Name="ShortNameText"
+                                        Text="{x:Bind PlacedName, Mode=OneWay}"
+                                        TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock
+                                        Grid.Column="1"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Style="{StaticResource CaptionTextBlockStyle}"
+                                        Text="{x:Bind RpmText, Mode=OneWay}"/>
+                                </Grid>
+                                <TextBlock
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Style="{StaticResource CaptionTextBlockStyle}"
+                                    Text="{x:Bind OutputText, Mode=OneWay}"
+                                    TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                            <FontIcon
                                 Grid.Column="2"
                                 VerticalAlignment="Center"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Style="{StaticResource CaptionTextBlockStyle}"
-                                Text="{x:Bind RpmText, Mode=OneWay}"/>
+                                AutomationProperties.Name="Mode change failed"
+                                FontSize="12"
+                                Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                Glyph="&#xE7BA;"
+                                ToolTipService.ToolTip="{x:Bind ModeError, Mode=OneWay}"
+                                Visibility="{x:Bind ModeError, Mode=OneWay, Converter={StaticResource ErrorVisibilityConverter}}"/>
                             <Button
                                 Grid.Column="3"
-                                Width="30"
-                                Height="30"
+                                Width="28"
+                                Height="28"
                                 Padding="0"
-                                AutomationProperties.Name="Remove from this curve"
+                                VerticalAlignment="Center"
+                                AutomationProperties.Name="More options for this fan"
                                 Background="Transparent"
                                 BorderThickness="0"
-                                Click="OnRemoveFanClicked"
-                                ToolTipService.ToolTip="Remove from this curve">
-                                <FontIcon FontSize="10" Glyph="&#xE711;"/>
+                                ToolTipService.ToolTip="More options">
+                                <FontIcon FontSize="10" Glyph="&#xE712;"/>
+                                <Button.Flyout>
+                                    <MenuFlyout Opening="OnFanOptionsOpening" Placement="BottomEdgeAlignedRight"/>
+                                </Button.Flyout>
                             </Button>
                         </Grid>
                     </DataTemplate>
