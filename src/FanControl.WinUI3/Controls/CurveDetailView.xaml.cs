@@ -90,7 +90,7 @@ public sealed partial class CurveDetailView : UserControl
         foreach (var fan in available)
         {
             var from = fan.CurveId is { } curveId && owner?.FindCurve(curveId) is { } other ? $"  ·  now on {other.Name}" : "";
-            var item = new MenuFlyoutItem { Text = $"{fan.ShortName}  ·  {fan.HardwareName}{from}" };
+            var item = new MenuFlyoutItem { Text = $"{fan.ShortName}  ·  {fan.LocationText}{from}" };
             ToolTipService.SetToolTip(item, fan.Name);
             item.Click += (_, _) => curve.AddFan(fan);
             AddFanMenu.Items.Add(item);

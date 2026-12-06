@@ -24,15 +24,88 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly DispatcherQueue _dispatcher;
 
     /// <remarks>Must be created on the UI thread.</remarks>
-    public MainViewModel(FanControlService service)
+    public MainViewModel(FanControlService service, MachineProfileStore profiles)
     {
         Service = service;
+        _profiles = profiles;
+        Profile = profiles.Load();
         _dispatcher = DispatcherQueue.GetForCurrentThread();
         service.Changed += () => _dispatcher.TryEnqueue(Sync);
         Sync();
     }
 
+    private readonly MachineProfileStore _profiles;
+
     public FanControlService Service { get; }
+
+    /// <summary>The machine and fan places from the setup, or null before the setup first finishes or is skipped.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MachineKind), nameof(MachineName))]
+    public partial MachineProfile? Profile { get; private set; }
+
+    /// <summary>The machine setup while it is open, otherwise null.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSetupOpen))]
+    public partial SetupViewModel? Setup { get; private set; }
+
+    public bool IsSetupOpen => Setup is not null;
+
+    public MachineKind MachineKind => Profile?.Kind ?? MachineKind.Workstation;
+
+    public string MachineName => Machines.Name(MachineKind);
+
+    /// <summary>Placed fans for the sidebar's little model, with their live speeds.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<Controls.ModelFan> MachineFans { get; private set; } = [];
+
+    /// <summary>The sidebar's line under the machine name, e.g. "4 of 6 fans placed".</summary>
+    [ObservableProperty]
+    public partial string MachineSummary { get; private set; } = "";
+
+    /// <summary>Opens the machine setup, starting from the saved profile when there is one.</summary>
+    public void OpenSetup()
+    {
+        if (Setup is null) Setup = new SetupViewModel(this, Profile, Profile?.Kind ?? GuessMachineKind());
+    }
+
+    /// <summary>Closes the setup, saving it as the machine profile when <paramref name="save"/> is set.</summary>
+    /// <exception cref="System.IO.IOException">The profile couldn't be written; the setup stays open.</exception>
+    public void CloseSetup(bool save)
+    {
+        if (Setup is not { } setup) return;
+
+        if (save)
+        {
+            var profile = setup.ToProfile();
+            _profiles.Save(profile);
+            Profile = profile;
+        }
+
+        Setup = null;
+        Sync();
+    }
+
+    /// <summary>Debug snapshots only: opens the setup on <paramref name="kind"/>, as on a first run when asked.</summary>
+    internal void DebugOpenSetup(bool firstRun, MachineKind kind)
+    {
+        var profile = firstRun ? null : Profile is { } saved ? saved with { Kind = kind } : null;
+        Setup = new SetupViewModel(this, profile, kind);
+    }
+
+    /// <summary>A battery means a laptop is the likelier answer; the user can always change it.</summary>
+    private static MachineKind GuessMachineKind()
+    {
+        try
+        {
+            return Windows.System.Power.PowerManager.BatteryStatus == Windows.System.Power.BatteryStatus.NotPresent
+                ? MachineKind.Workstation
+                : MachineKind.Laptop;
+        }
+        catch (Exception)
+        {
+            return MachineKind.Workstation;
+        }
+    }
 
     public ObservableCollection<CurveViewModel> Curves { get; } = [];
 
@@ -212,6 +285,35 @@ public sealed partial class MainViewModel : ObservableObject
             1 => "1 fan isn't following a curve",
             var count => $"{count} fans aren't following a curve",
         };
+
+        SyncMachine();
+        Setup?.RefreshLive();
+    }
+
+    /// <summary>The sidebar's little model and its summary: placed fans only, turning at their live speeds.</summary>
+    private void SyncMachine()
+    {
+        if (Profile is not { } profile)
+        {
+            MachineFans = [];
+            MachineSummary = "Not set up yet";
+            return;
+        }
+
+        var slots = new Dictionary<FanPosition, int>();
+        var placed = new List<Controls.ModelFan>();
+        foreach (var fan in Fans)
+        {
+            var position = profile.PositionOf(fan.Id);
+            if (position == FanPosition.None) continue;
+
+            var slot = slots.GetValueOrDefault(position);
+            slots[position] = slot + 1;
+            placed.Add(new Controls.ModelFan(fan.Id, position, slot, fan.Rpm, false));
+        }
+
+        MachineFans = placed;
+        MachineSummary = Fans.Count == 0 && !IsConnected ? "Waiting for the service" : Machines.PlacedSummary(placed.Count, Fans.Count);
     }
 
     [RelayCommand]

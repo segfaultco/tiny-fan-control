@@ -51,14 +51,27 @@
             </InfoBar.ActionButton>
         </InfoBar>
 
-        <Grid Grid.Row="2" Padding="8,0,8,8" ColumnSpacing="8">
+        <!-- Machine setup: first run, or reopened from the sidebar. Takes the place of the workspace below. -->
+        <ContentControl
+            x:Name="SetupHost"
+            Grid.Row="2"
+            HorizontalContentAlignment="Stretch"
+            VerticalContentAlignment="Stretch"
+            IsTabStop="False"
+            Visibility="Collapsed"/>
+
+        <Grid x:Name="Workspace" Grid.Row="2" Padding="8,0,8,8" ColumnSpacing="8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="280"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
-            <!-- Curves first; fans that no curve drives sit apart, below. -->
+            <!-- Curves first; fans that no curve drives sit apart, below; the machine at the foot. -->
             <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
                 <ScrollViewer HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto">
                     <StackPanel Padding="0,0,0,8" Spacing="4">
                         <Grid Padding="12,4,4,0">
@@ -233,7 +246,7 @@
                                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                 Style="{StaticResource CaptionTextBlockStyle}"
                                                 TextTrimming="CharacterEllipsis">
-                                                <Run Text="{x:Bind HardwareName, Mode=OneWay}"/>
+                                                <Run Text="{x:Bind LocationText, Mode=OneWay}"/>
                                                 <Run Text="·"/>
                                                 <Run Text="{x:Bind StatusText, Mode=OneWay}"/>
                                             </TextBlock>
@@ -258,6 +271,51 @@
                     TextAlignment="Center"
                     TextWrapping="Wrap"
                     Visibility="{x:Bind ViewModel.HasNoFans, Mode=OneWay}"/>
+
+                <!-- The machine from the setup, its placed fans turning; opens the setup again. -->
+                <Border
+                    Grid.Row="1"
+                    Padding="0,8,0,0"
+                    BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                    BorderThickness="0,1,0,0">
+                    <Button
+                        Padding="8,6"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Stretch"
+                        AutomationProperties.Name="{x:Bind ViewModel.MachineName, Mode=OneWay}"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Click="OnMachineClicked"
+                        ToolTipService.ToolTip="Change the machine and where its fans sit">
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <controls:MachineModel
+                                Width="44"
+                                Height="44"
+                                Fans="{x:Bind ViewModel.MachineFans, Mode=OneWay}"
+                                IsCompact="True"
+                                IsHitTestVisible="False"
+                                Kind="{x:Bind ViewModel.MachineKind, Mode=OneWay}"/>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind ViewModel.MachineName, Mode=OneWay}"/>
+                                <TextBlock
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Style="{StaticResource CaptionTextBlockStyle}"
+                                    Text="{x:Bind ViewModel.MachineSummary, Mode=OneWay}"
+                                    TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                            <FontIcon
+                                Grid.Column="2"
+                                FontSize="12"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Glyph="&#xE76C;"/>
+                        </Grid>
+                    </Button>
+                </Border>
             </Grid>
 
             <Border

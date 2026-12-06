@@ -37,6 +37,19 @@ public sealed class DemoDaemonClient : IDaemonClient
         ("demo-temp-board", Board, HardwareKindDto.Motherboard, "Temperature #1", 36f),
     ];
 
+    /// <summary>The demo machine as if the setup had run: a tower with every fan placed.</summary>
+    public static MachineProfile Machine { get; } = new(
+        MachineKind.Workstation,
+        new Dictionary<string, FanPosition>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["demo-fan-1"] = FanPosition.CpuCooler,
+            ["demo-fan-2"] = FanPosition.Front,
+            ["demo-fan-3"] = FanPosition.Front,
+            ["demo-fan-4"] = FanPosition.Rear,
+            ["demo-fan-5"] = FanPosition.Top,
+            ["demo-fan-gpu"] = FanPosition.GraphicsCard,
+        });
+
     private readonly object _gate = new();
 
     // Insertion order is list order, as in the service.

@@ -125,7 +125,7 @@
                                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                         Style="{StaticResource CaptionTextBlockStyle}"
                                         TextTrimming="CharacterEllipsis">
-                                        <Run Text="{x:Bind HardwareName, Mode=OneWay}"/>
+                                        <Run Text="{x:Bind LocationText, Mode=OneWay}"/>
                                         <Run Text="·"/>
                                         <Run Text="{x:Bind StatusText, Mode=OneWay}"/>
                                     </TextBlock>

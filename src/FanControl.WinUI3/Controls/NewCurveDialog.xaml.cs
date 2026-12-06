@@ -111,7 +111,7 @@ public sealed partial class NewCurveDialog : ContentDialog
         StepHelp.Text = help;
 
         Rectangle[] fills = [StepFill1, StepFill2, StepFill3];
-        for (var i = 0; i < fills.Length; i++) FillStep(fills[i], i <= step, animate: i <= Math.Max(step, previous) && i > Math.Min(step, previous));
+        for (var i = 0; i < fills.Length; i++) Motion.FillBar(fills[i], i <= step, animate: i <= Math.Max(step, previous) && i > Math.Min(step, previous));
 
         SensorList.Visibility = step == 0 ? Visibility.Visible : Visibility.Collapsed;
         FansStep.Visibility = step == 1 ? Visibility.Visible : Visibility.Collapsed;
@@ -167,27 +167,6 @@ public sealed partial class NewCurveDialog : ContentDialog
             { TemperatureC: null } sensor => $"Drives {fans} from {sensor.ShortName} on {sensor.HardwareName}.",
             var sensor => $"{sensor.ShortName} reads {sensor.TemperatureText} now, so {SelectedPreset.Name} will run {fans} at {Format.Percent(choice?.NowPercentage)}.",
         };
-    }
-
-    /// <summary>Fills or empties one step's bar; when animated, the fill grows from the left or shrinks back.</summary>
-    private static void FillStep(Rectangle fill, bool done, bool animate)
-    {
-        var visual = ElementCompositionPreview.GetElementVisual(fill);
-        var target = done ? 1f : 0f;
-        visual.StopAnimation("Scale.X");
-
-        if (!animate || !Motion.IsEnabled)
-        {
-            visual.Scale = new Vector3(target, 1, 1);
-            return;
-        }
-
-        var compositor = visual.Compositor;
-        var grow = compositor.CreateScalarKeyFrameAnimation();
-        grow.InsertKeyFrame(0, 1 - target);
-        grow.InsertKeyFrame(1, target, Motion.EaseOut(compositor));
-        grow.Duration = TimeSpan.FromMilliseconds(360);
-        visual.StartAnimation("Scale.X", grow);
     }
 
     private void OnSelectionChanged(object sender, SelectionChangedEventArgs e) => UpdatePrimaryButton();

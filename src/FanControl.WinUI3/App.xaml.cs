@@ -42,7 +42,8 @@ public partial class App : Application
     {
         var options = StartupOptions.FromArgs(Environment.GetCommandLineArgs());
         IDaemonClient client = options.Demo ? new DemoDaemonClient() : new PipeDaemonClient();
-        _viewModel = new MainViewModel(new FanControlService(client));
+        var profiles = options.Demo ? MachineProfileStore.InMemory(DemoDaemonClient.Machine) : MachineProfileStore.ForCurrentUser();
+        _viewModel = new MainViewModel(new FanControlService(client), profiles);
 
         AppIcon.StartWatching(UiDispatcher!);
         CreateTrayIcon();

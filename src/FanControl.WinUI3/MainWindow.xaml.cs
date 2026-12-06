@@ -35,7 +35,11 @@ public sealed partial class MainWindow : WindowEx
             viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         };
 
+        // First run: nothing is known about the machine yet, so the setup comes first.
+        if (viewModel.Profile is null) viewModel.OpenSetup();
+
         ShowSelection();
+        ShowSetup();
         DebugSnapshot.TryRun(this);
     }
 
@@ -61,7 +65,31 @@ public sealed partial class MainWindow : WindowEx
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(MainViewModel.SelectedItem)) ShowSelection();
+        if (e.PropertyName == nameof(MainViewModel.Setup)) ShowSetup();
     }
+
+    /// <summary>The setup takes the workspace's place while it is open.</summary>
+    private void ShowSetup()
+    {
+        if (ViewModel.Setup is { } setup)
+        {
+            if (SetupHost.Content is not SetupView { ViewModel: var shown } || !ReferenceEquals(shown, setup))
+            {
+                SetupHost.Content = new SetupView(ViewModel, setup);
+            }
+
+            SetupHost.Visibility = Visibility.Visible;
+            Workspace.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            SetupHost.Content = null;
+            SetupHost.Visibility = Visibility.Collapsed;
+            Workspace.Visibility = Visibility.Visible;
+        }
+    }
+
+    private void OnMachineClicked(object sender, RoutedEventArgs e) => ViewModel.OpenSetup();
 
     /// <summary>One selection spans both lists: picking in one clears the other.</summary>
     private void ShowSelection()

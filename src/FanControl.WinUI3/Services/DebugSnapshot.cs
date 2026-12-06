@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using FanControl.WinUI3.Controls;
+using FanControl.WinUI3.Models;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.Graphics;
 using Windows.Graphics.Imaging;
@@ -30,6 +31,10 @@ namespace FanControl.WinUI3.Services;
 /// <item><c>FANCONTROL_SNAPSHOT_TRAY</c>: 1 to render the tray flyout instead.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_NONE</c>: 1 to clear the selection, as on a first run.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_WIZARD</c>: 1, 2 or 3 to render the new-curve wizard at that step instead.</item>
+/// <item><c>FANCONTROL_SNAPSHOT_SETUP</c>: 1 or 2 to open the machine setup at that step.</item>
+/// <item><c>FANCONTROL_SNAPSHOT_MACHINE</c>: Workstation, Laptop or Handheld, the machine the setup starts on.</item>
+/// <item><c>FANCONTROL_SNAPSHOT_FIRSTRUN</c>: 1, with SETUP, to start as if nothing were saved yet.</item>
+/// <item><c>FANCONTROL_SNAPSHOT_PLACED</c>: with SETUP, how many fans to place before the picture.</item>
 /// </list>
 /// </summary>
 internal static class DebugSnapshot
@@ -86,6 +91,26 @@ internal static class DebugSnapshot
             }
 
             if (Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_NONE") == "1") viewModel.SelectedItem = null;
+
+            if (int.TryParse(Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_SETUP"), out var setupStep) && setupStep is >= 1 and <= 2)
+            {
+                var kind = Machines.ParseKind(Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_MACHINE"));
+                var firstRun = Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_FIRSTRUN") == "1";
+                viewModel.DebugOpenSetup(firstRun, kind);
+                await Task.Delay(300);
+                if (viewModel.Setup is { } setup)
+                {
+                    setup.Step = setupStep - 1;
+                    if (int.TryParse(Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_PLACED"), out var placed))
+                    {
+                        // Place the first fans the way someone working down the list would.
+                        FanPosition[] order = kind == MachineKind.Workstation
+                            ? [FanPosition.CpuCooler, FanPosition.Front, FanPosition.Front, FanPosition.Rear, FanPosition.Top]
+                            : [FanPosition.Left, FanPosition.Right, FanPosition.Center];
+                        for (var i = 0; i < placed && i < order.Length && setup.SelectedFan is not null; i++) setup.PlaceSelected(order[i]);
+                    }
+                }
+            }
 
             if (Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_EDIT") == "1" &&
                 viewModel.SelectedCurve is { Points.Count: > 2 } curve)

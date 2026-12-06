@@ -18,6 +18,27 @@ internal static class Motion
     public static CompositionEasingFunction EaseOut(Compositor compositor) =>
         compositor.CreateCubicBezierEasingFunction(new Vector2(0.16f, 1), new Vector2(0.3f, 1));
 
+    /// <summary>Fills or empties a wizard's step bar; when animated, the fill grows from the left or shrinks back.</summary>
+    public static void FillBar(UIElement fill, bool done, bool animate)
+    {
+        var visual = ElementCompositionPreview.GetElementVisual(fill);
+        var target = done ? 1f : 0f;
+        visual.StopAnimation("Scale.X");
+
+        if (!animate || !IsEnabled)
+        {
+            visual.Scale = new Vector3(target, 1, 1);
+            return;
+        }
+
+        var compositor = visual.Compositor;
+        var grow = compositor.CreateScalarKeyFrameAnimation();
+        grow.InsertKeyFrame(0, 1 - target);
+        grow.InsertKeyFrame(1, target, EaseOut(compositor));
+        grow.Duration = TimeSpan.FromMilliseconds(360);
+        visual.StartAnimation("Scale.X", grow);
+    }
+
     /// <summary>
     /// Makes <paramref name="element"/> rise into place as it becomes visible and fade as it collapses. The
     /// collapse frees its layout space at once; only the picture lingers while it fades.

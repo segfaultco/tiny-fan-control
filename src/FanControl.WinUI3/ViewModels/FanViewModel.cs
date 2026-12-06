@@ -1,3 +1,4 @@
+using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 using FanControl.WinUI3.Models;
 
@@ -31,6 +32,7 @@ public sealed partial class FanViewModel : ObservableObject
 
     /// <summary>The fan's own name without the hardware in front, e.g. "Fan #2".</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PlacedName))]
     public partial string ShortName { get; private set; } = "";
 
     [ObservableProperty]
@@ -60,6 +62,18 @@ public sealed partial class FanViewModel : ObservableObject
     [ObservableProperty]
     public partial string StatusText { get; private set; } = "";
 
+    /// <summary>Where the machine setup put the fan, e.g. "Front 2", or null when it isn't placed.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PlacedName))]
+    public partial string? Placement { get; private set; }
+
+    /// <summary>The name with the fan's place when it has one, e.g. "Fan #2 · Front 1", for chips that have room for one line.</summary>
+    public string PlacedName => Placement is { } placement ? $"{ShortName} · {placement}" : ShortName;
+
+    /// <summary>The line under the fan's name: its place in the machine when known, else the hardware it's on.</summary>
+    [ObservableProperty]
+    public partial string LocationText { get; private set; } = "";
+
     /// <summary>Lists use this as the item's accessible name.</summary>
     public override string ToString() => Name;
 
@@ -86,6 +100,8 @@ public sealed partial class FanViewModel : ObservableObject
         RpmText = Format.Rpm(_info.Rpm);
         Rpm = System.Math.Round(_info.Rpm ?? 0);
         StatusText = FormatStatus();
+        Placement = _owner.Profile?.PlacementOf(Id, _owner.Fans.Select(fan => fan.Id));
+        LocationText = Placement ?? HardwareName;
     }
 
     private string FormatStatus()

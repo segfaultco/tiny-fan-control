@@ -252,7 +252,7 @@
                             <TextBlock
                                 Grid.Column="1"
                                 VerticalAlignment="Center"
-                                Text="{x:Bind ShortName, Mode=OneWay}"
+                                Text="{x:Bind PlacedName, Mode=OneWay}"
                                 TextTrimming="CharacterEllipsis"/>
                             <TextBlock
                                 Grid.Column="2"
