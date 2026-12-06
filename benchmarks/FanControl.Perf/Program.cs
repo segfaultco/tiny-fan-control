@@ -10,6 +10,7 @@ IScenario[] scenarios =
     new IdleTickScenario(),
     new PersistScenario(),
     new UncleanExitScenario(),
+    new SimTickScenario(),
     new GuiScenario(),
 ];
 
