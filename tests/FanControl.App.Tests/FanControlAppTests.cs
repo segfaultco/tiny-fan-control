@@ -17,13 +17,14 @@ public sealed class FanControlAppTests : IDisposable
     private readonly SimulatedSensor gpu = new("gpu", 40f);
     private readonly SimulatedFan caseFan = new("case");
     private readonly SimulatedFan gpuFan = new("gpu-fan");
+    private readonly SimulatedFan dutyFan = new("duty-fan");
     private readonly SimulatedFan levelFan = new("level-fan") { Control = SimulatedControl.Levels };
     private readonly SimulatedFan firmwareFan = new("firmware-fan") { Control = SimulatedControl.FirmwareCurve };
     private readonly SimulatedFan boostFan = new("boost-fan") { Control = SimulatedControl.Boost };
     private readonly SimulatedFan monitorFan = new("monitor-fan") { Control = SimulatedControl.None };
     private readonly SimulatedBackend machine;
 
-    /// <summary>A machine with one fan of every kind and three thermal profiles. Its duty fan is <see cref="caseFan"/>.</summary>
+    /// <summary>A machine with one fan of every kind and three thermal profiles. It reads the same sensors as <see cref="machine"/>, but its fans are its own.</summary>
     private readonly SimulatedBackend fleet;
 
     public FanControlAppTests()
@@ -31,7 +32,7 @@ public sealed class FanControlAppTests : IDisposable
         machine = new SimulatedBackend([cpu, gpu], [caseFan, gpuFan]);
         fleet = new SimulatedBackend(
             [cpu, gpu],
-            [caseFan, levelFan, firmwareFan, boostFan, monitorFan],
+            [dutyFan, levelFan, firmwareFan, boostFan, monitorFan],
             ["Quiet", "Balanced", "Performance"])
         {
             ActiveThermalProfile = "Balanced",
@@ -383,7 +384,7 @@ public sealed class FanControlAppTests : IDisposable
 
         // The curve gives 67.5 %, and each controller runs what its own model makes of that.
         var dutyController = app.FanControllers.OfType<DutyController>().Single();
-        Assert.Equal(dutyController.Snap(duty.Evaluate(temperatureC)), caseFan.Percent);
+        Assert.Equal(dutyController.Snap(duty.Evaluate(temperatureC)), dutyFan.Percent);
 
         // Levels sit at 0, 35, 65 and 100 %, with boundaries halfway between: 67.5 % is past the Low/Medium
         // boundary (50 %) and short of the Medium/High one (82.5 %), so the quantizer picks Medium, index 2.
@@ -442,7 +443,7 @@ public sealed class FanControlAppTests : IDisposable
     /// <summary>Gives the fleet's duty, levels, firmware-curve and boost fans a curve each, all reading the CPU.</summary>
     private static async Task<(FanCurve Duty, FanCurve Levels, FanCurve Firmware, FanCurve Boost)> SaveCurvePerKindAsync(FanControlApp app)
     {
-        var duty = await SaveCurveAsync(app, "sim:cpu", "sim:case");
+        var duty = await SaveCurveAsync(app, "sim:cpu", "sim:duty-fan");
         var levels = await SaveCurveAsync(app, "sim:cpu", "sim:level-fan");
         var firmware = await SaveCurveAsync(app, "sim:cpu", "sim:firmware-fan");
         var boost = await SaveCurveAsync(app, "sim:cpu", "sim:boost-fan");
