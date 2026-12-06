@@ -1,3 +1,4 @@
+using FanControl.Core.Diagnostics;
 using FanControl.Core.Hardware;
 using FanControl.Core.Models;
 using FanControl.App.Abstractions;
@@ -352,6 +353,7 @@ public sealed class FanControlApp(
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
+                FanControlMetrics.CurveFailures.Add(1);
                 (failures ??= []).Add(exception);
                 await ReleaseAsync(plan, failures, cancellationToken).ConfigureAwait(false);
             }

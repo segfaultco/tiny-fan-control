@@ -4,6 +4,7 @@ using Xunit;
 
 namespace FanControl.Hardware.Tests.Lhm;
 
+[Collection<MetricsCollection>]
 public sealed class LhmSessionTests
 {
     private readonly FakeDesktop desktop = new();
@@ -76,6 +77,33 @@ public sealed class LhmSessionTests
         await session.UpdateAsync(ReadScope.Only(new HashSet<string> { "lhm:/intelcpu/0/temperature/2" }), Token);
 
         Assert.Equal(1, desktop.Cpu.Updates);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_RecordsOneUpdatePerChipInScope()
+    {
+        using var session = await desktop.Backend.OpenAsync(Token);
+        using var listener = new HardwareUpdateListener();
+
+        await session.UpdateAsync(ReadScope.Only(new HashSet<string> { "lhm:/intelcpu/0/temperature/0", "lhm:/intelcpu/0/temperature/1" }), Token);
+        Assert.Equal(new Dictionary<string, long> { ["/intelcpu/0"] = 1 }, listener.Updates);
+
+        await session.UpdateAsync(ReadScope.All, Token);
+        Assert.Equal(new Dictionary<string, long> { ["/intelcpu/0"] = 2, ["/lpc/nct6798d/0"] = 1 }, listener.Updates);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_AllocatesNothingWhenNobodyListens()
+    {
+        using var session = await desktop.Backend.OpenAsync(Token);
+        await session.UpdateAsync(ReadScope.All, Token);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var update = session.UpdateAsync(ReadScope.All, Token);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        await update;
+        Assert.Equal(0, allocated);
     }
 
     [Fact]

@@ -1,3 +1,4 @@
+using FanControl.Core.Diagnostics;
 using FanControl.Core.Hardware;
 using FanControl.Core.Models;
 
@@ -89,6 +90,7 @@ internal sealed class SimulatedSession : IHardwareSession
         if (read)
         {
             backend.Reads++;
+            FanControlMetrics.RecordHardwareUpdate(backend.Id);
         }
 
         return ValueTask.CompletedTask;

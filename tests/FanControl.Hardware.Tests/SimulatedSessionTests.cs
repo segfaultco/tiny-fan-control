@@ -5,6 +5,7 @@ using Xunit;
 
 namespace FanControl.Hardware.Tests;
 
+[Collection<MetricsCollection>]
 public sealed class SimulatedSessionTests
 {
     private static readonly FirmwareCurveTable Table = new([20, 30, 40, 50, 60, 70, 80]);
@@ -48,6 +49,17 @@ public sealed class SimulatedSessionTests
         var fan = backend.Fans.Single(candidate => candidate.LocalId == "gpu-fan");
         Assert.Equal(Table, fan.Table);
         Assert.Equal(fan.Table, controller.UploadedTable);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_RecordsOneUpdateOfTheWholeMachine()
+    {
+        using var session = await SimulatedBackend.CreateShowcase().OpenAsync(Token);
+        using var listener = new HardwareUpdateListener();
+
+        await session.UpdateAsync(ReadScope.All, Token);
+
+        Assert.Equal(new Dictionary<string, long> { ["sim"] = 1 }, listener.Updates);
     }
 
     [Fact]

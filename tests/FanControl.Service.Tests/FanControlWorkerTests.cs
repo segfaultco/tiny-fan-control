@@ -1,11 +1,14 @@
+using System.Diagnostics.Metrics;
 using FanControl.App.Abstractions;
 using FanControl.App.Hardware;
+using FanControl.Core.Diagnostics;
 using FanControl.Core.Models;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace FanControl.Service.Tests;
 
+[Collection<MetricsCollection>]
 public sealed class FanControlWorkerTests
 {
     [Fact]
@@ -70,5 +73,26 @@ public sealed class FanControlWorkerTests
         Assert.Equal(1, app.RefreshCallCount);
         Assert.True(app.ApplyCurvesCallCount >= 1);
         Assert.Equal(1, app.StopCallCount);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Worker_RecordsHowLongATickTook(bool curvesFail)
+    {
+        var duration = new TaskCompletionSource<double>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var listener = new MeterListener();
+        listener.SetMeasurementEventCallback<double>((_, milliseconds, _, _) => duration.TrySetResult(milliseconds));
+        listener.EnableMeasurementEvents(FanControlMetrics.TickDuration);
+        var worker = new BackgroundDeamon(
+            new FakeFanControlApp { CurvesFail = curvesFail },
+            new ClientActivity(),
+            NullLogger<BackgroundDeamon>.Instance);
+
+        await worker.StartAsync(CancellationToken.None);
+        var recorded = await duration.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await worker.StopAsync(CancellationToken.None);
+
+        Assert.True(recorded >= 0);
     }
 }

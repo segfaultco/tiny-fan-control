@@ -1,8 +1,10 @@
+using System.Diagnostics.Metrics;
 using FanControl.App.Abstractions;
 using FanControl.App.Hardware;
 using FanControl.App.Persistence;
 using FanControl.App.Tests.Hardware;
 using FanControl.App.UseCases;
+using FanControl.Core.Diagnostics;
 using FanControl.Core.Hardware;
 using FanControl.Core.Models;
 using FanControl.Hardware.Simulation;
@@ -10,6 +12,7 @@ using Xunit;
 
 namespace FanControl.App.Tests;
 
+[Collection<MetricsCollection>]
 public sealed class FanControlAppTests : IDisposable
 {
     private readonly string stateDirectory = Path.Combine(Path.GetTempPath(), "modern-fan-control-tests", Guid.NewGuid().ToString("N"));
@@ -111,6 +114,23 @@ public sealed class FanControlAppTests : IDisposable
 
         Assert.Null(caseFan.Percent);
         Assert.NotNull(gpuFan.Percent);
+    }
+
+    [Fact]
+    public async Task ApplyCurvesAsync_RecordsEachFailingCurve()
+    {
+        cpu.Temperature = null;
+        using var app = await StartAsync();
+        await SaveCurveAsync(app, "sim:cpu", "sim:case");
+        await SaveCurveAsync(app, "sim:gpu", "sim:gpu-fan");
+        var recorded = 0L;
+        using var listener = new MeterListener();
+        listener.SetMeasurementEventCallback<long>((_, count, _, _) => recorded += count);
+        listener.EnableMeasurementEvents(FanControlMetrics.CurveFailures);
+
+        await Assert.ThrowsAsync<FanCurvesFailedException>(() => app.ApplyCurvesAsync(Token));
+
+        Assert.Equal(1, recorded);
     }
 
     [Fact]

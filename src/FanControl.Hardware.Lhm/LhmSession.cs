@@ -1,3 +1,4 @@
+using FanControl.Core.Diagnostics;
 using FanControl.Core.Hardware;
 using FanControl.Core.Models;
 using LibreHardwareMonitor.Hardware;
@@ -81,6 +82,7 @@ internal sealed class LhmSession : IHardwareSession
         foreach (var hardware in dueHardware)
         {
             hardware.Update();
+            FanControlMetrics.RecordHardwareUpdate(hardware.Identifier.ToString());
         }
 
         dueHardware.Clear();
