@@ -4,6 +4,7 @@ using FanControl.App.Persistence;
 using FanControl.App.Tests.Hardware;
 using FanControl.App.UseCases;
 using FanControl.Core.Hardware;
+using FanControl.Core.Models;
 using FanControl.Hardware.Simulation;
 using Xunit;
 
@@ -16,12 +17,29 @@ public sealed class FanControlAppTests : IDisposable
     private readonly SimulatedSensor gpu = new("gpu", 40f);
     private readonly SimulatedFan caseFan = new("case");
     private readonly SimulatedFan gpuFan = new("gpu-fan");
+    private readonly SimulatedFan levelFan = new("level-fan") { Control = SimulatedControl.Levels };
+    private readonly SimulatedFan firmwareFan = new("firmware-fan") { Control = SimulatedControl.FirmwareCurve };
+    private readonly SimulatedFan boostFan = new("boost-fan") { Control = SimulatedControl.Boost };
+    private readonly SimulatedFan monitorFan = new("monitor-fan") { Control = SimulatedControl.None };
     private readonly SimulatedBackend machine;
+
+    /// <summary>A machine with one fan of every kind and three thermal profiles. Its duty fan is <see cref="caseFan"/>.</summary>
+    private readonly SimulatedBackend fleet;
 
     public FanControlAppTests()
     {
         machine = new SimulatedBackend([cpu, gpu], [caseFan, gpuFan]);
+        fleet = new SimulatedBackend(
+            [cpu, gpu],
+            [caseFan, levelFan, firmwareFan, boostFan, monitorFan],
+            ["Quiet", "Balanced", "Performance"])
+        {
+            ActiveThermalProfile = "Balanced",
+        };
     }
+
+    /// <summary>The fleet's fans a curve can drive: every one but the monitor-only fan.</summary>
+    private IEnumerable<SimulatedFan> DrivableFleetFans => fleet.Fans.Where(fan => fan.Control is not SimulatedControl.None);
 
     private string StatePath => Path.Combine(stateDirectory, "fan-control-state.json");
 
@@ -155,15 +173,258 @@ public sealed class FanControlAppTests : IDisposable
         Assert.Equal("{ \"schemaVersion\": 2, \"curves\": [] }", await File.ReadAllTextAsync(StatePath, Token));
     }
 
+    [Fact]
+    public async Task SetFanModeAsync_AutoReleasesTheFanAtOnceAndLaterTicksLeaveItAlone()
+    {
+        using var app = await StartAsync();
+        await SaveCurveAsync(app, "sim:cpu", "sim:case");
+        await app.ApplyCurvesAsync(Token);
+        Assert.NotNull(caseFan.Percent);
+
+        await app.SetFanModeAsync("sim:case", FanMode.Auto, Token);
+
+        Assert.Equal(FanMode.Auto, app.GetFanMode("sim:case"));
+        Assert.True(caseFan.IsAuto);
+        Assert.Null(caseFan.Percent);
+
+        // Past the curve's probe interval, so a curve that still listed the fan would write to it.
+        await Task.Delay(20, Token);
+        await app.ApplyCurvesAsync(Token);
+
+        Assert.True(caseFan.IsAuto);
+        Assert.Null(caseFan.Percent);
+    }
+
+    [Fact]
+    public async Task SetFanModeAsync_CurveAfterAutoDrivesTheFanFromTheNextTick()
+    {
+        using var app = await StartAsync();
+        await SaveCurveAsync(app, "sim:cpu", "sim:case");
+        await app.SetFanModeAsync("sim:case", FanMode.Auto, Token);
+
+        await app.SetFanModeAsync("sim:case", FanMode.Curve, Token);
+
+        Assert.Equal(FanMode.Curve, app.GetFanMode("sim:case"));
+        Assert.True(caseFan.IsAuto);
+
+        await Task.Delay(20, Token);
+        await app.ApplyCurvesAsync(Token);
+
+        Assert.False(caseFan.IsAuto);
+        Assert.NotNull(caseFan.Percent);
+    }
+
+    [Fact]
+    public async Task SetFanModeAsync_ThrowsForAnUnknownFan()
+    {
+        using var app = await StartAsync();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => app.SetFanModeAsync("sim:nope", FanMode.Auto, Token));
+    }
+
+    [Fact]
+    public async Task SetFanModeAsync_ThrowsForAMonitorOnlyFan()
+    {
+        using var app = await StartAsync(fleet);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => app.SetFanModeAsync("sim:monitor-fan", FanMode.Auto, Token));
+    }
+
+    [Fact]
+    public async Task SetFanModeAsync_AutoSurvivesARestart()
+    {
+        using (var app = await StartAsync())
+        {
+            await SaveCurveAsync(app, "sim:cpu", "sim:case");
+            await app.ApplyCurvesAsync(Token);
+            await app.SetFanModeAsync("sim:case", FanMode.Auto, Token);
+        }
+
+        using var restarted = await StartAsync();
+        await restarted.ApplyCurvesAsync(Token);
+
+        Assert.Equal(FanMode.Auto, restarted.GetFanMode("sim:case"));
+        Assert.True(caseFan.IsAuto);
+        Assert.Null(caseFan.Percent);
+    }
+
+    [Fact]
+    public async Task SetThermalProfileAsync_SwitchesTheFirmwareToThatProfile()
+    {
+        using var app = await StartAsync(fleet);
+
+        await app.SetThermalProfileAsync("sim:profile/quiet", Token);
+
+        Assert.Equal("Quiet", fleet.ActiveThermalProfile);
+    }
+
+    [Fact]
+    public async Task SetThermalProfileAsync_ThrowsForAProfileTheFirmwareDoesNotHave()
+    {
+        using var app = await StartAsync(fleet);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => app.SetThermalProfileAsync("sim:profile/turbo", Token));
+    }
+
+    [Fact]
+    public async Task InitAsync_SelectsTheChosenThermalProfileAgainAfterAFirmwareReset()
+    {
+        using (var app = await StartAsync(fleet))
+        {
+            await app.SetThermalProfileAsync("sim:profile/quiet", Token);
+        }
+
+        // The firmware falls back to its own choice while the app is not running.
+        fleet.ActiveThermalProfile = "Performance";
+        using var restarted = await StartAsync(fleet);
+
+        Assert.Equal("Quiet", fleet.ActiveThermalProfile);
+    }
+
+    [Fact]
+    public async Task SuspendAsync_HandsEveryDrivenFanBackToItsFirmware()
+    {
+        using var app = await StartAsync(fleet);
+        await SaveCurvePerKindAsync(app);
+        await app.ApplyCurvesAsync(Token);
+        Assert.All(DrivableFleetFans, fan => Assert.False(fan.IsAuto));
+
+        await app.SuspendAsync(Token);
+
+        Assert.All(DrivableFleetFans, fan => Assert.True(fan.IsAuto));
+    }
+
+    [Fact]
+    public async Task SuspendAsync_TicksNeitherReadNorWriteTheHardwareUntilResume()
+    {
+        using var app = await StartAsync();
+        await SaveCurveAsync(app, "sim:cpu", "sim:case");
+        await app.ApplyCurvesAsync(Token);
+        await app.SuspendAsync(Token);
+        var reads = machine.Reads;
+        var writes = machine.Writes;
+
+        // Past the curve's probe interval, so a tick that ran would read the sensor and write the fan.
+        await Task.Delay(20, Token);
+        await app.ApplyCurvesAsync(Token);
+        await app.RefreshAsync(Token);
+
+        Assert.Equal(reads, machine.Reads);
+        Assert.Equal(writes, machine.Writes);
+    }
+
+    [Fact]
+    public async Task ResumeAsync_DrivesTheFansAtOnceEvenWithALongProbeInterval()
+    {
+        using var app = await StartAsync();
+        await SaveCurveAsync(app, "sim:cpu", "sim:case", probeIntervalMs: 60_000);
+        await app.ApplyCurvesAsync(Token);
+        await app.SuspendAsync(Token);
+        Assert.Null(caseFan.Percent);
+
+        await app.ResumeAsync(Token);
+
+        Assert.NotNull(caseFan.Percent);
+    }
+
+    [Fact]
+    public async Task ResumeAsync_SelectsTheChosenThermalProfileAgainAfterAFirmwareReset()
+    {
+        using var app = await StartAsync(fleet);
+        await app.SetThermalProfileAsync("sim:profile/quiet", Token);
+        await app.SuspendAsync(Token);
+
+        // The firmware falls back to its own choice during the sleep.
+        fleet.ActiveThermalProfile = "Performance";
+        await app.ResumeAsync(Token);
+
+        Assert.Equal("Quiet", fleet.ActiveThermalProfile);
+    }
+
+    [Fact]
+    public async Task ResumeAsync_UploadsTheFirmwareTableAgain()
+    {
+        using var app = await StartAsync(fleet);
+        await SaveCurveAsync(app, "sim:cpu", "sim:firmware-fan");
+        await app.ApplyCurvesAsync(Token);
+        var table = firmwareFan.Table;
+        Assert.NotNull(table);
+        await app.SuspendAsync(Token);
+        Assert.Null(firmwareFan.Table);
+
+        await app.ResumeAsync(Token);
+
+        Assert.Equal(table, firmwareFan.Table);
+    }
+
+    [Fact]
+    public async Task DeleteFanCurveAsync_HandsTheCurvesFansBackToTheirFirmware()
+    {
+        using var app = await StartAsync();
+        var curve = await SaveCurveAsync(app, "sim:cpu", "sim:case");
+        await app.ApplyCurvesAsync(Token);
+        Assert.NotNull(caseFan.Percent);
+
+        await app.DeleteFanCurveAsync(curve.Id, Token);
+
+        Assert.True(caseFan.IsAuto);
+        Assert.Null(caseFan.Percent);
+    }
+
+    [Fact]
+    public async Task ApplyCurvesAsync_DrivesEachKindOfFanOutOfItsOwnModel()
+    {
+        const float temperatureC = 45f;
+        cpu.Temperature = temperatureC;
+        using var app = await StartAsync(fleet);
+        var (duty, _, firmware, boost) = await SaveCurvePerKindAsync(app);
+
+        await app.ApplyCurvesAsync(Token);
+
+        // The curve gives 67.5 %, and each controller runs what its own model makes of that.
+        var dutyController = app.FanControllers.OfType<DutyController>().Single();
+        Assert.Equal(dutyController.Snap(duty.Evaluate(temperatureC)), caseFan.Percent);
+
+        // Levels sit at 0, 35, 65 and 100 %, with boundaries halfway between: 67.5 % is past the Low/Medium
+        // boundary (50 %) and short of the Medium/High one (82.5 %), so the quantizer picks Medium, index 2.
+        Assert.Equal(2, levelFan.Level);
+
+        var firmwareController = app.FanControllers.OfType<FirmwareCurveController>().Single();
+        Assert.Equal(firmwareController.Shape.Resample(firmware), firmwareFan.Table);
+
+        var boostController = app.FanControllers.OfType<BoostController>().Single();
+        Assert.Equal(boostController.Snap(boost.Evaluate(temperatureC)), boostFan.Percent);
+    }
+
+    [Fact]
+    public async Task InitAsync_ReleasesEveryKindOfFanAfterACrash()
+    {
+        var crashed = await StartAsync(fleet);
+        await SaveCurvePerKindAsync(crashed);
+        await crashed.ApplyCurvesAsync(Token);
+        Assert.All(DrivableFleetFans, fan => Assert.False(fan.IsAuto));
+
+        // No StopAsync: the first run crashed.
+        using var restarted = await StartAsync(fleet);
+
+        Assert.All(fleet.Fans, fan =>
+        {
+            Assert.True(fan.IsAuto);
+            Assert.Null(fan.Percent);
+            Assert.Null(fan.Level);
+            Assert.Null(fan.Table);
+        });
+    }
+
     private FanControlApp CreateApp(IHardwareBackend backend) => new(
         new HardwareRuntime([backend]),
         new FanControlAppPersister(StatePath),
         new AttachFanControllerUseCase(),
         new SaveFanCurveUseCase());
 
-    private async Task<FanControlApp> StartAsync()
+    private async Task<FanControlApp> StartAsync(IHardwareBackend? backend = null)
     {
-        var app = CreateApp(machine);
+        var app = CreateApp(backend ?? machine);
         await app.InitAsync(Token);
         return app;
     }
@@ -177,4 +438,14 @@ public sealed class FanControlAppTests : IDisposable
         app.SaveFanCurveAsync(
             new FanCurveDefinition(id, "Curve", sensorId, [fanId], [(20f, 30), (60f, 90)], ProbeIntervalMs: probeIntervalMs),
             Token);
+
+    /// <summary>Gives the fleet's duty, levels, firmware-curve and boost fans a curve each, all reading the CPU.</summary>
+    private static async Task<(FanCurve Duty, FanCurve Levels, FanCurve Firmware, FanCurve Boost)> SaveCurvePerKindAsync(FanControlApp app)
+    {
+        var duty = await SaveCurveAsync(app, "sim:cpu", "sim:case");
+        var levels = await SaveCurveAsync(app, "sim:cpu", "sim:level-fan");
+        var firmware = await SaveCurveAsync(app, "sim:cpu", "sim:firmware-fan");
+        var boost = await SaveCurveAsync(app, "sim:cpu", "sim:boost-fan");
+        return (duty, levels, firmware, boost);
+    }
 }
