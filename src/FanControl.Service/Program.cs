@@ -2,6 +2,7 @@ using FanControl.App;
 using FanControl.App.Abstractions;
 using FanControl.App.Persistence;
 using FanControl.App.UseCases;
+using Microsoft.Extensions.Hosting.WindowsServices;
 
 namespace FanControl.Service;
 
@@ -25,6 +26,10 @@ public static class Program
             {
                 options.ServiceName = "FanControlService";
             });
+
+            // Replaces the lifetime AddWindowsService registered, to hear about sleep and wake.
+            if (WindowsServiceHelpers.IsWindowsService())
+                builder.Services.AddSingleton<IHostLifetime, PowerAwareServiceLifetime>();
         }
 
         builder.Services.AddHardwareBackends(builder.Configuration);
@@ -33,6 +38,7 @@ public static class Program
         builder.Services.AddSingleton<SaveFanCurveUseCase>();
         builder.Services.AddSingleton<IFanControlApp, FanControlApp>();
         builder.Services.AddSingleton<ClientActivity>();
+        builder.Services.AddSingleton<PowerEvents>();
 
         builder.Services.AddHostedService<BackgroundDeamon>();
         builder.Services.AddHostedService<BackgroundGateway>();
