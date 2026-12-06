@@ -293,11 +293,19 @@ Each phase is a series of small PRs and ends with its exit criteria met.
 - **Scope creep.** RGB, battery charge limits and TDP are out of scope, even though the same WMI classes expose them.
 - **Interaction with the `.issue` fixes.** 001–003 and 010 are absorbed by Phase 1. 006 becomes `BackendOptions` for LHM. Don't fix them twice: land Phase 0, then fold the rest into Phase 1.
 
-## Decisions needed
+## Decisions (answered 2026-12-06)
 
-1. **Test hardware.** Which exact Lenovo, Dell and handheld models are available? Phases 3–5 only close on real devices.
-2. **"Handheld" scope.** Legion Go only (shares Lenovo WMI), or also ROG Ally / EC handhelds?
-3. **Driver strategy** for EC/SMM: adopt PawnIO (after a spike), or keep v1 firmware-interface-only and ship EC backends read-only?
-4. **Thermal profiles.** Are they in scope as a feature? On Dell business laptops they are the only control available.
-5. **Firmware-curve UX.** Is editing on the firmware's fixed steps acceptable, or should the editor stay free-form and show the resampled result?
-6. **Fail-safe target.** Release to Auto where supported (proposed), or always 100 %? This replaces the open 009 decision.
+1. **Test hardware.** This laptop (i7-10750H, GTX 1650 Ti; LHM only) and one handheld (model to confirm: Legion Go or
+   ROG Ally). No Lenovo laptop or Dell: Phase 4 and the laptop half of Phase 3 can only be built against recorded
+   fixtures and ship `Experimental`.
+2. **Handheld scope.** Legion Go and ROG Ally. `asus-atk` (ATKACPI, no driver) moves up next to Phase 3. EC handhelds are
+   out until decision 3's spike lands.
+3. **Driver strategy.** Spike PawnIO first (EC and SMI access, licence, module signing). EC/SMM backends wait for it.
+4. **Thermal profiles.** In scope: `ThermalProfileControl`, `SetThermalProfile`, and a profile card/picker in the UI.
+5. **Firmware-curve UX.** The editor stays free-form for every fan. For a firmware-curve fan it overlays the resampled
+   fixed-step curve that will be uploaded, so the user sees exactly what the firmware runs.
+6. **Fail-safe target.** Release to Auto; a fan with no Auto mode goes to its maximum. Implemented in Phase 1.
+7. **Build ahead.** Phase 2 builds every actuator kind (duty, levels, firmware curve, boost) and thermal profiles end to
+   end on the `sim` backend before any vendor backend uses them.
+8. **Issue 003, derived temperatures.** The LHM backend drops "Distance to TjMax" readings. Core Max, Core Average and
+   per-core temperatures stay.
