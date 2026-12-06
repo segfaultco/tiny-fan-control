@@ -36,6 +36,8 @@ class Program
                                                         new ListCommand(app),
                                                         new AttachFanControllerCommand(app),
                                                         new AttachFanCurveCommand(app),
+                                                        new SetFanModeCommand(app),
+                                                        new SetThermalProfileCommand(app),
                                                         new DaemonCommand(app)
                                 };
 

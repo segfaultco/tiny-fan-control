@@ -1,4 +1,6 @@
 using FanControl.App.Abstractions;
+using FanControl.App.Hardware;
+using FanControl.Core.Hardware;
 using FanControl.Core.Models;
 using Spectre.Console;
 using Spectre.Console.Rendering;
@@ -75,44 +77,41 @@ public class ListCommand : Command
 
     private static IRenderable BuildDashboard(IFanControlApp app)
     {
-        return BuildDashboard(
-                    app.Fans,
-                    app.FanControllers,
-                    app.TemperatureSensors,
-                    app.FanCurves);
-    }
-
-    private static IRenderable BuildDashboard(
-                IReadOnlyCollection<FanDevice> fans,
-                IReadOnlyCollection<FanController> controllers,
-                IReadOnlyCollection<TemperatureSensor> sensors,
-                IReadOnlyCollection<FanCurve> curves)
-    {
         var sections = new List<IRenderable>
                         {
                                     new Rule("[blue]Fan Control - Hardware List[/]").RuleStyle("grey")
                         };
 
         sections.Add(new Markup("\n[yellow]Fans[/]\n"));
-        sections.Add(BuildFansTable(fans));
+        sections.Add(BuildFansTable(app));
 
         sections.Add(new Markup("\n[yellow]Fan Controllers[/]\n"));
-        sections.Add(BuildControllersTable(controllers, fans));
+        sections.Add(BuildControllersTable(app.FanControllers, app.Fans));
+
+        if (app.ThermalProfiles.Count > 0)
+        {
+            sections.Add(new Markup("\n[yellow]Thermal Profiles[/]\n"));
+            sections.Add(BuildThermalProfilesTable(app.ThermalProfiles));
+        }
 
         sections.Add(new Markup("\n[yellow]Temperature Sensors[/]\n"));
-        sections.Add(BuildSensorsTable(sensors));
+        sections.Add(BuildSensorsTable(app.TemperatureSensors));
 
         sections.Add(new Markup("\n[yellow]Fan Curves[/]\n"));
-        sections.Add(BuildCurvesTable(curves));
+        sections.Add(BuildCurvesTable(app.FanCurves));
 
-        sections.Add(new Markup($"\n[grey]Total: {fans.Count} fans, {controllers.Count} controllers, {sensors.Count} sensors, {curves.Count} curves[/]"));
+        sections.Add(new Markup("\n[yellow]Backends[/]\n"));
+        sections.Add(BuildBackendsTable(app.Backends));
+
+        var profileCount = app.ThermalProfiles.Sum(control => control.Profiles.Count);
+        sections.Add(new Markup($"\n[grey]Total: {app.Fans.Count} fans, {app.FanControllers.Count} controllers, {app.TemperatureSensors.Count} sensors, {app.FanCurves.Count} curves, {profileCount} thermal profiles[/]"));
 
         return new Rows(sections.ToArray());
     }
 
-    private static IRenderable BuildFansTable(IReadOnlyCollection<FanDevice> fans)
+    private static IRenderable BuildFansTable(IFanControlApp app)
     {
-        if (fans.Count == 0)
+        if (app.Fans.Count == 0)
         {
             return new Markup("[yellow]No fans detected[/]");
         }
@@ -122,19 +121,49 @@ public class ListCommand : Command
                     .AddColumn("ID", c => c.NoWrap())
                     .AddColumn("Name")
                     .AddColumn("Speed (RPM)", c => c.RightAligned())
-                    .AddColumn("Controllable", c => c.Centered());
+                    .AddColumn("Control")
+                    .AddColumn("Mode")
+                    .AddColumn("Output");
 
-        foreach (var fan in fans)
+        foreach (var fan in app.Fans)
         {
             fanTable.AddRow(
                         fan.Id,
                         fan.Name,
                         fan.CurrentSpeed is null ? "N/A" : $"{fan.CurrentSpeed:F0} rpm",
-                        fan.IsControllable ? "[green]Yes[/]" : "[red]No[/]");
+                        ControlText(fan.FanController),
+                        fan.IsControllable ? app.GetFanMode(fan.Id).ToString() : string.Empty,
+                        OutputText(fan.FanController));
         }
 
         return fanTable;
     }
+
+    /// <summary>Describes what drives a fan, and the range it can be driven over.</summary>
+    private static string ControlText(FanController? controller) => controller switch
+    {
+        null => "[grey]Monitor only[/]",
+        DutyController duty => $"Duty {duty.MinPercent}–{duty.MaxPercent} %"
+                    + (duty.StepPercent > 0 ? $" in {duty.StepPercent} % steps" : string.Empty),
+        LevelController levels => "Levels: " + string.Join(" / ", levels.Levels.Select(level => Markup.Escape(level.Label))),
+        FirmwareCurveController firmware => $"Firmware curve, {firmware.Shape.TemperaturesC.Count} steps {firmware.Shape.TemperaturesC[0]}–{firmware.Shape.TemperaturesC[^1]} °C",
+        BoostController boost => $"Boost up to {boost.MaxBoostPercent} %",
+        _ => throw new InvalidOperationException($"Unknown fan controller kind '{controller.GetType().Name}'."),
+    };
+
+    /// <summary>
+    /// Describes what a controller was last set to. "Auto" means it holds no output: it was never acquired, or was
+    /// released, so the firmware runs the fan.
+    /// </summary>
+    private static string OutputText(FanController? controller) => controller switch
+    {
+        null => string.Empty,
+        DutyController duty => duty.Duty is float percent ? $"{percent:F0} %" : "Auto",
+        LevelController levels => levels.Level is int index ? Markup.Escape(levels.Levels[index].Label) : "Auto",
+        FirmwareCurveController firmware => firmware.UploadedTable is { } table ? "table " + string.Join(" ", table.Percentages) : "Auto",
+        BoostController boost => boost.Boost is float boostPercent ? $"+{boostPercent:F0} %" : "Auto",
+        _ => throw new InvalidOperationException($"Unknown fan controller kind '{controller.GetType().Name}'."),
+    };
 
     private static IRenderable BuildControllersTable(
                 IReadOnlyCollection<FanController> controllers,
@@ -154,6 +183,7 @@ public class ListCommand : Command
                     .Border(TableBorder.Rounded)
                     .AddColumn("ID", c => c.NoWrap())
                     .AddColumn("Name")
+                    .AddColumn("Kind")
                     .AddColumn("Association")
                     .AddColumn("Current Control Value", c => c.RightAligned());
 
@@ -166,11 +196,47 @@ public class ListCommand : Command
             controllerTable.AddRow(
                         controller.Id,
                         controller.Name,
+                        KindText(controller),
                         association,
                         currentControl);
         }
 
         return controllerTable;
+    }
+
+    private static string KindText(FanController controller) => controller switch
+    {
+        DutyController => "Duty",
+        LevelController => "Levels",
+        FirmwareCurveController => "Firmware curve",
+        BoostController => "Boost",
+        _ => throw new InvalidOperationException($"Unknown fan controller kind '{controller.GetType().Name}'."),
+    };
+
+    private static IRenderable BuildThermalProfilesTable(IReadOnlyCollection<ThermalProfileControl> controls)
+    {
+        var profileTable = new Table()
+                    .Border(TableBorder.Rounded)
+                    .AddColumn("Control")
+                    .AddColumn("Profile ID", c => c.NoWrap())
+                    .AddColumn("Name")
+                    .AddColumn("Active", c => c.Centered());
+
+        foreach (var control in controls)
+        {
+            foreach (var profile in control.Profiles)
+            {
+                var active = string.Equals(control.ActiveProfileId, profile.Id, StringComparison.OrdinalIgnoreCase);
+
+                profileTable.AddRow(
+                            Markup.Escape($"{control.Name} ({control.Id})"),
+                            Markup.Escape(profile.Id),
+                            Markup.Escape(profile.Name),
+                            active ? "[green]●[/]" : string.Empty);
+            }
+        }
+
+        return profileTable;
     }
 
     private static IRenderable BuildSensorsTable(IReadOnlyCollection<TemperatureSensor> sensors)
@@ -233,5 +299,24 @@ public class ListCommand : Command
         }
 
         return curveTable;
+    }
+
+    private static IRenderable BuildBackendsTable(IReadOnlyCollection<BackendStatus> backends)
+    {
+        var backendTable = new Table()
+                    .Border(TableBorder.Rounded)
+                    .AddColumn("ID", c => c.NoWrap())
+                    .AddColumn("Probe")
+                    .AddColumn("Reason");
+
+        foreach (var backend in backends)
+        {
+            backendTable.AddRow(
+                        backend.Id,
+                        backend.Probe.Result == ProbeResult.Supported ? "[green]Supported[/]" : "[grey]Unsupported[/]",
+                        Markup.Escape(backend.Probe.Reason));
+        }
+
+        return backendTable;
     }
 }
