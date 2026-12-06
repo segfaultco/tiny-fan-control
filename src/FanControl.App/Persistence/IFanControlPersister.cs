@@ -25,7 +25,8 @@ public interface IFanControlPersister
 
     /// <summary>
     /// Restores the saved choices onto the devices the hardware has now: pairings, curves, fan modes and the thermal
-    /// profile. Whatever refers to a device that is gone is dropped.
+    /// profile. Whatever refers to a device that is gone is dropped, except the thermal profile: it is kept as saved,
+    /// so a backend that is back offers it again, and the app selects it only while some backend offers it.
     /// </summary>
     Task<FanControlState> RehydrateAsync(
         IReadOnlyCollection<FanDevice> fans,
