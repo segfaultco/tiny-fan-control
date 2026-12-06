@@ -17,7 +17,7 @@ namespace FanControl.WinUI3.ViewModels;
 /// </summary>
 /// <remarks>
 /// Curves come first: each curve reads one sensor and drives a set of fans. Fans that no curve drives are listed
-/// apart, as unassigned. Exactly one curve or one fan is selected at a time.
+/// apart, as unassigned. Exactly one curve, one fan or the Hardware page is selected at a time.
 /// </remarks>
 public sealed partial class MainViewModel : ObservableObject
 {
@@ -117,6 +117,26 @@ public sealed partial class MainViewModel : ObservableObject
 
     public ObservableCollection<SensorViewModel> Sensors { get; } = [];
 
+    /// <summary>The firmware's thermal profiles, in its order.</summary>
+    public ObservableCollection<ThermalProfileViewModel> Profiles { get; } = [];
+
+    /// <summary>The profile the firmware runs, or null when it reports none.</summary>
+    [ObservableProperty]
+    public partial ThermalProfileViewModel? ActiveProfile { get; private set; }
+
+    [ObservableProperty]
+    public partial bool HasProfiles { get; private set; }
+
+    /// <summary>The error from the last profile change, or null.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasProfileError))]
+    public partial string? ProfileError { get; private set; }
+
+    public bool HasProfileError => ProfileError is not null;
+
+    /// <summary>The backends the service knows, shown on the Hardware page.</summary>
+    public HardwareViewModel Hardware { get; } = new();
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsConnected), nameof(IsDisconnected), nameof(ConnectionText))]
     public partial ConnectionStatus Connection { get; set; }
@@ -124,14 +144,16 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty]
     public partial string? ConnectionError { get; set; }
 
-    /// <summary>The curve or the fan shown in the detail pane.</summary>
+    /// <summary>The curve, the fan or the Hardware page shown in the detail pane.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SelectedCurve), nameof(SelectedFan), nameof(ShowEmptyState))]
+    [NotifyPropertyChangedFor(nameof(SelectedCurve), nameof(SelectedFan), nameof(SelectedHardware), nameof(ShowEmptyState))]
     public partial object? SelectedItem { get; set; }
 
     public CurveViewModel? SelectedCurve => SelectedItem as CurveViewModel;
 
     public FanViewModel? SelectedFan => SelectedItem as FanViewModel;
+
+    public HardwareViewModel? SelectedHardware => SelectedItem as HardwareViewModel;
 
     public bool IsConnected => Connection == ConnectionStatus.Connected;
 
@@ -202,6 +224,25 @@ public sealed partial class MainViewModel : ObservableObject
         return name;
     }
 
+    /// <summary>
+    /// Switches the firmware to <paramref name="profile"/>. Choosing the profile that already runs asks the service
+    /// for nothing, so the picker can follow <see cref="ActiveProfile"/> during a sync without a request.
+    /// </summary>
+    public async Task SelectProfileAsync(ThermalProfileViewModel profile)
+    {
+        if (profile.IsActive) return;
+
+        ProfileError = null;
+        try
+        {
+            await Service.SetThermalProfileAsync(profile.Id);
+        }
+        catch (Exception ex)
+        {
+            ProfileError = FanControlService.Describe(ex);
+        }
+    }
+
     /// <summary>Creates a curve on the service and selects it. Throws when the service rejects it.</summary>
     public async Task CreateCurveAsync(FanCurve curve)
     {
@@ -239,6 +280,9 @@ public sealed partial class MainViewModel : ObservableObject
             SyncById(Sensors, state.Sensors, sensor => sensor.Id, info => info.Id, info => new SensorViewModel(info), (sensor, info) => sensor.Update(info));
             SyncById(Fans, state.Fans, fan => fan.Id, info => info.Id, info => new FanViewModel(this, info), (fan, info) => fan.Update(info));
             SyncById(Curves, state.Curves, curve => curve.Id, info => info.Id, info => new CurveViewModel(this, info), (curve, info) => curve.Update(info));
+            SyncById(Hardware.Backends, state.Backends, backend => backend.Id, info => info.Id, info => new BackendViewModel(info, state), (backend, info) => backend.Update(info, state));
+            SyncById(Profiles, state.Profiles, profile => profile.Id, info => info.Id, info => new ThermalProfileViewModel(info), (profile, info) => profile.Update(info));
+            ActiveProfile = Profiles.FirstOrDefault(profile => profile.IsActive);
 
             var unassigned = Fans.Where(fan => fan.CurveId is null).ToArray();
             SyncById(UnassignedFans, unassigned, fan => fan.Id, fan => fan.Id, fan => fan, (_, _) => { });
@@ -265,6 +309,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             CurveViewModel curve => !Curves.Contains(curve),
             FanViewModel fan => !Fans.Contains(fan),
+            HardwareViewModel => false,
             _ => true,
         };
 
@@ -277,6 +322,7 @@ public sealed partial class MainViewModel : ObservableObject
         IsLoading = Connection == ConnectionStatus.Connecting && Fans.Count == 0;
         HasNoFans = IsConnected && Fans.Count == 0;
         HasNoCurves = IsConnected && Curves.Count == 0;
+        HasProfiles = Profiles.Count > 0;
         HasUnassignedFans = UnassignedFans.Count > 0;
         UnassignedHeader = $"Unassigned fans · {UnassignedFans.Count}";
         UnassignedSummary = UnassignedFans.Count switch

@@ -66,7 +66,7 @@
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
-            <!-- Curves first; fans that no curve drives sit apart, below; the machine at the foot. -->
+            <!-- Curves first; fans that no curve drives sit apart, below; then Hardware, a read-only page; the machine at the foot. -->
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*"/>
@@ -74,6 +74,40 @@
                 </Grid.RowDefinitions>
                 <ScrollViewer HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto">
                     <StackPanel Padding="0,0,0,8" Spacing="4">
+                        <!-- Only shown when the firmware reports profiles. -->
+                        <Border
+                            Margin="0,0,0,4"
+                            Padding="12,8,12,12"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="{StaticResource OverlayCornerRadius}"
+                            Visibility="{x:Bind ViewModel.HasProfiles, Mode=OneWay}">
+                            <StackPanel Spacing="8">
+                                <TextBlock
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Style="{StaticResource BodyStrongTextBlockStyle}"
+                                    Text="Thermal profile"/>
+                                <ComboBox
+                                    x:Name="ProfilePicker"
+                                    HorizontalAlignment="Stretch"
+                                    AutomationProperties.Name="Thermal profile"
+                                    DisplayMemberPath="Name"
+                                    IsEnabled="{x:Bind ViewModel.IsConnected, Mode=OneWay}"
+                                    ItemsSource="{x:Bind ViewModel.Profiles}"
+                                    SelectedItem="{x:Bind ViewModel.ActiveProfile, Mode=OneWay}"
+                                    SelectionChanged="OnProfileSelectionChanged"
+                                    ToolTipService.ToolTip="The firmware's own fan and power mode. Fan Control selects it again after a restart or sleep."/>
+                                <InfoBar
+                                    IsClosable="False"
+                                    IsOpen="{x:Bind ViewModel.HasProfileError, Mode=OneWay}"
+                                    Message="{x:Bind ViewModel.ProfileError, Mode=OneWay}"
+                                    Severity="Error"
+                                    Title="Couldn't change the profile"
+                                    Visibility="{x:Bind ViewModel.HasProfileError, Mode=OneWay}"/>
+                            </StackPanel>
+                        </Border>
+
                         <Grid Padding="12,4,4,0">
                             <TextBlock
                                 VerticalAlignment="Center"
@@ -255,6 +289,34 @@
                                 </ListView.ItemTemplate>
                             </ListView>
                         </StackPanel>
+
+                        <ListView
+                            x:Name="HardwareList"
+                            Margin="0,12,0,0"
+                            AutomationProperties.Name="Hardware"
+                            ScrollViewer.VerticalScrollMode="Disabled"
+                            SelectionChanged="OnHardwareSelectionChanged">
+                            <ListViewItem
+                                x:Name="HardwareItem"
+                                Style="{StaticResource SidebarListItemStyle}">
+                                <Grid Padding="0,8" ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <controls:DeviceIcon
+                                        Width="20"
+                                        Height="20"
+                                        VerticalAlignment="Center"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Kind="Cpu"/>
+                                    <TextBlock
+                                        Grid.Column="1"
+                                        VerticalAlignment="Center"
+                                        Text="Hardware"/>
+                                </Grid>
+                            </ListViewItem>
+                        </ListView>
                     </StackPanel>
                 </ScrollViewer>
 
@@ -330,6 +392,7 @@
                     <controls:FanDetailView
                         Fan="{x:Bind ViewModel.SelectedFan, Mode=OneWay}"
                         NewCurveRequested="OnNewCurveForFanRequested"/>
+                    <controls:HardwareView Hardware="{x:Bind ViewModel.SelectedHardware, Mode=OneWay}"/>
 
                     <!-- First run: nothing drives the fans yet. -->
                     <StackPanel

@@ -25,6 +25,7 @@ namespace FanControl.WinUI3.Services;
 /// <item><c>FANCONTROL_SNAPSHOT_SIZE</c>: window size in DIPs, e.g. 1000x680.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_CURVE</c>: index of the curve to select.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_FAN</c>: index of the unassigned fan to select.</item>
+/// <item><c>FANCONTROL_SNAPSHOT_HARDWARE</c>: 1 to select the Hardware page.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_EDIT</c>: 1 to select a curve point and nudge it, leaving unsaved changes.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_APPLIED</c>: 1, with EDIT, to apply that change and show its confirmation.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_REVEAL</c>: 0 to 1, how far into a new curve's reveal to show the selected curve.</item>
@@ -89,6 +90,8 @@ internal static class DebugSnapshot
             {
                 viewModel.SelectedItem = viewModel.UnassignedFans[fanIndex];
             }
+
+            if (Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_HARDWARE") == "1") viewModel.SelectedItem = viewModel.Hardware;
 
             if (Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_NONE") == "1") viewModel.SelectedItem = null;
 

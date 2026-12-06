@@ -10,7 +10,7 @@ using WinUIEx;
 
 namespace FanControl.WinUI3;
 
-/// <summary>Curves and unassigned fans on the left; the selected curve's editor, or the selected fan, on the right.</summary>
+/// <summary>Curves, unassigned fans and hardware on the left; the selected curve, fan or hardware page on the right.</summary>
 public sealed partial class MainWindow : WindowEx
 {
     private readonly IDisposable _polling;
@@ -91,7 +91,7 @@ public sealed partial class MainWindow : WindowEx
 
     private void OnMachineClicked(object sender, RoutedEventArgs e) => ViewModel.OpenSetup();
 
-    /// <summary>One selection spans both lists: picking in one clears the other.</summary>
+    /// <summary>One selection spans all three lists: picking in one clears the others.</summary>
     private void ShowSelection()
     {
         _syncingSelection = true;
@@ -99,6 +99,7 @@ public sealed partial class MainWindow : WindowEx
         {
             CurveList.SelectedItem = ViewModel.SelectedCurve;
             UnassignedList.SelectedItem = ViewModel.SelectedFan;
+            HardwareList.SelectedItem = ViewModel.SelectedHardware is null ? null : HardwareItem;
         }
         finally
         {
@@ -116,6 +117,21 @@ public sealed partial class MainWindow : WindowEx
     private void OnUnassignedSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!_syncingSelection && UnassignedList.SelectedItem is FanViewModel fan) ViewModel.SelectedItem = fan;
+    }
+
+    private void OnHardwareSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_syncingSelection && HardwareList.SelectedItem is not null) ViewModel.SelectedItem = ViewModel.Hardware;
+    }
+
+    private async void OnProfileSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ProfilePicker.SelectedItem is not ThermalProfileViewModel profile) return;
+
+        await ViewModel.SelectProfileAsync(profile);
+
+        // A refused change must not leave the picker on a profile the firmware doesn't run.
+        if (ViewModel.HasProfileError) ProfilePicker.SelectedItem = ViewModel.ActiveProfile;
     }
 
     private void OnUnassignedToggleClicked(object sender, RoutedEventArgs e)
