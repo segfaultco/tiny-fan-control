@@ -351,9 +351,9 @@ Each phase is a series of small PRs and ends with its exit criteria met.
 
 ## Decisions (answered 2026-12-06)
 
-1. **Test hardware.** This laptop (i7-10750H, GTX 1650 Ti; LHM only) and one handheld (model to confirm: Legion Go or
-   ROG Ally). No Lenovo laptop or Dell: Phase 4 and the laptop half of Phase 3 can only be built against recorded
-   fixtures and ship `Experimental`.
+1. **Test hardware.** Only this laptop (i7-10750H, GTX 1650 Ti; LHM only). There is no handheld, Lenovo laptop or Dell to
+   test on, so Phases 3 and 4 are built from the protocols open-source projects document (reference only, see §9 on
+   licences), verified on fixtures, and ship `Experimental` until someone tests them on a device.
 2. **Handheld scope.** Legion Go and ROG Ally. `asus-atk` (ATKACPI, no driver) moves up next to Phase 3. EC handhelds are
    out until decision 3's spike lands.
 3. **Driver strategy.** Spike PawnIO first (EC and SMI access, licence, module signing). EC/SMM backends wait for it.
