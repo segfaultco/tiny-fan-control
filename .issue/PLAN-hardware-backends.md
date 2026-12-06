@@ -1,10 +1,66 @@
 # Plan — Multiple hardware backends (LHM, Lenovo, Dell, handhelds)
 
-**Status:** Phase 1 implemented, plus release on startup, on stop and on a failing curve (from Phase 2). Phases 2–5 not started.
+**Status:** Phases 1 and 2 implemented. Phases 3–5 not started.
+
+Phase 2 added:
+- **Controller kinds.** `DutyController`, `LevelController`, `FirmwareCurveController` and `BoostController` form a closed
+  hierarchy under `FanController`, with `AcquireAsync`/`ReleaseAsync`. Writes are refused until a controller is
+  acquired. A release without a handler drives the fan to its maximum.
+- **Thermal profiles.** `ThermalProfileControl` is on every session. The selected profile is one per machine; it is
+  selected again on start and resume, and never released.
+- **Planner and strategies.** `ControlPlanner` makes one strategy per (curve, fan):
+  - `HostLoopStrategy` for duty and boost;
+  - `QuantizedStrategy` for levels, with a band of 20 % of each gap around the midpoint and a 10 s dwell before
+    stepping down;
+  - `FirmwareCurveStrategy`, which uploads `FirmwareCurveShape.Resample(curve)` only when the table differs from the
+    one on the controller. That happens on a curve change, on acquire and after resume, never on a tick. An upload is
+    verified by read-back when the backend can read the table back.
+  Fail-safe stays per curve.
+- **Use cases.** `SetFanModeAsync(fanId, Auto|Curve)` and `SetThermalProfileAsync`, persisted in state schema 3
+  (`fanModes`, `thermalProfileId`); v1 and v2 files still load. Deleting a curve releases its fans.
+- **Lifecycle.** `PowerAwareServiceLifetime` (service) hands suspend and resume to `PowerEvents`, which calls the
+  app's `SuspendAsync` (release everything; ticks stop) and `ResumeAsync` (reselect the profile, apply at once). A
+  suspend is waited for up to 2 s.
+- **Sim backend.**
+  - The sim backend has every kind and profiles. Its firmware refuses writes while it runs a fan, and a disposed
+    session does no I/O.
+  - `FanControl:Backends:sim:Enabled=true` replaces the real backends with `SimulatedBackend.CreateShowcase()` and
+    saves to `fan-control-state.simulation.json`. It is off by default.
+  - The contract suite covers acquire-before-write, Auto after `ReleaseAllAsync` (also after a crashed session),
+    disposed sessions, profiles and missing readings. It runs on sim and on the fake LHM tree.
+- **IPC.** Protocol version 2:
+  - every connection opens with a `Hello`; a stale service fails with "reinstall the service from the same release";
+  - snapshot v2 carries backends, each fan's control, mode and applied output, and the profiles;
+  - `SetFanMode` and `SetThermalProfile`;
+  - the CLI `list` shows capabilities and backends, and adds `fan-mode` and `profile`.
+- **WinUI.** Free-form editor for every fan (decision 5):
+  - the chart overlays the levels staircase or the resampled firmware table, and titles a boost curve's axis "Boost
+    over auto" with its limit marked;
+  - each fan chip shows what the fan was last set to ("53%", "Medium", "+20%", "Table 20–100%" or "Auto"), and its
+    menu switches the fan between Auto and the curve, or removes it;
+  - the fan page shows the control kind and output, and says a fan with no curve runs on its firmware;
+  - a thermal profile picker in the sidebar, and a read-only Hardware page;
+  - `--demo` has every kind, an Auto fan, three profiles and two backends.
+- **Issue 003.** The LHM backend drops "Distance to TjMax".
+- **Allocations.** `fcperf sim-tick` measures 0 B per warm tick while driving every kind.
+
+Simplified on purpose:
+- **No `Reading<T>`.** A missing reading is still `null`, and every consumer already treats `null` as missing; the
+  contract suite pins that. Only a backend that reports staleness or errors per reading would need more.
+- **Read-only Hardware page.** Backends are chosen in the service's `appsettings.json`. Writing it needs
+  administrator rights and a service restart, which the unelevated app can't do safely.
+- **No sensor lock.** The editor doesn't lock the sensor picker for a firmware fan bound to a sensor. Saving such a
+  curve on another sensor is rejected by the service (`SaveFanCurveUseCase`) with a clear message.
+- **First overlay only.** A curve whose fans need different overlays shows the first (firmware, else levels), and the
+  caption says how many more there are. With several boost fans, the limit line is the first one's.
+- **Midpoint staircase.** The levels preview switches at each midpoint, the centre of `QuantizedStrategy`'s band.
+  The band and the dwell only delay a switch, so they aren't drawn.
+- **No conflicts or identity yet.** Conflict detection, `MachineIdentity` and allowlists wait for the first vendor
+  backend (out of scope for Phase 2).
+
 Where Phase 1 is simpler than the design below, on purpose, until a backend needs more:
-- Fans, controllers and sensors are still `FanDevice`, `FanController` and `TemperatureSensor`. A missing reading is `null`
-  (no `Reading<T>` yet). Duty is the only control kind: `FanController.ReleaseHandler` is the release to Auto, and a
-  controller without one is driven to 100 % instead. The `FanActuator` kinds arrive with their strategies in Phase 2.
+- Fans, controllers and sensors are still `FanDevice`, `FanController` and `TemperatureSensor`. A missing reading is
+  `null` (see above).
 - `BackendProbe` has `Supported`/`Unsupported` and no priority. `Probe()` takes no `MachineIdentity` and fans have no
   `PhysicalKey` yet. Both arrive with the first vendor backend, which is the first that needs them.
 - `IHardwareSession` is `IDisposable`: every planned backend closes its handles synchronously.
