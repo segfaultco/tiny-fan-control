@@ -33,7 +33,11 @@ public static class Program
         }
 
         builder.Services.AddHardwareBackends(builder.Configuration);
-        builder.Services.AddSingleton<IFanControlPersister, FanControlAppPersister>();
+        // A simulated machine keeps its own state, so trying it never touches the curves of the real one.
+        var stateFileName = HardwareBackends.IsSimulated(builder.Configuration)
+            ? "fan-control-state.simulation.json"
+            : FanControlAppPersister.StateFileName;
+        builder.Services.AddSingleton<IFanControlPersister>(new FanControlAppPersister(FanControlAppPersister.AppDataPath(stateFileName)));
         builder.Services.AddSingleton<AttachFanControllerUseCase>();
         builder.Services.AddSingleton<SaveFanCurveUseCase>();
         builder.Services.AddSingleton<IFanControlApp, FanControlApp>();

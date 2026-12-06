@@ -1,5 +1,6 @@
 using FanControl.Core.Hardware;
 using FanControl.Hardware.Lhm;
+using FanControl.Hardware.Simulation;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -11,25 +12,37 @@ public sealed class HardwareBackendsTests
     [Fact]
     public void AddHardwareBackends_OpensEveryLibreHardwareMonitorGroupByDefault()
     {
-        Assert.Equal(new LhmOptions(), LhmOptionsFrom([]));
+        Assert.Equal(new LhmOptions(), Assert.IsType<LhmBackend>(BackendFrom([])).Options);
     }
 
     [Fact]
     public void AddHardwareBackends_ReadsTheLibreHardwareMonitorGroupsFromConfiguration()
     {
-        var options = LhmOptionsFrom(new()
+        var backend = BackendFrom(new()
         {
             ["FanControl:Backends:lhm:Gpu"] = "false",
             ["FanControl:Backends:lhm:Controller"] = "false",
         });
 
-        Assert.Equal(new LhmOptions { Gpu = false, Controller = false }, options);
+        Assert.Equal(new LhmOptions { Gpu = false, Controller = false }, Assert.IsType<LhmBackend>(backend).Options);
     }
 
-    private static LhmOptions LhmOptionsFrom(Dictionary<string, string?> settings)
+    [Fact]
+    public void AddHardwareBackends_SimulatesTheMachineOnlyWhenAskedTo()
     {
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
-        using var services = new ServiceCollection().AddHardwareBackends(configuration).BuildServiceProvider();
-        return Assert.IsType<LhmBackend>(Assert.Single(services.GetServices<IHardwareBackend>())).Options;
+        Assert.False(HardwareBackends.IsSimulated(Configuration([])));
+
+        var backend = BackendFrom(new() { ["FanControl:Backends:sim:Enabled"] = "true" });
+
+        Assert.Equal(SimulatedBackend.BackendId, Assert.IsType<SimulatedBackend>(backend).Id);
     }
+
+    private static IHardwareBackend BackendFrom(Dictionary<string, string?> settings)
+    {
+        using var services = new ServiceCollection().AddHardwareBackends(Configuration(settings)).BuildServiceProvider();
+        return Assert.Single(services.GetServices<IHardwareBackend>());
+    }
+
+    private static IConfiguration Configuration(Dictionary<string, string?> settings) =>
+        new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
 }

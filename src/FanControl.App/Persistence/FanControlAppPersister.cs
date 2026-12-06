@@ -83,12 +83,13 @@ public sealed class FanControlAppPersister : IFanControlPersister
     private string FilePath { get; }
     private SemaphoreSlim WriteGate { get; } = new(1, 1);
 
-    public FanControlAppPersister()
-    {
-        var appDataDirectory = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        var fanControlDirectory = Path.Combine(appDataDirectory, "modern-fan-control");
+    /// <summary>The name of the state file the real hardware's choices are saved to.</summary>
+    public const string StateFileName = "fan-control-state.json";
 
-        FilePath = Path.Combine(fanControlDirectory, "fan-control-state.json");
+    /// <summary>Saves to <see cref="StateFileName"/> in the user's application data.</summary>
+    public FanControlAppPersister()
+        : this(AppDataPath(StateFileName))
+    {
     }
 
     public FanControlAppPersister(string filePath)
@@ -100,6 +101,10 @@ public sealed class FanControlAppPersister : IFanControlPersister
 
         FilePath = filePath;
     }
+
+    /// <summary>Gets the path of <paramref name="fileName"/> in the app's folder of the user's application data.</summary>
+    public static string AppDataPath(string fileName) =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "modern-fan-control", fileName);
 
     public async Task<FanControlState> RehydrateAsync(
         IReadOnlyCollection<FanDevice> fans,
