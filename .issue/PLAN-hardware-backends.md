@@ -9,7 +9,8 @@ Where Phase 1 is simpler than the design below, on purpose, until a backend need
   `PhysicalKey` yet. Both arrive with the first vendor backend, which is the first that needs them.
 - `IHardwareSession` is `IDisposable`: every planned backend closes its handles synchronously.
 - No per-session scheduler: the tick loop is the only caller that touches the hardware.
-- Backends are registered with plain `AddSingleton<IHardwareBackend, …>()` calls in the Service and CLI.
+- The service registers backends with `AddHardwareBackends(configuration)`; a backend's options come from
+  `FanControl:Backends:<id>` (LHM: which hardware groups to open, issue 006). The CLI uses the defaults.
 - Fail-safe (decision 6): the proposed release to Auto is implemented.
 **Diagrams:** [PLAN-hardware-backends.html](PLAN-hardware-backends.html) (project references, interface map, runtime sequence).
 **Goal:** LibreHardwareMonitor (LHM) becomes one backend among several. The daemon can then read and control

@@ -13,14 +13,27 @@ public sealed class LhmBackend : IHardwareBackend
     private readonly Func<LhmSession> open;
 
     public LhmBackend()
-        : this(OpenComputer)
+        : this(new LhmOptions())
     {
     }
 
+    public LhmBackend(LhmOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        Options = options;
+        open = () => OpenComputer(options);
+    }
+
     /// <param name="open">Opens the session; tests pass one over fake hardware.</param>
-    internal LhmBackend(Func<LhmSession> open) => this.open = open;
+    internal LhmBackend(Func<LhmSession> open)
+    {
+        Options = new LhmOptions();
+        this.open = open;
+    }
 
     public string Id => BackendId;
+
+    public LhmOptions Options { get; }
 
     public BackendProbe Probe() => OperatingSystem.IsWindows()
         ? BackendProbe.Supported("LibreHardwareMonitor reads this machine's sensors.")
@@ -32,19 +45,14 @@ public sealed class LhmBackend : IHardwareBackend
         return Task.FromResult<IHardwareSession>(open());
     }
 
-    private static LhmSession OpenComputer()
+    private static LhmSession OpenComputer(LhmOptions options)
     {
         var computer = new Computer
         {
-            IsMotherboardEnabled = true,
-            IsCpuEnabled = true,
-            IsGpuEnabled = true,
-            IsMemoryEnabled = false,
-            IsStorageEnabled = false,
-            IsNetworkEnabled = false,
-            IsControllerEnabled = true,
-            IsBatteryEnabled = false,
-            IsPsuEnabled = false,
+            IsMotherboardEnabled = options.Motherboard,
+            IsCpuEnabled = options.Cpu,
+            IsGpuEnabled = options.Gpu,
+            IsControllerEnabled = options.Controller,
         };
 
         computer.Open();
