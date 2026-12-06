@@ -67,7 +67,7 @@ public sealed class BackgroundGatewayTests : IAsyncLifetime
     {
         await using var client = CreateClient();
         await client.ConnectAsync(Token);
-        await protocol.WriteAsync(client, new HelloMessage(StreamProtocol.Version + 1));
+        await protocol.WriteAsync(client, new HelloMessage(StreamProtocol.Version + 1), Token);
 
         await AssertAnswersAsync(); // the gateway is done with the first client, which hasn't read its hello yet
 

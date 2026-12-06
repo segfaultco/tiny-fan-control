@@ -31,17 +31,17 @@ public sealed class StreamProtocol
         };
     }
 
-    public async Task WriteAsync(Stream stream, IMessage message)
+    /// <remarks>In one write. A snapshot has hundreds of small fields, and a pipe write each is most of a request's cost.</remarks>
+    public async Task WriteAsync(Stream stream, IMessage message, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
         ArgumentNullException.ThrowIfNull(message);
 
-        using var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true);
+        using var buffer = new MemoryStream();
+        buffer.WriteByte((byte)message.Identifier);
+        await message.WritePayloadAsync(buffer);
 
-        writer.Write((byte)message.Identifier);
-        writer.Flush();
-
-        await message.WritePayloadAsync(stream);
+        await stream.WriteAsync(buffer.GetBuffer().AsMemory(0, (int)buffer.Length), cancellationToken);
     }
 
     /// <summary>
@@ -56,13 +56,15 @@ public sealed class StreamProtocol
         ArgumentNullException.ThrowIfNull(stream);
         ArgumentNullException.ThrowIfNull(request);
 
+        // Reads ahead, for the same reason that messages are written at once.
+        var answers = new BufferedStream(stream);
         IMessage answer;
         try
         {
-            await WriteAsync(stream, new HelloMessage(Version));
-            await WriteAsync(stream, request);
+            await WriteAsync(stream, new HelloMessage(Version), cancellationToken);
+            await WriteAsync(stream, request, cancellationToken);
             await stream.FlushAsync(cancellationToken);
-            answer = await ReadAsync(stream).WaitAsync(cancellationToken);
+            answer = await ReadAsync(answers).WaitAsync(cancellationToken);
         }
         catch (IOException exception) when (exception is not ProtocolMismatchException)
         {
@@ -80,7 +82,7 @@ public sealed class StreamProtocol
                 $"The Fan Control service speaks protocol version {hello.ProtocolVersion}, but this app needs version {Version}. Reinstall the service from the same release.");
         }
 
-        return await ReadAsync(stream).WaitAsync(cancellationToken);
+        return await ReadAsync(answers).WaitAsync(cancellationToken);
     }
 
     /// <summary>
@@ -99,7 +101,7 @@ public sealed class StreamProtocol
             throw new ProtocolMismatchException("The client didn't start with a hello; it is older than this service.");
         }
 
-        await WriteAsync(stream, new HelloMessage(Version));
+        await WriteAsync(stream, new HelloMessage(Version), cancellationToken);
         await stream.FlushAsync(cancellationToken);
 
         if (hello.ProtocolVersion != Version)
@@ -109,7 +111,7 @@ public sealed class StreamProtocol
 
         var request = await ReadAsync(stream).WaitAsync(cancellationToken);
         var response = await handle(request);
-        await WriteAsync(stream, response);
+        await WriteAsync(stream, response, cancellationToken);
         await stream.FlushAsync(cancellationToken);
     }
 }

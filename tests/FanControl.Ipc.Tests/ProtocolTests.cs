@@ -192,7 +192,7 @@ public sealed class ProtocolTests
         var message = new DeleteFanCurveMessage("curve-3");
         await using var stream = new MemoryStream();
 
-        await protocol.WriteAsync(stream, message);
+        await protocol.WriteAsync(stream, message, TestContext.Current.CancellationToken);
         stream.Position = 0;
 
         using var reader = new BinaryReader(stream, System.Text.Encoding.UTF8, leaveOpen: true);

@@ -63,6 +63,18 @@ public sealed class HandshakeTests
         Assert.Equal(await BytesOf(new HelloMessage(StreamProtocol.Version), new DeleteFanCurveMessage("curve-1-done")), connection.Sent.ToArray());
     }
 
+    /// <summary>On a pipe, each write is a system call: field by field, a snapshot took hundreds.</summary>
+    [Fact]
+    public async Task ServeAsync_WritesEachMessageAtOnce()
+    {
+        var connection = new Connection(await BytesOf(new HelloMessage(StreamProtocol.Version), new RequestSnapshotMessage()));
+        var snapshot = new CurrentSnapshotMessage([new CurrentSnapshotMessage.BackendDto("lhm", ProbeResultDto.Supported, "Found.")], [], [], [], []);
+
+        await Protocol.ServeAsync(connection, _ => Task.FromResult<IMessage>(snapshot), Token);
+
+        Assert.Equal(2, connection.Writes); // the hello and the snapshot
+    }
+
     [Fact]
     public async Task ServeAsync_OnlySaysHelloToAClientOnAnotherVersion()
     {
@@ -109,6 +121,8 @@ public sealed class HandshakeTests
 
         public MemoryStream Sent { get; } = new();
 
+        public int Writes { get; private set; }
+
         public override bool CanRead => true;
 
         public override bool CanSeek => false;
@@ -125,7 +139,11 @@ public sealed class HandshakeTests
 
         public override int Read(byte[] buffer, int offset, int count) => input.Read(buffer, offset, count);
 
-        public override void Write(byte[] buffer, int offset, int count) => Sent.Write(buffer, offset, count);
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            Sent.Write(buffer, offset, count);
+            Writes++;
+        }
 
         public override void Flush()
         {
