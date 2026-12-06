@@ -11,6 +11,7 @@ IScenario[] scenarios =
     new PersistScenario(),
     new UncleanExitScenario(),
     new SimTickScenario(),
+    new ServiceScenario(),
     new GuiScenario(),
 ];
 
