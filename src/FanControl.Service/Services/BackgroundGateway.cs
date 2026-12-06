@@ -15,10 +15,12 @@ public sealed class BackgroundGateway(
     public const string PipeName = "fancontrol-service";
 
     /// <summary>
-    /// Holds what one side writes until the other reads it. Without it a write waits for its reader, and a connection
-    /// deadlocks: the client is still writing its request while the service writes its hello.
+    /// Holds what one side writes until the other reads it, a whole snapshot included. Without it a write waits for its
+    /// reader, and a connection deadlocks: the client is still writing its request while the service writes its hello.
     /// </summary>
-    private const int BufferSize = 4096;
+    private const int BufferSize = 64 * 1024;
+
+    private static readonly TimeSpan CreateRetryDelay = TimeSpan.FromSeconds(2);
 
     /// <summary>The name this gateway listens on; tests use their own, apart from a running service's.</summary>
     internal string ListeningPipeName { get; init; } = PipeName;
@@ -57,7 +59,7 @@ public sealed class BackgroundGateway(
 
     private async Task HandleNextConnectionAsync(CancellationToken cancellationToken)
     {
-        await using var pipe = CreatePipeServer();
+        await using var pipe = await CreatePipeServerAsync(cancellationToken).ConfigureAwait(false);
 
         await pipe.WaitForConnectionAsync(cancellationToken).ConfigureAwait(false);
         await Protocol.ServeAsync(pipe, request =>
@@ -65,6 +67,24 @@ public sealed class BackgroundGateway(
             ClientActivity.RecordRequest();
             return HandleAsync(request, cancellationToken);
         }, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Keeps trying while it fails, as when another process holds the name: the daemon cools the machine with or without clients.</summary>
+    private async Task<NamedPipeServerStream> CreatePipeServerAsync(CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            try
+            {
+                return CreatePipeServer();
+            }
+            catch (Exception exception)
+            {
+                Logger.LogError(exception, "Creating pipe {PipeName} failed; trying again in {Delay}.", ListeningPipeName, CreateRetryDelay);
+            }
+
+            await Task.Delay(CreateRetryDelay, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     private NamedPipeServerStream CreatePipeServer()

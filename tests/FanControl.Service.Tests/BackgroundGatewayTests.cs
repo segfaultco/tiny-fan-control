@@ -5,7 +5,7 @@ using System.Security.Principal;
 using FanControl.App.Hardware;
 using FanControl.Core.Hardware;
 using FanControl.Ipc;
-using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging;
 using Xunit;
 
 namespace FanControl.Service.Tests;
@@ -18,12 +18,13 @@ public sealed class BackgroundGatewayTests : IAsyncLifetime
 
     private readonly string pipeName = $"fancontrol-tests-{Guid.NewGuid():N}";
     private readonly StreamProtocol protocol = new();
+    private readonly ErrorCounter errors = new();
     private readonly BackgroundGateway gateway;
 
     public BackgroundGatewayTests()
     {
         var app = new FakeFanControlApp { Backends = [new BackendStatus("fake", BackendProbe.Supported("Found."))] };
-        gateway = new BackgroundGateway(app, new ClientActivity(), NullLogger<BackgroundGateway>.Instance) { ListeningPipeName = pipeName };
+        gateway = new BackgroundGateway(app, new ClientActivity(), errors) { ListeningPipeName = pipeName };
     }
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -41,6 +42,20 @@ public sealed class BackgroundGatewayTests : IAsyncLifetime
     {
         for (var request = 0; request < 5; request++)
             await AssertAnswersAsync();
+    }
+
+    [Fact]
+    public async Task GivesAClientThatIsSlowToReadItsWholeAnswerWithoutHoldingUpTheNext()
+    {
+        await using var slow = CreateClient();
+        await slow.ConnectAsync(Token);
+        await protocol.WriteAsync(slow, new HelloMessage(StreamProtocol.Version), Token);
+        await protocol.WriteAsync(slow, new RequestSnapshotMessage(), Token);
+
+        await AssertAnswersAsync(); // the gateway is done with the slow client, which hasn't read anything yet
+
+        Assert.IsType<HelloMessage>(await ReadAsync(slow));
+        AssertComplete(await ReadAsync(slow));
     }
 
     [Fact]
@@ -75,6 +90,22 @@ public sealed class BackgroundGatewayTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task WaitsForItsNameWhileAnotherProcessHoldsIt()
+    {
+        await gateway.StopAsync(Token);
+
+        await using (new NamedPipeServerStream(pipeName, PipeDirection.InOut, maxNumberOfServerInstances: 1))
+        {
+            await gateway.StartAsync(Token);
+            await errors.First.WaitAsync(Patience, Token);
+            await Task.Delay(200, Token); // enough for a loop that doesn't wait to fail hundreds of times
+        }
+
+        Assert.InRange(errors.Count, 1, 5);
+        await AssertAnswersAsync();
+    }
+
+    [Fact]
     public async Task LetsUsersTalkAndOnlySystemAndAdministratorsControlThePipe()
     {
         await using var client = CreateClient();
@@ -84,15 +115,14 @@ public sealed class BackgroundGatewayTests : IAsyncLifetime
             .Cast<PipeAccessRule>()
             .Select(rule => (rule.IdentityReference, rule.PipeAccessRights, rule.AccessControlType));
 
-        Assert.Equivalent(
+        Assert.Equal(
             new[]
             {
                 (Sid(WellKnownSidType.AuthenticatedUserSid), PipeAccessRights.ReadWrite | PipeAccessRights.Synchronize, AccessControlType.Allow),
                 (Sid(WellKnownSidType.LocalSystemSid), PipeAccessRights.FullControl, AccessControlType.Allow),
                 (Sid(WellKnownSidType.BuiltinAdministratorsSid), PipeAccessRights.FullControl, AccessControlType.Allow),
             }.ToHashSet(),
-            rules.ToHashSet(),
-            strict: true);
+            rules.ToHashSet());
 
         static IdentityReference Sid(WellKnownSidType type) => new SecurityIdentifier(type, null);
     }
@@ -107,6 +137,11 @@ public sealed class BackgroundGatewayTests : IAsyncLifetime
             return await protocol.RequestAsync(client, new RequestSnapshotMessage(), Token);
         });
 
+        AssertComplete(answer);
+    }
+
+    private static void AssertComplete(IMessage answer)
+    {
         var snapshot = Assert.IsType<CurrentSnapshotMessage>(answer);
         Assert.Equal([new CurrentSnapshotMessage.BackendDto("fake", ProbeResultDto.Supported, "Found.")], snapshot.Backends);
     }
@@ -117,4 +152,28 @@ public sealed class BackgroundGatewayTests : IAsyncLifetime
     private static Task<IMessage> WithinPatienceAsync(Func<Task<IMessage>> talk) => Task.Run(talk, Token).WaitAsync(Patience, Token);
 
     private NamedPipeClientStream CreateClient() => new(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+
+    /// <summary>Counts the errors the gateway logs.</summary>
+    private sealed class ErrorCounter : ILogger<BackgroundGateway>
+    {
+        private readonly TaskCompletionSource first = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int count;
+
+        public Task First => first.Task;
+
+        public int Count => Volatile.Read(ref count);
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => logLevel == LogLevel.Error;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (!IsEnabled(logLevel))
+                return;
+
+            Interlocked.Increment(ref count);
+            first.TrySetResult();
+        }
+    }
 }
