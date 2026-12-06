@@ -749,7 +749,7 @@ public sealed record CurveOverlay(CurveOverlayKind Kind, string Caption, IReadOn
 
 public enum CurveOverlayKind
 {
-    /// <summary>One output per firmware temperature step; the firmware runs nothing between them.</summary>
+    /// <summary>The table the firmware is given: one output per temperature step it reads.</summary>
     FirmwareTable,
 
     /// <summary>A staircase of discrete speeds.</summary>
