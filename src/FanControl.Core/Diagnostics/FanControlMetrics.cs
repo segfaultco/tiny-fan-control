@@ -6,9 +6,7 @@ namespace FanControl.Core.Diagnostics;
 /// <remarks>Static rather than from an <see cref="IMeterFactory"/>: hardware backends are built without DI.</remarks>
 public static class FanControlMetrics
 {
-    public const string MeterName = "FanControl";
-
-    private static readonly Meter Meter = new(MeterName);
+    private static readonly Meter Meter = new("FanControl");
 
     /// <summary>Gets the count of hardware reads by session updates, per chip or device group. Opening a session does not count.</summary>
     public static Counter<long> HardwareUpdates { get; } = Meter.CreateCounter<long>("fancontrol.hardware.updates");
