@@ -1,5 +1,6 @@
 using System.Globalization;
 using FanControl.App;
+using FanControl.App.Abstractions;
 using FanControl.App.Hardware;
 using FanControl.App.Persistence;
 using FanControl.App.UseCases;
@@ -95,6 +96,22 @@ internal static class AppFactory
             new FanControlAppPersister(statePath),
             new AttachFanControllerUseCase(),
             new SaveFanCurveUseCase());
+
+    /// <summary>The app, opened on <paramref name="machine"/> with one curve per fan it can drive, all on its first sensor.</summary>
+    public static async Task<FanControlApp> CreateWithCurvesAsync(string statePath, SimulatedBackend machine)
+    {
+        var app = Create(statePath, machine);
+        await app.InitAsync();
+
+        var sensorId = $"{SimulatedBackend.BackendId}:{machine.Sensors[0].LocalId}";
+        foreach (var fan in machine.Fans.Where(fan => fan.Control is not SimulatedControl.None))
+        {
+            var fanId = $"{SimulatedBackend.BackendId}:{fan.LocalId}";
+            await app.SaveFanCurveAsync(new FanCurveDefinition(null, fan.LocalId, sensorId, [fanId], [(30f, 10), (80f, 100)]));
+        }
+
+        return app;
+    }
 
     /// <summary>A unique state file path, so a run never touches the user's real configuration.</summary>
     public static string TempStatePath() =>
