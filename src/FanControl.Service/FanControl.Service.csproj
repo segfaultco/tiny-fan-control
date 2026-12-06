@@ -25,4 +25,8 @@
     <ProjectReference Include="../FanControl.Ipc/FanControl.Ipc.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="FanControl.Service.Tests" />
+  </ItemGroup>
+
 </Project>

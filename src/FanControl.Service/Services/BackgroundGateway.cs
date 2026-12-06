@@ -14,6 +14,15 @@ public sealed class BackgroundGateway(
 {
     public const string PipeName = "fancontrol-service";
 
+    /// <summary>
+    /// Holds what one side writes until the other reads it. Without it a write waits for its reader, and a connection
+    /// deadlocks: the client is still writing its request while the service writes its hello.
+    /// </summary>
+    private const int BufferSize = 4096;
+
+    /// <summary>The name this gateway listens on; tests use their own, apart from a running service's.</summary>
+    internal string ListeningPipeName { get; init; } = PipeName;
+
     private IFanControlApp App { get; } = app ?? throw new ArgumentNullException(nameof(app));
     private ILogger<BackgroundGateway> Logger { get; } = logger ?? throw new ArgumentNullException(nameof(logger));
     private ClientActivity ClientActivity { get; } = clientActivity ?? throw new ArgumentNullException(nameof(clientActivity));
@@ -21,7 +30,7 @@ public sealed class BackgroundGateway(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        Logger.LogInformation("IPC host listening on pipe {PipeName}.", PipeName);
+        Logger.LogInformation("IPC host listening on pipe {PipeName}.", ListeningPipeName);
 
         while (!stoppingToken.IsCancellationRequested)
         {
@@ -58,16 +67,16 @@ public sealed class BackgroundGateway(
         }, cancellationToken).ConfigureAwait(false);
     }
 
-    public static NamedPipeServerStream CreatePipeServer()
+    private NamedPipeServerStream CreatePipeServer()
     {
         return NamedPipeServerStreamAcl.Create(
-            PipeName,
+            ListeningPipeName,
             PipeDirection.InOut,
             1,
             PipeTransmissionMode.Byte,
             PipeOptions.Asynchronous,
-            0,
-            0,
+            BufferSize,
+            BufferSize,
             CreatePipeSecurity());
     }
 

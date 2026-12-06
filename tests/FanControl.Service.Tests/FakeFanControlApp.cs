@@ -14,7 +14,7 @@ internal sealed class FakeFanControlApp : IFanControlApp
     public IReadOnlyCollection<FanCurve> FanCurves { get; } = Array.Empty<FanCurve>();
     public IReadOnlyCollection<TemperatureSensor> TemperatureSensors { get; } = Array.Empty<TemperatureSensor>();
     public IReadOnlyCollection<ThermalProfileControl> ThermalProfiles { get; } = Array.Empty<ThermalProfileControl>();
-    public IReadOnlyCollection<BackendStatus> Backends { get; } = Array.Empty<BackendStatus>();
+    public IReadOnlyCollection<BackendStatus> Backends { get; init; } = Array.Empty<BackendStatus>();
     public FanControlReadiness Readiness { get; private set; } = FanControlReadiness.NotInitialized;
 
     public int InitCallCount { get; private set; }
