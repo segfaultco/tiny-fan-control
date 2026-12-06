@@ -18,6 +18,8 @@ waking a sleeping dGPU, Defender and indexer file locks, and a busy idle window.
 | `idle-tick` | `FanControlApp` tick with no client watching, one curve bound to a real sensor driving a simulated fan; also memory per tick | low `idle_tick_ms` and `alloc_bytes_per_tick`, no dGPU wake | real, read-only |
 | `persist` | State saves while another handle holds the file like Defender or the Search indexer (read, no `FILE_SHARE_DELETE`) | `persist_failed=0` | none |
 | `unclean-exit` | Whether an attached curve survives an exit without `StopAsync` | `curves_kept=1/1` | none |
+| `sim-tick` | Memory a warm tick allocates while driving every kind of fan, with no client or with one (`--watched`) | `alloc_bytes_per_tick=0`, every tick synchronous | simulated |
+| `service` | CPU per tick, memory, threads and handles of the real service, with no client or with one polling it (`--watched`) | low `cpu_mcycles_per_tick` and `private_mb` | simulated |
 | `gui` | Idle CPU (ms/s), private memory, threads and handles of the WinUI window | low `idle_cpu_ms_per_s` | none with `-- --demo` |
 
 `fcperf` with no arguments lists every option. Examples:
@@ -31,12 +33,15 @@ $fcperf = 'benchmarks\FanControl.Perf\bin\Release\net11.0-windows\fcperf.exe'
 & $fcperf idle-tick --ticks 5 --spacing-ms 2000
 & $fcperf persist --iterations 10 --hold-ms 300
 & $fcperf unclean-exit
+& $fcperf sim-tick --watched
+& $fcperf service --exe src\FanControl.Service\bin\Release\net11.0\FanControl.Service.exe --watched
 & $fcperf gui --exe src\FanControl.WinUI3\bin\x64\Release\net11.0-windows10.0.26100.0\win-x64\FanControl.WinUI3.exe --seconds 20 -- --demo
 ```
 
 Exit codes:
 - **0:** the scenario ran. A bad result is still a result, so Strobe can time both sides.
-- **1:** the scenario could not measure: the app crashed or never showed a window, or no sensors matched.
+- **1:** the scenario could not measure: the app crashed or never showed a window, the service exited or didn't
+  answer, or no sensors matched.
 - **2:** bad usage.
 
 Scenarios never touch the user's state file: each run uses its own file under `%TEMP%\fcperf` and deletes it.
@@ -87,6 +92,10 @@ A command with quotes or shell operators runs through `cmd.exe`. Its `conhost` c
   only exposes some sensors (CPU and GPU on a typical laptop); elevated, it adds Super I/O and MSR-based ones.
 - **Laptop dGPU:** on an Optimus/hybrid laptop the NVIDIA GPU sleeps between polls, and a query that wakes it
   costs hundreds of ms. Keep `--spacing-ms` long (2000, as in the service) when that is what you measure.
+- **`service` CPU:** compare `cpu_mcycles_per_tick`, which is exact. `cpu_ms_per_tick` moves in 15.6 ms steps, about as
+  much as an idle service uses in several ticks; it only shows that the cycles make sense.
+- **`service` single instance:** the scenario refuses to run while a service is running. Close the app too: it would
+  poll the measured service, which then counts as watched.
 - **`gui` single instance:** the app is single-instance, so `gui` refuses to run while it's already open unless
   you pass `--kill-existing`. `time_to_window_ms` is when the window handle appears, not first paint, so it is noisy.
 - **`gui --minimize`:** currently crashes the app on some machines (WinUI `0xC000027B`); the scenario then
