@@ -41,24 +41,24 @@ public sealed class DemoDaemonClient : IDaemonClient
         0f,
         [],
         (float[])[30f, 40f, 50f, 60f, 70f, 80f, 90f],
-        "demo-temp-gpu");
+        "demo:temp-gpu");
 
     private static readonly (string Id, string Hardware, HardwareKindDto Kind, string Name, FanControlDto? Control, float MaxRpm)[] Fans =
     [
-        ("demo-fan-1", Board, HardwareKindDto.Motherboard, "Fan #1", Duty, 2200f),
-        ("demo-fan-2", Board, HardwareKindDto.Motherboard, "Fan #2", Duty, 1600f),
-        ("demo-fan-3", Board, HardwareKindDto.Motherboard, "Fan #3", Boost, 1500f),
-        ("demo-fan-4", Board, HardwareKindDto.Motherboard, "Fan #4", Levels, 1400f),
-        ("demo-fan-5", Board, HardwareKindDto.Motherboard, "Fan #5", null, 1200f),
-        ("demo-fan-gpu", Gpu, HardwareKindDto.Gpu, "Fan", FirmwareCurve, 3000f),
+        ("demo:fan-1", Board, HardwareKindDto.Motherboard, "Fan #1", Duty, 2200f),
+        ("demo:fan-2", Board, HardwareKindDto.Motherboard, "Fan #2", Duty, 1600f),
+        ("demo:fan-3", Board, HardwareKindDto.Motherboard, "Fan #3", Boost, 1500f),
+        ("demo:fan-4", Board, HardwareKindDto.Motherboard, "Fan #4", Levels, 1400f),
+        ("demo:fan-5", Board, HardwareKindDto.Motherboard, "Fan #5", null, 1200f),
+        ("demo:fan-gpu", Gpu, HardwareKindDto.Gpu, "Fan", FirmwareCurve, 3000f),
     ];
 
     private static readonly (string Id, string Hardware, HardwareKindDto Kind, string Name, float BaseTemperatureC)[] Sensors =
     [
-        ("demo-temp-cpu", Cpu, HardwareKindDto.Cpu, "Core (Tctl/Tdie)", 52f),
-        ("demo-temp-gpu", Gpu, HardwareKindDto.Gpu, "GPU Core", 58f),
-        ("demo-temp-gpu-hotspot", Gpu, HardwareKindDto.Gpu, "GPU Hot Spot", 66f),
-        ("demo-temp-board", Board, HardwareKindDto.Motherboard, "Temperature #1", 36f),
+        ("demo:temp-cpu", Cpu, HardwareKindDto.Cpu, "Core (Tctl/Tdie)", 52f),
+        ("demo:temp-gpu", Gpu, HardwareKindDto.Gpu, "GPU Core", 58f),
+        ("demo:temp-gpu-hotspot", Gpu, HardwareKindDto.Gpu, "GPU Hot Spot", 66f),
+        ("demo:temp-board", Board, HardwareKindDto.Motherboard, "Temperature #1", 36f),
     ];
 
     /// <summary>The demo machine as if the setup had run: a tower with every fan placed.</summary>
@@ -66,12 +66,12 @@ public sealed class DemoDaemonClient : IDaemonClient
         MachineKind.Workstation,
         new Dictionary<string, FanPosition>(StringComparer.OrdinalIgnoreCase)
         {
-            ["demo-fan-1"] = FanPosition.CpuCooler,
-            ["demo-fan-2"] = FanPosition.Front,
-            ["demo-fan-3"] = FanPosition.Front,
-            ["demo-fan-4"] = FanPosition.Rear,
-            ["demo-fan-5"] = FanPosition.Top,
-            ["demo-fan-gpu"] = FanPosition.GraphicsCard,
+            ["demo:fan-1"] = FanPosition.CpuCooler,
+            ["demo:fan-2"] = FanPosition.Front,
+            ["demo:fan-3"] = FanPosition.Front,
+            ["demo:fan-4"] = FanPosition.Rear,
+            ["demo:fan-5"] = FanPosition.Top,
+            ["demo:fan-gpu"] = FanPosition.GraphicsCard,
         });
 
     private static readonly CurrentSnapshotMessage.BackendDto[] Backends =
@@ -82,9 +82,9 @@ public sealed class DemoDaemonClient : IDaemonClient
 
     private static readonly (string Id, string Name)[] Profiles =
     [
-        ("demo-profile-quiet", "Quiet"),
-        ("demo-profile-balanced", "Balanced"),
-        ("demo-profile-performance", "Performance"),
+        ("demo:profile/quiet", "Quiet"),
+        ("demo:profile/balanced", "Balanced"),
+        ("demo:profile/performance", "Performance"),
     ];
 
     private readonly object _gate = new();
@@ -92,14 +92,14 @@ public sealed class DemoDaemonClient : IDaemonClient
     // Insertion order is list order, as in the service.
     private readonly List<(string Id, FanCurve Curve)> _curves =
     [
-        ("6f0c3a52-58b6-4f7e-9a51-1d6c0f6a2c01", new("CPU", "demo-temp-cpu", (string[])["demo-fan-1", "demo-fan-2", "demo-fan-4"], CurvePresets.Default.Points, FanCurve.DefaultHysteresisC, FanCurve.DefaultProbeIntervalMs)),
-        ("0d4b8e7f-2f13-4c55-8a9e-6b1f8d2e7c02", new("Graphics card", "demo-temp-gpu", (string[])["demo-fan-gpu"], CurvePresets.All[0].Points, FanCurve.DefaultHysteresisC, FanCurve.DefaultProbeIntervalMs)),
-        ("9a7c1e35-7b2d-4f08-b6c4-3e5d2a1f9c03", new("Exhaust", "demo-temp-board", (string[])["demo-fan-3"], CurvePresets.All[0].Points, FanCurve.DefaultHysteresisC, FanCurve.DefaultProbeIntervalMs)),
+        ("6f0c3a52-58b6-4f7e-9a51-1d6c0f6a2c01", new("CPU", "demo:temp-cpu", (string[])["demo:fan-1", "demo:fan-2", "demo:fan-4"], CurvePresets.Default.Points, FanCurve.DefaultHysteresisC, FanCurve.DefaultProbeIntervalMs)),
+        ("0d4b8e7f-2f13-4c55-8a9e-6b1f8d2e7c02", new("Graphics card", "demo:temp-gpu", (string[])["demo:fan-gpu"], CurvePresets.All[0].Points, FanCurve.DefaultHysteresisC, FanCurve.DefaultProbeIntervalMs)),
+        ("9a7c1e35-7b2d-4f08-b6c4-3e5d2a1f9c03", new("Exhaust", "demo:temp-board", (string[])["demo:fan-3"], CurvePresets.All[0].Points, FanCurve.DefaultHysteresisC, FanCurve.DefaultProbeIntervalMs)),
     ];
 
-    private readonly HashSet<string> _autoFanIds = ["demo-fan-2"];
+    private readonly HashSet<string> _autoFanIds = ["demo:fan-2"];
 
-    private string _activeProfileId = "demo-profile-balanced";
+    private string _activeProfileId = "demo:profile/balanced";
 
     public Task<CurrentSnapshotMessage> GetSnapshotAsync(CancellationToken cancellationToken) =>
         Task.FromResult(Snapshot());
@@ -112,9 +112,9 @@ public sealed class DemoDaemonClient : IDaemonClient
             throw new InvalidOperationException($"Fan '{stuck}' does not support speed updates.");
         }
 
-        if (curve.FanIds.Contains("demo-fan-gpu") && curve.SensorId != FirmwareCurve.FirmwareSensorId)
+        if (curve.FanIds.Contains("demo:fan-gpu") && curve.SensorId != FirmwareCurve.FirmwareSensorId)
         {
-            throw new InvalidOperationException($"The firmware of fan 'demo-fan-gpu' reads '{FirmwareCurve.FirmwareSensorId}'; its curve must too.");
+            throw new InvalidOperationException($"The firmware of fan 'demo:fan-gpu' reads '{FirmwareCurve.FirmwareSensorId}'; its curve must too.");
         }
 
         lock (_gate)
