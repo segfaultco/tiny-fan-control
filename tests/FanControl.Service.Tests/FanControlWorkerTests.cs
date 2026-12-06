@@ -1,4 +1,5 @@
 using FanControl.App.Abstractions;
+using FanControl.App.Hardware;
 using FanControl.Core.Models;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -79,6 +80,8 @@ public sealed class FanControlWorkerTests
         public IReadOnlyCollection<FanController> FanControllers { get; } = Array.Empty<FanController>();
         public IReadOnlyCollection<FanCurve> FanCurves { get; } = Array.Empty<FanCurve>();
         public IReadOnlyCollection<TemperatureSensor> TemperatureSensors { get; } = Array.Empty<TemperatureSensor>();
+        public IReadOnlyCollection<ThermalProfileControl> ThermalProfiles { get; } = Array.Empty<ThermalProfileControl>();
+        public IReadOnlyCollection<BackendStatus> Backends { get; } = Array.Empty<BackendStatus>();
         public FanControlReadiness Readiness { get; private set; } = FanControlReadiness.NotInitialized;
 
         public int InitCallCount { get; private set; }
@@ -95,7 +98,32 @@ public sealed class FanControlWorkerTests
             throw new NotSupportedException();
         }
 
+        public FanMode GetFanMode(string fanId)
+        {
+            return FanMode.Curve;
+        }
+
         public Task DeleteFanCurveAsync(Guid curveId, CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task SetFanModeAsync(string fanId, FanMode mode, CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task SetThermalProfileAsync(string profileId, CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task SuspendAsync(CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task ResumeAsync(CancellationToken cancellationToken = default)
         {
             throw new NotSupportedException();
         }

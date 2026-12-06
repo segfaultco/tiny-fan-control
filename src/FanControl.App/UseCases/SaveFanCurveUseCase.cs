@@ -48,6 +48,14 @@ public sealed class SaveFanCurveUseCase
                 throw new InvalidOperationException($"Fan '{fanId}' is not controllable.");
             }
 
+            // The firmware reads its own sensor; a curve drawn against another one would not be what the fan runs.
+            if (fan.FanController is FirmwareCurveController { Shape.SensorId: { } firmwareSensorId }
+                && !string.Equals(firmwareSensorId, sensor.Id, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException(
+                    $"Fan '{fanId}' runs its curve in firmware, which reads sensor '{firmwareSensorId}'; the curve must read it too.");
+            }
+
             fans.Add(fan);
         }
 

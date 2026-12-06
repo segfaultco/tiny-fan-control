@@ -2,6 +2,7 @@ using System.IO.Pipes;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using FanControl.App.Abstractions;
+using FanControl.Core.Models;
 using FanControl.Ipc;
 
 namespace FanControl.Service;
@@ -141,7 +142,7 @@ public sealed class BackgroundGateway(
                 curve.Fans.Select(fan => fan.Id).ToArray(),
                 curve.TemperatureHysteresisC,
                 curve.ProbeIntervalMs,
-                curve.LastAppliedPercentage,
+                curve.TargetPercentage,
                 curve.Points
                     .Select(point => new CurvePointDto(point.TemperatureC, point.Percentage))
                     .ToArray()))
@@ -153,8 +154,8 @@ public sealed class BackgroundGateway(
                 fan.Name,
                 fan.HardwareName,
                 (HardwareKindDto)fan.HardwareKind,
-                fan.MinimumSpeed,
-                fan.MaximumSpeed,
+                (fan.FanController as DutyController)?.MinPercent,
+                (fan.FanController as DutyController)?.MaxPercent,
                 fan.IsControllable,
                 fan.CurrentSpeed))
             .ToArray();

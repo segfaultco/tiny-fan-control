@@ -9,13 +9,13 @@ public sealed class AttachFanControllerUseCaseTests
     [Fact]
     public async Task ExecuteAsync_RebindsController()
     {
-        var controllerA = new FanController("control-a")
+        var controllerA = new DutyController("control-a")
         {
-            UpdateSpeedHandler = (_, _) => Task.CompletedTask
+            SetDutyHandler = (_, _) => Task.CompletedTask
         };
-        var controllerB = new FanController("control-b")
+        var controllerB = new DutyController("control-b")
         {
-            UpdateSpeedHandler = (_, _) => Task.CompletedTask
+            SetDutyHandler = (_, _) => Task.CompletedTask
         };
 
         var fan1 = new FanDevice("fan-1") { FanController = controllerA };
@@ -40,8 +40,8 @@ public sealed class AttachFanControllerUseCaseTests
     [Fact]
     public async Task ExecuteAsync_ReportsTheControllerTheFanHadBefore()
     {
-        var controllerA = new FanController("control-a");
-        var controllerB = new FanController("control-b");
+        var controllerA = new DutyController("control-a");
+        var controllerB = new DutyController("control-b");
         var fan1 = new FanDevice("fan-1") { FanController = controllerA };
         var fan2 = new FanDevice("fan-2") { FanController = controllerB };
 
@@ -59,9 +59,9 @@ public sealed class AttachFanControllerUseCaseTests
     [Fact]
     public async Task ExecuteAsync_ThrowsWhenTargetFanIsMissing()
     {
-        var controller = new FanController("control-a")
+        var controller = new DutyController("control-a")
         {
-            UpdateSpeedHandler = (_, _) => Task.CompletedTask
+            SetDutyHandler = (_, _) => Task.CompletedTask
         };
 
         var useCase = new AttachFanControllerUseCase();
@@ -80,9 +80,9 @@ public sealed class AttachFanControllerUseCaseTests
     [InlineData("fan-1", "", "ControllerId")]
     public async Task ExecuteAsync_ThrowsForWhitespaceIdentifiers(string fanId, string controllerId, string parameterName)
     {
-        var controller = new FanController("control-a")
+        var controller = new DutyController("control-a")
         {
-            UpdateSpeedHandler = (_, _) => Task.CompletedTask
+            SetDutyHandler = (_, _) => Task.CompletedTask
         };
 
         var fan = new FanDevice("fan-1") { FanController = controller };

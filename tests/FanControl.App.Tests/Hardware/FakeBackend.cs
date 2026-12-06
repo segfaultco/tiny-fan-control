@@ -33,6 +33,8 @@ internal sealed class FakeSession : IHardwareSession
 
     public IReadOnlyList<TemperatureSensor> TemperatureSensors => [];
 
+    public IReadOnlyList<ThermalProfileControl> ThermalProfiles => [];
+
     public int Updates { get; private set; }
 
     public int Releases { get; private set; }

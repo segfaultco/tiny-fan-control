@@ -1,4 +1,5 @@
 using FanControl.Core.Hardware;
+using FanControl.Core.Models;
 using Xunit;
 
 namespace FanControl.Hardware.Tests;
@@ -80,7 +81,9 @@ public abstract class BackendContractTests
 
         foreach (var fan in controllable)
         {
-            await fan.UpdateSpeed(50f, Token);
+            var controller = (DutyController)fan.FanController!;
+            await controller.AcquireAsync(Token);
+            await controller.SetDutyAsync(50f, Token);
         }
 
         Assert.All(controllable, fan => Assert.False(IsUnderFirmwareControl(fan.Id)));

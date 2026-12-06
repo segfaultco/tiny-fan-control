@@ -10,7 +10,7 @@ public sealed class SaveFanCurveUseCaseTests
     private static FanDevice ControllableFan(string id) => new(id)
     {
         Name = id,
-        FanController = new FanController($"control-{id}") { UpdateSpeedHandler = (_, _) => Task.CompletedTask }
+        FanController = new DutyController($"control-{id}") { SetDutyHandler = (_, _) => Task.CompletedTask }
     };
 
     [Fact]

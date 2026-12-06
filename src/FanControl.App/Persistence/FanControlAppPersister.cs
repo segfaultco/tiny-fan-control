@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using FanControl.App.Abstractions;
 using FanControl.App.UseCases;
 using FanControl.Core.Models;
 
@@ -44,8 +45,8 @@ public sealed class FanControlAppPersister : IFanControlPersister
     private sealed record class PersistedState
     {
         /// <summary>
-        /// 2: device ids start with their backend's id, e.g. <c>lhm:/lpc/nct6798d/0/fan/0</c>. Files without the
-        /// field are version 1.
+        /// 2: device ids start with their backend's id, e.g. <c>lhm:/lpc/nct6798d/0/fan/0</c>. 3: fan modes and the
+        /// thermal profile, which older files don't have. Files without the field are version 1.
         /// </summary>
         public int SchemaVersion { get; init; } = 1;
 
@@ -55,14 +56,20 @@ public sealed class FanControlAppPersister : IFanControlPersister
         public IReadOnlyCollection<PersistedLegacyFanCurve>? FanCurves { get; init; }
 
         public IReadOnlyCollection<PersistedFanControllerMapping> FanControllerMappings { get; init; } = [];
+
+        /// <summary>The fans whose mode is not the default, <see cref="FanMode.Curve"/>, by id.</summary>
+        public IReadOnlyDictionary<string, FanMode> FanModes { get; init; } = new Dictionary<string, FanMode>();
+
+        public string? ThermalProfileId { get; init; }
     }
 
     private static JsonSerializerOptions SerializerOptions { get; } = new(JsonSerializerDefaults.Web)
     {
-        WriteIndented = true
+        WriteIndented = true,
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
     };
 
-    private const int CurrentSchemaVersion = 2;
+    private const int CurrentSchemaVersion = 3;
 
     /// <summary>Every device in a version 1 file came from LibreHardwareMonitor, the only backend there was.</summary>
     private const string VersionOneBackendId = "lhm";
@@ -94,7 +101,7 @@ public sealed class FanControlAppPersister : IFanControlPersister
         FilePath = filePath;
     }
 
-    public async Task<(IReadOnlyCollection<FanDevice> Fans, IReadOnlyCollection<FanCurve> FanCurves)> RehydrateAsync(
+    public async Task<FanControlState> RehydrateAsync(
         IReadOnlyCollection<FanDevice> fans,
         IReadOnlyCollection<FanController> fanControllers,
         IReadOnlyCollection<TemperatureSensor> sensors,
@@ -209,23 +216,26 @@ public sealed class FanControlAppPersister : IFanControlPersister
                 legacyCurve.ProbeIntervalMs));
         }
 
-        return (configuredFans, curves);
+        var autoFanIds = (persistedState.FanModes ?? new Dictionary<string, FanMode>())
+                .Where(entry => entry.Value is FanMode.Auto && configuredFansById.ContainsKey(entry.Key))
+                .Select(entry => configuredFansById[entry.Key].Id)
+                .ToArray();
+
+        return new FanControlState(configuredFans, curves, autoFanIds, persistedState.ThermalProfileId);
     }
 
     public async Task PersistAsync(
-        IReadOnlyCollection<FanDevice> fans,
+        FanControlState state,
         IReadOnlyCollection<TemperatureSensor> sensors,
-        IReadOnlyCollection<FanCurve> fanCurves,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(fans);
+        ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(sensors);
-        ArgumentNullException.ThrowIfNull(fanCurves);
 
         cancellationToken.ThrowIfCancellationRequested();
 
         var sensorIds = new HashSet<string>(sensors.Select(sensor => sensor.Id), StringComparer.OrdinalIgnoreCase);
-        var persistedCurves = fanCurves
+        var persistedCurves = state.FanCurves
                 .Where(fanCurve => sensorIds.Contains(fanCurve.Sensor.Id))
                 .Select(fanCurve => new PersistedCurve
                 {
@@ -239,7 +249,7 @@ public sealed class FanControlAppPersister : IFanControlPersister
                 })
                 .ToArray();
 
-        var persistedMappings = fans
+        var persistedMappings = state.Fans
                 .Where(fan => fan.FanController is not null)
                 .Select(fan => new PersistedFanControllerMapping
                 {
@@ -254,7 +264,9 @@ public sealed class FanControlAppPersister : IFanControlPersister
         {
             SchemaVersion = CurrentSchemaVersion,
             Curves = persistedCurves,
-            FanControllerMappings = persistedMappings
+            FanControllerMappings = persistedMappings,
+            FanModes = state.AutoFanIds.ToDictionary(fanId => fanId, _ => FanMode.Auto, StringComparer.OrdinalIgnoreCase),
+            ThermalProfileId = state.ThermalProfileId,
         };
 
         var directoryPath = Path.GetDirectoryName(FilePath)
@@ -340,7 +352,7 @@ public sealed class FanControlAppPersister : IFanControlPersister
 
         ArgumentNullException.ThrowIfNull(persistedState);
 
-        return persistedState.SchemaVersion < CurrentSchemaVersion ? MigrateFromVersionOne(persistedState) : persistedState;
+        return persistedState.SchemaVersion < 2 ? MigrateFromVersionOne(persistedState) : persistedState;
     }
 
     /// <summary>Gives every device id its backend prefix. The file itself is only rewritten by the next save.</summary>

@@ -58,6 +58,8 @@ internal sealed class LhmSession : IHardwareSession
 
     public IReadOnlyList<TemperatureSensor> TemperatureSensors { get; }
 
+    public IReadOnlyList<ThermalProfileControl> ThermalProfiles => [];
+
     /// <remarks>
     /// <see cref="IHardware.Update"/> re-reads every sensor on a chip: Super I/O port reads, per-core MSR reads, a
     /// GPU driver query. Each chip with a device in scope is therefore updated once, however many of its devices
@@ -115,7 +117,7 @@ internal sealed class LhmSession : IHardwareSession
     private static IEnumerable<IHardware> Flatten(IEnumerable<IHardware> hardware) =>
         hardware.SelectMany(item => Flatten(item.SubHardware).Prepend(item));
 
-    private static FanDevice CreateFan(ISensor sensor, IReadOnlyDictionary<string, FanController> controllersById)
+    private static FanDevice CreateFan(ISensor sensor, IReadOnlyDictionary<string, DutyController> controllersById)
     {
         // A fan header's tachometer and its PWM output share a number: /fan/N is driven by /control/N.
         var controlIdentifier = sensor.Identifier.ToString().Replace("/fan/", "/control/", StringComparison.OrdinalIgnoreCase);
@@ -131,10 +133,10 @@ internal sealed class LhmSession : IHardwareSession
         };
     }
 
-    private static FanController CreateController(ISensor sensor) => new(DeviceIdOf(sensor.Identifier))
+    private static DutyController CreateController(ISensor sensor) => new(DeviceIdOf(sensor.Identifier))
     {
         Name = NameOf(sensor),
-        UpdateSpeedHandler = (speed, _) =>
+        SetDutyHandler = (speed, _) =>
         {
             // No Update() first: writing the duty cycle needs no fresh readings.
             sensor.Control?.SetSoftware(speed);

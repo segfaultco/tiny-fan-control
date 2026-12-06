@@ -212,14 +212,14 @@ public class ListCommand : Command
                     .AddColumn("Sensor")
                     .AddColumn("Probe Interval", c => c.RightAligned())
                     .AddColumn("Sensor Temp", c => c.RightAligned())
-                    .AddColumn("Last Applied %", c => c.RightAligned())
+                    .AddColumn("Target %", c => c.RightAligned())
                     .AddColumn("Points");
 
         foreach (var curve in curves)
         {
             var sensorTemperature = curve.Sensor.CurrentTemperature;
             var points = string.Join(", ", curve.Points.Select(point => $"{point.TemperatureC:F1}°C→{point.Percentage}%"));
-            var lastAppliedPercentage = curve.LastAppliedPercentage is null ? "N/A" : $"{curve.LastAppliedPercentage:F2}%";
+            var targetPercentage = curve.TargetPercentage is null ? "N/A" : $"{curve.TargetPercentage:F2}%";
 
             curveTable.AddRow(
                         curve.Id.ToString("N"),
@@ -228,7 +228,7 @@ public class ListCommand : Command
                         $"{curve.Sensor.Name} ({curve.Sensor.Id})",
                         $"{curve.ProbeIntervalMs} ms",
                         sensorTemperature is null ? "N/A" : $"{sensorTemperature:F1} °C",
-                        lastAppliedPercentage,
+                        targetPercentage,
                         points);
         }
 

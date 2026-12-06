@@ -1,11 +1,10 @@
 using System.Diagnostics;
-using System.Runtime.ExceptionServices;
 
 namespace FanControl.Core.Models;
 
 /// <summary>
-/// A named temperature-to-percentage curve: it reads one sensor and drives every fan in <see cref="Fans"/> to the
-/// speed the curve gives at that temperature.
+/// A named temperature-to-percentage curve, as the user drew it: it reads one sensor and gives the percentage the
+/// fans in <see cref="Fans"/> should run at. How each fan gets there depends on what drives it; the app plans that.
 /// </summary>
 /// <remarks>Equality and hashing use <see cref="Id"/> only, so a curve keeps its identity while its runtime state changes.</remarks>
 public sealed class FanCurve : IEquatable<FanCurve>
@@ -24,11 +23,6 @@ public sealed class FanCurve : IEquatable<FanCurve>
     /// Longest accepted curve name, in characters.
     /// </summary>
     public const int MaxNameLength = 64;
-
-    /// <summary>
-    /// Minimum percentage delta required to treat a computed speed as a meaningful change.
-    /// </summary>
-    private const float PercentageEpsilon = 0.2f;
 
     /// <summary>
     /// Gets the unique identifier for this curve. It survives edits and restarts.
@@ -67,14 +61,14 @@ public sealed class FanCurve : IEquatable<FanCurve>
     public int ProbeIntervalMs { get; }
 
     /// <summary>
-    /// Gets the last percentage value successfully applied to every fan, or <see langword="null"/> while the fans
-    /// are under firmware control.
+    /// Gets the percentage the curve gives at its last reading, held within the hysteresis, or <see langword="null"/>
+    /// since <see cref="Reset"/>.
     /// </summary>
-    public float? LastAppliedPercentage { get; private set; }
+    public float? TargetPercentage { get; private set; }
 
     /// <summary>
     /// Gets a value indicating whether <see cref="ProbeIntervalMs"/> has passed since the last probe, so the next
-    /// <see cref="ApplyAsync"/> reads the sensor.
+    /// <see cref="UpdateTargetAsync"/> reads the sensor.
     /// </summary>
     public bool IsProbeDue => ProbeSchedule.IsDue(LastProbeTimestamp, Stopwatch.GetTimestamp(), ProbeIntervalMs);
 
@@ -99,8 +93,8 @@ public sealed class FanCurve : IEquatable<FanCurve>
     /// Points are validated, sorted by <c>TemperatureC</c>, and must have unique temperatures.
     /// </param>
     /// <param name="temperatureHysteresisC">
-    /// Optional hysteresis in °C. When greater than zero, fan speed updates are skipped
-    /// until the sensor temperature changes by at least this amount since the last applied update.
+    /// Optional hysteresis in °C. When greater than zero, the target is held until the sensor temperature moves by at
+    /// least this amount from the temperature it was set at.
     /// </param>
     /// <param name="probeIntervalMs">
     /// Optional probe interval in milliseconds used to throttle sensor refreshes.
@@ -190,23 +184,14 @@ public sealed class FanCurve : IEquatable<FanCurve>
         new(Name, Sensor, fans, Points, TemperatureHysteresisC, ProbeIntervalMs, Id);
 
     /// <summary>
-    /// Refreshes the bound sensor, computes the desired percentage from the current temperature,
-    /// and applies that value to every bound fan.
+    /// Reads the sensor when a probe is due and sets <see cref="TargetPercentage"/> to the curve's value at the
+    /// temperature. Within <see cref="TemperatureHysteresisC"/> of the temperature the target was set at, the target
+    /// stays.
     /// </summary>
-    /// <param name="cancellationToken">A token used to cancel refresh or fan update operations.</param>
-    /// <returns>A task that completes when the speed update operation finishes.</returns>
-    /// <exception cref="InvalidOperationException">
-    /// Thrown when the sensor temperature is unavailable after refresh, or when a fan cannot be controlled.
-    /// </exception>
-    /// <exception cref="ArgumentOutOfRangeException">
-    /// Thrown when the computed percentage is rejected by a fan's constraints.
-    /// </exception>
-    /// <exception cref="AggregateException">Thrown when more than one fan rejects the update.</exception>
-    /// <remarks>
-    /// A fan that rejects the update does not stop the others from receiving it. The update is retried on the next
-    /// call until every fan has accepted it.
-    /// </remarks>
-    public async Task ApplyAsync(CancellationToken cancellationToken = default)
+    /// <param name="cancellationToken">A token used to cancel the sensor refresh.</param>
+    /// <returns>A task that completes when the target is up to date.</returns>
+    /// <exception cref="InvalidOperationException">Thrown when the sensor gave no reading, or a non-finite one.</exception>
+    public async ValueTask UpdateTargetAsync(CancellationToken cancellationToken = default)
     {
         var nowTimestamp = Stopwatch.GetTimestamp();
         if (!ProbeSchedule.IsDue(LastProbeTimestamp, nowTimestamp, ProbeIntervalMs))
@@ -217,48 +202,59 @@ public sealed class FanCurve : IEquatable<FanCurve>
         await Sensor.Refresh(cancellationToken).ConfigureAwait(false);
         LastProbeTimestamp = nowTimestamp;
 
-        if (Sensor.CurrentTemperature is null)
+        if (Sensor.CurrentTemperature is not { } currentTemperature)
             throw new InvalidOperationException("Cannot apply fan curve because sensor temperature is unavailable.");
 
-        if (float.IsNaN(Sensor.CurrentTemperature.Value) || float.IsInfinity(Sensor.CurrentTemperature.Value))
+        if (!float.IsFinite(currentTemperature))
             throw new InvalidOperationException("Cannot apply fan curve because sensor temperature is non-finite.");
 
-        var currentTemperature = Sensor.CurrentTemperature.Value;
-
-        // Hysteresis only holds a speed the curve has set; released fans take the first reading.
-        if (LastAppliedPercentage is not null
+        // Hysteresis only holds a target the fans follow; after a reset, the first reading sets it.
+        if (TargetPercentage is not null
             && MathF.Abs(currentTemperature - PreviousTemperature) < TemperatureHysteresisC)
         {
             return;
         }
 
-        var desiredPercentage = InterpolatePercentage(currentTemperature);
-
-        if (LastAppliedPercentage is not null
-            && MathF.Abs(desiredPercentage - LastAppliedPercentage.Value) < PercentageEpsilon)
-        {
-            PreviousTemperature = currentTemperature;
-            return;
-        }
-
-        await UpdateFansAsync(desiredPercentage, cancellationToken).ConfigureAwait(false);
-
         PreviousTemperature = currentTemperature;
-        LastAppliedPercentage = desiredPercentage;
+        TargetPercentage = Evaluate(currentTemperature);
     }
 
     /// <summary>
-    /// Hands every fan back to its firmware's automatic control. The next <see cref="ApplyAsync"/> takes them over
-    /// again.
+    /// Forgets the target, once the fans were handed back to their firmware. The next
+    /// <see cref="UpdateTargetAsync"/> reads the sensor at once and sets the target from the reading, whatever the
+    /// hysteresis.
     /// </summary>
-    /// <param name="cancellationToken">A token used to cancel the release.</param>
-    /// <returns>A task that completes when every fan is released.</returns>
-    /// <exception cref="AggregateException">Thrown when more than one fan could not be released.</exception>
-    /// <remarks>A fan that can't be released does not stop the others from being released.</remarks>
-    public async Task ReleaseAsync(CancellationToken cancellationToken = default)
+    public void Reset()
     {
-        LastAppliedPercentage = null;
-        await ForEachFanAsync(fan => fan.ReleaseAsync(cancellationToken), "could not be released").ConfigureAwait(false);
+        TargetPercentage = null;
+        LastProbeTimestamp = 0;
+    }
+
+    /// <summary>
+    /// Gets the curve's value at <paramref name="temperatureC"/>, in percent: linear between points, flat before the
+    /// first point and after the last.
+    /// </summary>
+    public float Evaluate(float temperatureC)
+    {
+        if (temperatureC <= Points[0].TemperatureC)
+            return Points[0].Percentage;
+
+        if (temperatureC >= Points[^1].TemperatureC)
+            return Points[^1].Percentage;
+
+        for (var index = 1; index < Points.Count; index++)
+        {
+            var upperPoint = Points[index];
+            if (temperatureC > upperPoint.TemperatureC)
+                continue;
+
+            var lowerPoint = Points[index - 1];
+            var ratio = (temperatureC - lowerPoint.TemperatureC) / (upperPoint.TemperatureC - lowerPoint.TemperatureC);
+
+            return lowerPoint.Percentage + ((upperPoint.Percentage - lowerPoint.Percentage) * ratio);
+        }
+
+        return Points[^1].Percentage;
     }
 
     public bool Equals(FanCurve? other) => other is not null && Id == other.Id;
@@ -272,33 +268,6 @@ public sealed class FanCurve : IEquatable<FanCurve>
     {
         var name = string.IsNullOrWhiteSpace(fan.Name) ? fan.Id : fan.Name.Trim();
         return name.Length <= MaxNameLength ? name : name[..MaxNameLength];
-    }
-
-    // Its own method so the lambda's closure is allocated only on ticks that write, not on every ApplyAsync.
-    private Task UpdateFansAsync(float percentage, CancellationToken cancellationToken) =>
-        ForEachFanAsync(fan => fan.UpdateSpeed(percentage, cancellationToken), "rejected the update");
-
-    /// <summary>Runs <paramref name="action"/> on every fan, then rethrows what failed: one exception as is, several aggregated.</summary>
-    private async Task ForEachFanAsync(Func<FanDevice, Task> action, string failureVerb)
-    {
-        List<Exception>? failures = null;
-        foreach (var fan in Fans)
-        {
-            try
-            {
-                await action(fan).ConfigureAwait(false);
-            }
-            catch (Exception exception) when (exception is not OperationCanceledException)
-            {
-                (failures ??= []).Add(exception);
-            }
-        }
-
-        if (failures is [var single])
-            ExceptionDispatchInfo.Throw(single);
-
-        if (failures is not null)
-            throw new AggregateException($"{failures.Count} fans of curve '{Name}' {failureVerb}.", failures);
     }
 
     private static IReadOnlyList<(float TemperatureC, int Percentage)> NormalizePoints(
@@ -323,31 +292,5 @@ public sealed class FanCurve : IEquatable<FanCurve>
         }
 
         return normalized;
-    }
-
-    private float InterpolatePercentage(float temperatureC)
-    {
-        if (Points.Count == 1)
-            return Points[0].Percentage;
-
-        if (temperatureC <= Points[0].TemperatureC)
-            return Points[0].Percentage;
-
-        if (temperatureC >= Points[^1].TemperatureC)
-            return Points[^1].Percentage;
-
-        for (var index = 1; index < Points.Count; index++)
-        {
-            var upperPoint = Points[index];
-            if (temperatureC > upperPoint.TemperatureC)
-                continue;
-
-            var lowerPoint = Points[index - 1];
-            var ratio = (temperatureC - lowerPoint.TemperatureC) / (upperPoint.TemperatureC - lowerPoint.TemperatureC);
-
-            return lowerPoint.Percentage + ((upperPoint.Percentage - lowerPoint.Percentage) * ratio);
-        }
-
-        return Points[^1].Percentage;
     }
 }

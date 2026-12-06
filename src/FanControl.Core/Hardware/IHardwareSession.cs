@@ -8,10 +8,11 @@ namespace FanControl.Core.Hardware;
 /// <remarks>
 /// <para>
 /// Readings are cached. Only <see cref="UpdateAsync"/> reads the hardware; a device's refresh handler returns what
-/// the last update read, and a reading the hardware didn't give stays <see langword="null"/>, never 0.
+/// the last update read, and a reading the hardware didn't give stays <see langword="null"/>, never 0. Nothing is
+/// written to a fan before its controller is acquired.
 /// </para>
 /// <para>
-/// A session is not thread-safe. The tick loop is its only caller once it is open.
+/// A session is not thread-safe. Once it is open, its callers take turns through the app.
 /// </para>
 /// </remarks>
 public interface IHardwareSession : IDisposable
@@ -24,9 +25,15 @@ public interface IHardwareSession : IDisposable
 
     IReadOnlyList<TemperatureSensor> TemperatureSensors { get; }
 
+    /// <summary>Gets the firmware's thermal profiles, if the backend has any. Most have none.</summary>
+    IReadOnlyList<ThermalProfileControl> ThermalProfiles { get; }
+
     /// <summary>Reads the hardware behind the devices in <paramref name="scope"/>, each device group once.</summary>
     ValueTask UpdateAsync(ReadScope scope, CancellationToken cancellationToken);
 
-    /// <summary>Hands every fan this session controls back to its firmware's automatic control.</summary>
+    /// <summary>
+    /// Hands every fan back to its firmware's automatic control, including fans a crashed run left driven. Thermal
+    /// profiles are not touched.
+    /// </summary>
     ValueTask ReleaseAllAsync(CancellationToken cancellationToken);
 }

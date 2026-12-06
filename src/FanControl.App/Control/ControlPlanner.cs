@@ -1,0 +1,38 @@
+using System.Diagnostics;
+using FanControl.Core.Models;
+
+namespace FanControl.App.Control;
+
+/// <summary>A curve and how it reaches each fan it drives.</summary>
+internal sealed record CurvePlan(FanCurve Curve, IFanControlStrategy[] Strategies);
+
+/// <summary>
+/// Turns what the user asked for (curves, and the fans left to their firmware) into what the tick runs: for every
+/// curve, a strategy per fan, chosen by what drives the fan.
+/// </summary>
+/// <remarks>The plan is made again whenever a curve, a pairing or a fan mode changes; the tick only runs it.</remarks>
+internal sealed class ControlPlanner(TimeProvider time)
+{
+    /// <param name="curves">The curves, in order.</param>
+    /// <param name="autoFanIds">The fans the user left to their firmware, even if a curve lists them.</param>
+    public CurvePlan[] Plan(IEnumerable<FanCurve> curves, IReadOnlySet<string> autoFanIds) =>
+        curves
+            .Select(curve => new CurvePlan(
+                curve,
+                curve.Fans
+                    .Where(fan => !autoFanIds.Contains(fan.Id))
+                    .Select(fan => fan.FanController)
+                    .OfType<FanController>()
+                    .Select(controller => StrategyFor(controller, curve))
+                    .ToArray()))
+            .ToArray();
+
+    private IFanControlStrategy StrategyFor(FanController controller, FanCurve curve) => controller switch
+    {
+        DutyController duty => HostLoopStrategy.For(duty),
+        BoostController boost => HostLoopStrategy.For(boost),
+        LevelController levels => new QuantizedStrategy(levels, time),
+        FirmwareCurveController firmware => new FirmwareCurveStrategy(firmware, firmware.Shape.Resample(curve)),
+        _ => throw new UnreachableException($"Unknown fan controller kind '{controller.GetType().Name}'."),
+    };
+}

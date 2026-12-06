@@ -20,10 +20,9 @@ internal sealed class TicksScenario : IScenario
         var count = options.Int("count", 50);
 
         var reads = 0;
-        var writes = 0;
         var high = false;
 
-        // Readings alternate between 40 and 60 °C, so every evaluated tick changes the speed and counts as a write.
+        // Readings alternate between 40 and 60 °C, so every evaluated tick changes the target.
         var sensor = new TemperatureSensor("sensor", periodMs)
         {
             RefreshHandler = _ =>
@@ -33,31 +32,23 @@ internal sealed class TicksScenario : IScenario
                 return ValueTask.FromResult<float?>(high ? 60f : 40f);
             },
         };
-        var fan = new FanDevice("fan")
-        {
-            FanController = new FanController("control")
-            {
-                UpdateSpeedHandler = (_, _) =>
-                {
-                    writes++;
-                    return Task.CompletedTask;
-                },
-            },
-        };
-        var curve = new FanCurve(fan, sensor, [(0f, 0), (100f, 100)], 0f, periodMs);
+        var curve = new FanCurve("ticks", sensor, [], [(0f, 0), (100f, 100)], 0f, periodMs);
 
-        await curve.ApplyAsync();
-        var (readsBefore, writesBefore) = (reads, writes);
+        await curve.UpdateTargetAsync();
+        var readsBefore = reads;
+        var applies = 0;
 
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(periodMs));
         for (var tick = 0; tick < count; tick++)
         {
             await timer.WaitForNextTickAsync();
             await sensor.Refresh();
-            await curve.ApplyAsync();
+            var before = curve.TargetPercentage;
+            await curve.UpdateTargetAsync();
+            if (curve.TargetPercentage != before)
+                applies++;
         }
 
-        var applies = writes - writesBefore;
         report.Add("ticks", count);
         report.Add("curve_applies", applies);
         report.Add("curve_applies_pct", 100.0 * applies / count, "F0");

@@ -8,12 +8,12 @@ namespace FanControl.App.Hardware;
 /// per tick and hands every fan back to its firmware on the way in and on the way out.
 /// </summary>
 /// <remarks>
-/// Not thread-safe. After <see cref="OpenAsync"/>, only the tick loop calls it; the device lists are safe to read
-/// from anywhere.
+/// Not thread-safe. After <see cref="OpenAsync"/>, its callers take turns through the app; the device lists are safe
+/// to read from anywhere.
 /// </remarks>
 public sealed class HardwareRuntime : IDisposable
 {
-    private IReadOnlyList<IHardwareBackend> Backends { get; }
+    private IReadOnlyList<IHardwareBackend> RegisteredBackends { get; }
 
     // An array, so the per-tick loops over it allocate no enumerator.
     private IHardwareSession[] Sessions { get; set; } = [];
@@ -22,8 +22,8 @@ public sealed class HardwareRuntime : IDisposable
     {
         ArgumentNullException.ThrowIfNull(backends);
 
-        Backends = backends.ToArray();
-        if (Backends.DistinctBy(backend => backend.Id, StringComparer.OrdinalIgnoreCase).Count() != Backends.Count)
+        RegisteredBackends = backends.ToArray();
+        if (RegisteredBackends.DistinctBy(backend => backend.Id, StringComparer.OrdinalIgnoreCase).Count() != RegisteredBackends.Count)
             throw new ArgumentException("Two backends share an id, so their device ids could collide.", nameof(backends));
     }
 
@@ -32,6 +32,11 @@ public sealed class HardwareRuntime : IDisposable
     public IReadOnlyCollection<FanController> FanControllers { get; private set; } = [];
 
     public IReadOnlyCollection<TemperatureSensor> TemperatureSensors { get; private set; } = [];
+
+    public IReadOnlyCollection<ThermalProfileControl> ThermalProfiles { get; private set; } = [];
+
+    /// <summary>Gets every registered backend and what its probe found, once <see cref="OpenAsync"/> ran.</summary>
+    public IReadOnlyCollection<BackendStatus> Backends { get; private set; } = [];
 
     /// <summary>
     /// Opens every backend whose probe finds its hardware, then releases every fan: a run that crashed may have left
@@ -43,12 +48,15 @@ public sealed class HardwareRuntime : IDisposable
         if (Sessions.Length > 0)
             throw new InvalidOperationException("The hardware is already open.");
 
-        var sessions = new List<IHardwareSession>(Backends.Count);
+        var sessions = new List<IHardwareSession>(RegisteredBackends.Count);
+        var statuses = new List<BackendStatus>(RegisteredBackends.Count);
         try
         {
-            foreach (var backend in Backends)
+            foreach (var backend in RegisteredBackends)
             {
-                if (backend.Probe().Result is not ProbeResult.Supported)
+                var probe = backend.Probe();
+                statuses.Add(new BackendStatus(backend.Id, probe));
+                if (probe.Result is not ProbeResult.Supported)
                     continue;
 
                 var session = await backend.OpenAsync(cancellationToken).ConfigureAwait(false);
@@ -66,6 +74,8 @@ public sealed class HardwareRuntime : IDisposable
         Fans = sessions.SelectMany(session => session.Fans).ToArray();
         FanControllers = sessions.SelectMany(session => session.FanControllers).ToArray();
         TemperatureSensors = sessions.SelectMany(session => session.TemperatureSensors).ToArray();
+        ThermalProfiles = sessions.SelectMany(session => session.ThermalProfiles).ToArray();
+        Backends = statuses;
     }
 
     /// <summary>Reads the hardware behind the devices in <paramref name="scope"/>: one update per session.</summary>

@@ -43,6 +43,8 @@ internal sealed class SimulatedSession : IHardwareSession
 
     public IReadOnlyList<TemperatureSensor> TemperatureSensors { get; }
 
+    public IReadOnlyList<ThermalProfileControl> ThermalProfiles => [];
+
     public ValueTask UpdateAsync(ReadScope scope, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
@@ -88,10 +90,10 @@ internal sealed class SimulatedSession : IHardwareSession
 
     public void Dispose() => disposed = true;
 
-    private FanController CreateController(SimulatedFan fan) => new(DeviceIdOf(fan.LocalId))
+    private DutyController CreateController(SimulatedFan fan) => new(DeviceIdOf(fan.LocalId))
     {
         Name = fan.LocalId,
-        UpdateSpeedHandler = (speed, _) =>
+        SetDutyHandler = (speed, _) =>
         {
             fan.Duty = speed;
             backend.Writes++;
