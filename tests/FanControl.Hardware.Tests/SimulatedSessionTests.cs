@@ -36,32 +36,6 @@ public sealed class SimulatedSessionTests
     }
 
     [Fact]
-    public async Task ReleaseAllAsync_AfterACrashedRunHandsTheFansBack()
-    {
-        var backend = SimulatedBackend.CreateShowcase();
-        var crashed = await backend.OpenAsync(Token);
-        foreach (var controller in crashed.FanControllers)
-        {
-            await controller.AcquireAsync(Token);
-            await WriteOutputAsync(controller);
-        }
-
-        Assert.All(backend.Fans.Where(fan => fan.Control != SimulatedControl.None), fan => Assert.False(fan.IsAuto));
-
-        // No dispose and no release: the first run crashed with its fans still driven.
-        using var restarted = await backend.OpenAsync(Token);
-        await restarted.ReleaseAllAsync(Token);
-
-        Assert.All(backend.Fans, fan =>
-        {
-            Assert.True(fan.IsAuto);
-            Assert.Null(fan.Percent);
-            Assert.Null(fan.Level);
-            Assert.Null(fan.Table);
-        });
-    }
-
-    [Fact]
     public async Task UploadAsync_ReadsTheTableBack()
     {
         var backend = SimulatedBackend.CreateShowcase();
@@ -94,14 +68,4 @@ public sealed class SimulatedSessionTests
 
     private static FanController? ControllerOf(IHardwareSession session, string localId) =>
         session.Fans.Single(fan => fan.Id == $"sim:{localId}").FanController;
-
-    /// <summary>Writes a fixed output to <paramref name="controller"/>, whatever its kind.</summary>
-    private static Task WriteOutputAsync(FanController controller) => controller switch
-    {
-        DutyController duty => duty.SetDutyAsync(50f, Token),
-        BoostController boost => boost.SetBoostAsync(25f, Token),
-        LevelController level => level.SetLevelAsync(1, Token),
-        FirmwareCurveController curve => curve.UploadAsync(Table, Token),
-        _ => throw new ArgumentException($"Unknown fan controller kind: {controller.GetType().Name}.", nameof(controller)),
-    };
 }

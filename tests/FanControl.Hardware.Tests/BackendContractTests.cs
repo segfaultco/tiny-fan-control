@@ -130,6 +130,22 @@ public abstract class BackendContractTests
     }
 
     [Fact]
+    public async Task ReleaseAllAsync_HandsBackTheFansACrashedSessionDrove()
+    {
+        var crashed = await Backend.OpenAsync(Token);
+        foreach (var controller in crashed.FanControllers)
+        {
+            await DriveAsync(controller);
+        }
+
+        // Neither released nor disposed: the process died with its fans driven.
+        using var restarted = await Backend.OpenAsync(Token);
+        await restarted.ReleaseAllAsync(Token);
+
+        Assert.All(restarted.Fans.Where(fan => fan.IsControllable), fan => Assert.True(IsUnderFirmwareControl(fan.Id)));
+    }
+
+    [Fact]
     public async Task UpdateAsync_ReadsEachDeviceGroupOnce()
     {
         using var session = await Backend.OpenAsync(Token);
