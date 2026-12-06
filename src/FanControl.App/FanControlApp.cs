@@ -222,9 +222,9 @@ public sealed class FanControlApp(
                 await sensor.Refresh(cancellationToken).ConfigureAwait(false);
             }
 
-            foreach (var profiles in ThermalProfiles)
+            foreach (var control in ThermalProfiles)
             {
-                await profiles.Refresh(cancellationToken).ConfigureAwait(false);
+                await control.Refresh(cancellationToken).ConfigureAwait(false);
             }
 
             CollectDueCurves();
