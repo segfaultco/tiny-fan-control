@@ -43,4 +43,7 @@ are single cold runs (`benchmarks/README.md`).
 
 - [PLAN-verification-loop.md](PLAN-verification-loop.md): how each item's claim is measured and checked before it is
   closed. Built; its Revision 3 says as what.
+- [PLAN-verification-loop-addendum.md](PLAN-verification-loop-addendum.md): replaces Strobe and the PowerShell
+  scripts with native .NET tooling (`fcperf compare`, `fcperf service`, `fcperf verify`), and lists every
+  metric and run condition to record.
 - [PLAN-hardware-backends.md](PLAN-hardware-backends.md): the multi-backend architecture. Its Phase 1 absorbs 003, 006 and 010.
