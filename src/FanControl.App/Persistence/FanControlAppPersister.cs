@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using FanControl.App.UseCases;
 using FanControl.Core.Models;
 
 namespace FanControl.App.Persistence;
@@ -118,21 +119,17 @@ public sealed class FanControlAppPersister : IFanControlPersister
         var configuredFans = fans
                 .GroupBy(fan => fan.Id, StringComparer.OrdinalIgnoreCase)
                 .Select(group => group.Last())
-                .Select(fan =>
-                {
-                    if (!mappingsByFanId.TryGetValue(fan.Id, out var controllerId))
-                    {
-                        return fan;
-                    }
-
-                    if (!fanControllersById.TryGetValue(controllerId, out var controller))
-                    {
-                        return fan;
-                    }
-
-                    return fan with { FanController = controller };
-                })
                 .ToArray();
+
+        // A saved pairing overrides the backend's guess, under the same rule as attaching one by hand.
+        foreach (var fan in configuredFans)
+        {
+            if (mappingsByFanId.TryGetValue(fan.Id, out var controllerId)
+                && fanControllersById.TryGetValue(controllerId, out var controller))
+            {
+                AttachFanControllerUseCase.Attach(fan, controller, configuredFans);
+            }
+        }
 
         var configuredFansById = configuredFans.ToDictionary(fan => fan.Id, StringComparer.OrdinalIgnoreCase);
         var sensorsById = sensors

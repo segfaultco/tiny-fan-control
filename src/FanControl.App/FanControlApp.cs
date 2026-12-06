@@ -69,7 +69,21 @@ public sealed class FanControlApp(
             Fans,
             FanControllers), cancellationToken).ConfigureAwait(false);
 
-        Fans = output.Fans;
+        // The fan's curve last wrote to the old controller: released, it writes to the new one on its next tick.
+        foreach (var curve in fanCurves)
+        {
+            if (curve.Fans.Contains(output.Fan))
+            {
+                await curve.ReleaseAsync(cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        // No curve drives the replaced controller any more; leaving it at its last duty would strand its fan.
+        if (output.ReplacedController is not null)
+        {
+            await output.ReplacedController.ReleaseAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         await PersistChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 

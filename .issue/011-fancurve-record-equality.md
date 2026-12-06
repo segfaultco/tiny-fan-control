@@ -1,6 +1,7 @@
 # 011 — Model equality contradicts identity
 
-- **Status:** Partially fixed — `FanCurve` fixed in `e19d0e5`; `FanDevice`, `FanController` and `TemperatureSensor` remain
+- **Status:** Closed. `FanCurve` was fixed in `e19d0e5`. `FanDevice`, `FanController` and `TemperatureSensor` are now plain classes:
+  one live object per device, so reference equality is identity (with 014).
 - **Area:** Core — `src/FanControl.Core/Models/FanDevice.cs:6`, `FanController.cs:6`, `TemperatureSensor.cs:8`
 - **Kind:** Bug (latent)
 - **Priority:** Low

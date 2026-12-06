@@ -227,6 +227,43 @@ public sealed class FanControlAppPersisterTests
     }
 
     [Fact]
+    public async Task RehydrateAsync_TakesASavedControllerAwayFromTheFanTheBackendPairedItWith()
+    {
+        var stateFilePath = GetTempStateFilePath();
+
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(stateFilePath)!);
+            await File.WriteAllTextAsync(stateFilePath, """
+                {
+                  "schemaVersion": 2,
+                  "curves": [],
+                  "fanControllerMappings": [ { "fanId": "sim:fan-1", "controllerId": "sim:control-2" } ]
+                }
+                """, TestContext.Current.CancellationToken);
+
+            var control1 = new FanController("sim:control-1");
+            var control2 = new FanController("sim:control-2");
+            var fan1 = new FanDevice("sim:fan-1") { FanController = control1 };
+            var fan2 = new FanDevice("sim:fan-2") { FanController = control2 };
+
+            await new FanControlAppPersister(stateFilePath).RehydrateAsync(
+                [fan1, fan2],
+                [control1, control2],
+                [],
+                TestContext.Current.CancellationToken);
+
+            // One controller drives one fan, so two curves can never write to the same header.
+            Assert.Same(control2, fan1.FanController);
+            Assert.Null(fan2.FanController);
+        }
+        finally
+        {
+            DeleteTempStateFile(stateFilePath);
+        }
+    }
+
+    [Fact]
     public async Task PersistAsync_WritesSchemaVersionTwoWhichIsReadBackUnchanged()
     {
         var stateFilePath = GetTempStateFilePath();

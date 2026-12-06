@@ -7,19 +7,18 @@ Each file states where the problem is, what it costs, and a proposed fix.
 - **Re-review:** at `e19d0e5`, after the Windows performance sweep and the curve-first redesign. It closed 001, 002 and 004,
   partly closed 003 and 011, widened 009, and added 012–014. Line numbers refer to `e19d0e5`.
 - **Backend plan Phase 1:** closed 007, 009 and 010.
+- **Live device objects:** closed 011 and 014.
 
 ## Open
 
 | # | Title | Area | Kind | Priority |
 |---|-------|------|------|----------|
-| [014](014-curves-hold-stale-fan-copies.md) | Curves keep driving stale `FanDevice` copies after a controller change | App | Bug | Medium |
 | [012](012-minimized-window-keeps-daemon-watched.md) | A minimized main window keeps the daemon in full-refresh mode | WinUI / Service | Idle CPU | Medium |
 | [003](003-refresh-unused-sensors.md) | Derived temperatures still enumerated and refreshed while watched (partly fixed) | Core | Idle CPU | Medium |
 | [006](006-enabled-hardware-groups.md) | All hardware groups enabled regardless of use | Core | Memory | Medium (measure first) |
 | [008](008-service-runtime-config.md) | Service runtime/GC settings not tuned for an idle daemon | Service | Memory | Medium |
 | [005](005-fake-parallel-refresh.md) | Refresh loop is not really parallel | App | Allocations | Low |
 | [013](013-pipe-recreated-per-request.md) | The IPC pipe and its ACL are recreated for every request | Service | Idle CPU | Low |
-| [011](011-fancurve-record-equality.md) | `FanDevice`/`FanController`/`TemperatureSensor` equality (FanCurve fixed) | Core | Bug (latent) | Low |
 
 ## Closed
 
@@ -31,6 +30,8 @@ Each file states where the problem is, what it costs, and a proposed fix.
 | [007](007-visitor-retention-and-double-visit.md) | Visitor tables retained and sub-hardware sensors visited twice | Backend plan Phase 1 | code review |
 | [009](009-missing-reading-reads-as-zero.md) | Missing reading becomes 0 °C, and one failing write stops the daemon | Backend plan Phase 1 | `FanControlAppTests`, `Worker_KeepsTickingWhenACurveFails` |
 | [010](010-fandevice-percent-vs-rpm.md) | `FanDevice.UpdateSpeed` compares a percentage with RPM | Backend plan Phase 1 | `FanDeviceTests` |
+| [011](011-fancurve-record-equality.md) | Model equality contradicts identity | Live device objects | `AttachFanControllerUseCaseTests` |
+| [014](014-curves-hold-stale-fan-copies.md) | Curves keep driving stale `FanDevice` copies after a controller change | Live device objects | `AttachFanControllerAsync_MovesTheCurveToTheNewControllerAndReleasesTheOldOne` |
 
 The evidence comes from single cold runs (`benchmarks/README.md`), not from the verification loop, which isn't built yet.
 

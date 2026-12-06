@@ -5,7 +5,7 @@ namespace FanControl.Core.Models;
 /// <summary>
 /// Represents a temperature sensor that can be periodically refreshed.
 /// </summary>
-public sealed record class TemperatureSensor
+public sealed class TemperatureSensor
 {
     /// <summary>
     /// Default probe interval in milliseconds.

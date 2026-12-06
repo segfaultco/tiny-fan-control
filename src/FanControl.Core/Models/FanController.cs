@@ -3,7 +3,7 @@ namespace FanControl.Core.Models;
 /// <summary>
 /// Represents a hardware-backed fan controller capable of applying speed updates.
 /// </summary>
-public sealed record class FanController
+public sealed class FanController
 {
     /// <summary>
     /// Gets the fallback speed update handler used when no controller operation is configured.

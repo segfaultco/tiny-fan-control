@@ -1,6 +1,8 @@
 # 014 — Curves keep driving stale `FanDevice` copies after a controller change
 
-- **Status:** Open (new in the re-review at `e19d0e5`)
+- **Status:** Closed, with 011. A curve holds the live `FanDevice`, so an attached controller takes the curve's next write: the
+  curve is released and takes the fan over again on its next tick, and the controller the fan had before goes back to its
+  firmware. Saved pairings follow the same one-fan-per-controller rule on startup.
 - **Area:** App — `src/FanControl.App/FanControlApp.cs:52-72`, `src/FanControl.App/UseCases/AttachFanControllerUseCase.cs:38-52`
 - **Kind:** Bug
 - **Priority:** Medium

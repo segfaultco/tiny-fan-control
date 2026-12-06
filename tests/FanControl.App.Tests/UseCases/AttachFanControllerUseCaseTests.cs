@@ -30,13 +30,30 @@ public sealed class AttachFanControllerUseCaseTests
                 [fan1, fan2, fan3],
                 [controllerA, controllerB]), TestContext.Current.CancellationToken);
 
-        var reboundFan1 = Assert.Single(output.Fans, fan => fan.Id == "fan-1");
-        var reboundFan2 = Assert.Single(output.Fans, fan => fan.Id == "fan-2");
-        var reboundFan3 = Assert.Single(output.Fans, fan => fan.Id == "fan-3");
+        Assert.Same(fan2, output.Fan);
+        Assert.Null(fan1.FanController);
+        Assert.Same(controllerA, fan2.FanController);
+        Assert.Same(controllerB, fan3.FanController);
+        Assert.Null(output.ReplacedController);
+    }
 
-        Assert.Null(reboundFan1.FanController);
-        Assert.Equal("control-a", reboundFan2.FanController?.Id);
-        Assert.Equal("control-b", reboundFan3.FanController?.Id);
+    [Fact]
+    public async Task ExecuteAsync_ReportsTheControllerTheFanHadBefore()
+    {
+        var controllerA = new FanController("control-a");
+        var controllerB = new FanController("control-b");
+        var fan1 = new FanDevice("fan-1") { FanController = controllerA };
+        var fan2 = new FanDevice("fan-2") { FanController = controllerB };
+
+        var output = await new AttachFanControllerUseCase().ExecuteAsync(new AttachFanControllerInput(
+                "fan-1",
+                "control-b",
+                [fan1, fan2],
+                [controllerA, controllerB]), TestContext.Current.CancellationToken);
+
+        Assert.Same(controllerA, output.ReplacedController);
+        Assert.Same(controllerB, fan1.FanController);
+        Assert.Null(fan2.FanController);
     }
 
     [Fact]

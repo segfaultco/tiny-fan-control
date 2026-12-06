@@ -3,7 +3,10 @@ namespace FanControl.Core.Models;
 /// <summary>
 /// Represents a fan device that can be monitored and, when supported, controlled.
 /// </summary>
-public sealed record class FanDevice
+/// <remarks>
+/// One live object per fan, shared by everything that refers to it, curves included. Reference equality is identity.
+/// </remarks>
+public sealed class FanDevice
 {
     /// <summary>
     /// Gets the unique identifier for this fan device.
@@ -36,9 +39,9 @@ public sealed record class FanDevice
     public double? MaximumSpeed { get; init; }
 
     /// <summary>
-    /// Gets the controller used to apply speed updates.
+    /// Gets or sets the controller used to apply speed updates. A new controller takes the next write.
     /// </summary>
-    public FanController? FanController { get; init; }
+    public FanController? FanController { get; set; }
 
     /// <summary>
     /// Gets a value indicating whether this fan supports speed updates.

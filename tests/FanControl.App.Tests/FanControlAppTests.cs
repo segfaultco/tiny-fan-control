@@ -103,10 +103,27 @@ public sealed class FanControlAppTests : IDisposable
         await Assert.ThrowsAsync<FanCurvesFailedException>(() => app.ApplyCurvesAsync(Token));
 
         cpu.Temperature = 40f;
-        await Task.Delay(5, Token); // Past the curve's 1 ms probe interval.
+        await Task.Delay(20, Token); // Past the curve's 1 ms probe interval, with room for a coarse timer.
         await app.ApplyCurvesAsync(Token);
 
         Assert.NotNull(caseFan.Duty);
+    }
+
+    [Fact]
+    public async Task AttachFanControllerAsync_MovesTheCurveToTheNewControllerAndReleasesTheOldOne()
+    {
+        using var app = await StartAsync();
+        await SaveCurveAsync(app, "sim:cpu", "sim:case");
+        await app.ApplyCurvesAsync(Token);
+        Assert.NotNull(caseFan.Duty);
+
+        // The case fan turns out to be wired to the other header.
+        await app.AttachFanControllerAsync("sim:case", "sim:gpu-fan", Token);
+        await Task.Delay(20, Token);
+        await app.ApplyCurvesAsync(Token);
+
+        Assert.Null(caseFan.Duty);
+        Assert.NotNull(gpuFan.Duty);
     }
 
     [Fact]
