@@ -1,8 +1,55 @@
 # Plan — Verification loop for memory and idle CPU
 
-**Status:** proposed, not started. Revision 2 (re-review at `e19d0e5`) is below; it overrides the sections it names.
+**Status:** in progress. Revision 3 below says, item by item, what already exists, what is being built and what was
+dropped. It overrides the rest of this file, which stays as the original reasoning. Issue numbers are `.issue` files.
 **Goal:** measure memory and idle CPU of the daemon before and after each fix, and turn each `.issue` item's
 claim into a pass/fail check, so every item closes with evidence.
+
+## Revision 3 — the plan against the code (at `374e02f`)
+
+The multi-backend work (`PLAN-hardware-backends.md`) closed most issues and built most of the seams, under other names.
+
+**Already done:**
+
+| Plan item | What exists |
+|---|---|
+| §1.3 test seam for LHM, routed updates | `LhmBackend(Func<LhmSession>)` over `FakeDesktop`; only `LhmSession.UpdateAsync` updates chips |
+| §1.4 `LibreHardwareMonitorOptions`, §1.7 `Hardware:Groups` | `LhmOptions`, from `FanControl:Backends:lhm:*` (006) |
+| §1.1 `TimeProvider` seam | `ControlPlanner` and the strategies take one. `FanCurve` and `TemperatureSensor` keep `Stopwatch`; their few timing tests run on real time, with slack |
+| §1.7 `Hardware=Simulated`, `Simulation:*` | `FanControl:Backends:sim:Enabled`, with its own state file |
+| §2 simulation project | `FanControl.Hardware.Simulation`, at the backend boundary instead of LHM's: every backend kind needs it, and `FakeDesktop` covers LHM's own code |
+| §3a allocations per tick | `fcperf sim-tick` (no hardware) and `idle-tick` (LHM) |
+| §4 tests for 001, 003, 004, 009, 010, 011, 014 | `BackendContractTests`, `LhmSessionTests`, `FanCurveTests`, `FanControlAppTests`, `FanDeviceTests`, `AttachFanControllerUseCaseTests` |
+| 005 | `RefreshAsync` awaits each device in turn |
+
+**Being built:**
+
+| Plan item | As |
+|---|---|
+| §1 metrics | `FanControlMetrics` in Core, as a static meter: backends are built without DI, and the CLI and `fcperf` have none. Three instruments: `fancontrol.hardware.updates`, `fancontrol.curve.failures`, `fancontrol.tick.duration` |
+| §1.7 `FanControl:StatePath` | the same key |
+| §3b soak | `fcperf service`, simulated hardware only, optionally with a polling client (`--watched`) |
+| §3a, 005 watched tick | `fcperf sim-tick --watched` |
+| §4 test for 002 | `LhmSessionTests`: a write updates no chip |
+| §4 hardware tests | opt-in tests in `FanControl.Hardware.Tests`, read-only. No elevation needed: they only assert what holds for any chips LHM finds |
+| §5, §6 results, comparison, orchestrator | one script, `benchmarks/Verify-Perf.ps1`, and `.issue/measurements/` |
+| 008, 013 | measured with `fcperf service`, then fixed |
+
+**Dropped:**
+
+| Plan item | Why |
+|---|---|
+| §1 `updates.coalesced`, `sensor.reads` | Nothing to count: one session update per tick replaced the cache, and a device read is a field read |
+| §1 `fan.writes`, `curve.evaluations`, `ticks`, `tick.interval`, §1.2 `CurveApplyOutcome` | No reader. The simulated backend counts writes, `fcperf ticks` counts curve applications, and the tick histogram counts ticks |
+| §1.6 `RefreshIntervalMs` | Nothing needs another interval |
+| §3b hardware soak | It would drive the user's fans unattended. `fcperf idle-tick` measures the same tick on real sensors and a simulated fan; a runtime setting applies to it through the same `DOTNET_*` variable |
+| §3b counters phase, `dotnet-tools.json` | `fcperf` listens to the meter in-process. For a live service, `dnx dotnet-counters` needs no manifest |
+| §5 `expectations/NNN.json`, `NNN.json` | Two open issues don't need claims as data; each gets its before/after table |
+| §4 `BackgroundDeamonTimingTests`, moving `Task.Delay` tests to a fake clock | 004 is closed and guarded; optional in the original plan |
+
+**Blocked:** 012. The unwatched half is done (an unwatched tick reads only the chips its curves need, tested by
+`UpdateAsync_ReadsOnlyTheChipsOfTheDevicesInScope` and `Worker_TicksApplyCurvesOnlyWhileNoClientIsWatching`). Releasing
+the lease on minimize waits for the WinUI minimize crash, and for the user to say whether a minimized window watches.
 
 ## Revision 2 — what changed since this plan was written
 
