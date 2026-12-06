@@ -23,6 +23,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/FanControl.Core/FanControl.Core.csproj" />
+    <ProjectReference Include="../../src/FanControl.Hardware.Handhelds/FanControl.Hardware.Handhelds.csproj" />
     <ProjectReference Include="../../src/FanControl.Hardware.Lhm/FanControl.Hardware.Lhm.csproj" />
     <ProjectReference Include="../../src/FanControl.Hardware.Simulation/FanControl.Hardware.Simulation.csproj" />
   </ItemGroup>

@@ -1,5 +1,9 @@
 using FanControl.App.Hardware;
+using FanControl.App.Persistence;
 using FanControl.Core.Hardware;
+using FanControl.Hardware.Handhelds;
+using FanControl.Hardware.Handhelds.Asus;
+using FanControl.Hardware.Handhelds.Lenovo;
 using FanControl.Hardware.Lhm;
 using FanControl.Hardware.Simulation;
 
@@ -23,8 +27,13 @@ public static class HardwareBackends
         }
         else
         {
-            var lhmOptions = configuration.GetSection($"FanControl:Backends:{LhmBackend.BackendId}").Get<LhmOptions>() ?? new LhmOptions();
-            services.AddSingleton<IHardwareBackend>(new LhmBackend(lhmOptions));
+            services.AddSingleton<IHardwareBackend>(new LhmBackend(OptionsOf<LhmOptions>(configuration, LhmBackend.BackendId)));
+            services.AddSingleton<IHardwareBackend>(new LegionGoBackend(
+                OptionsOf<HandheldOptions>(configuration, LegionGoBackend.BackendId),
+                DrivenMarkPath(LegionGoBackend.BackendId)));
+            services.AddSingleton<IHardwareBackend>(new AllyBackend(
+                OptionsOf<HandheldOptions>(configuration, AllyBackend.BackendId),
+                DrivenMarkPath(AllyBackend.BackendId)));
         }
 
         services.AddSingleton<HardwareRuntime>();
@@ -36,4 +45,9 @@ public static class HardwareBackends
     /// </summary>
     public static bool IsSimulated(IConfiguration configuration) =>
         configuration.GetValue<bool>($"FanControl:Backends:{SimulatedBackend.BackendId}:Enabled");
+
+    private static T OptionsOf<T>(IConfiguration configuration, string backendId) where T : new() =>
+        configuration.GetSection($"FanControl:Backends:{backendId}").Get<T>() ?? new T();
+
+    private static string DrivenMarkPath(string backendId) => FanControlAppPersister.AppDataPath($"{backendId}.driven");
 }

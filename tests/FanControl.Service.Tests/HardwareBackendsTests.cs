@@ -1,4 +1,7 @@
 using FanControl.Core.Hardware;
+using FanControl.Hardware.Handhelds;
+using FanControl.Hardware.Handhelds.Asus;
+using FanControl.Hardware.Handhelds.Lenovo;
 using FanControl.Hardware.Lhm;
 using FanControl.Hardware.Simulation;
 using Microsoft.Extensions.Configuration;
@@ -12,19 +15,19 @@ public sealed class HardwareBackendsTests
     [Fact]
     public void AddHardwareBackends_OpensEveryLibreHardwareMonitorGroupByDefault()
     {
-        Assert.Equal(new LhmOptions(), Assert.IsType<LhmBackend>(BackendFrom([])).Options);
+        Assert.Equal(new LhmOptions(), Backend<LhmBackend>([]).Options);
     }
 
     [Fact]
     public void AddHardwareBackends_ReadsTheLibreHardwareMonitorGroupsFromConfiguration()
     {
-        var backend = BackendFrom(new()
+        var backend = Backend<LhmBackend>(new()
         {
             ["FanControl:Backends:lhm:Gpu"] = "false",
             ["FanControl:Backends:lhm:Controller"] = "false",
         });
 
-        Assert.Equal(new LhmOptions { Gpu = false, Controller = false }, Assert.IsType<LhmBackend>(backend).Options);
+        Assert.Equal(new LhmOptions { Gpu = false, Controller = false }, backend.Options);
     }
 
     [Fact]
@@ -32,15 +35,33 @@ public sealed class HardwareBackendsTests
     {
         Assert.False(HardwareBackends.IsSimulated(Configuration([])));
 
-        var backend = BackendFrom(new() { ["FanControl:Backends:sim:Enabled"] = "true" });
-
-        Assert.Equal(SimulatedBackend.BackendId, Assert.IsType<SimulatedBackend>(backend).Id);
+        Assert.IsType<SimulatedBackend>(Assert.Single(Backends(new() { ["FanControl:Backends:sim:Enabled"] = "true" })));
     }
 
-    private static IHardwareBackend BackendFrom(Dictionary<string, string?> settings)
+    /// <summary>They have never run on a device, so only the user may turn them on.</summary>
+    [Fact]
+    public void AddHardwareBackends_KeepsTheHandheldsOffByDefault()
+    {
+        Assert.False(Backend<LegionGoBackend>([]).Options.Experimental);
+        Assert.False(Backend<AllyBackend>([]).Options.Experimental);
+    }
+
+    [Fact]
+    public void AddHardwareBackends_LetsTheUserTurnOnAHandheld()
+    {
+        Dictionary<string, string?> settings = new() { ["FanControl:Backends:asus-atk:Experimental"] = "true" };
+
+        Assert.True(Backend<AllyBackend>(settings).Options.Experimental);
+        Assert.False(Backend<LegionGoBackend>(settings).Options.Experimental);
+    }
+
+    private static T Backend<T>(Dictionary<string, string?> settings) where T : IHardwareBackend =>
+        Assert.Single(Backends(settings).OfType<T>());
+
+    private static IHardwareBackend[] Backends(Dictionary<string, string?> settings)
     {
         using var services = new ServiceCollection().AddHardwareBackends(Configuration(settings)).BuildServiceProvider();
-        return Assert.Single(services.GetServices<IHardwareBackend>());
+        return services.GetServices<IHardwareBackend>().ToArray();
     }
 
     private static IConfiguration Configuration(Dictionary<string, string?> settings) =>

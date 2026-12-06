@@ -58,13 +58,13 @@
 <div class="wrap">
 
 
-<p class="legend">The code as built through Phase 2. <svg viewBox="0 0 34 18" width="34" height="18" aria-hidden="true"><rect class="box" x="1" y="1" width="32" height="16" rx="4"/></svg> exists today. <svg viewBox="0 0 34 18" width="34" height="18" aria-hidden="true"><rect class="box plan" x="1" y="1" width="32" height="16" rx="4"/></svg> planned for Phases 3–5, not built.</p>
+<p class="legend">The code as built through Phase 3's handhelds. <svg viewBox="0 0 34 18" width="34" height="18" aria-hidden="true"><rect class="box" x="1" y="1" width="32" height="16" rx="4"/></svg> exists today. <svg viewBox="0 0 34 18" width="34" height="18" aria-hidden="true"><rect class="box plan" x="1" y="1" width="32" height="16" rx="4"/></svg> planned, not built.</p>
 
 <!-- ───────────── 1. Project references ───────────── -->
 <section>
   <h3>1 · Project references</h3>
   <figure>
-    <svg viewBox="0 0 744 350" role="img" aria-label="The service references App, the LHM and simulation backends and Ipc. App and both backends reference Core, which references nothing. Only Hardware.Lhm uses the LibreHardwareMonitor package. WinUI references only Ipc and talks to the service over a named pipe. The Lenovo, ASUS and Dell backends and Hardware.Platform are planned.">
+    <svg viewBox="0 0 744 350" role="img" aria-label="The service references App, the LHM and simulation backends and Ipc. App and both backends reference Core, which references nothing. Only Hardware.Lhm uses the LibreHardwareMonitor package. WinUI references only Ipc and talks to the service over a named pipe. Hardware.Handhelds, for the Legion Go and ROG Ally, is built but untested on a device. Dell and Legion laptops are planned.">
       <defs>
         <marker id="a1" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk"/></marker>
       </defs>
@@ -87,7 +87,8 @@
       <path class="e" d="M81,100 V136" marker-end="url(#a1)"/>
       <path class="e" d="M241,100 V136" marker-end="url(#a1)"/>
       <path class="e" d="M401,100 V136" marker-end="url(#a1)"/>
-      <path class="e plan" d="M516,100 H613 V128" marker-end="url(#a1)"/>
+      <path class="e" d="M516,100 H561 V136" marker-end="url(#a1)"/>
+      <path class="e plan" d="M561,100 H681 V136" marker-end="url(#a1)"/>
       <text class="l" x="321" y="104" text-anchor="middle">AddHardwareBackends()</text>
       <!-- row 2 -->
       <rect class="box" x="16" y="136" width="130" height="46" rx="6"/>
@@ -96,27 +97,28 @@
       <text class="t" x="241" y="155" text-anchor="middle">Hardware.Simulation</text><text class="s" x="241" y="171" text-anchor="middle">every kind of fan</text>
       <rect class="box" x="336" y="136" width="130" height="46" rx="6"/>
       <text class="t" x="401" y="155" text-anchor="middle">Hardware.Lhm</text><text class="s" x="401" y="171" text-anchor="middle">desktop boards · GPUs</text>
-      <rect class="box plan" x="496" y="128" width="238" height="62" rx="8"/>
-      <text class="t" x="615" y="148" text-anchor="middle">Hardware.Lenovo · ASUS · Dell</text>
-      <text class="s" x="615" y="164" text-anchor="middle">Legion Go and ROG Ally: Phase 3</text>
-      <text class="s" x="615" y="179" text-anchor="middle">Dell: Phase 4 · embedded controllers: Phase 5</text>
+      <rect class="box" x="496" y="136" width="130" height="46" rx="6"/>
+      <text class="t" x="561" y="155" text-anchor="middle">Hardware.Handhelds</text><text class="s" x="561" y="171" text-anchor="middle">Legion Go · ROG Ally</text>
+      <rect class="box plan" x="642" y="136" width="92" height="46" rx="6"/>
+      <text class="t" x="688" y="155" text-anchor="middle">Dell · Legion</text><text class="s" x="688" y="171" text-anchor="middle">laptops</text>
       <!-- row 3: leaves -->
       <rect class="pkg" x="376" y="222" width="104" height="44" rx="6"/>
       <text x="428" y="240" text-anchor="middle" style="font-size:10.5px">LibreHardware</text><text x="428" y="255" text-anchor="middle" style="font-size:10.5px">MonitorLib</text>
       <path class="e" d="M428,182 V222" marker-end="url(#a1)"/>
-      <rect class="box plan" x="510" y="222" width="180" height="44" rx="6"/>
-      <text class="t" x="600" y="241" text-anchor="middle">Hardware.Platform</text><text class="s" x="600" y="257" text-anchor="middle">WMI · SMBIOS · ACPI ioctl</text>
-      <path class="e plan" d="M600,190 V222" marker-end="url(#a1)"/>
+      <rect class="pkg" x="536" y="222" width="104" height="44" rx="6"/>
+      <text x="588" y="240" text-anchor="middle" style="font-size:10.5px">System.</text><text x="588" y="255" text-anchor="middle" style="font-size:10.5px">Management</text>
+      <path class="e" d="M588,182 V222" marker-end="url(#a1)"/>
       <!-- core -->
       <path class="e" d="M81,182 V298" marker-end="url(#a1)"/>
       <path class="e" d="M241,182 V298" marker-end="url(#a1)"/>
       <path class="e" d="M356,182 V298" marker-end="url(#a1)"/>
-      <path class="e plan" d="M712,190 V298" marker-end="url(#a1)"/>
+      <path class="e" d="M516,182 V298" marker-end="url(#a1)"/>
+      <path class="e plan" d="M712,182 V298" marker-end="url(#a1)"/>
       <rect class="box hl" x="16" y="298" width="718" height="44" rx="6"/>
       <text class="t" x="375" y="317" text-anchor="middle">FanControl.Core</text>
       <text class="s" x="375" y="333" text-anchor="middle">backend contracts · fan controllers · FanCurve. References no other project or package.</text>
     </svg>
-    <figcaption>Solid arrows mean “references”. Only the composition roots see both App and the backends, so App can't depend on vendor code. The CLI runs the app in its own process: it references App and Hardware.Lhm, and neither Ipc nor the simulation. References from the composition roots to Core are left out. How the planned vendor code splits into projects is settled when Phase 3 starts.</figcaption>
+    <figcaption>Solid arrows mean “references”. Only the composition roots see both App and the backends, so App can't depend on vendor code. The CLI runs the app in its own process: it references App and Hardware.Lhm, and neither Ipc nor the simulation. References from the composition roots to Core are left out.</figcaption>
   </figure>
 </section>
 
@@ -124,7 +126,7 @@
 <section>
   <h3>2 · Types and who calls what</h3>
   <figure>
-    <svg viewBox="0 0 744 690" role="img" aria-label="FanControlApp drives three parts, one operation at a time. HardwareRuntime probes and opens backends, which open sessions, and updates and releases the sessions. ControlPlanner reads each curve, switches on the kind of fan controller and creates one strategy per curve and fan. Strategies acquire and write to the controllers. Controllers come in four kinds: duty, level, firmware curve and boost. The LHM and simulated backends exist; lenovo-wmi, asus-atk and the Dell backends are planned.">
+    <svg viewBox="0 0 744 690" role="img" aria-label="FanControlApp drives three parts, one operation at a time. HardwareRuntime probes and opens backends, which open sessions, and updates and releases the sessions. ControlPlanner reads each curve, switches on the kind of fan controller and creates one strategy per curve and fan. Strategies acquire and write to the controllers. Controllers come in four kinds: duty, level, firmware curve and boost. The LHM, simulated, lenovo-wmi and asus-atk backends exist; the Dell backends are planned.">
       <defs>
         <marker id="a3" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="mk"/></marker>
         <marker id="t3" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="9" markerHeight="9" orient="auto"><path d="M1,1 L11,6 L1,11 z" class="mkh"/></marker>
@@ -196,41 +198,42 @@
       <path class="e" d="M681,162 V228" marker-end="url(#a3)"/><text class="l" x="675" y="212" text-anchor="end">writes</text>
 
       <!-- BACKENDS -->
-      <path class="e" d="M108,536 H247"/>
-      <path class="e" d="M108,552 V536 M247,552 V536"/>
-      <path class="e plan" d="M247,536 H664 M386,552 V536 M525,552 V536 M664,552 V536"/>
+      <path class="e" d="M108,536 H525"/>
+      <path class="e" d="M108,552 V536 M247,552 V536 M386,552 V536 M525,552 V536"/>
+      <path class="e plan" d="M525,536 H664 V552"/>
       <path class="e" d="M141,536 V466" marker-end="url(#t3)"/><text class="l" x="150" y="497">implement</text>
       <rect class="box" x="46" y="552" width="124" height="44" rx="6"/>
       <text class="t" x="108" y="571" text-anchor="middle">LhmBackend</text><text class="m" x="108" y="587" text-anchor="middle">lhm</text>
       <rect class="box" x="185" y="552" width="124" height="44" rx="6"/>
       <text class="t" x="247" y="571" text-anchor="middle">SimulatedBackend</text><text class="m" x="247" y="587" text-anchor="middle">sim</text>
-      <rect class="box plan" x="324" y="552" width="124" height="44" rx="6"/>
-      <text class="m" x="386" y="571" text-anchor="middle">lenovo-wmi</text><text class="s" x="386" y="587" text-anchor="middle">Phase 3</text>
-      <rect class="box plan" x="463" y="552" width="124" height="44" rx="6"/>
-      <text class="m" x="525" y="571" text-anchor="middle">asus-atk</text><text class="s" x="525" y="587" text-anchor="middle">Phase 3</text>
+      <rect class="box" x="324" y="552" width="124" height="44" rx="6"/>
+      <text class="t" x="386" y="571" text-anchor="middle">LegionGoBackend</text><text class="m" x="386" y="587" text-anchor="middle">lenovo-wmi</text>
+      <rect class="box" x="463" y="552" width="124" height="44" rx="6"/>
+      <text class="t" x="525" y="571" text-anchor="middle">AllyBackend</text><text class="m" x="525" y="587" text-anchor="middle">asus-atk</text>
       <rect class="box plan" x="602" y="552" width="124" height="44" rx="6"/>
       <text class="m" x="664" y="571" text-anchor="middle">dell-*</text><text class="s" x="664" y="587" text-anchor="middle">Phases 4–5</text>
 
       <rect class="pkg" x="46" y="628" width="124" height="44" rx="6"/>
       <text class="m" x="108" y="647" text-anchor="middle">IHardware</text><text class="s" x="108" y="663" text-anchor="middle">LHM package</text>
       <text class="s" x="247" y="647" text-anchor="middle">a machine in memory,</text><text class="s" x="247" y="661" text-anchor="middle">off by default</text>
-      <rect class="box plan" x="324" y="628" width="402" height="44" rx="6"/>
-      <text class="t" x="525" y="647" text-anchor="middle">Hardware.Platform</text><text class="s" x="525" y="663" text-anchor="middle">WMI · SMBIOS · ACPI ioctl, then a driver for embedded controllers</text>
+      <rect class="pkg" x="324" y="628" width="124" height="44" rx="6"/>
+      <text class="m" x="386" y="647" text-anchor="middle">WMI</text><text class="s" x="386" y="663" text-anchor="middle">root\WMI, no driver</text>
+      <rect class="pkg" x="463" y="628" width="124" height="44" rx="6"/>
+      <text class="m" x="525" y="647" text-anchor="middle">ATKACPI</text><text class="s" x="525" y="663" text-anchor="middle">ASUS driver</text>
       <path class="e" d="M108,596 V628" marker-end="url(#a3)"/><text class="l" x="114" y="616">uses</text>
-      <path class="e plan" d="M386,596 V628 " marker-end="url(#a3)"/>
-      <path class="e plan" d="M525,596 V628" marker-end="url(#a3)"/>
-      <path class="e plan" d="M664,596 V628" marker-end="url(#a3)"/>
+      <path class="e" d="M386,596 V628" marker-end="url(#a3)"/>
+      <path class="e" d="M525,596 V628" marker-end="url(#a3)"/>
     </svg>
-    <figcaption>Two paths meet at <b>FanController</b>. On the left, the runtime opens sessions and reads the hardware at most once per tick. On the right, the planner combines each curve with the kind of controller its fans have, and the resulting strategies write to those controllers. Hollow triangles mean “implements” or “extends”.</figcaption>
+    <figcaption>Two paths meet at <b>FanController</b>. On the left, the runtime opens sessions and reads the hardware at most once per tick. On the right, the planner combines each curve with the kind of controller its fans have, and the resulting strategies write to those controllers. Hollow triangles mean “implements” or “extends”. The two handheld backends have never run on a device, so they stay closed until the user turns them on.</figcaption>
   </figure>
 
   <div class="tbl" style="margin-top:14px">
     <table>
       <thead><tr><th>Controller</th><th>Strategy</th><th>What a tick does</th><th>Backends today</th><th>Planned hardware</th></tr></thead>
       <tbody>
-        <tr><td><code>Duty</code></td><td>HostLoop</td><td>interpolate, then <code>SetDutyAsync</code> if it changed by 0.2 % or more</td><td>lhm, sim</td><td>some handhelds</td></tr>
+        <tr><td><code>Duty</code></td><td>HostLoop</td><td>interpolate, then <code>SetDutyAsync</code> if it changed by 0.2 % or more</td><td>lhm, sim</td><td>other handhelds</td></tr>
         <tr><td><code>Level</code></td><td>Quantized</td><td>interpolate, then <code>SetLevelAsync</code>; steps up at once, down only after 10 s at a level</td><td>sim</td><td>ThinkPad, Dell SMM</td></tr>
-        <tr><td><code>FirmwareCurve</code></td><td>FirmwareCurve</td><td>nothing, unless the table on the fan isn't the curve's; then <code>UploadAsync</code></td><td>sim</td><td>Legion Go, ROG Ally</td></tr>
+        <tr><td><code>FirmwareCurve</code></td><td>FirmwareCurve</td><td><code>UploadAsync</code> if the table on the fan isn't the curve's, or was uploaded 30 s ago</td><td>sim, lenovo-wmi, asus-atk</td><td>Legion laptops</td></tr>
         <tr><td><code>Boost</code></td><td>HostLoop</td><td>interpolate, then <code>SetBoostAsync</code> on top of the firmware's speed</td><td>sim</td><td>Alienware</td></tr>
         <tr><td><i>none</i></td><td>—</td><td>nothing: the fan is only monitored</td><td>lhm, sim</td><td>—</td></tr>
       </tbody>

@@ -1,6 +1,27 @@
 # Plan — Multiple hardware backends (LHM, Lenovo, Dell, handhelds)
 
-**Status:** Phases 1 and 2 implemented. Phases 3–5 not started.
+**Status:** Phases 1 and 2 implemented. Phase 3 built for the handhelds but never run on one; its Legion laptop half, and
+Phases 4–5, not started.
+
+Phase 3 added `FanControl.Hardware.Handhelds`, from the protocols in [hw/handhelds.md](hw/handhelds.md):
+- **`lenovo-wmi`.** Legion Go: fan speed, CPU temperature, thermal modes and the fan table (BIOS 29 or later). Legion
+  Go S: readings and modes only.
+- **`asus-atk`.** ROG Ally and Ally X: both fans' speeds and curves, CPU temperature and thermal modes.
+- **Off by default.** On the right machine the probe says `Experimental` and the backend stays closed until
+  `FanControl:Backends:<id>:Experimental` is true.
+- **Tests** run the backend contract on fakes written from the documentation. There are no recordings from a device.
+- **Dropped tables.** Firmware drops an uploaded table without saying so, on any mode change. `FirmwareCurveStrategy`
+  uploads again every 30 s; until then the fan runs the firmware's own curve.
+- **Minimum speed per step** (`FirmwareCurveShape.MinPercents`), so that a low curve can't overheat a handheld.
+- **Release.** Writing a thermal mode is the only way back to automatic control, so a file marks that a fan may be
+  driven. A start without the mark writes nothing.
+
+What to know before trying it on a device:
+- **The Ally can't tell its mode.** Handing a fan back selects the profile last chosen in this app, or Performance. A
+  mode set in Armoury Crate is lost then.
+- **Releasing one Ally fan resets both.** The other gets its curve back within 30 s.
+- **No conflict detection.** Close Legion Space or Armoury Crate first: they write the same fans.
+- **Acquiring a Legion Go doesn't switch it to Custom,** unlike §4.2 below, because Custom raises the power limit.
 
 Phase 2 added:
 - **Controller kinds.** `DutyController`, `LevelController`, `FirmwareCurveController` and `BoostController` form a closed
@@ -13,7 +34,7 @@ Phase 2 added:
   - `QuantizedStrategy` for levels, with a band of 20 % of each gap around the midpoint and a 10 s dwell before
     stepping down;
   - `FirmwareCurveStrategy`, which uploads `FirmwareCurveShape.Resample(curve)` only when the table differs from the
-    one on the controller. That happens on a curve change, on acquire and after resume, never on a tick. An upload is
+    one on the controller (on a curve change, on acquire and after resume) or is 30 s old (Phase 3). An upload is
     verified by read-back when the backend can read the table back.
   Fail-safe stays per curve.
 - **Use cases.** `SetFanModeAsync(fanId, Auto|Curve)` and `SetThermalProfileAsync`, persisted in state schema 3
@@ -55,14 +76,14 @@ Simplified on purpose:
   caption says how many more there are. Boost limits are the exception: each distinct limit gets its own line.
 - **Midpoint staircase.** The levels preview switches at each midpoint, the centre of `QuantizedStrategy`'s band.
   The band and the dwell only delay a switch, so they aren't drawn.
-- **No conflicts or identity yet.** Conflict detection, `MachineIdentity` and allowlists wait for the first vendor
-  backend (out of scope for Phase 2).
+- **No conflicts.** Conflict detection waits until a vendor backend has run on a device. Phase 3's backends match the
+  machines they know from its BIOS strings.
 
 Where Phase 1 is simpler than the design below, on purpose, until a backend needs more:
 - Fans, controllers and sensors are still `FanDevice`, `FanController` and `TemperatureSensor`. A missing reading is
   `null` (see above).
-- `BackendProbe` has `Supported`/`Unsupported` and no priority. `Probe()` takes no `MachineIdentity` and fans have no
-  `PhysicalKey` yet. Both arrive with the first vendor backend, which is the first that needs them.
+- `BackendProbe` has `Supported`/`Unsupported` and no priority. `Probe()` takes no `MachineIdentity`; a
+  backend that needs it reads it. Fans have no `PhysicalKey`: no fan has two backends yet.
 - `IHardwareSession` is `IDisposable`: every planned backend closes its handles synchronously.
 - No per-session scheduler: the tick loop is the only caller that touches the hardware.
 - The service registers backends with `AddHardwareBackends(configuration)`; a backend's options come from
@@ -351,9 +372,10 @@ Each phase is a series of small PRs and ends with its exit criteria met.
 
 ## Decisions (answered 2026-12-06)
 
-1. **Test hardware.** Only this laptop (i7-10750H, GTX 1650 Ti; LHM only). There is no handheld, Lenovo laptop or Dell to
-   test on, so Phases 3 and 4 are built from the protocols open-source projects document (reference only, see §9 on
-   licences), verified on fixtures, and ship `Experimental` until someone tests them on a device.
+1. **Test hardware.** Only this laptop, a Dell XPS 15 9500 (i7-10750H, GTX 1650 Ti). It can test the XPS half of Phase 4.
+   There is no handheld, Lenovo laptop or Alienware, so the rest of Phases 3 and 4 is built from the protocols
+   open-source projects document (reference only, see §9 on licences), tested on fakes, and ships `Experimental` until
+   someone tests it on a device.
 2. **Handheld scope.** Legion Go and ROG Ally. `asus-atk` (ATKACPI, no driver) moves up next to Phase 3. EC handhelds are
    out until decision 3's spike lands.
 3. **Driver strategy.** Spike PawnIO first (EC and SMI access, licence, module signing). EC/SMM backends wait for it.
