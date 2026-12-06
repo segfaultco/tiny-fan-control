@@ -107,6 +107,19 @@ public sealed class LhmSessionTests
     }
 
     [Fact]
+    public async Task SetDutyAsync_ReadsNoChip()
+    {
+        using var session = await desktop.Backend.OpenAsync(Token);
+        var controller = session.FanControllers.OfType<DutyController>().Single(item => item.Id == "lhm:/lpc/nct6798d/0/control/0");
+        var updates = desktop.Chips.Select(chip => chip.Updates).ToArray();
+
+        await controller.AcquireAsync(Token);
+        await controller.SetDutyAsync(50, Token);
+
+        Assert.Equal(updates, desktop.Chips.Select(chip => chip.Updates));
+    }
+
+    [Fact]
     public async Task Dispose_ClosesTheHardwareOnce()
     {
         var session = await desktop.Backend.OpenAsync(Token);
