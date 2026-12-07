@@ -13,7 +13,7 @@ namespace FanControl.WinUI3;
 /// <summary>Curves, unassigned fans and hardware on the left; the selected curve, fan or hardware page on the right.</summary>
 public sealed partial class MainWindow : WindowEx
 {
-    private readonly IDisposable _polling;
+    private IDisposable? _polling;
     private bool _syncingSelection;
     private bool _dialogOpen;
 
@@ -26,12 +26,13 @@ public sealed partial class MainWindow : WindowEx
         SetTitleBar(AppTitleBar);
         AppIcon.Attach(this);
 
-        // Keep readings fresh while the window exists; closing it returns the app to tray-only idle.
-        _polling = viewModel.Service.BeginPolling();
+        // Keep readings fresh while the window can be seen; minimizing or closing it returns the app to tray-only idle.
+        Poll(true);
+        VisibilityChanged += (_, e) => Poll(e.Visible);
         viewModel.PropertyChanged += OnViewModelPropertyChanged;
         Closed += (_, _) =>
         {
-            _polling.Dispose();
+            Poll(false);
             viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         };
 
@@ -59,6 +60,19 @@ public sealed partial class MainWindow : WindowEx
         finally
         {
             _dialogOpen = false;
+        }
+    }
+
+    private void Poll(bool visible)
+    {
+        if (visible)
+        {
+            _polling ??= ViewModel.Service.BeginPolling();
+        }
+        else
+        {
+            _polling?.Dispose();
+            _polling = null;
         }
     }
 
