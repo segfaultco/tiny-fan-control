@@ -12,8 +12,6 @@ public sealed class BackgroundGateway(
    ClientActivity clientActivity,
    ILogger<BackgroundGateway> logger) : BackgroundService
 {
-    public const string PipeName = "fancontrol-service";
-
     /// <summary>
     /// Holds what one side writes until the other reads it, a whole snapshot included. Without it a write waits for its
     /// reader, and a connection deadlocks: the client is still writing its request while the service writes its hello.
@@ -22,8 +20,14 @@ public sealed class BackgroundGateway(
 
     private static readonly TimeSpan CreateRetryDelay = TimeSpan.FromSeconds(2);
 
+    /// <summary>
+    /// How long a client may take to send its request, and again to take the answer. Clients are served one at a time, so
+    /// this is how long a stuck one holds up the next; the app waits 2 seconds for a snapshot.
+    /// </summary>
+    private static readonly TimeSpan ClientPatience = TimeSpan.FromSeconds(1);
+
     /// <summary>The name this gateway listens on; tests use their own, apart from a running service's.</summary>
-    internal string ListeningPipeName { get; init; } = PipeName;
+    internal string ListeningPipeName { get; init; } = ServicePipe.Name;
 
     private IFanControlApp App { get; } = app ?? throw new ArgumentNullException(nameof(app));
     private ILogger<BackgroundGateway> Logger { get; } = logger ?? throw new ArgumentNullException(nameof(logger));
@@ -44,6 +48,10 @@ public sealed class BackgroundGateway(
             {
                 break;
             }
+            catch (OperationCanceledException)
+            {
+                Logger.LogWarning("Hung up on a client that took longer than {Patience}.", ClientPatience);
+            }
             catch (ProtocolMismatchException exception)
             {
                 Logger.LogWarning("A client on another protocol version connected: {Reason}", exception.Message);
@@ -62,11 +70,17 @@ public sealed class BackgroundGateway(
         await using var pipe = await CreatePipeServerAsync(cancellationToken).ConfigureAwait(false);
 
         await pipe.WaitForConnectionAsync(cancellationToken).ConfigureAwait(false);
-        await Protocol.ServeAsync(pipe, request =>
+
+        using var patience = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        patience.CancelAfter(ClientPatience);
+        await Protocol.ServeAsync(pipe, async request =>
         {
+            patience.CancelAfter(Timeout.InfiniteTimeSpan); // the client waits for the service now
             ClientActivity.RecordRequest();
-            return HandleAsync(request, cancellationToken);
-        }, cancellationToken).ConfigureAwait(false);
+            var answer = await HandleAsync(request, cancellationToken).ConfigureAwait(false);
+            patience.CancelAfter(ClientPatience);
+            return answer;
+        }, patience.Token).ConfigureAwait(false);
     }
 
     /// <summary>Keeps trying while it fails, as when another process holds the name: the daemon cools the machine with or without clients.</summary>
@@ -92,7 +106,7 @@ public sealed class BackgroundGateway(
         return NamedPipeServerStreamAcl.Create(
             ListeningPipeName,
             PipeDirection.InOut,
-            1,
+            1, // only this one: .NET then refuses to join a pipe that another process created
             PipeTransmissionMode.Byte,
             PipeOptions.Asynchronous,
             BufferSize,
@@ -106,7 +120,9 @@ public sealed class BackgroundGateway(
         var authenticatedUsers = new SecurityIdentifier(WellKnownSidType.AuthenticatedUserSid, null);
         var localSystem = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
         var builtInAdministrators = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
+        var network = new SecurityIdentifier(WellKnownSidType.NetworkSid, null);
 
+        security.AddAccessRule(new PipeAccessRule(network, PipeAccessRights.FullControl, AccessControlType.Deny)); // pipes are reachable from other machines
         security.AddAccessRule(new PipeAccessRule(authenticatedUsers, PipeAccessRights.ReadWrite, AccessControlType.Allow));
         security.AddAccessRule(new PipeAccessRule(localSystem, PipeAccessRights.FullControl, AccessControlType.Allow));
         security.AddAccessRule(new PipeAccessRule(builtInAdministrators, PipeAccessRights.FullControl, AccessControlType.Allow));

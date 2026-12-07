@@ -63,10 +63,11 @@ public sealed record FanControlDto(
 /// <summary>Encodings shared by several messages.</summary>
 internal static class WireFormat
 {
+    /// <remarks>Each item takes at least a byte, so a count can't make a short message allocate a long list.</remarks>
     public static int ReadCount(BinaryReader reader, string what)
     {
         var count = reader.ReadInt32();
-        if (count < 0)
+        if (count < 0 || count > reader.BaseStream.Length - reader.BaseStream.Position)
         {
             throw new InvalidDataException($"Invalid {what} count.");
         }

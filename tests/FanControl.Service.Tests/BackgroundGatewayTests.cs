@@ -47,8 +47,7 @@ public sealed class BackgroundGatewayTests : IAsyncLifetime
     [Fact]
     public async Task GivesAClientThatIsSlowToReadItsWholeAnswerWithoutHoldingUpTheNext()
     {
-        await using var slow = CreateClient();
-        await slow.ConnectAsync(Token);
+        await using var slow = await ConnectAsync();
         await protocol.WriteAsync(slow, new HelloMessage(StreamProtocol.Version), Token);
         await protocol.WriteAsync(slow, new RequestSnapshotMessage(), Token);
 
@@ -61,18 +60,46 @@ public sealed class BackgroundGatewayTests : IAsyncLifetime
     [Fact]
     public async Task AnswersAfterAClientThatHungUpWithoutARequest()
     {
-        await using (var client = CreateClient())
-            await client.ConnectAsync(Token);
+        await using (await ConnectAsync())
+        {
+        }
 
         await AssertAnswersAsync();
     }
 
     [Fact]
+    public async Task HangsUpOnAClientThatSaysNothing()
+    {
+        await using var silent = await ConnectAsync();
+
+        await AssertAnswersAsync();
+
+        Assert.Equal(0, await silent.ReadAsync(new byte[1], Token));
+    }
+
+    [Fact]
+    public async Task HangsUpOnAClientThatStopsInTheMiddleOfItsRequest()
+    {
+        await using var stuck = await ConnectAsync();
+        await protocol.WriteAsync(stuck, new HelloMessage(StreamProtocol.Version), Token);
+        await stuck.WriteAsync(new[] { (byte)IMessage.IpcMessageType.DeleteFanCurve }, Token);
+
+        await AssertAnswersAsync();
+    }
+
+    [Fact]
+    public async Task StopsWhileAClientSaysNothing()
+    {
+        await using var silent = await ConnectAsync();
+
+        await gateway.StopAsync(Token).WaitAsync(Patience, Token);
+    }
+
+    [Fact]
     public async Task AnswersAfterAClientThatSentGarbage()
     {
-        await using var client = CreateClient();
-        await client.ConnectAsync(Token);
-        await client.WriteAsync(new byte[] { 0xFF }, Token);
+        await using var client = await ConnectAsync();
+        await client.WriteAsync(Enumerable.Repeat((byte)0xFF, 16).ToArray(), Token);
 
         await AssertAnswersAsync();
     }
@@ -80,8 +107,7 @@ public sealed class BackgroundGatewayTests : IAsyncLifetime
     [Fact]
     public async Task SaysHelloToAClientOnAnotherVersionAndAnswersTheNext()
     {
-        await using var client = CreateClient();
-        await client.ConnectAsync(Token);
+        await using var client = await ConnectAsync();
         await protocol.WriteAsync(client, new HelloMessage(StreamProtocol.Version + 1), Token);
 
         await AssertAnswersAsync(); // the gateway is done with the first client, which hasn't read its hello yet
@@ -94,7 +120,8 @@ public sealed class BackgroundGatewayTests : IAsyncLifetime
     {
         await gateway.StopAsync(Token);
 
-        await using (new NamedPipeServerStream(pipeName, PipeDirection.InOut, maxNumberOfServerInstances: 1))
+        // It lets others listen on its pipe, where the gateway's access rules wouldn't apply.
+        await using (new NamedPipeServerStream(pipeName, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances))
         {
             await gateway.StartAsync(Token);
             await errors.First.WaitAsync(Patience, Token);
@@ -106,10 +133,17 @@ public sealed class BackgroundGatewayTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task LetsUsersTalkAndOnlySystemAndAdministratorsControlThePipe()
+    public async Task AClientRefusesAPipeOfAnAccountThatDoesNotRunTheService()
     {
-        await using var client = CreateClient();
-        await client.ConnectAsync(Token);
+        var anotherAccount = new SecurityIdentifier(WellKnownSidType.LocalServiceSid, null);
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => ServicePipe.ConnectAsync(pipeName, [anotherAccount], Token));
+    }
+
+    [Fact]
+    public async Task LetsLocalUsersTalkAndOnlySystemAndAdministratorsControlThePipe()
+    {
+        await using var client = await ConnectAsync();
 
         var rules = client.GetAccessControl().GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier))
             .Cast<PipeAccessRule>()
@@ -118,6 +152,7 @@ public sealed class BackgroundGatewayTests : IAsyncLifetime
         Assert.Equal(
             new[]
             {
+                (Sid(WellKnownSidType.NetworkSid), PipeAccessRights.FullControl, AccessControlType.Deny),
                 (Sid(WellKnownSidType.AuthenticatedUserSid), PipeAccessRights.ReadWrite | PipeAccessRights.Synchronize, AccessControlType.Allow),
                 (Sid(WellKnownSidType.LocalSystemSid), PipeAccessRights.FullControl, AccessControlType.Allow),
                 (Sid(WellKnownSidType.BuiltinAdministratorsSid), PipeAccessRights.FullControl, AccessControlType.Allow),
@@ -130,14 +165,13 @@ public sealed class BackgroundGatewayTests : IAsyncLifetime
     /// <summary>Asks for a snapshot as a client does, and expects all of it.</summary>
     private async Task AssertAnswersAsync()
     {
-        var answer = await WithinPatienceAsync(async () =>
-        {
-            await using var client = CreateClient();
-            await client.ConnectAsync(Token);
-            return await protocol.RequestAsync(client, new RequestSnapshotMessage(), Token);
-        });
+        AssertComplete(await RequestAsync().WaitAsync(Patience, Token));
 
-        AssertComplete(answer);
+        async Task<IMessage> RequestAsync()
+        {
+            await using var client = await ConnectAsync();
+            return await protocol.RequestAsync(client, new RequestSnapshotMessage(), Token);
+        }
     }
 
     private static void AssertComplete(IMessage answer)
@@ -146,12 +180,14 @@ public sealed class BackgroundGatewayTests : IAsyncLifetime
         Assert.Equal([new CurrentSnapshotMessage.BackendDto("fake", ProbeResultDto.Supported, "Found.")], snapshot.Backends);
     }
 
-    private Task<IMessage> ReadAsync(Stream client) => WithinPatienceAsync(() => protocol.ReadAsync(client));
+    private Task<IMessage> ReadAsync(Stream client) => protocol.ReadAsync(client, Token).WaitAsync(Patience, Token);
 
-    /// <summary>The protocol blocks while it waits for the gateway, so a test that waits too goes on without it.</summary>
-    private static Task<IMessage> WithinPatienceAsync(Func<Task<IMessage>> talk) => Task.Run(talk, Token).WaitAsync(Patience, Token);
-
-    private NamedPipeClientStream CreateClient() => new(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+    /// <summary>Connects as the app does. This process owns the pipe: as its user, or as an administrator when elevated.</summary>
+    private Task<NamedPipeClientStream> ConnectAsync()
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        return ServicePipe.ConnectAsync(pipeName, [identity.Owner!], Token);
+    }
 
     /// <summary>Counts the errors the gateway logs.</summary>
     private sealed class ErrorCounter : ILogger<BackgroundGateway>

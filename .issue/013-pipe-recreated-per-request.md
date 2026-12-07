@@ -29,8 +29,8 @@ Two bugs found on the way:
   talk to the service.
 - `906eb7a`: a gateway that couldn't create its pipe retried at once, flooding the log.
 
-Not changed: one request per connection, and one client at a time. A client that connects and sends nothing still holds
-the gateway up until it hangs up.
+Not changed: one request per connection, and one client at a time. A client that connected and sent nothing held the gateway up
+until it hung up; since the pipe was hardened, the gateway hangs up on it after a second.
 
 ## Evidence
 `fcperf service --watched`, medians of 3, before and after interleaved (`measurements/before-after.tsv`). "Before" has

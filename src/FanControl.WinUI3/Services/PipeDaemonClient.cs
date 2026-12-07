@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.IO.Pipes;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -12,8 +11,6 @@ namespace FanControl.WinUI3.Services;
 /// <summary>Talks to FanControl.Service over its named pipe, one connection per request.</summary>
 public sealed class PipeDaemonClient : IDaemonClient
 {
-    private const string PipeName = "fancontrol-service";
-
     private readonly StreamProtocol _protocol = new();
 
     public Task<CurrentSnapshotMessage> GetSnapshotAsync(CancellationToken cancellationToken) =>
@@ -39,9 +36,7 @@ public sealed class PipeDaemonClient : IDaemonClient
 
     private async Task<CurrentSnapshotMessage> SendAsync(IMessage message, CancellationToken cancellationToken)
     {
-        await using var pipe = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
-
-        await pipe.ConnectAsync(cancellationToken).ConfigureAwait(false);
+        await using var pipe = await ServicePipe.ConnectAsync(cancellationToken).ConfigureAwait(false);
         var response = await _protocol.RequestAsync(pipe, message, cancellationToken).ConfigureAwait(false);
 
         return response as CurrentSnapshotMessage

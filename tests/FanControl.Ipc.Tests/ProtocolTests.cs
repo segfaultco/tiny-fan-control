@@ -178,15 +178,38 @@ public sealed class ProtocolTests
     public async Task ReadAsync_ShouldThrow_WhenIdentifierIsUnknownOrRetired(byte identifier)
     {
         var protocol = new StreamProtocol();
-        await using var stream = new MemoryStream([identifier]);
+        await using var stream = new MemoryStream([identifier, 0, 0, 0, 0]);
 
         var action = () => protocol.ReadAsync(stream);
 
         await Assert.ThrowsAsync<InvalidDataException>(action);
     }
 
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(int.MaxValue)]
+    public async Task ReadAsync_RefusesALengthThatNoMessageHas(int length)
+    {
+        await using var stream = new MemoryStream([(byte)IMessage.IpcMessageType.RequestSnapshot, .. BitConverter.GetBytes(length)]);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => new StreamProtocol().ReadAsync(stream, TestContext.Current.CancellationToken));
+    }
+
     [Fact]
-    public async Task WriteAsync_ShouldWriteIdentifierBeforePayload()
+    public async Task ReadAsync_RefusesAListLongerThanItsMessage()
+    {
+        var protocol = new StreamProtocol();
+        await using var stream = new MemoryStream();
+        await protocol.WriteAsync(stream, new SaveFanCurveMessage("curve-4", "New", "sensor-1", [], [], 0, 2000), TestContext.Current.CancellationToken);
+        stream.Position = stream.Length - sizeof(int); // the point count
+        stream.Write(BitConverter.GetBytes(1_000_000));
+        stream.Position = 0;
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => protocol.ReadAsync(stream, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task WriteAsync_ShouldWriteIdentifierAndLengthBeforePayload()
     {
         var protocol = new StreamProtocol();
         var message = new DeleteFanCurveMessage("curve-3");
@@ -198,9 +221,12 @@ public sealed class ProtocolTests
         using var reader = new BinaryReader(stream, System.Text.Encoding.UTF8, leaveOpen: true);
 
         var identifier = (IMessage.IpcMessageType)reader.ReadByte();
+        var length = reader.ReadInt32();
+        var payloadStart = stream.Position;
         var curveId = reader.ReadString();
 
         Assert.Equal(IMessage.IpcMessageType.DeleteFanCurve, identifier);
         Assert.Equal("curve-3", curveId);
+        Assert.Equal(stream.Position - payloadStart, length);
     }
 }
