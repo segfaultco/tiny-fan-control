@@ -10,7 +10,7 @@ namespace FanControl.App;
 /// The operations are safe to call concurrently, e.g. a client's request during a tick: they take turns. The
 /// collections are safe to read at any time.
 /// </remarks>
-public interface IFanControlApp : IAsyncDisposable, IDisposable
+public interface IFanControlApp : IDisposable
 {
         IReadOnlyCollection<FanDevice> Fans { get; }
         IReadOnlyCollection<FanController> FanControllers { get; }
@@ -20,8 +20,6 @@ public interface IFanControlApp : IAsyncDisposable, IDisposable
 
         /// <summary>Gets every registered hardware backend and what its probe found.</summary>
         IReadOnlyCollection<BackendStatus> Backends { get; }
-
-        FanControlReadiness Readiness { get; }
 
         /// <summary>Gets whether the app drives the fan with <paramref name="fanId"/> or leaves it to its firmware.</summary>
         FanMode GetFanMode(string fanId);
@@ -85,13 +83,4 @@ public interface IFanControlApp : IAsyncDisposable, IDisposable
 
         /// <summary>Hands every fan back to its firmware and saves the state.</summary>
         Task StopAsync(CancellationToken cancellationToken = default);
-}
-
-public enum FanControlReadiness
-{
-        NotInitialized = 0,
-        Initializing = 1,
-        Ready = 2,
-        Stopped = 3,
-        Failed = 4
 }

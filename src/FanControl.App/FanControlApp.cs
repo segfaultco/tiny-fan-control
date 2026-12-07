@@ -8,23 +8,20 @@ using FanControl.App.UseCases;
 
 namespace FanControl.App;
 
-public sealed class FanControlApp(
-    HardwareRuntime hardware,
-    IFanControlPersister persister,
-    AttachFanControllerUseCase attachFanControllerUseCase,
-    SaveFanCurveUseCase saveFanCurveUseCase) : IFanControlApp
+public sealed class FanControlApp(HardwareRuntime hardware, IFanControlPersister persister) : IFanControlApp
 {
     private HardwareRuntime Hardware { get; } = hardware ?? throw new ArgumentNullException(nameof(hardware));
     private IFanControlPersister Persister { get; } = persister ?? throw new ArgumentNullException(nameof(persister));
-    private AttachFanControllerUseCase AttachFanControllerUseCase { get; } = attachFanControllerUseCase ?? throw new ArgumentNullException(nameof(attachFanControllerUseCase));
-    private SaveFanCurveUseCase SaveFanCurveUseCase { get; } = saveFanCurveUseCase ?? throw new ArgumentNullException(nameof(saveFanCurveUseCase));
     private ControlPlanner Planner { get; } = new(TimeProvider.System);
 
     /// <summary>
     /// Every operation takes its turn here: a client's request can arrive in the middle of a tick, and the hardware
-    /// sessions, the plan and the curves' state are not thread-safe. Uncontended, waiting allocates nothing.
+    /// sessions, the plan and the curves' state are not thread-safe. Uncontended, taking a turn allocates nothing.
     /// </summary>
     private readonly SemaphoreSlim gate = new(1, 1);
+
+    /// <summary>Between a successful <see cref="InitAsync"/> and <see cref="StopAsync"/>.</summary>
+    private bool isReady;
 
     // Arrays, and buffers refilled by every tick, so that a tick allocates nothing here. Arrays are replaced, never
     // changed, so readers outside the gate always see a whole one.
@@ -47,31 +44,23 @@ public sealed class FanControlApp(
     public IReadOnlyCollection<BackendStatus> Backends => Hardware.Backends;
     public IReadOnlyCollection<FanCurve> FanCurves => fanCurves;
 
-    public FanControlReadiness Readiness { get; private set; } = FanControlReadiness.NotInitialized;
-
     public FanMode GetFanMode(string fanId) => autoFanIds.Contains(fanId) ? FanMode.Auto : FanMode.Curve;
 
     public async Task<FanCurve> SaveFanCurveAsync(
         FanCurveDefinition definition,
         CancellationToken cancellationToken = default)
     {
-        await EnterWhenReadyAsync("saving a fan curve", cancellationToken).ConfigureAwait(false);
-        try
-        {
-            var output = await SaveFanCurveUseCase.ExecuteAsync(new SaveFanCurveInput(
-                definition,
-                Fans,
-                TemperatureSensors,
-                FanCurves), cancellationToken).ConfigureAwait(false);
+        using var turn = await TakeTurnWhenReadyAsync("saving a fan curve", cancellationToken).ConfigureAwait(false);
 
-            fanCurves = [.. output.FanCurves];
-            await ReplanAsync(cancellationToken).ConfigureAwait(false);
-            return output.FanCurve;
-        }
-        finally
-        {
-            gate.Release();
-        }
+        var output = SaveFanCurveUseCase.Execute(new SaveFanCurveInput(
+            definition,
+            Fans,
+            TemperatureSensors,
+            FanCurves));
+
+        fanCurves = [.. output.FanCurves];
+        await ReplanAsync(cancellationToken).ConfigureAwait(false);
+        return output.FanCurve;
     }
 
     public async Task AttachFanControllerAsync(
@@ -79,40 +68,28 @@ public sealed class FanControlApp(
         string controllerId,
         CancellationToken cancellationToken = default)
     {
-        await EnterWhenReadyAsync("attaching a fan controller", cancellationToken).ConfigureAwait(false);
-        try
-        {
-            await AttachFanControllerUseCase.ExecuteAsync(new AttachFanControllerInput(
-                fanId,
-                controllerId,
-                Fans,
-                FanControllers), cancellationToken).ConfigureAwait(false);
+        using var turn = await TakeTurnWhenReadyAsync("attaching a fan controller", cancellationToken).ConfigureAwait(false);
 
-            await ReplanAsync(cancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            gate.Release();
-        }
+        AttachFanControllerUseCase.Execute(new AttachFanControllerInput(
+            fanId,
+            controllerId,
+            Fans,
+            FanControllers));
+
+        await ReplanAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public async Task DeleteFanCurveAsync(
         Guid curveId,
         CancellationToken cancellationToken = default)
     {
-        await EnterWhenReadyAsync("deleting a fan curve", cancellationToken).ConfigureAwait(false);
-        try
-        {
-            fanCurves = fanCurves
-                .Where(curve => curve.Id != curveId)
-                .ToArray();
+        using var turn = await TakeTurnWhenReadyAsync("deleting a fan curve", cancellationToken).ConfigureAwait(false);
 
-            await ReplanAsync(cancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            gate.Release();
-        }
+        fanCurves = fanCurves
+            .Where(curve => curve.Id != curveId)
+            .ToArray();
+
+        await ReplanAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public async Task SetFanModeAsync(
@@ -120,26 +97,20 @@ public sealed class FanControlApp(
         FanMode mode,
         CancellationToken cancellationToken = default)
     {
-        await EnterWhenReadyAsync("setting a fan mode", cancellationToken).ConfigureAwait(false);
-        try
-        {
-            var fan = Fans.FirstOrDefault(candidate => string.Equals(candidate.Id, fanId, StringComparison.OrdinalIgnoreCase))
-                ?? throw new InvalidOperationException($"Fan '{fanId}' was not found.");
+        using var turn = await TakeTurnWhenReadyAsync("setting a fan mode", cancellationToken).ConfigureAwait(false);
 
-            if (!fan.IsControllable)
-                throw new InvalidOperationException($"Fan '{fanId}' is not controllable.");
+        var fan = Fans.FirstOrDefault(candidate => string.Equals(candidate.Id, fanId, StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidOperationException($"Fan '{fanId}' was not found.");
 
-            var modes = new HashSet<string>(autoFanIds, autoFanIds.Comparer);
-            var changed = mode is FanMode.Auto ? modes.Add(fan.Id) : modes.Remove(fan.Id);
-            if (changed)
-            {
-                autoFanIds = modes;
-                await ReplanAsync(cancellationToken).ConfigureAwait(false);
-            }
-        }
-        finally
+        if (!fan.IsControllable)
+            throw new InvalidOperationException($"Fan '{fanId}' is not controllable.");
+
+        var modes = new HashSet<string>(autoFanIds, autoFanIds.Comparer);
+        var changed = mode is FanMode.Auto ? modes.Add(fan.Id) : modes.Remove(fan.Id);
+        if (changed)
         {
-            gate.Release();
+            autoFanIds = modes;
+            await ReplanAsync(cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -147,171 +118,119 @@ public sealed class FanControlApp(
         string profileId,
         CancellationToken cancellationToken = default)
     {
-        await EnterWhenReadyAsync("setting a thermal profile", cancellationToken).ConfigureAwait(false);
-        try
-        {
-            var control = ThermalProfiles.FirstOrDefault(candidate => candidate.Contains(profileId))
-                ?? throw new InvalidOperationException($"Thermal profile '{profileId}' was not found.");
+        using var turn = await TakeTurnWhenReadyAsync("setting a thermal profile", cancellationToken).ConfigureAwait(false);
 
-            await control.SelectAsync(profileId, cancellationToken).ConfigureAwait(false);
-            thermalProfileId = control.ActiveProfileId;
-            await PersistChangesAsync(cancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            gate.Release();
-        }
+        var control = ThermalProfiles.FirstOrDefault(candidate => candidate.Contains(profileId))
+            ?? throw new InvalidOperationException($"Thermal profile '{profileId}' was not found.");
+
+        await control.SelectAsync(profileId, cancellationToken).ConfigureAwait(false);
+        thermalProfileId = control.ActiveProfileId;
+        await PersistChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public async Task InitAsync(CancellationToken cancellationToken = default)
     {
-        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            if (Readiness is FanControlReadiness.Ready)
-            {
-                return;
-            }
+        using var turn = await TakeTurnAsync(cancellationToken).ConfigureAwait(false);
 
-            Readiness = FanControlReadiness.Initializing;
+        if (isReady)
+            return;
 
-            await Hardware.OpenAsync(cancellationToken).ConfigureAwait(false);
-            var state = await Persister.RehydrateAsync(
-                Hardware.Fans,
-                Hardware.FanControllers,
-                Hardware.TemperatureSensors,
-                cancellationToken).ConfigureAwait(false);
+        await Hardware.OpenAsync(cancellationToken).ConfigureAwait(false);
+        var state = await Persister.RehydrateAsync(
+            Hardware.Fans,
+            Hardware.FanControllers,
+            Hardware.TemperatureSensors,
+            cancellationToken).ConfigureAwait(false);
 
-            Fans = [.. state.Fans];
-            fanCurves = [.. state.FanCurves];
-            autoFanIds = new HashSet<string>(state.AutoFanIds, StringComparer.OrdinalIgnoreCase);
-            thermalProfileId = state.ThermalProfileId;
-            plans = Planner.Plan(fanCurves, autoFanIds);
+        Fans = [.. state.Fans];
+        fanCurves = [.. state.FanCurves];
+        autoFanIds = new HashSet<string>(state.AutoFanIds, StringComparer.OrdinalIgnoreCase);
+        thermalProfileId = state.ThermalProfileId;
+        plans = Planner.Plan(fanCurves, autoFanIds);
 
-            await SelectThermalProfileAsync(cancellationToken).ConfigureAwait(false);
-            Readiness = FanControlReadiness.Ready;
-        }
-        catch
-        {
-            Readiness = FanControlReadiness.Failed;
-            throw;
-        }
-        finally
-        {
-            gate.Release();
-        }
+        await SelectThermalProfileAsync(cancellationToken).ConfigureAwait(false);
+        isReady = true;
     }
 
     public async Task RefreshAsync(CancellationToken cancellationToken = default)
     {
-        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+        using var turn = await TakeTurnAsync(cancellationToken).ConfigureAwait(false);
+
+        if (suspended)
+            return;
+
+        await Hardware.UpdateAsync(ReadScope.All, cancellationToken).ConfigureAwait(false);
+
+        foreach (var fan in Fans)
         {
-            if (suspended)
-                return;
-
-            await Hardware.UpdateAsync(ReadScope.All, cancellationToken).ConfigureAwait(false);
-
-            foreach (var fan in Fans)
-            {
-                await fan.Refresh(cancellationToken).ConfigureAwait(false);
-            }
-
-            foreach (var sensor in TemperatureSensors)
-            {
-                await sensor.Refresh(cancellationToken).ConfigureAwait(false);
-            }
-
-            foreach (var control in ThermalProfiles)
-            {
-                await control.Refresh(cancellationToken).ConfigureAwait(false);
-            }
-
-            CollectDueCurves();
-            await ApplyDueCurvesAsync(cancellationToken).ConfigureAwait(false);
+            await fan.Refresh(cancellationToken).ConfigureAwait(false);
         }
-        finally
+
+        foreach (var sensor in TemperatureSensors)
         {
-            gate.Release();
+            await sensor.Refresh(cancellationToken).ConfigureAwait(false);
         }
+
+        foreach (var control in ThermalProfiles)
+        {
+            await control.Refresh(cancellationToken).ConfigureAwait(false);
+        }
+
+        CollectDueCurves(includeIdle: true);
+        await ApplyDueCurvesAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public async Task ApplyCurvesAsync(CancellationToken cancellationToken = default)
     {
-        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            if (!suspended)
-                await ApplyCurvesUnderGateAsync(cancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            gate.Release();
-        }
+        using var turn = await TakeTurnAsync(cancellationToken).ConfigureAwait(false);
+
+        if (!suspended)
+            await ApplyCurvesUnderGateAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public async Task SuspendAsync(CancellationToken cancellationToken = default)
     {
-        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            suspended = true;
-            foreach (var curve in fanCurves)
-            {
-                curve.Reset();
-            }
+        using var turn = await TakeTurnAsync(cancellationToken).ConfigureAwait(false);
 
-            await Hardware.ReleaseAllAsync(cancellationToken).ConfigureAwait(false);
-        }
-        finally
+        suspended = true;
+        foreach (var curve in fanCurves)
         {
-            gate.Release();
+            curve.Reset();
         }
+
+        await Hardware.ReleaseAllAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public async Task ResumeAsync(CancellationToken cancellationToken = default)
     {
-        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            suspended = false;
-            await SelectThermalProfileAsync(cancellationToken).ConfigureAwait(false);
-            await ApplyCurvesUnderGateAsync(cancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            gate.Release();
-        }
+        using var turn = await TakeTurnAsync(cancellationToken).ConfigureAwait(false);
+
+        suspended = false;
+        await SelectThermalProfileAsync(cancellationToken).ConfigureAwait(false);
+        await ApplyCurvesUnderGateAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Hands every fan back to its firmware, then saves. An app that never became ready has nothing to save.</summary>
     public async Task StopAsync(CancellationToken cancellationToken = default)
     {
-        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        using var turn = await TakeTurnAsync(cancellationToken).ConfigureAwait(false);
+
+        var wasReady = isReady;
+        isReady = false;
         try
         {
-            try
-            {
-                await Hardware.ReleaseAllAsync(cancellationToken).ConfigureAwait(false);
-            }
-            finally
-            {
-                if (Readiness is FanControlReadiness.Ready)
-                {
-                    await Persister.PersistAsync(CurrentState(), TemperatureSensors, cancellationToken).ConfigureAwait(false);
-                }
-            }
+            await Hardware.ReleaseAllAsync(cancellationToken).ConfigureAwait(false);
         }
         finally
         {
-            Readiness = FanControlReadiness.Stopped;
-            gate.Release();
+            if (wasReady)
+                await Persister.PersistAsync(CurrentState(), cancellationToken).ConfigureAwait(false);
         }
     }
 
     private async Task ApplyCurvesUnderGateAsync(CancellationToken cancellationToken)
     {
-        CollectDueCurves();
+        CollectDueCurves(includeIdle: false);
         if (dueCurves.Count == 0)
             return;
 
@@ -322,13 +241,14 @@ public sealed class FanControlApp(
     /// <summary>
     /// Takes the curves due to probe now, once, so the curves a tick reads hardware for are the curves it applies.
     /// </summary>
-    private void CollectDueCurves()
+    /// <param name="includeIdle">Whether to take a curve that drives no fan too, for clients to see its target.</param>
+    private void CollectDueCurves(bool includeIdle)
     {
         dueCurves.Clear();
         dueSensorIds.Clear();
         foreach (var plan in plans)
         {
-            if (plan.Curve.IsProbeDue)
+            if ((includeIdle || plan.Strategies.Length > 0) && plan.Curve.IsProbeDue)
             {
                 dueCurves.Add(plan);
                 dueSensorIds.Add(plan.Curve.Sensor.Id);
@@ -348,7 +268,7 @@ public sealed class FanControlApp(
         {
             try
             {
-                await ApplyAsync(plan, cancellationToken).ConfigureAwait(false);
+                await plan.ApplyAsync(cancellationToken).ConfigureAwait(false);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
@@ -362,32 +282,17 @@ public sealed class FanControlApp(
             throw new FanCurvesFailedException(failures);
     }
 
-    private static async Task ApplyAsync(CurvePlan plan, CancellationToken cancellationToken)
-    {
-        await plan.Curve.UpdateTargetAsync(cancellationToken).ConfigureAwait(false);
-        if (plan.Curve.TargetPercentage is not { } target)
-            return;
-
-        foreach (var strategy in plan.Strategies)
-        {
-            await strategy.ApplyAsync(target, cancellationToken).ConfigureAwait(false);
-        }
-    }
-
-    /// <summary>Hands every fan of <paramref name="plan"/> back to its firmware; one that fails doesn't stop the others.</summary>
+    /// <summary>Hands every fan of <paramref name="plan"/> back to its firmware, as far as that works.</summary>
     private static async Task ReleaseAsync(CurvePlan plan, List<Exception> failures, CancellationToken cancellationToken)
     {
         plan.Curve.Reset();
-        foreach (var strategy in plan.Strategies)
+        try
         {
-            try
-            {
-                await strategy.Controller.ReleaseAsync(cancellationToken).ConfigureAwait(false);
-            }
-            catch (Exception exception) when (exception is not OperationCanceledException)
-            {
-                failures.Add(exception);
-            }
+            await FanController.ReleaseAllAsync(plan.Controllers, cancellationToken).ConfigureAwait(false);
+        }
+        catch (AggregateException exception)
+        {
+            failures.AddRange(exception.InnerExceptions);
         }
     }
 
@@ -402,28 +307,14 @@ public sealed class FanControlApp(
         plans = Planner.Plan(fanCurves, autoFanIds);
         await PersistChangesAsync(cancellationToken).ConfigureAwait(false);
 
-        var driven = plans.SelectMany(plan => plan.Strategies).Select(strategy => strategy.Controller).ToHashSet();
+        var driven = plans.SelectMany(plan => plan.Controllers).ToHashSet();
         var dropped = previous
-            .SelectMany(plan => plan.Strategies)
-            .Select(strategy => strategy.Controller)
+            .SelectMany(plan => plan.Controllers)
             .Where(controller => controller.IsAcquired && !driven.Contains(controller))
-            .Distinct();
+            .Distinct()
+            .ToArray();
 
-        List<Exception>? failures = null;
-        foreach (var controller in dropped)
-        {
-            try
-            {
-                await controller.ReleaseAsync(cancellationToken).ConfigureAwait(false);
-            }
-            catch (Exception exception) when (exception is not OperationCanceledException)
-            {
-                (failures ??= []).Add(exception);
-            }
-        }
-
-        if (failures is not null)
-            throw new AggregateException("Some fans could not be handed back to their firmware.", failures);
+        await FanController.ReleaseAllAsync(dropped, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Selects the thermal profile the user chose, if it is still there.</summary>
@@ -438,14 +329,20 @@ public sealed class FanControlApp(
         await control.SelectAsync(thermalProfileId, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task EnterWhenReadyAsync(string action, CancellationToken cancellationToken)
+    private async ValueTask<Turn> TakeTurnAsync(CancellationToken cancellationToken)
     {
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        if (Readiness is not FanControlReadiness.Ready)
-        {
-            gate.Release();
-            throw new InvalidOperationException($"The app must be ready before {action}.");
-        }
+        return new Turn(gate);
+    }
+
+    private async ValueTask<Turn> TakeTurnWhenReadyAsync(string action, CancellationToken cancellationToken)
+    {
+        var turn = await TakeTurnAsync(cancellationToken).ConfigureAwait(false);
+        if (isReady)
+            return turn;
+
+        turn.Dispose();
+        throw new InvalidOperationException($"The app must be ready before {action}.");
     }
 
     private FanControlState CurrentState() => new(Fans, fanCurves, [.. autoFanIds], thermalProfileId);
@@ -462,7 +359,7 @@ public sealed class FanControlApp(
     {
         try
         {
-            await Persister.PersistAsync(CurrentState(), TemperatureSensors, cancellationToken).ConfigureAwait(false);
+            await Persister.PersistAsync(CurrentState(), cancellationToken).ConfigureAwait(false);
         }
         catch (IOException)
         {
@@ -478,9 +375,9 @@ public sealed class FanControlApp(
         gate.Dispose();
     }
 
-    public ValueTask DisposeAsync()
+    /// <summary>The right to run one operation, until it is disposed.</summary>
+    private readonly struct Turn(SemaphoreSlim gate) : IDisposable
     {
-        Dispose();
-        return ValueTask.CompletedTask;
+        public void Dispose() => gate.Release();
     }
 }

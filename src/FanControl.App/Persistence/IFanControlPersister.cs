@@ -17,11 +17,8 @@ public sealed record FanControlState(
 
 public interface IFanControlPersister
 {
-    /// <summary>Saves <paramref name="state"/>. Curves whose sensor is not in <paramref name="sensors"/> are left out.</summary>
-    Task PersistAsync(
-        FanControlState state,
-        IReadOnlyCollection<TemperatureSensor> sensors,
-        CancellationToken cancellationToken = default);
+    /// <summary>Saves <paramref name="state"/>. Not safe to call twice at once; the app's operations take turns.</summary>
+    Task PersistAsync(FanControlState state, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Restores the saved choices onto the devices the hardware has now: pairings, curves, fan modes and the thermal

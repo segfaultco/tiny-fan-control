@@ -186,7 +186,7 @@ public sealed class FanCurveTests
         };
 
         var nextTemperature = 20f;
-        var sensor = new TemperatureSensor("sensor-1", probeIntervalMs: 1)
+        var sensor = new TemperatureSensor("sensor-1")
         {
             RefreshHandler = _ => ValueTask.FromResult<float?>(nextTemperature)
         };
@@ -253,57 +253,6 @@ public sealed class FanCurveTests
     }
 
     [Fact]
-    public async Task UpdateTargetAsync_WithMultipleCurvesBoundToSameSensor_RespectsProbeIntervalSafeguard()
-    {
-        var sensorRefreshCount = 0;
-        var nextTemperature = 35f;
-
-        var sharedSensor = new TemperatureSensor("sensor-shared", probeIntervalMs: 10_000)
-        {
-            RefreshHandler = _ =>
-            {
-                sensorRefreshCount++;
-                return ValueTask.FromResult<float?>(nextTemperature);
-            }
-        };
-
-        var fan1 = new FanDevice("fan-1")
-        {
-            FanController = new DutyController("control-1")
-            {
-                SetDutyHandler = (_, _) => Task.CompletedTask
-            }
-        };
-
-        var fan2 = new FanDevice("fan-2")
-        {
-            FanController = new DutyController("control-2")
-            {
-                SetDutyHandler = (_, _) => Task.CompletedTask
-            }
-        };
-
-        var curve1 = new FanCurve(
-                    fan1,
-                    sharedSensor,
-                    [(20f, 30), (50f, 75)]);
-
-        var curve2 = new FanCurve(
-                    fan2,
-                    sharedSensor,
-                    [(20f, 25), (50f, 70)]);
-
-        await curve1.UpdateTargetAsync(TestContext.Current.CancellationToken);
-        await curve2.UpdateTargetAsync(TestContext.Current.CancellationToken);
-
-        nextTemperature = 40f;
-        await curve1.UpdateTargetAsync(TestContext.Current.CancellationToken);
-        await curve2.UpdateTargetAsync(TestContext.Current.CancellationToken);
-
-        Assert.Equal(1, sensorRefreshCount);
-    }
-
-    [Fact]
     public async Task UpdateTargetAsync_UpdatesOnEveryTickOfATimerWithTheSamePeriod()
     {
         // The 10% early-tick allowance (25 ms here) must exceed Windows timer granularity (~15.6 ms).
@@ -317,7 +266,7 @@ public sealed class FanCurveTests
                 SetDutyHandler = (_, _) => Task.CompletedTask
             }
         };
-        var sensor = new TemperatureSensor("sensor-1", periodMs)
+        var sensor = new TemperatureSensor("sensor-1")
         {
             RefreshHandler = _ => ValueTask.FromResult<float?>(temperature += 5)
         };
@@ -362,7 +311,7 @@ public sealed class FanCurveTests
     public async Task UpdateTargetAsync_AfterResetSetsTheTargetWithinTheHysteresis()
     {
         var temperature = 50f;
-        var sensor = new TemperatureSensor("sensor-1", probeIntervalMs: 1)
+        var sensor = new TemperatureSensor("sensor-1")
         {
             RefreshHandler = _ => ValueTask.FromResult<float?>(temperature)
         };

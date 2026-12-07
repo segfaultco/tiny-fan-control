@@ -23,7 +23,7 @@ internal sealed class TicksScenario : IScenario
         var high = false;
 
         // Readings alternate between 40 and 60 °C, so every evaluated tick changes the target.
-        var sensor = new TemperatureSensor("sensor", periodMs)
+        var sensor = new TemperatureSensor("sensor")
         {
             RefreshHandler = _ =>
             {
@@ -42,7 +42,6 @@ internal sealed class TicksScenario : IScenario
         for (var tick = 0; tick < count; tick++)
         {
             await timer.WaitForNextTickAsync();
-            await sensor.Refresh();
             var before = curve.TargetPercentage;
             await curve.UpdateTargetAsync();
             if (curve.TargetPercentage != before)

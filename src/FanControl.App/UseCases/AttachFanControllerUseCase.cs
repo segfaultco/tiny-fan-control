@@ -2,11 +2,9 @@ using FanControl.Core.Models;
 
 namespace FanControl.App.UseCases;
 
-public sealed class AttachFanControllerUseCase
+public static class AttachFanControllerUseCase
 {
-    public Task<AttachFanControllerOutput> ExecuteAsync(
-            AttachFanControllerInput input,
-            CancellationToken cancellationToken = default)
+    public static void Execute(AttachFanControllerInput input)
     {
         ArgumentNullException.ThrowIfNull(input);
 
@@ -20,8 +18,6 @@ public sealed class AttachFanControllerUseCase
             throw new ArgumentException("Value cannot be null or whitespace.", nameof(input.ControllerId));
         }
 
-        cancellationToken.ThrowIfCancellationRequested();
-
         var fan = input.Fans.FirstOrDefault(candidate => string.Equals(candidate.Id, input.FanId, StringComparison.OrdinalIgnoreCase));
         if (fan is null)
         {
@@ -34,15 +30,13 @@ public sealed class AttachFanControllerUseCase
             throw new InvalidOperationException($"Fan controller '{input.ControllerId}' was not found.");
         }
 
-        var replacedController = Attach(fan, controller, input.Fans);
-        return Task.FromResult(new AttachFanControllerOutput(fan, replacedController));
+        Attach(fan, controller, input.Fans);
     }
 
     /// <summary>
     /// Makes <paramref name="controller"/> drive <paramref name="fan"/> and no other fan: one that it drove loses it.
     /// </summary>
-    /// <returns>The controller <paramref name="fan"/> had before, when it was another one.</returns>
-    internal static FanController? Attach(FanDevice fan, FanController controller, IEnumerable<FanDevice> fans)
+    internal static void Attach(FanDevice fan, FanController controller, IEnumerable<FanDevice> fans)
     {
         foreach (var other in fans)
         {
@@ -52,9 +46,7 @@ public sealed class AttachFanControllerUseCase
             }
         }
 
-        var previousController = fan.FanController;
         fan.FanController = controller;
-        return previousController == controller ? null : previousController;
     }
 }
 
@@ -63,9 +55,3 @@ public sealed record AttachFanControllerInput(
         string ControllerId,
         IReadOnlyCollection<FanDevice> Fans,
         IReadOnlyCollection<FanController> FanControllers);
-
-/// <param name="Fan">The fan, now driven by the controller.</param>
-/// <param name="ReplacedController">The controller the fan had before, which no fan drives now.</param>
-public sealed record AttachFanControllerOutput(
-        FanDevice Fan,
-        FanController? ReplacedController);

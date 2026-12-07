@@ -1,7 +1,6 @@
 using FanControl.App;
 using FanControl.App.Hardware;
 using FanControl.App.Persistence;
-using FanControl.App.UseCases;
 using FanControl.Core.Models;
 using FanControl.Hardware.Simulation;
 using FanControl.Ipc;
@@ -18,9 +17,7 @@ public sealed class SnapshotsTests : IAsyncLifetime
     {
         app = new FanControlApp(
             new HardwareRuntime([SimulatedBackend.CreateShowcase()]),
-            new FanControlAppPersister(Path.Combine(stateDirectory, "fan-control-state.json")),
-            new AttachFanControllerUseCase(),
-            new SaveFanCurveUseCase());
+            new FanControlAppPersister(Path.Combine(stateDirectory, "fan-control-state.json")));
     }
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -29,7 +26,7 @@ public sealed class SnapshotsTests : IAsyncLifetime
 
     public async ValueTask DisposeAsync()
     {
-        await app.DisposeAsync();
+        app.Dispose();
         if (Directory.Exists(stateDirectory))
             Directory.Delete(stateDirectory, recursive: true);
     }

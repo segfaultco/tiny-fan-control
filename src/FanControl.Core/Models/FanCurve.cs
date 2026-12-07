@@ -67,10 +67,16 @@ public sealed class FanCurve : IEquatable<FanCurve>
     public float? TargetPercentage { get; private set; }
 
     /// <summary>
+    /// How much of the probe interval must have passed for a probe to be due. The daemon ticks as often as a curve
+    /// probes by default, and Windows timers fire up to 16 ms early: waiting out the whole interval would skip those ticks.
+    /// </summary>
+    private const double DueFraction = 0.9;
+
+    /// <summary>
     /// Gets a value indicating whether <see cref="ProbeIntervalMs"/> has passed since the last probe, so the next
     /// <see cref="UpdateTargetAsync"/> reads the sensor.
     /// </summary>
-    public bool IsProbeDue => ProbeSchedule.IsDue(LastProbeTimestamp, Stopwatch.GetTimestamp(), ProbeIntervalMs);
+    public bool IsProbeDue => Stopwatch.GetElapsedTime(LastProbeTimestamp).TotalMilliseconds >= ProbeIntervalMs * DueFraction;
 
     /// <summary>
     /// Gets or sets the previous temperature used for hysteresis comparisons.
@@ -193,14 +199,12 @@ public sealed class FanCurve : IEquatable<FanCurve>
     /// <exception cref="InvalidOperationException">Thrown when the sensor gave no reading, or a non-finite one.</exception>
     public async ValueTask UpdateTargetAsync(CancellationToken cancellationToken = default)
     {
-        var nowTimestamp = Stopwatch.GetTimestamp();
-        if (!ProbeSchedule.IsDue(LastProbeTimestamp, nowTimestamp, ProbeIntervalMs))
-        {
+        if (!IsProbeDue)
             return;
-        }
 
+        var probeTimestamp = Stopwatch.GetTimestamp();
         await Sensor.Refresh(cancellationToken).ConfigureAwait(false);
-        LastProbeTimestamp = nowTimestamp;
+        LastProbeTimestamp = probeTimestamp;
 
         if (Sensor.CurrentTemperature is not { } currentTemperature)
             throw new InvalidOperationException("Cannot apply fan curve because sensor temperature is unavailable.");

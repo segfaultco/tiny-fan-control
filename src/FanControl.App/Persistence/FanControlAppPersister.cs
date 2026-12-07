@@ -80,14 +80,13 @@ public sealed class FanControlAppPersister : IFanControlPersister
     private static readonly TimeSpan ReplaceRetryBudget = TimeSpan.FromSeconds(3);
 
     private string FilePath { get; }
-    private SemaphoreSlim WriteGate { get; } = new(1, 1);
 
     /// <summary>The name of the state file the real hardware's choices are saved to.</summary>
     public const string StateFileName = "fan-control-state.json";
 
     /// <summary>Saves to <see cref="StateFileName"/> in the user's application data.</summary>
     public FanControlAppPersister()
-        : this(AppDataPath(StateFileName))
+        : this(AppDataFolder.PathOf(StateFileName))
     {
     }
 
@@ -100,10 +99,6 @@ public sealed class FanControlAppPersister : IFanControlPersister
 
         FilePath = filePath;
     }
-
-    /// <summary>Gets the path of <paramref name="fileName"/> in the app's folder of the user's application data.</summary>
-    public static string AppDataPath(string fileName) =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "modern-fan-control", fileName);
 
     public async Task<FanControlState> RehydrateAsync(
         IReadOnlyCollection<FanDevice> fans,
@@ -228,19 +223,13 @@ public sealed class FanControlAppPersister : IFanControlPersister
         return new FanControlState(configuredFans, curves, autoFanIds, persistedState.ThermalProfileId);
     }
 
-    public async Task PersistAsync(
-        FanControlState state,
-        IReadOnlyCollection<TemperatureSensor> sensors,
-        CancellationToken cancellationToken = default)
+    public async Task PersistAsync(FanControlState state, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(state);
-        ArgumentNullException.ThrowIfNull(sensors);
 
         cancellationToken.ThrowIfCancellationRequested();
 
-        var sensorIds = new HashSet<string>(sensors.Select(sensor => sensor.Id), StringComparer.OrdinalIgnoreCase);
         var persistedCurves = state.FanCurves
-                .Where(fanCurve => sensorIds.Contains(fanCurve.Sensor.Id))
                 .Select(fanCurve => new PersistedCurve
                 {
                     Id = fanCurve.Id,
@@ -277,26 +266,17 @@ public sealed class FanControlAppPersister : IFanControlPersister
             ?? throw new InvalidOperationException("Cannot determine persistence directory path.");
         Directory.CreateDirectory(directoryPath);
 
-        // Saves can now overlap (a change during shutdown); they share the temp file, so take turns.
-        await WriteGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+        var tempPath = Path.Combine(directoryPath, $".{Path.GetFileName(FilePath)}.tmp");
+        await using (var stream = File.Create(tempPath))
         {
-            var tempPath = Path.Combine(directoryPath, $".{Path.GetFileName(FilePath)}.tmp");
-            await using (var stream = File.Create(tempPath))
-            {
-                await JsonSerializer.SerializeAsync(stream, persistedState, SerializerOptions, cancellationToken)
-                    .ConfigureAwait(false);
+            await JsonSerializer.SerializeAsync(stream, persistedState, SerializerOptions, cancellationToken)
+                .ConfigureAwait(false);
 
-                // Make the bytes durable before the rename publishes them, so a power loss can't leave an empty state file.
-                stream.Flush(flushToDisk: true);
-            }
+            // Make the bytes durable before the rename publishes them, so a power loss can't leave an empty state file.
+            stream.Flush(flushToDisk: true);
+        }
 
-            await ReplaceWithRetryAsync(tempPath, FilePath, cancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            WriteGate.Release();
-        }
+        await ReplaceWithRetryAsync(tempPath, FilePath, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

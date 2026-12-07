@@ -2,7 +2,6 @@ using System.Globalization;
 using FanControl.App;
 using FanControl.App.Hardware;
 using FanControl.App.Persistence;
-using FanControl.App.UseCases;
 using FanControl.Core.Hardware;
 using FanControl.Hardware.Simulation;
 
@@ -90,11 +89,7 @@ internal static class AppFactory
 {
     /// <summary>The service's <see cref="FanControlApp"/> wiring, with the state file at <paramref name="statePath"/>.</summary>
     public static FanControlApp Create(string statePath, params IHardwareBackend[] backends) =>
-        new(
-            new HardwareRuntime(backends),
-            new FanControlAppPersister(statePath),
-            new AttachFanControllerUseCase(),
-            new SaveFanCurveUseCase());
+        new(new HardwareRuntime(backends), new FanControlAppPersister(statePath));
 
     /// <summary>The app, opened on <paramref name="machine"/> with one curve per fan it can drive, all on its first sensor.</summary>
     public static async Task<FanControlApp> CreateWithCurvesAsync(string statePath, SimulatedBackend machine)

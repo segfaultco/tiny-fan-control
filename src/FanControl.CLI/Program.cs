@@ -4,7 +4,6 @@ using FanControl.App.Persistence;
 using FanControl.Core.Hardware;
 using FanControl.Hardware.Lhm;
 using FanControl.CLI.Commands;
-using FanControl.App.UseCases;
 using Microsoft.Extensions.DependencyInjection;
 using System.CommandLine;
 using System.Diagnostics;
@@ -23,8 +22,6 @@ class Program
         services.AddSingleton<IHardwareBackend, LhmBackend>();
         services.AddSingleton<HardwareRuntime>();
         services.AddSingleton<IFanControlPersister, FanControlAppPersister>();
-        services.AddSingleton<AttachFanControllerUseCase>();
-        services.AddSingleton<SaveFanCurveUseCase>();
         services.AddSingleton<IFanControlApp, FanControlApp>();
 
         var serviceProvider = services.BuildServiceProvider();
@@ -62,7 +59,7 @@ class Program
         finally
         {
             await app.StopAsync();
-            await app.DisposeAsync();
+            app.Dispose();
         }
     }
 }

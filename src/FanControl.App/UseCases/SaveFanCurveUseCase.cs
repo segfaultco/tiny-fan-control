@@ -6,11 +6,9 @@ namespace FanControl.App.UseCases;
 /// Creates a fan curve or replaces one with the same id. A fan follows at most one curve, so the curve's fans are
 /// taken out of every other curve.
 /// </summary>
-public sealed class SaveFanCurveUseCase
+public static class SaveFanCurveUseCase
 {
-    public Task<SaveFanCurveOutput> ExecuteAsync(
-                SaveFanCurveInput input,
-                CancellationToken cancellationToken = default)
+    public static SaveFanCurveOutput Execute(SaveFanCurveInput input)
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(input.Definition);
@@ -24,8 +22,6 @@ public sealed class SaveFanCurveUseCase
 
         ArgumentNullException.ThrowIfNull(definition.FanIds);
         ArgumentNullException.ThrowIfNull(definition.Points);
-
-        cancellationToken.ThrowIfCancellationRequested();
 
         var sensor = input.TemperatureSensors.FirstOrDefault(candidate => string.Equals(candidate.Id, definition.SensorId, StringComparison.OrdinalIgnoreCase));
         if (sensor is null)
@@ -94,7 +90,7 @@ public sealed class SaveFanCurveUseCase
             fanCurves.Add(fanCurve);
         }
 
-        return Task.FromResult(new SaveFanCurveOutput(fanCurve, fanCurves));
+        return new SaveFanCurveOutput(fanCurve, fanCurves);
     }
 }
 

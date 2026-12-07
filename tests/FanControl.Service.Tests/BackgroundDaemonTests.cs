@@ -3,6 +3,7 @@ using FanControl.App;
 using FanControl.App.Hardware;
 using FanControl.Core.Diagnostics;
 using FanControl.Core.Models;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -61,10 +62,11 @@ public sealed class BackgroundDaemonTests
     }
 
     [Fact]
-    public async Task Daemon_KeepsTickingWhenACurveFails()
+    public async Task Daemon_KeepsTickingWhenACurveFails_AndWarnsOnce()
     {
         var app = new FakeFanControlApp { CurvesFail = true };
-        var daemon = new BackgroundDaemon(app, new ClientActivity(), NullLogger<BackgroundDaemon>.Instance);
+        var logger = new WarningCounter();
+        var daemon = new BackgroundDaemon(app, new ClientActivity(), logger);
 
         await daemon.StartAsync(CancellationToken.None);
         await Task.Delay(2300, TestContext.Current.CancellationToken);
@@ -72,6 +74,7 @@ public sealed class BackgroundDaemonTests
 
         Assert.Equal(1, app.RefreshCallCount);
         Assert.True(app.ApplyCurvesCallCount >= 1);
+        Assert.Equal(1, logger.Warnings);
         Assert.Equal(1, app.StopCallCount);
     }
 
@@ -94,5 +97,20 @@ public sealed class BackgroundDaemonTests
         await daemon.StopAsync(CancellationToken.None);
 
         Assert.True(recorded >= 0);
+    }
+
+    private sealed class WarningCounter : ILogger<BackgroundDaemon>
+    {
+        public int Warnings { get; private set; }
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == LogLevel.Warning)
+                Warnings++;
+        }
     }
 }

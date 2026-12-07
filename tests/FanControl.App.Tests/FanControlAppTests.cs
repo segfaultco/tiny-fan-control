@@ -2,7 +2,6 @@ using System.Diagnostics.Metrics;
 using FanControl.App.Hardware;
 using FanControl.App.Persistence;
 using FanControl.App.Tests.Hardware;
-using FanControl.App.UseCases;
 using FanControl.Core.Diagnostics;
 using FanControl.Core.Hardware;
 using FanControl.Core.Models;
@@ -94,6 +93,18 @@ public sealed class FanControlAppTests : IDisposable
         await app.ApplyCurvesAsync(Token);
 
         Assert.Equal(1, machine.Reads);
+    }
+
+    [Fact]
+    public async Task ApplyCurvesAsync_LeavesTheHardwareAloneWhenNoCurveDrivesAFan()
+    {
+        using var app = await StartAsync();
+        await SaveCurveAsync(app, "sim:cpu", "sim:case");
+        await app.SetFanModeAsync("sim:case", FanMode.Auto, Token);
+
+        await app.ApplyCurvesAsync(Token);
+
+        Assert.Equal(0, machine.Reads);
     }
 
     [Fact]
@@ -436,11 +447,7 @@ public sealed class FanControlAppTests : IDisposable
         });
     }
 
-    private FanControlApp CreateApp(IHardwareBackend backend) => new(
-        new HardwareRuntime([backend]),
-        new FanControlAppPersister(StatePath),
-        new AttachFanControllerUseCase(),
-        new SaveFanCurveUseCase());
+    private FanControlApp CreateApp(IHardwareBackend backend) => new(new HardwareRuntime([backend]), new FanControlAppPersister(StatePath));
 
     private async Task<FanControlApp> StartAsync(IHardwareBackend? backend = null)
     {

@@ -9,25 +9,25 @@ public sealed class BackgroundDaemon(
     ClientActivity clientActivity,
     ILogger<BackgroundDaemon> logger) : BackgroundService
 {
-    private const int DefaultRefreshIntervalMs = 2000;
+    private static readonly TimeSpan TickInterval = TimeSpan.FromSeconds(2);
+
+    /// <summary>Whether the last tick had a curve fail, so that one that keeps failing is logged once.</summary>
+    private bool curvesFailing;
 
     private IFanControlApp App { get; } = app ?? throw new ArgumentNullException(nameof(app));
     private ILogger<BackgroundDaemon> Logger { get; } = logger ?? throw new ArgumentNullException(nameof(logger));
     private ClientActivity ClientActivity { get; } = clientActivity ?? throw new ArgumentNullException(nameof(clientActivity));
-    private int RefreshIntervalMs { get; } = DefaultRefreshIntervalMs;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        var interval = TimeSpan.FromMilliseconds(RefreshIntervalMs);
-
-        Logger.LogInformation("Fan control service starting with interval {IntervalMs}ms.", RefreshIntervalMs);
+        Logger.LogInformation("Fan control service starting with interval {Interval}.", TickInterval);
 
         try
         {
             await App.InitAsync(stoppingToken).ConfigureAwait(false);
             await TickAsync(readEverything: true, stoppingToken).ConfigureAwait(false);
 
-            using var timer = new PeriodicTimer(interval);
+            using var timer = new PeriodicTimer(TickInterval);
 
             while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false))
             {
@@ -45,8 +45,8 @@ public sealed class BackgroundDaemon(
     }
 
     /// <summary>
-    /// Runs one tick. A curve that fails has already handed its fans back to their firmware, so the failure is
-    /// logged and the next tick tries again. Any other failure stops the service, and stopping releases every fan.
+    /// Runs one tick. A curve that fails has already handed its fans back to their firmware, and the next tick tries
+    /// again. Any other failure stops the service, and stopping releases every fan.
     /// </summary>
     private async Task TickAsync(bool readEverything, CancellationToken cancellationToken)
     {
@@ -54,10 +54,14 @@ public sealed class BackgroundDaemon(
         try
         {
             await (readEverything ? App.RefreshAsync(cancellationToken) : App.ApplyCurvesAsync(cancellationToken)).ConfigureAwait(false);
+            curvesFailing = false;
         }
         catch (FanCurvesFailedException exception)
         {
-            Logger.LogWarning(exception, "A fan curve failed; its fans are under firmware control until it recovers.");
+            if (!curvesFailing)
+                Logger.LogWarning(exception, "A fan curve failed; its fans are under firmware control until it recovers.");
+
+            curvesFailing = true;
         }
 
         FanControlMetrics.TickDuration.Record(Stopwatch.GetElapsedTime(start).TotalMilliseconds);

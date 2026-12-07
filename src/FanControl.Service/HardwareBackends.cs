@@ -53,5 +53,5 @@ public static class HardwareBackends
     private static T OptionsOf<T>(IConfiguration configuration, string backendId) where T : new() =>
         configuration.GetSection($"FanControl:Backends:{backendId}").Get<T>() ?? new T();
 
-    private static string DrivenMarkPath(string backendId) => FanControlAppPersister.AppDataPath($"{backendId}.driven");
+    private static string DrivenMarkPath(string backendId) => AppDataFolder.PathOf($"{backendId}.driven");
 }

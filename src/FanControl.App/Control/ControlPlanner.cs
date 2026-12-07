@@ -4,7 +4,24 @@ using FanControl.Core.Models;
 namespace FanControl.App.Control;
 
 /// <summary>A curve and how it reaches each fan it drives.</summary>
-internal sealed record CurvePlan(FanCurve Curve, IFanControlStrategy[] Strategies);
+internal sealed record CurvePlan(FanCurve Curve, IFanControlStrategy[] Strategies)
+{
+    /// <summary>Gets what drives the curve's fans.</summary>
+    public IEnumerable<FanController> Controllers => Strategies.Select(strategy => strategy.Controller);
+
+    /// <summary>Reads the curve's target and drives its fans toward it.</summary>
+    public async Task ApplyAsync(CancellationToken cancellationToken)
+    {
+        await Curve.UpdateTargetAsync(cancellationToken).ConfigureAwait(false);
+        if (Curve.TargetPercentage is not { } target)
+            return;
+
+        foreach (var strategy in Strategies)
+        {
+            await strategy.ApplyAsync(target, cancellationToken).ConfigureAwait(false);
+        }
+    }
+}
 
 /// <summary>
 /// Turns what the user asked for (curves, and the fans left to their firmware) into what the tick runs: for every

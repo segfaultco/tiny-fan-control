@@ -15,7 +15,6 @@ internal sealed class FakeFanControlApp : IFanControlApp
     public IReadOnlyCollection<TemperatureSensor> TemperatureSensors { get; } = Array.Empty<TemperatureSensor>();
     public IReadOnlyCollection<ThermalProfileControl> ThermalProfiles { get; } = Array.Empty<ThermalProfileControl>();
     public IReadOnlyCollection<BackendStatus> Backends { get; init; } = Array.Empty<BackendStatus>();
-    public FanControlReadiness Readiness { get; private set; } = FanControlReadiness.NotInitialized;
 
     public int InitCallCount { get; private set; }
     public int RefreshCallCount { get; private set; }
@@ -45,7 +44,6 @@ internal sealed class FakeFanControlApp : IFanControlApp
     {
         cancellationToken.ThrowIfCancellationRequested();
         InitCallCount++;
-        Readiness = FanControlReadiness.Ready;
         return Task.CompletedTask;
     }
 
@@ -78,15 +76,12 @@ internal sealed class FakeFanControlApp : IFanControlApp
     public Task StopAsync(CancellationToken cancellationToken = default)
     {
         StopCallCount++;
-        Readiness = FanControlReadiness.Stopped;
         return Task.CompletedTask;
     }
 
     public void Dispose()
     {
     }
-
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     private Task ApplyCurves() =>
         CurvesFail ? Task.FromException(new FanCurvesFailedException([new InvalidOperationException("No reading.")])) : Task.CompletedTask;

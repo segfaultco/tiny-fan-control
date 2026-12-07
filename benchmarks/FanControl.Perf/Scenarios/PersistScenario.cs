@@ -28,7 +28,7 @@ internal sealed class PersistScenario : IScenario
             var sensor = new TemperatureSensor("sensor");
             var fan = new FanDevice("fan") { FanController = new DutyController("control") };
             var state = new FanControlState([fan], [new FanCurve(fan, sensor, [(30f, 20), (80f, 100)])], [], null);
-            await persister.PersistAsync(state, [sensor]);
+            await persister.PersistAsync(state);
 
             var failures = 0;
             var worst = TimeSpan.Zero;
@@ -40,7 +40,7 @@ internal sealed class PersistScenario : IScenario
                 var start = Stopwatch.GetTimestamp();
                 try
                 {
-                    await persister.PersistAsync(state, [sensor]);
+                    await persister.PersistAsync(state);
                 }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 {

@@ -27,7 +27,7 @@ public sealed class FanControlAppPersisterTests
                 [(20f, 30)],
                 FanCurve.DefaultTemperatureHysteresisC);
 
-            await persister.PersistAsync(new FanControlState([persistedFan], [fanCurve], [], null), [sensor], TestContext.Current.CancellationToken);
+            await persister.PersistAsync(new FanControlState([persistedFan], [fanCurve], [], null), TestContext.Current.CancellationToken);
 
             var rehydrated = await persister.RehydrateAsync(
                 [new FanDevice("/gpu/fan/1")],
@@ -68,7 +68,7 @@ public sealed class FanControlAppPersisterTests
                 [(20f, 30)],
                 FanCurve.DefaultTemperatureHysteresisC);
 
-            await persister.PersistAsync(new FanControlState([persistedFan], [fanCurve], [], null), [sensor], TestContext.Current.CancellationToken);
+            await persister.PersistAsync(new FanControlState([persistedFan], [fanCurve], [], null), TestContext.Current.CancellationToken);
 
             var rehydrated = await persister.RehydrateAsync(
                 [new FanDevice("/gpu/fan/1")],
@@ -96,13 +96,13 @@ public sealed class FanControlAppPersisterTests
             var persister = new FanControlAppPersister(stateFilePath);
             var fan = new FanDevice("/gpu/fan/1") { FanController = new DutyController("/gpu/control/1") };
             var sensor = new TemperatureSensor("sensor-gpu");
-            await persister.PersistAsync(new FanControlState([fan], [], [], null), [sensor], TestContext.Current.CancellationToken);
+            await persister.PersistAsync(new FanControlState([fan], [], [], null), TestContext.Current.CancellationToken);
 
             // Like Defender or the Search indexer: open for read, without FILE_SHARE_DELETE, for a moment.
             var holder = new FileStream(stateFilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             _ = Task.Delay(300, TestContext.Current.CancellationToken).ContinueWith(_ => holder.Dispose(), TestContext.Current.CancellationToken);
 
-            await persister.PersistAsync(new FanControlState([fan], [new FanCurve(fan, sensor, [(20f, 30)])], [], null), [sensor], TestContext.Current.CancellationToken);
+            await persister.PersistAsync(new FanControlState([fan], [new FanCurve(fan, sensor, [(20f, 30)])], [], null), TestContext.Current.CancellationToken);
 
             var rehydrated = await persister.RehydrateAsync([fan], [fan.FanController!], [sensor], TestContext.Current.CancellationToken);
             Assert.Single(rehydrated.FanCurves);
@@ -128,7 +128,7 @@ public sealed class FanControlAppPersisterTests
             var sensor = new TemperatureSensor("sensor-cpu");
             var curve = new FanCurve("Case fans", sensor, [fan1, fan2], [(30f, 25), (70f, 90)], 2f, 1500);
 
-            await persister.PersistAsync(new FanControlState([fan1, fan2], [curve], [], null), [sensor], TestContext.Current.CancellationToken);
+            await persister.PersistAsync(new FanControlState([fan1, fan2], [curve], [], null), TestContext.Current.CancellationToken);
 
             var rehydrated = await persister.RehydrateAsync(
                 [new FanDevice("fan-1"), new FanDevice("fan-2")],
@@ -280,7 +280,7 @@ public sealed class FanControlAppPersisterTests
             var sensor = new TemperatureSensor("sim:temperature");
             var curve = new FanCurve("Case", sensor, [fan], [(30f, 25)]);
 
-            await persister.PersistAsync(new FanControlState([fan], [curve], [], null), [sensor], TestContext.Current.CancellationToken);
+            await persister.PersistAsync(new FanControlState([fan], [curve], [], null), TestContext.Current.CancellationToken);
             var rehydrated = await persister.RehydrateAsync([fan], [fan.FanController!], [sensor], TestContext.Current.CancellationToken);
 
             Assert.Contains("\"schemaVersion\": 3",await File.ReadAllTextAsync(stateFilePath, TestContext.Current.CancellationToken));
@@ -303,7 +303,7 @@ public sealed class FanControlAppPersisterTests
             var fan = new FanDevice("sim:case") { FanController = new DutyController("sim:control") };
             var sensor = new TemperatureSensor("sim:temperature");
 
-            await persister.PersistAsync(new FanControlState([fan], [], ["sim:case"], "sim:profile/quiet"), [sensor], TestContext.Current.CancellationToken);
+            await persister.PersistAsync(new FanControlState([fan], [], ["sim:case"], "sim:profile/quiet"), TestContext.Current.CancellationToken);
 
             using var document = JsonDocument.Parse(await File.ReadAllTextAsync(stateFilePath, TestContext.Current.CancellationToken));
             var root = document.RootElement;
@@ -329,7 +329,7 @@ public sealed class FanControlAppPersisterTests
             var fan = new FanDevice("sim:case") { FanController = controller };
             var sensor = new TemperatureSensor("sim:temperature");
 
-            await persister.PersistAsync(new FanControlState([fan], [], ["sim:case"], "sim:profile/quiet"), [sensor], TestContext.Current.CancellationToken);
+            await persister.PersistAsync(new FanControlState([fan], [], ["sim:case"], "sim:profile/quiet"), TestContext.Current.CancellationToken);
 
             var rehydrated = await persister.RehydrateAsync(
                 [new FanDevice("sim:case")],
@@ -356,7 +356,7 @@ public sealed class FanControlAppPersisterTests
             var persister = new FanControlAppPersister(stateFilePath);
             var sensor = new TemperatureSensor("sim:temperature");
 
-            await persister.PersistAsync(new FanControlState([], [], ["sim:gone"], null), [sensor], TestContext.Current.CancellationToken);
+            await persister.PersistAsync(new FanControlState([], [], ["sim:gone"], null), TestContext.Current.CancellationToken);
 
             var rehydrated = await persister.RehydrateAsync(
                 [new FanDevice("sim:case")],
@@ -481,7 +481,7 @@ public sealed class FanControlAppPersisterTests
                 [sensor],
                 TestContext.Current.CancellationToken);
 
-            await persister.PersistAsync(rehydrated, [sensor], TestContext.Current.CancellationToken);
+            await persister.PersistAsync(rehydrated, TestContext.Current.CancellationToken);
 
             using var document = JsonDocument.Parse(await File.ReadAllTextAsync(stateFilePath, TestContext.Current.CancellationToken));
             var root = document.RootElement;
