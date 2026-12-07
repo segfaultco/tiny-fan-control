@@ -22,7 +22,7 @@ public sealed partial class CurveDetailView : UserControl
     {
         InitializeComponent();
         OnCurveChanged();
-        Motion.AttachFade(AppliedNote);
+        Motion.AttachRise(AppliedNote);
     }
 
     public CurveViewModel? Curve

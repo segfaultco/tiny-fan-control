@@ -67,7 +67,7 @@
             </Grid.ColumnDefinitions>
 
             <!-- Curves first; fans that no curve drives sit apart, below; then Hardware, a read-only page; the machine at the foot. -->
-            <Grid>
+            <Grid x:Name="Sidebar">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*"/>
                     <RowDefinition Height="Auto"/>
@@ -136,6 +136,14 @@
                             ItemsSource="{x:Bind ViewModel.Curves}"
                             ScrollViewer.VerticalScrollMode="Disabled"
                             SelectionChanged="OnCurveSelectionChanged">
+                            <!-- The default transitions but the rows' entrance: on first showing it slides them out of the list's bounds. -->
+                            <ListView.ItemContainerTransitions>
+                                <TransitionCollection>
+                                    <AddDeleteThemeTransition/>
+                                    <ContentThemeTransition/>
+                                    <ReorderThemeTransition/>
+                                </TransitionCollection>
+                            </ListView.ItemContainerTransitions>
                             <ListView.ItemTemplate>
                                 <DataTemplate x:DataType="vm:CurveViewModel">
                                     <Grid Padding="0,8" ColumnSpacing="12">
@@ -241,6 +249,13 @@
                                 ItemsSource="{x:Bind ViewModel.UnassignedFans}"
                                 ScrollViewer.VerticalScrollMode="Disabled"
                                 SelectionChanged="OnUnassignedSelectionChanged">
+                                <ListView.ItemContainerTransitions>
+                                    <TransitionCollection>
+                                        <AddDeleteThemeTransition/>
+                                        <ContentThemeTransition/>
+                                        <ReorderThemeTransition/>
+                                    </TransitionCollection>
+                                </ListView.ItemContainerTransitions>
                                 <ListView.ItemTemplate>
                                     <DataTemplate x:DataType="vm:FanViewModel">
                                         <Grid
@@ -296,6 +311,9 @@
                             AutomationProperties.Name="Hardware"
                             ScrollViewer.VerticalScrollMode="Disabled"
                             SelectionChanged="OnHardwareSelectionChanged">
+                            <ListView.ItemContainerTransitions>
+                                <TransitionCollection/>
+                            </ListView.ItemContainerTransitions>
                             <ListViewItem
                                 x:Name="HardwareItem"
                                 Style="{StaticResource SidebarListItemStyle}">
@@ -341,6 +359,7 @@
                     BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
                     BorderThickness="0,1,0,0">
                     <Button
+                        x:Name="MachineButton"
                         Padding="8,6"
                         HorizontalAlignment="Stretch"
                         HorizontalContentAlignment="Stretch"
@@ -386,7 +405,7 @@
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                 BorderThickness="1"
                 CornerRadius="{StaticResource OverlayCornerRadius}">
-                <Grid>
+                <Grid x:Name="Detail">
                     <controls:CurveDetailView
                         Curve="{x:Bind ViewModel.SelectedCurve, Mode=OneWay}"/>
                     <controls:FanDetailView

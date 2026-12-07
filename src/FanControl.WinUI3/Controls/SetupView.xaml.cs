@@ -32,8 +32,6 @@ public sealed partial class SetupView : UserControl
         Stage.SlotClicked += OnModelSlotClicked;
         Stage.FanClicked += OnModelFanClicked;
         Stage.SlotHovered += OnModelSlotHovered;
-        Motion.AttachFade(KindList);
-        Motion.AttachFade(FansStep);
 
         viewModel.PropertyChanged += OnViewModelPropertyChanged;
         viewModel.Fans.CollectionChanged += (_, _) => UpdateNoFans();
@@ -44,6 +42,16 @@ public sealed partial class SetupView : UserControl
     }
 
     public SetupViewModel ViewModel { get; }
+
+    /// <summary>
+    /// Plays the setup's entrance. The machine doesn't take part: its parts overlap, so fading it would show the ones
+    /// behind through those in front.
+    /// </summary>
+    public void RiseIn()
+    {
+        Motion.RiseIn(Questions, Motion.PageRise);
+        Motion.RiseIn(NamePlate, Motion.PageRise);
+    }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -76,6 +84,10 @@ public sealed partial class SetupView : UserControl
 
         KindList.Visibility = step == 0 ? Visibility.Visible : Visibility.Collapsed;
         FansStep.Visibility = step == 1 ? Visibility.Visible : Visibility.Collapsed;
+
+        // Only going from step to step moves the list alone; opening the setup moves the whole page.
+        if (step != previous) Motion.RiseIn(step == 0 ? KindList : FansStep);
+
         PlacementHint.Visibility = step == 1 ? Visibility.Visible : Visibility.Collapsed;
         BackButton.Visibility = step == 0 ? Visibility.Collapsed : Visibility.Visible;
         NextButton.Content = step == 0 ? "Next" : "Finish";

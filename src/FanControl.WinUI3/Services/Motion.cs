@@ -10,6 +10,9 @@ namespace FanControl.WinUI3.Services;
 /// <summary>The app's own animations. All of them stay off when "Animation effects" is off in Windows settings.</summary>
 internal static class Motion
 {
+    /// <summary>How far below its place a page starts when it takes over the window, in DIPs.</summary>
+    public const float PageRise = 8;
+
     private static readonly UISettings Settings = new();
 
     public static bool IsEnabled => Settings.AnimationsEnabled;
@@ -40,39 +43,45 @@ internal static class Motion
     }
 
     /// <summary>
-    /// Makes <paramref name="element"/> rise into place as it becomes visible and fade as it collapses. The
-    /// collapse frees its layout space at once; only the picture lingers while it fades.
+    /// Makes <paramref name="element"/> rise into place every time it becomes visible. It leaves at once: an implicit
+    /// hide animation would keep not just the element but whatever page is closing around it on screen, at full
+    /// opacity, over the page that replaces it.
     /// </summary>
-    public static void AttachFade(UIElement element)
+    public static void AttachRise(UIElement element)
     {
         if (!IsEnabled) return;
 
-        var compositor = ElementCompositionPreview.GetElementVisual(element).Compositor;
+        ElementCompositionPreview.SetIsTranslationEnabled(element, true);
+        ElementCompositionPreview.SetImplicitShowAnimation(element, Rise(ElementCompositionPreview.GetElementVisual(element).Compositor, 4));
+    }
 
-        var fadeIn = compositor.CreateScalarKeyFrameAnimation();
-        fadeIn.Target = "Opacity";
-        fadeIn.InsertKeyFrame(0, 0);
-        fadeIn.InsertKeyFrame(1, 1, EaseOut(compositor));
-        fadeIn.Duration = TimeSpan.FromMilliseconds(250);
+    /// <summary>Makes <paramref name="element"/> rise into place once, from <paramref name="distance"/> below.</summary>
+    public static void RiseIn(UIElement element, float distance = 4)
+    {
+        if (!IsEnabled) return;
+
+        var visual = ElementCompositionPreview.GetElementVisual(element);
+        ElementCompositionPreview.SetIsTranslationEnabled(element, true);
+        visual.StartAnimationGroup(Rise(visual.Compositor, distance));
+    }
+
+    private static CompositionAnimationGroup Rise(Compositor compositor, float distance)
+    {
+        var fade = compositor.CreateScalarKeyFrameAnimation();
+        fade.Target = "Opacity";
+        fade.InsertKeyFrame(0, 0);
+        fade.InsertKeyFrame(1, 1, EaseOut(compositor));
+        fade.Duration = TimeSpan.FromMilliseconds(250);
 
         var rise = compositor.CreateVector3KeyFrameAnimation();
         rise.Target = "Translation";
-        rise.InsertKeyFrame(0, new Vector3(0, 4, 0));
+        rise.InsertKeyFrame(0, new Vector3(0, distance, 0));
         rise.InsertKeyFrame(1, Vector3.Zero, EaseOut(compositor));
         rise.Duration = TimeSpan.FromMilliseconds(250);
 
-        var show = compositor.CreateAnimationGroup();
-        show.Add(fadeIn);
-        show.Add(rise);
-
-        var hide = compositor.CreateScalarKeyFrameAnimation();
-        hide.Target = "Opacity";
-        hide.InsertKeyFrame(0, 1);
-        hide.InsertKeyFrame(1, 0);
-        hide.Duration = TimeSpan.FromMilliseconds(400);
-
-        ElementCompositionPreview.SetIsTranslationEnabled(element, true);
-        ElementCompositionPreview.SetImplicitShowAnimation(element, show);
-        ElementCompositionPreview.SetImplicitHideAnimation(element, hide);
+        var group = compositor.CreateAnimationGroup();
+        group.Add(fade);
+        group.Add(rise);
+        return group;
     }
 }

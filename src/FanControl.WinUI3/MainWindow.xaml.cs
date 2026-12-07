@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using FanControl.WinUI3.Controls;
 using FanControl.WinUI3.Services;
 using FanControl.WinUI3.ViewModels;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using WinUIEx;
@@ -55,7 +56,7 @@ public sealed partial class MainWindow : WindowEx
         if (viewModel.Profile is null) viewModel.OpenSetup();
 
         ShowSelection();
-        ShowSetup();
+        ShowSetup(animate: false);
         DebugSnapshot.TryRun(this);
     }
 
@@ -94,11 +95,14 @@ public sealed partial class MainWindow : WindowEx
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(MainViewModel.SelectedItem)) ShowSelection();
-        if (e.PropertyName == nameof(MainViewModel.Setup)) ShowSetup();
+        if (e.PropertyName == nameof(MainViewModel.Setup)) ShowSetup(animate: true);
     }
 
-    /// <summary>The setup takes the workspace's place while it is open.</summary>
-    private void ShowSetup()
+    /// <summary>
+    /// The setup takes the workspace's place while it is open. One leaves at once as the other's contents rise in; the
+    /// card on the right stays solid rather than blinking out between them.
+    /// </summary>
+    private void ShowSetup(bool animate)
     {
         if (ViewModel.Setup is { } setup)
         {
@@ -109,12 +113,26 @@ public sealed partial class MainWindow : WindowEx
 
             SetupHost.Visibility = Visibility.Visible;
             Workspace.Visibility = Visibility.Collapsed;
+            if (animate) ((SetupView)SetupHost.Content).RiseIn();
         }
         else
         {
+            var firstRun = SetupHost.Content is SetupView { ViewModel.IsFirstRun: true };
             SetupHost.Content = null;
             SetupHost.Visibility = Visibility.Collapsed;
             Workspace.Visibility = Visibility.Visible;
+            if (!animate) return;
+
+            Motion.RiseIn(Sidebar, Motion.PageRise);
+            Motion.RiseIn(Detail, Motion.PageRise);
+
+            // The button that had focus went with the setup. After a first run, start at the curves; otherwise go back
+            // to the button that opened it. Queued behind the layout: a list never shown before has no rows to focus.
+            DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+            {
+                if (ViewModel.Setup is not null) return;
+                if (!firstRun || !CurveList.Focus(FocusState.Programmatic)) MachineButton.Focus(FocusState.Programmatic);
+            });
         }
     }
 
