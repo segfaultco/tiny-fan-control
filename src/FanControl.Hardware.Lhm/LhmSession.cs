@@ -12,13 +12,13 @@ namespace FanControl.Hardware.Lhm;
 internal sealed class LhmSession : IHardwareSession
 {
     /// <summary>
-    /// How long the NVIDIA GPU must be off before its sensors count as asleep. Until then they keep their last reading,
+    /// How long a GPU must be off before its sensors count as asleep. Until then they keep their last reading,
     /// so a GPU that goes off and on again doesn't take its curve's fans along.
     /// </summary>
     private static readonly TimeSpan AsleepAfter = TimeSpan.FromSeconds(10);
 
     private readonly Action close;
-    private readonly Func<bool> isNvidiaOff;
+    private readonly Func<HardwareType, bool> isGpuOff;
     private readonly TimeProvider time;
 
     /// <summary>The chip behind each fan and temperature sensor, which is what an update reads.</summary>
@@ -27,19 +27,19 @@ internal sealed class LhmSession : IHardwareSession
     /// <summary>The chips the current update reads. Kept between updates so a tick allocates nothing.</summary>
     private readonly HashSet<IHardware> dueHardware = [];
 
-    /// <summary>When the updates since the last reading first found the NVIDIA GPU off, or null when none did.</summary>
-    private long? nvidiaOffSince;
+    /// <summary>When an update first found the GPUs of a type off, for those still off at the last one.</summary>
+    private readonly Dictionary<HardwareType, long> gpusOffSince = [];
 
     private bool disposed;
 
     /// <param name="hardware">The top-level hardware of an open <see cref="Computer"/>.</param>
     /// <param name="close">Closes the hardware when the session is disposed.</param>
-    /// <param name="isNvidiaOff">Whether the NVIDIA GPU is powered off, asked without waking it.</param>
+    /// <param name="isGpuOff">Whether the GPUs of a type are powered off, asked without waking them. Never for other hardware.</param>
     /// <param name="time">The clock; tests pass their own.</param>
-    public LhmSession(IEnumerable<IHardware> hardware, Action close, Func<bool> isNvidiaOff, TimeProvider time)
+    public LhmSession(IEnumerable<IHardware> hardware, Action close, Func<HardwareType, bool> isGpuOff, TimeProvider time)
     {
         this.close = close;
-        this.isNvidiaOff = isNvidiaOff;
+        this.isGpuOff = isGpuOff;
         this.time = time;
 
         var allHardware = Flatten(hardware).ToArray();
@@ -85,7 +85,7 @@ internal sealed class LhmSession : IHardwareSession
     /// <remarks>
     /// <see cref="IHardware.Update"/> re-reads every sensor on a chip: Super I/O port reads, per-core MSR reads, a
     /// GPU driver query. Each chip with a device in scope is therefore updated once, however many of its devices
-    /// are in scope. An NVIDIA GPU that is off is left alone: reading it would wake it, and take over half a second.
+    /// are in scope. A GPU that is off is left alone: reading it would wake it, which can take over half a second.
     /// </remarks>
     public ValueTask UpdateAsync(ReadScope scope, CancellationToken cancellationToken)
     {
@@ -126,21 +126,18 @@ internal sealed class LhmSession : IHardwareSession
 
     private bool IsOff(IHardware hardware)
     {
-        if (hardware.HardwareType is not HardwareType.GpuNvidia)
-            return false;
-
-        if (!isNvidiaOff())
+        if (!isGpuOff(hardware.HardwareType))
         {
-            nvidiaOffSince = null;
+            gpusOffSince.Remove(hardware.HardwareType);
             return false;
         }
 
-        nvidiaOffSince ??= time.GetTimestamp();
+        gpusOffSince.TryAdd(hardware.HardwareType, time.GetTimestamp());
         return true;
     }
 
     private bool IsAsleep(IHardware hardware) =>
-        hardware.HardwareType is HardwareType.GpuNvidia && nvidiaOffSince is { } since && time.GetElapsedTime(since) >= AsleepAfter;
+        gpusOffSince.TryGetValue(hardware.HardwareType, out var since) && time.GetElapsedTime(since) >= AsleepAfter;
 
     private static IEnumerable<IHardware> Flatten(IEnumerable<IHardware> hardware) =>
         hardware.SelectMany(item => Flatten(item.SubHardware).Prepend(item));

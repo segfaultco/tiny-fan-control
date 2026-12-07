@@ -71,15 +71,20 @@ public sealed class LhmSessionTests
         Assert.Equal(1, desktop.SuperIo.Updates);
     }
 
-    [Fact]
-    public async Task UpdateAsync_LeavesAnNvidiaGpuThatIsOffAlone()
+    [Theory]
+    [InlineData(HardwareType.GpuNvidia)]
+    [InlineData(HardwareType.GpuAmd)]
+    [InlineData(HardwareType.GpuIntel)]
+    public async Task UpdateAsync_LeavesAGpuThatIsOffAlone(HardwareType type)
     {
-        var gpu = new FakeHardware(HardwareType.GpuNvidia, "NVIDIA GeForce", "gpu-nvidia", "0");
+        var gpu = new FakeHardware(type, "GPU", "gpu", "0");
+        var cpu = new FakeHardware(HardwareType.Cpu, "CPU", "cpu", "0");
+        cpu.AddSensor(SensorType.Temperature, "temperature", 0, 50f);
         gpu.AddSensor(SensorType.Temperature, "temperature", 0, 45f);
         var isOff = true;
         var time = new ManualTime();
-        using var session = new LhmSession([gpu], () => { }, () => isOff, time);
-        var sensor = session.TemperatureSensors.Single();
+        using var session = new LhmSession([gpu, cpu], () => { }, asked => asked == type && isOff, time);
+        var sensor = session.TemperatureSensors[0];
         var opening = gpu.Updates;
 
         // Just off: it keeps its last reading, in case it comes back on.
@@ -94,6 +99,7 @@ public sealed class LhmSessionTests
         Assert.True(sensor.IsAsleep);
         Assert.Null(sensor.CurrentTemperature);
         Assert.Equal(opening, gpu.Updates);
+        Assert.Equal(3, cpu.Updates);
 
         isOff = false;
         await session.UpdateAsync(ReadScope.All, Token);

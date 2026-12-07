@@ -40,7 +40,7 @@ internal sealed class FakeDesktop
 
     public int Closes { get; private set; }
 
-    public LhmBackend Backend => new(() => new LhmSession([Motherboard, Cpu], () => Closes++, () => false, TimeProvider.System));
+    public LhmBackend Backend => new(() => new LhmSession([Motherboard, Cpu], () => Closes++, _ => false, TimeProvider.System));
 
     public IEnumerable<FakeHardware> Chips => [Motherboard, SuperIo, Cpu];
 

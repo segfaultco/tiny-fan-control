@@ -1,26 +1,26 @@
 using System.Runtime.InteropServices;
+using LibreHardwareMonitor.Hardware;
 
 namespace FanControl.Hardware.Lhm;
 
 /// <summary>
-/// Whether the NVIDIA GPU is powered off, as a laptop's is while nothing uses it. Asks Windows, which knows without
+/// Whether a GPU is powered off, as a laptop's second one is while nothing uses it. Asks Windows, which knows without
 /// asking the GPU: any question to the GPU itself would wake it.
 /// </summary>
-internal sealed class NvidiaPower
+internal sealed class GpuPower
 {
     private const string DisplayClass = "{4d36e968-e325-11ce-bfc1-08002be10318}";
-    private const string NvidiaPrefix = @"PCI\VEN_10DE&";
     private const uint PresentOfClass = 0x100 | 0x200; // CM_GETIDLIST_FILTER_PRESENT, CM_GETIDLIST_FILTER_CLASS
     private const int PowerStateOffset = 4; // CM_POWER_DATA.PD_MostRecentPowerState
     private const int PowerDeviceD3 = 4;
 
-    private readonly uint[] devices;
+    private readonly Dictionary<HardwareType, uint[]> devices;
     private readonly byte[] powerData = new byte[64]; // CM_POWER_DATA takes 56
 
-    private NvidiaPower(uint[] devices) => this.devices = devices;
+    private GpuPower(Dictionary<HardwareType, uint[]> devices) => this.devices = devices;
 
-    /// <summary>Finds the NVIDIA GPUs there are now.</summary>
-    public static NvidiaPower Find()
+    /// <summary>Finds the GPUs there are now.</summary>
+    public static GpuPower Find()
     {
         if (CM_Get_Device_ID_List_Size(out var length, DisplayClass, PresentOfClass) != 0)
             return new([]);
@@ -29,17 +29,25 @@ internal sealed class NvidiaPower
         if (CM_Get_Device_ID_List(DisplayClass, ids, length, PresentOfClass) != 0)
             return new([]);
 
-        return new([.. new string(ids)
+        return new(new string(ids)
             .Split('\0', StringSplitOptions.RemoveEmptyEntries)
-            .Where(id => id.StartsWith(NvidiaPrefix, StringComparison.OrdinalIgnoreCase))
-            .Select(id => CM_Locate_DevNode(out var device, id, 0) == 0 ? device : 0)]);
+            .Select(id => (Type: TypeOf(id), Device: CM_Locate_DevNode(out var device, id, 0) == 0 ? device : 0))
+            .Where(gpu => gpu.Type is not null)
+            .GroupBy(gpu => gpu.Type!.Value, gpu => gpu.Device)
+            .ToDictionary(gpus => gpus.Key, gpus => gpus.ToArray()));
     }
 
     /// <summary>
-    /// Gets whether every NVIDIA GPU is powered off. LibreHardwareMonitor doesn't tell which of them is which. One whose
-    /// state Windows doesn't give counts as on.
+    /// Whether every GPU of this type is powered off: LibreHardwareMonitor doesn't reliably tell which of them is which, so
+    /// one that is on makes its sleeping sibling count as on too. So does one whose state Windows doesn't give.
     /// </summary>
-    public bool IsOff => devices.Length > 0 && Array.TrueForAll(devices, IsDeviceOff);
+    public bool IsOff(HardwareType type) => devices.TryGetValue(type, out var gpus) && Array.TrueForAll(gpus, IsDeviceOff);
+
+    private static HardwareType? TypeOf(string id) =>
+        id.StartsWith(@"PCI\VEN_10DE&", StringComparison.OrdinalIgnoreCase) ? HardwareType.GpuNvidia
+        : id.StartsWith(@"PCI\VEN_1002&", StringComparison.OrdinalIgnoreCase) ? HardwareType.GpuAmd
+        : id.StartsWith(@"PCI\VEN_8086&", StringComparison.OrdinalIgnoreCase) ? HardwareType.GpuIntel
+        : null;
 
     private bool IsDeviceOff(uint device)
     {
