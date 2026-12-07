@@ -5,6 +5,14 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!--
+      An empty file, so that LibreHardwareMonitor can't load the real NVML: Windows looks next to the exe first. It only
+      reads a GPU's power and PCIe traffic from it, which nothing here shows, and it costs 13 MB of private memory.
+    -->
+    <None Update="nvml.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\FanControl.Core\FanControl.Core.csproj" />
   </ItemGroup>
 

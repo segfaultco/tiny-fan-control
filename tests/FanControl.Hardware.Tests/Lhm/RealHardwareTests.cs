@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using FanControl.Core.Hardware;
 using FanControl.Hardware.Lhm;
 using Xunit;
@@ -45,6 +46,17 @@ public sealed class RealHardwareTests : IClassFixture<RealHardware>
         var chip = Assert.Single(listener.Updates);
         Assert.StartsWith($"lhm:{chip.Key}/", sensor.Id);
         Assert.Equal(1, chip.Value);
+    }
+
+    /// <summary>It costs 13 MB for readings nobody sees, so the project ships an empty file in its place.</summary>
+    [Fact]
+    public void OpenAsync_DoesNotLoadNvml()
+    {
+        using var process = Process.GetCurrentProcess();
+
+        Assert.DoesNotContain(
+            process.Modules.Cast<ProcessModule>(),
+            module => string.Equals(module.ModuleName, "nvml.dll", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]
