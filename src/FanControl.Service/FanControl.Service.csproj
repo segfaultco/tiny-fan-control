@@ -26,6 +26,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The default gen0 budget is the size of the CPU's L3 cache, which a daemon that hardly allocates never needs. -->
+    <RuntimeHostConfigurationOption Include="System.GC.Gen0MaxBudget" Value="1048576" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="FanControl.Service.Tests" />
   </ItemGroup>
 
