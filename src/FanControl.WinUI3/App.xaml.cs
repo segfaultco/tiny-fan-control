@@ -12,7 +12,7 @@ namespace FanControl.WinUI3;
 
 /// <summary>
 /// Tray-resident application. The tray icon lives for the whole process; the main window is created on demand
-/// and released when closed. Exit only happens explicitly (tray menu or flyout).
+/// and hidden when closed. Exit only happens explicitly (tray menu or flyout).
 /// </summary>
 public partial class App : Application
 {
@@ -59,15 +59,7 @@ public partial class App : Application
     /// <param name="itemId">Curve or fan to select, or null to keep the current selection.</param>
     public void ShowMainWindow(string? itemId = null)
     {
-        if (_mainWindow is null)
-        {
-            var window = new MainWindow(ViewModel);
-            window.Closed += (_, _) =>
-            {
-                if (ReferenceEquals(_mainWindow, window)) _mainWindow = null;
-            };
-            _mainWindow = window;
-        }
+        _mainWindow ??= new MainWindow(ViewModel);
 
         if (itemId is not null) ViewModel.Select(itemId);
 
@@ -76,6 +68,7 @@ public partial class App : Application
             presenter.Restore();
         }
 
+        _mainWindow.AppWindow.Show();
         _mainWindow.Activate();
     }
 

@@ -26,10 +26,25 @@ public sealed partial class MainWindow : WindowEx
         SetTitleBar(AppTitleBar);
         AppIcon.Attach(this);
 
-        // Keep readings fresh while the window can be seen; minimizing or closing it returns the app to tray-only idle.
+        // Keep readings fresh while the window can be seen; minimizing or hiding it returns the app to tray-only idle.
         Poll(true);
         VisibilityChanged += (_, e) => Poll(e.Visible);
+        AppWindow.Changed += (window, e) =>
+        {
+            // Hiding doesn't count as a visibility change of the Window, only of its AppWindow.
+            if (e.DidVisibilityChange) Poll(window.IsVisible);
+        };
         viewModel.PropertyChanged += OnViewModelPropertyChanged;
+
+        // Closing hides the window, to be shown again: WinUI never frees one, so a new one each time would leak 15 MB.
+        AppWindow.Closing += (window, e) =>
+        {
+            e.Cancel = true;
+            window.Hide();
+
+            // In the tray nothing allocates, so no collection would come along to give the memory back.
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+        };
         Closed += (_, _) =>
         {
             Poll(false);
