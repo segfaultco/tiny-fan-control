@@ -34,7 +34,7 @@ public sealed class ProtocolTests
                 new CurrentSnapshotMessage.BackendDto("legion", ProbeResultDto.Unsupported, "Not a Legion."),
                 new CurrentSnapshotMessage.BackendDto("ally", ProbeResultDto.Experimental, "Never tested on an Ally."),
             ],
-            [new CurrentSnapshotMessage.TemperatureSensorDto("sensor-1", "Ryzen 7 - Tctl", "Ryzen 7", HardwareKindDto.Cpu, 42.5f, 2000)],
+            [new CurrentSnapshotMessage.TemperatureSensorDto("sensor-1", "Ryzen 7 - Tctl", "Ryzen 7", HardwareKindDto.Cpu, 42.5f)],
             [new CurrentSnapshotMessage.FanCurveDto(
                 "curve-1",
                 "Case fans",
@@ -46,19 +46,19 @@ public sealed class ProtocolTests
                 [new CurvePointDto(35f, 25), new CurvePointDto(60f, 80)])],
             [
                 new CurrentSnapshotMessage.FanDeviceDto(
-                    "lhm:fan-1", "NCT6798D - Fan #1", "NCT6798D", HardwareKindDto.Motherboard, "lhm",
-                    new FanControlDto(ControlKindDto.Duty, 20f, 100f, 5f, [], [], [], null),
+                    "lhm:fan-1", "NCT6798D - Fan #1", "NCT6798D", HardwareKindDto.Motherboard,
+                    new FanControlDto(ControlKindDto.Duty, 100f, [], [], []),
                     FanModeDto.Curve, 1234f, 65f, null, null),
                 new CurrentSnapshotMessage.FanDeviceDto(
-                    "ec:cpu", "EC - CPU fan", "EC", HardwareKindDto.Other, "ec",
-                    new FanControlDto(ControlKindDto.Levels, 0f, 100f, 0f, [new FanLevelDto("Off", 0f), new FanLevelDto("Max", 100f)], [], [], null),
+                    "ec:cpu", "EC - CPU fan", "EC", HardwareKindDto.Other,
+                    new FanControlDto(ControlKindDto.Levels, 100f, [new FanLevelDto("Off", 0f), new FanLevelDto("Max", 100f)], [], []),
                     FanModeDto.Curve, 4000f, 100f, 1, null),
                 new CurrentSnapshotMessage.FanDeviceDto(
-                    "ec:gpu", "EC - GPU fan", "EC", HardwareKindDto.Other, "ec",
-                    new FanControlDto(ControlKindDto.FirmwareCurve, 20f, 100f, 0f, [], [40f, 60f, 80f], [20, 30, 45], "ec:gpu-temperature"),
+                    "ec:gpu", "EC - GPU fan", "EC", HardwareKindDto.Other,
+                    new FanControlDto(ControlKindDto.FirmwareCurve, 90f, [], [40f, 60f, 80f], [20, 30, 45]),
                     FanModeDto.Auto, null, null, null, [30, 55, 90]),
                 new CurrentSnapshotMessage.FanDeviceDto(
-                    "lhm:fan-2", "RX 9070 - Fan", "RX 9070", HardwareKindDto.Gpu, "lhm", null, FanModeDto.Curve, null, null, null, null),
+                    "lhm:fan-2", "RX 9070 - Fan", "RX 9070", HardwareKindDto.Gpu, null, FanModeDto.Curve, null, null, null, null),
             ],
             [
                 new CurrentSnapshotMessage.ThermalProfileDto("ec:profile/quiet", "Quiet", false),
@@ -87,15 +87,13 @@ public sealed class ProtocolTests
         foreach (var (sent, received) in message.Fans.Zip(typed.Fans))
         {
             Assert.Equal(
-                (sent.Id, sent.Name, sent.HardwareName, sent.HardwareKind, sent.BackendId, sent.Mode, sent.CurrentSpeed, sent.AppliedPercentage, sent.AppliedLevel),
-                (received.Id, received.Name, received.HardwareName, received.HardwareKind, received.BackendId, received.Mode, received.CurrentSpeed, received.AppliedPercentage, received.AppliedLevel));
+                (sent.Id, sent.Name, sent.HardwareName, sent.HardwareKind, sent.Mode, sent.CurrentSpeed, sent.AppliedPercentage, sent.AppliedLevel),
+                (received.Id, received.Name, received.HardwareName, received.HardwareKind, received.Mode, received.CurrentSpeed, received.AppliedPercentage, received.AppliedLevel));
             Assert.Equal(sent.UploadedTable, received.UploadedTable);
             Assert.Equal(sent.Control is null, received.Control is null);
             if (sent.Control is { } control)
             {
-                Assert.Equal(
-                    (control.Kind, control.MinPercent, control.MaxPercent, control.StepPercent, control.FirmwareSensorId),
-                    (received.Control!.Kind, received.Control.MinPercent, received.Control.MaxPercent, received.Control.StepPercent, received.Control.FirmwareSensorId));
+                Assert.Equal((control.Kind, control.MaxPercent), (received.Control!.Kind, received.Control.MaxPercent));
                 Assert.Equal(control.Levels, received.Control.Levels);
                 Assert.Equal(control.FirmwareTemperaturesC, received.Control.FirmwareTemperaturesC);
                 Assert.Equal(control.FirmwareMinPercents, received.Control.FirmwareMinPercents);

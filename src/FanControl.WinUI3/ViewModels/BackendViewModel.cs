@@ -47,10 +47,11 @@ public sealed partial class BackendViewModel : ObservableObject
         StateText = info.Probe.ToString();
         Reason = info.Reason;
 
-        // A fan names the backend it came from; a sensor id starts with the backend's id and a colon.
-        FanCountText = state.Fans.Count(fan => string.Equals(fan.BackendId, Id, StringComparison.OrdinalIgnoreCase))
+        // A device's id starts with its backend's.
+        var prefix = $"{Id}:";
+        FanCountText = state.Fans.Count(fan => fan.Id.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
             .ToString(CultureInfo.CurrentCulture);
-        SensorCountText = state.Sensors.Count(sensor => sensor.Id.StartsWith($"{Id}:", StringComparison.OrdinalIgnoreCase))
+        SensorCountText = state.Sensors.Count(sensor => sensor.Id.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
             .ToString(CultureInfo.CurrentCulture);
     }
 }

@@ -21,8 +21,7 @@ public static class Snapshots
                 sensor.Name,
                 sensor.HardwareName,
                 (HardwareKindDto)sensor.HardwareKind,
-                sensor.CurrentTemperature,
-                sensor.ProbeIntervalMs))
+                sensor.CurrentTemperature))
             .ToArray();
 
         var fanCurves = app.FanCurves
@@ -43,7 +42,6 @@ public static class Snapshots
                 fan.Name,
                 fan.HardwareName,
                 (HardwareKindDto)fan.HardwareKind,
-                BackendIdOf(fan.Id),
                 ControlOf(fan.FanController),
                 (FanModeDto)app.GetFanMode(fan.Id),
                 fan.CurrentSpeed,
@@ -62,32 +60,23 @@ public static class Snapshots
         return new CurrentSnapshotMessage(backends, sensors, fanCurves, fans, profiles);
     }
 
-    /// <summary>A device id is its backend's id, a colon, then the backend's own id for the device.</summary>
-    private static string BackendIdOf(string deviceId) => deviceId[..Math.Max(deviceId.IndexOf(':'), 0)];
-
     private static FanControlDto? ControlOf(FanController? controller) => controller switch
     {
         null => null,
-        DutyController duty => new(ControlKindDto.Duty, duty.MinPercent, duty.MaxPercent, duty.StepPercent, [], [], [], null),
+        DutyController duty => new(ControlKindDto.Duty, duty.MaxPercent, [], [], []),
         LevelController levels => new(
             ControlKindDto.Levels,
-            levels.Levels[0].Percent,
             levels.Levels[^1].Percent,
-            0f,
             levels.Levels.Select(level => new FanLevelDto(level.Label, level.Percent)).ToArray(),
             [],
-            [],
-            null),
+            []),
         FirmwareCurveController firmware => new(
             ControlKindDto.FirmwareCurve,
-            firmware.Shape.MinPercent,
             firmware.Shape.MaxPercent,
-            0f,
             [],
             firmware.Shape.TemperaturesC,
-            firmware.Shape.MinPercents,
-            firmware.Shape.SensorId),
-        BoostController boost => new(ControlKindDto.Boost, 0f, boost.MaxBoostPercent, 0f, [], [], [], null),
+            firmware.Shape.MinPercents),
+        BoostController boost => new(ControlKindDto.Boost, boost.MaxBoostPercent, [], [], []),
         _ => throw new InvalidOperationException($"Unknown fan controller kind '{controller.GetType().Name}'."),
     };
 

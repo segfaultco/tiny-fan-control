@@ -1,6 +1,4 @@
 using System.IO.Pipes;
-using System.Security.AccessControl;
-using System.Security.Principal;
 using FanControl.App;
 using FanControl.Ipc;
 
@@ -12,13 +10,7 @@ public sealed class BackgroundGateway(
    ClientActivity clientActivity,
    ILogger<BackgroundGateway> logger) : BackgroundService
 {
-    /// <summary>
-    /// Holds what one side writes until the other reads it, a whole snapshot included. Without it a write waits for its
-    /// reader, and a connection deadlocks: the client is still writing its request while the service writes its hello.
-    /// </summary>
-    private const int BufferSize = 64 * 1024;
-
-    private static readonly TimeSpan CreateRetryDelay = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan ListenRetryDelay = TimeSpan.FromSeconds(2);
 
     /// <summary>
     /// How long a client may take to send its request, and again to take the answer. Clients are served one at a time, so
@@ -67,7 +59,7 @@ public sealed class BackgroundGateway(
 
     private async Task HandleNextConnectionAsync(CancellationToken cancellationToken)
     {
-        await using var pipe = await CreatePipeServerAsync(cancellationToken).ConfigureAwait(false);
+        await using var pipe = await ListenAsync(cancellationToken).ConfigureAwait(false);
 
         await pipe.WaitForConnectionAsync(cancellationToken).ConfigureAwait(false);
 
@@ -84,97 +76,47 @@ public sealed class BackgroundGateway(
     }
 
     /// <summary>Keeps trying while it fails, as when another process holds the name: the daemon cools the machine with or without clients.</summary>
-    private async Task<NamedPipeServerStream> CreatePipeServerAsync(CancellationToken cancellationToken)
+    private async Task<NamedPipeServerStream> ListenAsync(CancellationToken cancellationToken)
     {
         while (true)
         {
             try
             {
-                return CreatePipeServer();
+                return ServicePipe.Listen(ListeningPipeName);
             }
             catch (Exception exception)
             {
-                Logger.LogError(exception, "Creating pipe {PipeName} failed; trying again in {Delay}.", ListeningPipeName, CreateRetryDelay);
+                Logger.LogError(exception, "Creating pipe {PipeName} failed; trying again in {Delay}.", ListeningPipeName, ListenRetryDelay);
             }
 
-            await Task.Delay(CreateRetryDelay, cancellationToken).ConfigureAwait(false);
+            await Task.Delay(ListenRetryDelay, cancellationToken).ConfigureAwait(false);
         }
     }
 
-    private NamedPipeServerStream CreatePipeServer()
-    {
-        return NamedPipeServerStreamAcl.Create(
-            ListeningPipeName,
-            PipeDirection.InOut,
-            1, // only this one: .NET then refuses to join a pipe that another process created
-            PipeTransmissionMode.Byte,
-            PipeOptions.Asynchronous,
-            BufferSize,
-            BufferSize,
-            CreatePipeSecurity());
-    }
-
-    private static PipeSecurity CreatePipeSecurity()
-    {
-        var security = new PipeSecurity();
-        var authenticatedUsers = new SecurityIdentifier(WellKnownSidType.AuthenticatedUserSid, null);
-        var localSystem = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
-        var builtInAdministrators = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
-        var network = new SecurityIdentifier(WellKnownSidType.NetworkSid, null);
-
-        security.AddAccessRule(new PipeAccessRule(network, PipeAccessRights.FullControl, AccessControlType.Deny)); // pipes are reachable from other machines
-        security.AddAccessRule(new PipeAccessRule(authenticatedUsers, PipeAccessRights.ReadWrite, AccessControlType.Allow));
-        security.AddAccessRule(new PipeAccessRule(localSystem, PipeAccessRights.FullControl, AccessControlType.Allow));
-        security.AddAccessRule(new PipeAccessRule(builtInAdministrators, PipeAccessRights.FullControl, AccessControlType.Allow));
-        return security;
-    }
-
+    /// <summary>Does what a client asks; the answer is always how things are after it.</summary>
     private async Task<IMessage> HandleAsync(IMessage message, CancellationToken cancellationToken)
     {
-        return message switch
+        await (message switch
         {
-            RequestSnapshotMessage => Snapshots.Of(App),
-            SaveFanCurveMessage saveFanCurveMessage => await SaveFanCurveAsync(saveFanCurveMessage, cancellationToken).ConfigureAwait(false),
-            DeleteFanCurveMessage deleteFanCurveMessage => await DeleteFanCurveAsync(deleteFanCurveMessage, cancellationToken).ConfigureAwait(false),
-            SetFanModeMessage setFanModeMessage => await SetFanModeAsync(setFanModeMessage, cancellationToken).ConfigureAwait(false),
-            SetThermalProfileMessage setThermalProfileMessage => await SetThermalProfileAsync(setThermalProfileMessage, cancellationToken).ConfigureAwait(false),
-            _ => throw new InvalidDataException($"Unsupported IPC message type: {message.Identifier}.")
-        };
-    }
-
-    private async Task<CurrentSnapshotMessage> SaveFanCurveAsync(SaveFanCurveMessage message, CancellationToken cancellationToken)
-    {
-        await App.SaveFanCurveAsync(
-            new FanCurveDefinition(
-                ParseCurveId(message.CurveId),
-                message.Name,
-                message.SensorId,
-                message.FanIds,
-                message.Points.Select(point => (point.TemperatureC, point.Percentage)).ToArray(),
-                message.TemperatureHysteresisC,
-                message.ProbeIntervalMs),
-            cancellationToken).ConfigureAwait(false);
+            RequestSnapshotMessage => Task.CompletedTask,
+            SaveFanCurveMessage save => App.SaveFanCurveAsync(DefinitionOf(save), cancellationToken),
+            DeleteFanCurveMessage delete => App.DeleteFanCurveAsync(ParseCurveId(delete.CurveId), cancellationToken),
+            SetFanModeMessage set => App.SetFanModeAsync(set.FanId, (FanMode)set.Mode, cancellationToken),
+            SetThermalProfileMessage set => App.SetThermalProfileAsync(set.ProfileId, cancellationToken),
+            _ => throw new InvalidDataException($"Unsupported IPC message type: {message.Identifier}."),
+        }).ConfigureAwait(false);
 
         return Snapshots.Of(App);
     }
 
-    private async Task<CurrentSnapshotMessage> DeleteFanCurveAsync(DeleteFanCurveMessage message, CancellationToken cancellationToken)
-    {
-        await App.DeleteFanCurveAsync(ParseCurveId(message.CurveId), cancellationToken).ConfigureAwait(false);
-        return Snapshots.Of(App);
-    }
-
-    private async Task<CurrentSnapshotMessage> SetFanModeAsync(SetFanModeMessage message, CancellationToken cancellationToken)
-    {
-        await App.SetFanModeAsync(message.FanId, (FanMode)message.Mode, cancellationToken).ConfigureAwait(false);
-        return Snapshots.Of(App);
-    }
-
-    private async Task<CurrentSnapshotMessage> SetThermalProfileAsync(SetThermalProfileMessage message, CancellationToken cancellationToken)
-    {
-        await App.SetThermalProfileAsync(message.ProfileId, cancellationToken).ConfigureAwait(false);
-        return Snapshots.Of(App);
-    }
+    private static FanCurveDefinition DefinitionOf(SaveFanCurveMessage message) => new(
+        ParseCurveId(message.CurveId),
+        message.Name,
+        message.SensorId,
+        message.FanIds,
+        message.Points.Select(point => (point.TemperatureC, point.Percentage)).ToArray(),
+        message.TemperatureHysteresisC,
+        message.ProbeIntervalMs);
 
     private static Guid ParseCurveId(string curveId) =>
         Guid.TryParse(curveId, out var parsed) ? parsed : throw new InvalidDataException($"'{curveId}' is not a valid curve id.");

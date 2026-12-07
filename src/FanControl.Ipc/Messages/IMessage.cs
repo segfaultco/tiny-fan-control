@@ -14,9 +14,8 @@ public interface IMessage
         SetThermalProfile = 8,
     }
 
-    IpcMessageType Identifier { get; init; }
+    IpcMessageType Identifier { get; }
 
-    Task<IMessage> ReadPayloadAsync(Stream stream);
-
-    Task WritePayloadAsync(Stream stream);
+    /// <summary>Writes the message's fields, in the order its own <c>ReadPayload</c> takes them.</summary>
+    void WritePayload(BinaryWriter writer);
 }

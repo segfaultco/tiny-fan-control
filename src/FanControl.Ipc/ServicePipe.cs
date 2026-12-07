@@ -1,13 +1,45 @@
 using System.IO.Pipes;
 using System.Runtime.Versioning;
+using System.Security.AccessControl;
 using System.Security.Principal;
 
 namespace FanControl.Ipc;
 
-/// <summary>The named pipe the service listens on.</summary>
+/// <summary>The named pipe the service listens on: how each end opens it, and whom it accepts at the other.</summary>
 public static class ServicePipe
 {
     public const string Name = "fancontrol-service";
+
+    /// <summary>
+    /// Holds what one side writes until the other reads it, a whole snapshot included. Without it a write waits for its
+    /// reader, and a connection deadlocks: the client is still writing its request while the service writes its hello.
+    /// </summary>
+    private const int BufferSize = 64 * 1024;
+
+    /// <summary>Opens the service's end, for one client at a time: any user of this machine, and nobody over the network.</summary>
+    /// <param name="name">The pipe's name: <see cref="Name"/>, or a test's own.</param>
+    [SupportedOSPlatform("windows")]
+    public static NamedPipeServerStream Listen(string name)
+    {
+        var security = new PipeSecurity();
+        AddRule(WellKnownSidType.NetworkSid, PipeAccessRights.FullControl, AccessControlType.Deny); // pipes are reachable from other machines
+        AddRule(WellKnownSidType.AuthenticatedUserSid, PipeAccessRights.ReadWrite, AccessControlType.Allow);
+        AddRule(WellKnownSidType.LocalSystemSid, PipeAccessRights.FullControl, AccessControlType.Allow);
+        AddRule(WellKnownSidType.BuiltinAdministratorsSid, PipeAccessRights.FullControl, AccessControlType.Allow);
+
+        return NamedPipeServerStreamAcl.Create(
+            name,
+            PipeDirection.InOut,
+            1, // only this one: .NET then refuses to join a pipe that another process created
+            PipeTransmissionMode.Byte,
+            PipeOptions.Asynchronous,
+            BufferSize,
+            BufferSize,
+            security);
+
+        void AddRule(WellKnownSidType who, PipeAccessRights rights, AccessControlType type) =>
+            security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(who, null), rights, type));
+    }
 
     /// <summary>
     /// Connects to the service, and not to another account's process that took the pipe's name first. Any process can do

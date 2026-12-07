@@ -31,7 +31,9 @@ public sealed class StreamProtocol
 
         var payload = new byte[length];
         await stream.ReadExactlyAsync(payload, cancellationToken);
-        return await ReadPayloadAsync((IMessage.IpcMessageType)header[0], new MemoryStream(payload));
+
+        using var reader = new BinaryReader(new MemoryStream(payload));
+        return ReadPayload((IMessage.IpcMessageType)header[0], reader);
     }
 
     /// <remarks>In one write. A snapshot has hundreds of small fields, and a pipe write each is most of a request's cost.</remarks>
@@ -41,15 +43,16 @@ public sealed class StreamProtocol
         ArgumentNullException.ThrowIfNull(message);
 
         using var buffer = new MemoryStream();
-        buffer.SetLength(HeaderLength);
-        buffer.Position = HeaderLength;
-        await message.WritePayloadAsync(buffer);
+        using var writer = new BinaryWriter(buffer);
+        writer.Write((byte)message.Identifier);
+        writer.Write(0); // the length, once it is known
+        message.WritePayload(writer);
 
-        var bytes = buffer.GetBuffer().AsMemory(0, (int)buffer.Length);
-        bytes.Span[0] = (byte)message.Identifier;
-        BinaryPrimitives.WriteInt32LittleEndian(bytes.Span[sizeof(byte)..], bytes.Length - HeaderLength);
+        var length = (int)buffer.Length;
+        writer.Seek(sizeof(byte), SeekOrigin.Begin);
+        writer.Write(length - HeaderLength);
 
-        await stream.WriteAsync(bytes, cancellationToken);
+        await stream.WriteAsync(buffer.GetBuffer().AsMemory(0, length), cancellationToken);
     }
 
     /// <summary>
@@ -71,10 +74,9 @@ public sealed class StreamProtocol
         {
             await WriteAsync(stream, new HelloMessage(Version), cancellationToken);
             await WriteAsync(stream, request, cancellationToken);
-            await stream.FlushAsync(cancellationToken);
             answer = await ReadAsync(answers, cancellationToken);
         }
-        catch (IOException exception) when (exception is not ProtocolMismatchException)
+        catch (IOException)
         {
             throw new ProtocolMismatchException(NoHandshakeMessage);
         }
@@ -110,7 +112,6 @@ public sealed class StreamProtocol
         }
 
         await WriteAsync(stream, new HelloMessage(Version), cancellationToken);
-        await stream.FlushAsync(cancellationToken);
 
         if (hello.ProtocolVersion != Version)
         {
@@ -120,21 +121,17 @@ public sealed class StreamProtocol
         var request = await ReadAsync(stream, cancellationToken);
         var response = await handle(request);
         await WriteAsync(stream, response, cancellationToken);
-        await stream.FlushAsync(cancellationToken);
     }
 
-    private static Task<IMessage> ReadPayloadAsync(IMessage.IpcMessageType identifier, Stream payload)
+    private static IMessage ReadPayload(IMessage.IpcMessageType identifier, BinaryReader reader) => identifier switch
     {
-        return identifier switch
-        {
-            IMessage.IpcMessageType.CurrentSnapshot => new CurrentSnapshotMessage([], [], [], [], []).ReadPayloadAsync(payload),
-            IMessage.IpcMessageType.RequestSnapshot => new RequestSnapshotMessage().ReadPayloadAsync(payload),
-            IMessage.IpcMessageType.SaveFanCurve => SaveFanCurveMessage.ReadAsync(payload),
-            IMessage.IpcMessageType.DeleteFanCurve => DeleteFanCurveMessage.ReadAsync(payload),
-            IMessage.IpcMessageType.Hello => HelloMessage.ReadAsync(payload),
-            IMessage.IpcMessageType.SetFanMode => SetFanModeMessage.ReadAsync(payload),
-            IMessage.IpcMessageType.SetThermalProfile => SetThermalProfileMessage.ReadAsync(payload),
-            _ => throw new InvalidDataException($"Unknown message type: {identifier}."),
-        };
-    }
+        IMessage.IpcMessageType.CurrentSnapshot => CurrentSnapshotMessage.ReadPayload(reader),
+        IMessage.IpcMessageType.RequestSnapshot => new RequestSnapshotMessage(),
+        IMessage.IpcMessageType.SaveFanCurve => SaveFanCurveMessage.ReadPayload(reader),
+        IMessage.IpcMessageType.DeleteFanCurve => DeleteFanCurveMessage.ReadPayload(reader),
+        IMessage.IpcMessageType.Hello => HelloMessage.ReadPayload(reader),
+        IMessage.IpcMessageType.SetFanMode => SetFanModeMessage.ReadPayload(reader),
+        IMessage.IpcMessageType.SetThermalProfile => SetThermalProfileMessage.ReadPayload(reader),
+        _ => throw new InvalidDataException($"Unknown message type: {identifier}."),
+    };
 }

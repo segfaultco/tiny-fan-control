@@ -39,26 +39,24 @@ public sealed class SnapshotsTests : IAsyncLifetime
     {
         var fans = Snapshots.Of(app).Fans.ToDictionary(fan => fan.Id);
 
-        Assert.All(fans.Values, fan => Assert.Equal(SimulatedBackend.BackendId, fan.BackendId));
-
         var duty = fans["sim:case"].Control!;
-        Assert.Equal((ControlKindDto.Duty, 0f, 100f), (duty.Kind, duty.MinPercent, duty.MaxPercent));
+        Assert.Equal((ControlKindDto.Duty, 100f), (duty.Kind, duty.MaxPercent));
 
         var levels = fans["sim:cpu-fan"].Control!;
         var levelController = (LevelController)ControllerOf("sim:cpu-fan");
         Assert.Equal(ControlKindDto.Levels, levels.Kind);
         Assert.Equal(levelController.Levels.Select(level => new FanLevelDto(level.Label, level.Percent)), levels.Levels);
-        Assert.Equal((levelController.Levels[0].Percent, levelController.Levels[^1].Percent), (levels.MinPercent, levels.MaxPercent));
+        Assert.Equal(levelController.Levels[^1].Percent, levels.MaxPercent);
 
         var firmware = fans["sim:gpu-fan"].Control!;
         var shape = ((FirmwareCurveController)ControllerOf("sim:gpu-fan")).Shape;
         Assert.Equal(ControlKindDto.FirmwareCurve, firmware.Kind);
         Assert.Equal(shape.TemperaturesC, firmware.FirmwareTemperaturesC);
         Assert.Equal(shape.MinPercents, firmware.FirmwareMinPercents);
-        Assert.Equal((shape.MinPercent, shape.MaxPercent), ((int)firmware.MinPercent, (int)firmware.MaxPercent));
+        Assert.Equal(shape.MaxPercent, (int)firmware.MaxPercent);
 
         var boost = fans["sim:exhaust"].Control!;
-        Assert.Equal((ControlKindDto.Boost, 0f, 50f), (boost.Kind, boost.MinPercent, boost.MaxPercent));
+        Assert.Equal((ControlKindDto.Boost, 50f), (boost.Kind, boost.MaxPercent));
 
         Assert.Null(fans["sim:pump"].Control);
     }

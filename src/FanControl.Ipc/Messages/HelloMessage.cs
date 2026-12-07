@@ -1,5 +1,3 @@
-using System.Text;
-
 namespace FanControl.Ipc;
 
 /// <summary>
@@ -8,27 +6,9 @@ namespace FanControl.Ipc;
 /// </summary>
 public sealed record HelloMessage(int ProtocolVersion) : IMessage
 {
-    public IMessage.IpcMessageType Identifier { get; init; } = IMessage.IpcMessageType.Hello;
+    public IMessage.IpcMessageType Identifier => IMessage.IpcMessageType.Hello;
 
-    public Task<IMessage> ReadPayloadAsync(Stream stream) => ReadAsync(stream);
+    internal static HelloMessage ReadPayload(BinaryReader reader) => new(reader.ReadInt32());
 
-    public static Task<IMessage> ReadAsync(Stream stream)
-    {
-        ArgumentNullException.ThrowIfNull(stream);
-
-        using var reader = new BinaryReader(stream, Encoding.UTF8, leaveOpen: true);
-
-        return Task.FromResult<IMessage>(new HelloMessage(reader.ReadInt32()));
-    }
-
-    public Task WritePayloadAsync(Stream stream)
-    {
-        ArgumentNullException.ThrowIfNull(stream);
-
-        using var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true);
-
-        writer.Write(ProtocolVersion);
-        writer.Flush();
-        return Task.CompletedTask;
-    }
+    public void WritePayload(BinaryWriter writer) => writer.Write(ProtocolVersion);
 }

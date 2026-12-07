@@ -49,7 +49,6 @@ public sealed record FanInfo(
     string Name,
     string HardwareName,
     HardwareKindDto Kind,
-    string BackendId,
     float? Rpm,
     FanControlDto? Control,
     FanModeDto Mode,

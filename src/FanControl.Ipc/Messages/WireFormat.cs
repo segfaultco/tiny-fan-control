@@ -1,65 +1,5 @@
 namespace FanControl.Ipc;
 
-/// <summary>One curve point on the wire.</summary>
-public sealed record CurvePointDto(float TemperatureC, int Percentage);
-
-/// <summary>What a fan or sensor belongs to. Values match <c>FanControl.Core.Models.HardwareKind</c>.</summary>
-public enum HardwareKindDto : byte
-{
-    Other = 0,
-    Motherboard = 1,
-    Cpu = 2,
-    Gpu = 3,
-    Cooler = 4,
-    Storage = 5,
-    Memory = 6,
-}
-
-/// <summary>How a fan is driven. Values match the kinds of <c>FanControl.Core.Models.FanController</c>.</summary>
-public enum ControlKindDto : byte
-{
-    Duty = 0,
-    Levels = 1,
-    FirmwareCurve = 2,
-    Boost = 3,
-}
-
-/// <summary>Whether the service drives a fan. Values match <c>FanControl.App.FanMode</c>.</summary>
-public enum FanModeDto : byte
-{
-    Curve = 0,
-    Auto = 1,
-}
-
-/// <summary>Values match <c>FanControl.Core.Hardware.ProbeResult</c>.</summary>
-public enum ProbeResultDto : byte
-{
-    Supported = 0,
-    Unsupported = 1,
-    Experimental = 2,
-}
-
-/// <summary>One of a level fan's discrete speeds.</summary>
-public sealed record FanLevelDto(string Label, float Percent);
-
-/// <summary>
-/// What drives a fan, and its limits. Duty: MinPercent–MaxPercent in StepPercent steps (0 = any value). Boost: 0–MaxPercent
-/// over the firmware's own speed. Levels: <see cref="Levels"/>, slowest first, Min/Max = the first and last level's
-/// percent. FirmwareCurve: one output per <see cref="FirmwareTemperaturesC"/> step, from that step's
-/// <see cref="FirmwareMinPercents"/> (MinPercent = the first, the lowest) to MaxPercent, read against
-/// <see cref="FirmwareSensorId"/> when the firmware says which sensor it reads.
-/// Lists that don't apply to the kind are empty.
-/// </summary>
-public sealed record FanControlDto(
-    ControlKindDto Kind,
-    float MinPercent,
-    float MaxPercent,
-    float StepPercent,
-    IReadOnlyList<FanLevelDto> Levels,
-    IReadOnlyList<float> FirmwareTemperaturesC,
-    IReadOnlyList<int> FirmwareMinPercents,
-    string? FirmwareSensorId);
-
 /// <summary>Encodings shared by several messages.</summary>
 internal static class WireFormat
 {
@@ -137,31 +77,9 @@ internal static class WireFormat
 
     // A nullable value is a presence flag, then the value when present.
 
-    public static string? ReadNullableString(BinaryReader reader) => reader.ReadBoolean() ? reader.ReadString() : null;
-
-    public static void WriteNullableString(BinaryWriter writer, string? value)
-    {
-        writer.Write(value is not null);
-        if (value is { } present)
-        {
-            writer.Write(present);
-        }
-    }
-
     public static float? ReadNullableSingle(BinaryReader reader) => reader.ReadBoolean() ? reader.ReadSingle() : null;
 
     public static void WriteNullableSingle(BinaryWriter writer, float? value)
-    {
-        writer.Write(value.HasValue);
-        if (value is { } present)
-        {
-            writer.Write(present);
-        }
-    }
-
-    public static double? ReadNullableDouble(BinaryReader reader) => reader.ReadBoolean() ? reader.ReadDouble() : null;
-
-    public static void WriteNullableDouble(BinaryWriter writer, double? value)
     {
         writer.Write(value.HasValue);
         if (value is { } present)
@@ -240,41 +158,33 @@ internal static class WireFormat
         }
     }
 
-    public static FanControlDto ReadControl(BinaryReader reader)
+    // The control is nullable: a fan that can only be monitored has none.
+
+    public static FanControlDto? ReadNullableControl(BinaryReader reader)
     {
+        if (!reader.ReadBoolean())
+        {
+            return null;
+        }
+
         var kind = (ControlKindDto)reader.ReadByte();
-        var minPercent = reader.ReadSingle();
         var maxPercent = reader.ReadSingle();
-        var stepPercent = reader.ReadSingle();
         var levels = ReadLevels(reader);
         var firmwareTemperaturesC = ReadSingles(reader);
         var firmwareMinPercents = ReadInt32s(reader);
-        var firmwareSensorId = ReadNullableString(reader);
-        return new FanControlDto(kind, minPercent, maxPercent, stepPercent, levels, firmwareTemperaturesC, firmwareMinPercents, firmwareSensorId);
+        return new FanControlDto(kind, maxPercent, levels, firmwareTemperaturesC, firmwareMinPercents);
     }
-
-    public static void WriteControl(BinaryWriter writer, FanControlDto control)
-    {
-        writer.Write((byte)control.Kind);
-        writer.Write(control.MinPercent);
-        writer.Write(control.MaxPercent);
-        writer.Write(control.StepPercent);
-        WriteLevels(writer, control.Levels);
-        WriteSingles(writer, control.FirmwareTemperaturesC);
-        WriteInt32s(writer, control.FirmwareMinPercents);
-        WriteNullableString(writer, control.FirmwareSensorId);
-    }
-
-    // The control is nullable: a fan that can only be monitored has none.
-
-    public static FanControlDto? ReadNullableControl(BinaryReader reader) => reader.ReadBoolean() ? ReadControl(reader) : null;
 
     public static void WriteNullableControl(BinaryWriter writer, FanControlDto? control)
     {
         writer.Write(control is not null);
         if (control is { } present)
         {
-            WriteControl(writer, present);
+            writer.Write((byte)present.Kind);
+            writer.Write(present.MaxPercent);
+            WriteLevels(writer, present.Levels);
+            WriteSingles(writer, present.FirmwareTemperaturesC);
+            WriteInt32s(writer, present.FirmwareMinPercents);
         }
     }
 }

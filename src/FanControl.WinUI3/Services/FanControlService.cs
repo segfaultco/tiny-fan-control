@@ -188,7 +188,6 @@ public sealed class FanControlService(IDaemonClient client)
                 fan.Name,
                 fan.HardwareName,
                 fan.HardwareKind,
-                fan.BackendId,
                 fan.CurrentSpeed,
                 fan.Control,
                 fan.Mode,

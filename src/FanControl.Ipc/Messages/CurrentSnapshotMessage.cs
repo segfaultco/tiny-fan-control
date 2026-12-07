@@ -1,5 +1,3 @@
-using System.Text;
-
 namespace FanControl.Ipc;
 
 public sealed record CurrentSnapshotMessage(
@@ -20,8 +18,7 @@ public sealed record CurrentSnapshotMessage(
         string Name,
         string HardwareName,
         HardwareKindDto HardwareKind,
-        float? CurrentTemperature,
-        int ProbeIntervalMs);
+        float? CurrentTemperature);
 
     /// <param name="FanIds">The fans the curve drives, in order. A fan is in at most one curve.</param>
     /// <param name="TargetPercentage">What the curve gives at its last reading, or null while its fans are released.</param>
@@ -36,7 +33,6 @@ public sealed record CurrentSnapshotMessage(
         IReadOnlyList<CurvePointDto> Points);
 
     /// <param name="Name">Full name, which usually starts with <paramref name="HardwareName"/>.</param>
-    /// <param name="BackendId">The backend the fan comes from.</param>
     /// <param name="Control">What drives the fan, or null when it can only be monitored.</param>
     /// <param name="Mode">Whether the service drives the fan or leaves it to its firmware.</param>
     /// <param name="AppliedPercentage">
@@ -50,7 +46,6 @@ public sealed record CurrentSnapshotMessage(
         string Name,
         string HardwareName,
         HardwareKindDto HardwareKind,
-        string BackendId,
         FanControlDto? Control,
         FanModeDto Mode,
         float? CurrentSpeed,
@@ -61,14 +56,10 @@ public sealed record CurrentSnapshotMessage(
     /// <param name="IsActive">Whether the firmware runs this profile now.</param>
     public sealed record ThermalProfileDto(string Id, string Name, bool IsActive);
 
-    public IMessage.IpcMessageType Identifier { get; init; } = IMessage.IpcMessageType.CurrentSnapshot;
+    public IMessage.IpcMessageType Identifier => IMessage.IpcMessageType.CurrentSnapshot;
 
-    public Task<IMessage> ReadPayloadAsync(Stream stream)
+    internal static CurrentSnapshotMessage ReadPayload(BinaryReader reader)
     {
-        ArgumentNullException.ThrowIfNull(stream);
-
-        using var reader = new BinaryReader(stream, Encoding.UTF8, leaveOpen: true);
-
         var backends = new BackendDto[WireFormat.ReadCount(reader, "backend")];
         for (var i = 0; i < backends.Length; i++)
         {
@@ -86,8 +77,7 @@ public sealed record CurrentSnapshotMessage(
             var hardwareName = reader.ReadString();
             var hardwareKind = (HardwareKindDto)reader.ReadByte();
             var currentTemperature = WireFormat.ReadNullableSingle(reader);
-            var probeIntervalMs = reader.ReadInt32();
-            sensors[i] = new TemperatureSensorDto(id, name, hardwareName, hardwareKind, currentTemperature, probeIntervalMs);
+            sensors[i] = new TemperatureSensorDto(id, name, hardwareName, hardwareKind, currentTemperature);
         }
 
         var fanCurves = new FanCurveDto[WireFormat.ReadCount(reader, "fan curve")];
@@ -111,7 +101,6 @@ public sealed record CurrentSnapshotMessage(
             var name = reader.ReadString();
             var hardwareName = reader.ReadString();
             var hardwareKind = (HardwareKindDto)reader.ReadByte();
-            var backendId = reader.ReadString();
             var control = WireFormat.ReadNullableControl(reader);
             var mode = (FanModeDto)reader.ReadByte();
             var currentSpeed = WireFormat.ReadNullableSingle(reader);
@@ -123,7 +112,6 @@ public sealed record CurrentSnapshotMessage(
                 name,
                 hardwareName,
                 hardwareKind,
-                backendId,
                 control,
                 mode,
                 currentSpeed,
@@ -141,15 +129,11 @@ public sealed record CurrentSnapshotMessage(
             profiles[i] = new ThermalProfileDto(id, name, isActive);
         }
 
-        return Task.FromResult<IMessage>(new CurrentSnapshotMessage(backends, sensors, fanCurves, fans, profiles));
+        return new CurrentSnapshotMessage(backends, sensors, fanCurves, fans, profiles);
     }
 
-    public Task WritePayloadAsync(Stream stream)
+    public void WritePayload(BinaryWriter writer)
     {
-        ArgumentNullException.ThrowIfNull(stream);
-
-        using var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true);
-
         writer.Write(Backends.Count);
         foreach (var backend in Backends)
         {
@@ -166,7 +150,6 @@ public sealed record CurrentSnapshotMessage(
             writer.Write(sensor.HardwareName);
             writer.Write((byte)sensor.HardwareKind);
             WireFormat.WriteNullableSingle(writer, sensor.CurrentTemperature);
-            writer.Write(sensor.ProbeIntervalMs);
         }
 
         writer.Write(FanCurves.Count);
@@ -189,7 +172,6 @@ public sealed record CurrentSnapshotMessage(
             writer.Write(fan.Name);
             writer.Write(fan.HardwareName);
             writer.Write((byte)fan.HardwareKind);
-            writer.Write(fan.BackendId);
             WireFormat.WriteNullableControl(writer, fan.Control);
             writer.Write((byte)fan.Mode);
             WireFormat.WriteNullableSingle(writer, fan.CurrentSpeed);
@@ -205,8 +187,5 @@ public sealed record CurrentSnapshotMessage(
             writer.Write(profile.Name);
             writer.Write(profile.IsActive);
         }
-
-        writer.Flush();
-        return Task.CompletedTask;
     }
 }

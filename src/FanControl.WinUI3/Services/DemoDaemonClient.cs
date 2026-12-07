@@ -16,34 +16,28 @@ namespace FanControl.WinUI3.Services;
 public sealed class DemoDaemonClient : IDaemonClient
 {
     private const float UnmanagedPercentage = 40f;
-    private const string BackendId = "demo";
+    private const string FirmwareCurveSensorId = "demo:temp-gpu";
     private const string Board = "Nuvoton NCT6798D";
     private const string Cpu = "AMD Ryzen 7 7700X";
     private const string Gpu = "AMD Radeon RX 9070 XT";
 
-    private static readonly FanControlDto Duty = new(ControlKindDto.Duty, 0f, 100f, 0f, [], [], [], null);
+    private static readonly FanControlDto Duty = new(ControlKindDto.Duty, 100f, [], [], []);
 
-    private static readonly FanControlDto Boost = new(ControlKindDto.Boost, 0f, 50f, 0f, [], [], [], null);
+    private static readonly FanControlDto Boost = new(ControlKindDto.Boost, 50f, [], [], []);
 
     private static readonly FanControlDto Levels = new(
         ControlKindDto.Levels,
-        0f,
         100f,
-        0f,
         (FanLevelDto[])[new("Off", 0f), new("Low", 35f), new("Medium", 65f), new("High", 100f)],
         [],
-        [],
-        null);
+        []);
 
     private static readonly FanControlDto FirmwareCurve = new(
         ControlKindDto.FirmwareCurve,
-        20f,
         100f,
-        0f,
         [],
         (float[])[30f, 40f, 50f, 60f, 70f, 80f, 90f],
-        (int[])[20, 20, 20, 20, 20, 20, 20],
-        "demo:temp-gpu");
+        (int[])[20, 20, 20, 20, 20, 20, 20]);
 
     private static readonly (string Id, string Hardware, HardwareKindDto Kind, string Name, FanControlDto? Control, float MaxRpm)[] Fans =
     [
@@ -78,7 +72,7 @@ public sealed class DemoDaemonClient : IDaemonClient
 
     private static readonly CurrentSnapshotMessage.BackendDto[] Backends =
     [
-        new(BackendId, ProbeResultDto.Supported, "Made-up hardware for --demo, with every kind of fan control."),
+        new("demo", ProbeResultDto.Supported, "Made-up hardware for --demo, with every kind of fan control."),
         new("lhm", ProbeResultDto.Unsupported, "LibreHardwareMonitor isn't opened in demo mode."),
     ];
 
@@ -114,9 +108,9 @@ public sealed class DemoDaemonClient : IDaemonClient
             throw new InvalidOperationException($"Fan '{stuck}' does not support speed updates.");
         }
 
-        if (curve.FanIds.Contains("demo:fan-gpu") && curve.SensorId != FirmwareCurve.FirmwareSensorId)
+        if (curve.FanIds.Contains("demo:fan-gpu") && curve.SensorId != FirmwareCurveSensorId)
         {
-            throw new InvalidOperationException($"The firmware of fan 'demo:fan-gpu' reads '{FirmwareCurve.FirmwareSensorId}'; its curve must too.");
+            throw new InvalidOperationException($"The firmware of fan 'demo:fan-gpu' reads '{FirmwareCurveSensorId}'; its curve must too.");
         }
 
         lock (_gate)
@@ -185,7 +179,7 @@ public sealed class DemoDaemonClient : IDaemonClient
 
         var sensors = Sensors
             .Select((sensor, i) => new CurrentSnapshotMessage.TemperatureSensorDto(
-                sensor.Id, $"{sensor.Hardware} - {sensor.Name}", sensor.Hardware, sensor.Kind, temperatures[i], FanCurve.DefaultProbeIntervalMs))
+                sensor.Id, $"{sensor.Hardware} - {sensor.Name}", sensor.Hardware, sensor.Kind, temperatures[i]))
             .ToArray();
 
         var curves = new List<CurrentSnapshotMessage.FanCurveDto>();
@@ -250,7 +244,6 @@ public sealed class DemoDaemonClient : IDaemonClient
                 $"{fan.Hardware} - {fan.Name}",
                 fan.Hardware,
                 fan.Kind,
-                BackendId,
                 fan.Control,
                 autoFanIds.Contains(fan.Id) ? FanModeDto.Auto : FanModeDto.Curve,
                 fan.MaxRpm * percentage / 100f,
