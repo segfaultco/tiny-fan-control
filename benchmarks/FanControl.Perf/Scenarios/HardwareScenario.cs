@@ -6,7 +6,7 @@ namespace FanControl.Perf.Scenarios;
 
 /// <summary>
 /// Real LibreHardwareMonitor reads: each tick is one session update over every (or every matching) fan and
-/// temperature sensor, then a read of each, like a watched daemon tick (.issue/001, .issue/002). Read-only: never
+/// temperature sensor, then a read of each, like a watched daemon tick. Read-only: never
 /// writes a fan speed.
 /// </summary>
 /// <remarks>

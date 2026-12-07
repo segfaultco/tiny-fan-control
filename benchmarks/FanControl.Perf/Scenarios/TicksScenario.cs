@@ -4,7 +4,7 @@ namespace FanControl.Perf.Scenarios;
 
 /// <summary>
 /// A daemon-style <see cref="PeriodicTimer"/> loop over one curve whose probe interval equals the tick period.
-/// Measures how many ticks actually reach the fan; timer jitter used to skip ticks (.issue/004).
+/// Measures how many ticks actually reach the fan; timer jitter used to skip ticks.
 /// </summary>
 internal sealed class TicksScenario : IScenario
 {

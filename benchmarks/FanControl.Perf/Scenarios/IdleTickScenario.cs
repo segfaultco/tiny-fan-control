@@ -9,8 +9,8 @@ namespace FanControl.Perf.Scenarios;
 
 /// <summary>
 /// The service's tick with no client watching: the real <see cref="FanControlApp"/> over the real
-/// LibreHardwareMonitor backend plus a simulated controllable fan, one curve bound to a real temperature sensor
-/// (.issue/003). Read-only on real hardware: the curve drives the simulated fan.
+/// LibreHardwareMonitor backend plus a simulated controllable fan, one curve bound to a real temperature sensor.
+/// Read-only on real hardware: the curve drives the simulated fan.
 /// </summary>
 internal sealed class IdleTickScenario : IScenario
 {

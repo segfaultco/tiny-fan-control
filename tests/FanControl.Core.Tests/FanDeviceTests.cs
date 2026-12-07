@@ -76,7 +76,7 @@ public sealed class FanDeviceTests
     [Fact]
     public async Task SetDutyAsync_WritesEvenWhenTheRpmReadingEqualsTheRequestedPercentage()
     {
-        // The reading is in RPM and the request in percent, so equal numbers say nothing (.issue/010).
+        // The reading is in RPM and the request in percent, so equal numbers say nothing.
         var writeCalls = 0;
         var controller = new DutyController("control-1")
         {
