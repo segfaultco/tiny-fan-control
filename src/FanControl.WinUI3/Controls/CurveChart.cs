@@ -1,7 +1,6 @@
 using System;
 using System.Globalization;
 using System.Numerics;
-using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Text;
 using FanControl.WinUI3.Models;
@@ -59,7 +58,6 @@ public sealed partial class CurveChart : UserControl
     private readonly Canvas _canvas = new() { Background = new SolidColorBrush(Colors.Transparent) };
     private readonly Image _matrix = new() { Stretch = Stretch.Fill, IsHitTestVisible = false };
     private WriteableBitmap? _bitmap;
-    private byte[] _pixels = [];
     private int _bitmapPitchPx;
 
     // Matrix layout in device pixels, recomputed on every redraw.
@@ -311,7 +309,7 @@ public sealed partial class CurveChart : UserControl
         return key.ToString();
     }
 
-    private void DrawMatrix(CurveViewModel curve, (double TemperatureC, double Percentage)? operating)
+    private unsafe void DrawMatrix(CurveViewModel curve, (double TemperatureC, double Percentage)? operating)
     {
         var widthPx = (_columns * _pitchPx) - _gapPx;
         var heightPx = (_rows * _pitchPx) - _gapPx;
@@ -320,7 +318,6 @@ public sealed partial class CurveChart : UserControl
         if (_bitmap is null || _bitmap.PixelWidth != widthPx || _bitmap.PixelHeight != heightPx || _bitmapPitchPx != _pitchPx)
         {
             _bitmap = new WriteableBitmap(widthPx, heightPx);
-            _pixels = new byte[widthPx * heightPx * 4];
             _bitmapPitchPx = _pitchPx;
             _matrix.Source = _bitmap;
         }
@@ -331,7 +328,9 @@ public sealed partial class CurveChart : UserControl
         (uint Cap, uint Body, uint Off) normal = (Premultiply(accent), Premultiply(WithAlpha(accent, 0.55)), Premultiply(idle));
         (uint Cap, uint Body, uint Off) highlighted = (Premultiply(caution), Premultiply(WithAlpha(caution, 0.55)), Premultiply(WithAlpha(idle, 2)));
 
-        var pixels = MemoryMarshal.Cast<byte, uint>(_pixels.AsSpan());
+        // Painted in place: a copy to paint into would double the megabytes this bitmap takes.
+        if (!WindowsRuntimeMarshal.TryGetDataUnsafe(_bitmap.PixelBuffer, out var data)) return;
+        var pixels = new Span<uint>((void*)data, widthPx * heightPx);
         var points = curve.DraftPoints();
         var operatingColumn = operating is { } now ? ColumnAt(now.TemperatureC) : -1;
 
@@ -351,7 +350,6 @@ public sealed partial class CurveChart : UserControl
             }
         }
 
-        _pixels.CopyTo(_bitmap.PixelBuffer);
         _bitmap.Invalidate();
 
         _matrix.Width = widthPx / _scale;
