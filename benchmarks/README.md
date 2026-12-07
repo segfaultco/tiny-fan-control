@@ -149,8 +149,10 @@ A command with quotes or shell operators runs through `cmd.exe`. Its `conhost` c
   poll the measured service, which then counts as watched.
 - **`gui` single instance:** the app is single-instance, so `gui` refuses to run while it's already open unless
   you pass `--kill-existing`. `time_to_window_ms` is when the window handle appears, not first paint, so it is noisy.
-- **`gui --minimize`:** currently crashes the app on some machines (WinUI `0xC000027B`); the scenario then
-  reports `app_exited` and exits 1.
+- **`gui --minimize`:** waits `--settle-ms` before it minimizes, so don't make that 0. WinUI crashes (`0xC000027B`) when a
+  window with `ExtendsContentIntoTitleBar` is minimized before its first layout, about 0.1 s after it appears. It isn't our
+  code: a window with only a `TitleBar` crashes too, on Windows App SDK 2.5.1 to 2.7.1-experimental. The scenario reports
+  a crash as `app_exited` and exits 1.
 - **Locked session:** Strobe notes it in the result. Window rendering differs while the session is locked.
 
 ## Reference results

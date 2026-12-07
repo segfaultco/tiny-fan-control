@@ -8,8 +8,8 @@ namespace FanControl.Perf.Scenarios;
 /// sits idle. The app is ended afterwards, so Strobe sees one process tree that exits.
 /// </summary>
 /// <remarks>
-/// <c>--minimize</c> exists to measure a minimized window, but minimizing currently crashes the app on some
-/// machines (0xC000027B from WinUI, see the PR #5 notes); the scenario reports that as <c>app_exited</c>.
+/// <c>--minimize</c> measures a minimized window. It lets the window settle first: WinUI crashes (0xC000027B) when a
+/// window that draws its own title bar is minimized before its first layout.
 /// </remarks>
 internal sealed partial class GuiScenario : IScenario
 {
@@ -68,10 +68,16 @@ internal sealed partial class GuiScenario : IScenario
 
             // When the window handle exists, not when it has painted: a coarse launch signal, noisy run to run.
             report.Add("time_to_window_ms", launch.Elapsed.TotalMilliseconds, "F0");
-            if (options.Flag("minimize")) ShowWindow(app.MainWindowHandle, SwMinimize);
 
             await Task.Delay(settleMs);
             if (ReportExit(app, report)) return 1;
+
+            if (options.Flag("minimize"))
+            {
+                ShowWindow(app.MainWindowHandle, SwMinimize);
+                await Task.Delay(settleMs);
+                if (ReportExit(app, report)) return 1;
+            }
 
             app.Refresh();
             var cpuStart = app.TotalProcessorTime;
