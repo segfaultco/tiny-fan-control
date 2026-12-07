@@ -36,6 +36,17 @@ public sealed class TemperatureSensor
     public Func<CancellationToken, ValueTask<float?>>? RefreshHandler { get; init; }
 
     /// <summary>
+    /// Gets the delegate that tells whether the hardware is asleep, for hardware that sleeps.
+    /// </summary>
+    public Func<bool>? IsAsleepHandler { get; init; }
+
+    /// <summary>
+    /// Gets whether the hardware is powered down and gives no readings until something uses it, as a laptop's GPU does.
+    /// Nothing is wrong with the sensor then, but no curve can follow it.
+    /// </summary>
+    public bool IsAsleep => IsAsleepHandler?.Invoke() ?? false;
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="TemperatureSensor"/> class.
     /// </summary>
     /// <param name="id">Unique sensor identifier.</param>

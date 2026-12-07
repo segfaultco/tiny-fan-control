@@ -258,7 +258,8 @@ public sealed class FanControlApp(HardwareRuntime hardware, IFanControlPersister
 
     /// <summary>
     /// Applies each due curve on its own. A curve that fails, e.g. because its sensor stopped giving readings, hands
-    /// its fans back to their firmware until it works again, and the other curves still run.
+    /// its fans back to their firmware until it works again, and the other curves still run. So does one whose sensor is
+    /// asleep, which is no failure.
     /// </summary>
     /// <exception cref="FanCurvesFailedException">Thrown after every curve ran, when any of them failed.</exception>
     private async Task ApplyDueCurvesAsync(CancellationToken cancellationToken)
@@ -266,6 +267,12 @@ public sealed class FanControlApp(HardwareRuntime hardware, IFanControlPersister
         List<Exception>? failures = null;
         foreach (var plan in dueCurves)
         {
+            if (plan.Curve.Sensor.IsAsleep)
+            {
+                await ReleaseAsleepAsync(plan, failures ??= [], cancellationToken).ConfigureAwait(false);
+                continue;
+            }
+
             try
             {
                 await plan.ApplyAsync(cancellationToken).ConfigureAwait(false);
@@ -278,8 +285,28 @@ public sealed class FanControlApp(HardwareRuntime hardware, IFanControlPersister
             }
         }
 
-        if (failures is not null)
+        if (failures is { Count: > 0 })
             throw new FanCurvesFailedException(failures);
+    }
+
+    /// <summary>
+    /// Hands the fans of a curve whose sensor is asleep back to their firmware, once. They don't go to the curve's lowest
+    /// speed instead: a laptop's sleeping GPU shares its fans with a CPU that may be hot.
+    /// </summary>
+    private static async Task ReleaseAsleepAsync(CurvePlan plan, List<Exception> failures, CancellationToken cancellationToken)
+    {
+        if (plan.Curve.TargetPercentage is null && !plan.Controllers.Any(controller => controller.IsAcquired))
+            return;
+
+        try
+        {
+            await FanController.ReleaseAllAsync(plan.Controllers, cancellationToken).ConfigureAwait(false);
+            plan.Curve.Reset(); // last, so that a release that fails is tried again
+        }
+        catch (AggregateException exception)
+        {
+            failures.AddRange(exception.InnerExceptions);
+        }
     }
 
     /// <summary>Hands every fan of <paramref name="plan"/> back to its firmware, as far as that works.</summary>

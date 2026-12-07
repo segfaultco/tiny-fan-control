@@ -56,6 +56,7 @@ public sealed class LhmBackend : IHardwareBackend
         };
 
         computer.Open();
-        return new LhmSession(computer.Hardware, computer.Close);
+        var nvidia = NvidiaPower.Find();
+        return new LhmSession(computer.Hardware, computer.Close, () => nvidia.IsOff, TimeProvider.System);
     }
 }

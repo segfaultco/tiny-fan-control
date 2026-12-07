@@ -70,6 +70,9 @@ public sealed class SimulatedSensor(string localId, float? temperature)
 
     /// <summary>Gets or sets what the sensor reads now, in °C. Sessions see it on their next update.</summary>
     public float? Temperature { get; set; } = temperature;
+
+    /// <summary>Gets or sets whether the hardware is asleep, as a laptop's GPU can be.</summary>
+    public bool IsAsleep { get; set; }
 }
 
 /// <summary>How a simulated fan is driven. <see cref="None"/> is a fan that can only be monitored.</summary>

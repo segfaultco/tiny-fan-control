@@ -34,6 +34,7 @@ internal sealed class SimulatedSession : IHardwareSession
             Name = sensor.LocalId,
             HardwareName = "Simulation",
             RefreshHandler = _ => ValueTask.FromResult(temperatures[index]),
+            IsAsleepHandler = () => sensor.IsAsleep,
         }).ToArray();
 
         Fans = backend.Fans.Select((fan, index) => new FanDevice(DeviceIdOf(fan.LocalId))

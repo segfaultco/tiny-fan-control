@@ -11,7 +11,15 @@ namespace FanControl.Hardware.Lhm;
 /// </summary>
 internal sealed class LhmSession : IHardwareSession
 {
+    /// <summary>
+    /// How long the NVIDIA GPU must be off before its sensors count as asleep. Until then they keep their last reading,
+    /// so a GPU that goes off and on again doesn't take its curve's fans along.
+    /// </summary>
+    private static readonly TimeSpan AsleepAfter = TimeSpan.FromSeconds(10);
+
     private readonly Action close;
+    private readonly Func<bool> isNvidiaOff;
+    private readonly TimeProvider time;
 
     /// <summary>The chip behind each fan and temperature sensor, which is what an update reads.</summary>
     private readonly (string DeviceId, IHardware Hardware)[] owners;
@@ -19,13 +27,20 @@ internal sealed class LhmSession : IHardwareSession
     /// <summary>The chips the current update reads. Kept between updates so a tick allocates nothing.</summary>
     private readonly HashSet<IHardware> dueHardware = [];
 
+    /// <summary>When the updates since the last reading first found the NVIDIA GPU off, or null when none did.</summary>
+    private long? nvidiaOffSince;
+
     private bool disposed;
 
     /// <param name="hardware">The top-level hardware of an open <see cref="Computer"/>.</param>
     /// <param name="close">Closes the hardware when the session is disposed.</param>
-    public LhmSession(IEnumerable<IHardware> hardware, Action close)
+    /// <param name="isNvidiaOff">Whether the NVIDIA GPU is powered off, asked without waking it.</param>
+    /// <param name="time">The clock; tests pass their own.</param>
+    public LhmSession(IEnumerable<IHardware> hardware, Action close, Func<bool> isNvidiaOff, TimeProvider time)
     {
         this.close = close;
+        this.isNvidiaOff = isNvidiaOff;
+        this.time = time;
 
         var allHardware = Flatten(hardware).ToArray();
 
@@ -70,7 +85,7 @@ internal sealed class LhmSession : IHardwareSession
     /// <remarks>
     /// <see cref="IHardware.Update"/> re-reads every sensor on a chip: Super I/O port reads, per-core MSR reads, a
     /// GPU driver query. Each chip with a device in scope is therefore updated once, however many of its devices
-    /// are in scope.
+    /// are in scope. An NVIDIA GPU that is off is left alone: reading it would wake it, and take over half a second.
     /// </remarks>
     public ValueTask UpdateAsync(ReadScope scope, CancellationToken cancellationToken)
     {
@@ -87,6 +102,9 @@ internal sealed class LhmSession : IHardwareSession
 
         foreach (var hardware in dueHardware)
         {
+            if (IsOff(hardware))
+                continue;
+
             hardware.Update();
             FanControlMetrics.RecordHardwareUpdate(hardware.Identifier.ToString());
         }
@@ -106,6 +124,24 @@ internal sealed class LhmSession : IHardwareSession
         close();
     }
 
+    private bool IsOff(IHardware hardware)
+    {
+        if (hardware.HardwareType is not HardwareType.GpuNvidia)
+            return false;
+
+        if (!isNvidiaOff())
+        {
+            nvidiaOffSince = null;
+            return false;
+        }
+
+        nvidiaOffSince ??= time.GetTimestamp();
+        return true;
+    }
+
+    private bool IsAsleep(IHardware hardware) =>
+        hardware.HardwareType is HardwareType.GpuNvidia && nvidiaOffSince is { } since && time.GetElapsedTime(since) >= AsleepAfter;
+
     private static IEnumerable<IHardware> Flatten(IEnumerable<IHardware> hardware) =>
         hardware.SelectMany(item => Flatten(item.SubHardware).Prepend(item));
 
@@ -117,7 +153,7 @@ internal sealed class LhmSession : IHardwareSession
         sensor.SensorType == SensorType.Temperature &&
         !sensor.Name.EndsWith("Distance to TjMax", StringComparison.OrdinalIgnoreCase);
 
-    private static FanDevice CreateFan(ISensor sensor, IReadOnlyDictionary<string, DutyController> controllersById)
+    private FanDevice CreateFan(ISensor sensor, IReadOnlyDictionary<string, DutyController> controllersById)
     {
         // A fan header's tachometer and its PWM output share a number: /fan/N is driven by /control/N.
         var controlIdentifier = sensor.Identifier.ToString().Replace("/fan/", "/control/", StringComparison.OrdinalIgnoreCase);
@@ -129,7 +165,7 @@ internal sealed class LhmSession : IHardwareSession
             HardwareName = sensor.Hardware.Name,
             HardwareKind = KindOf(sensor.Hardware),
             FanController = controller,
-            RefreshHandler = _ => ValueTask.FromResult(sensor.Value),
+            RefreshHandler = _ => ValueTask.FromResult(IsAsleep(sensor.Hardware) ? null : sensor.Value),
         };
     }
 
@@ -155,12 +191,13 @@ internal sealed class LhmSession : IHardwareSession
         },
     };
 
-    private static TemperatureSensor CreateTemperatureSensor(ISensor sensor) => new(DeviceIdOf(sensor.Identifier))
+    private TemperatureSensor CreateTemperatureSensor(ISensor sensor) => new(DeviceIdOf(sensor.Identifier))
     {
         Name = NameOf(sensor),
         HardwareName = sensor.Hardware.Name,
         HardwareKind = KindOf(sensor.Hardware),
-        RefreshHandler = _ => ValueTask.FromResult(sensor.Value),
+        RefreshHandler = _ => ValueTask.FromResult(IsAsleep(sensor.Hardware) ? null : sensor.Value),
+        IsAsleepHandler = () => IsAsleep(sensor.Hardware),
     };
 
     /// <summary>Hands <paramref name="control"/> back to the chip, unless the chip already has it.</summary>

@@ -1,5 +1,7 @@
 using FanControl.Core.Hardware;
 using FanControl.Core.Models;
+using FanControl.Hardware.Lhm;
+using LibreHardwareMonitor.Hardware;
 using Xunit;
 
 namespace FanControl.Hardware.Tests.Lhm;
@@ -67,6 +69,38 @@ public sealed class LhmSessionTests
 
         Assert.Equal(2, desktop.Cpu.Updates);
         Assert.Equal(1, desktop.SuperIo.Updates);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_LeavesAnNvidiaGpuThatIsOffAlone()
+    {
+        var gpu = new FakeHardware(HardwareType.GpuNvidia, "NVIDIA GeForce", "gpu-nvidia", "0");
+        gpu.AddSensor(SensorType.Temperature, "temperature", 0, 45f);
+        var isOff = true;
+        var time = new ManualTime();
+        using var session = new LhmSession([gpu], () => { }, () => isOff, time);
+        var sensor = session.TemperatureSensors.Single();
+        var opening = gpu.Updates;
+
+        // Just off: it keeps its last reading, in case it comes back on.
+        await session.UpdateAsync(ReadScope.All, Token);
+        await sensor.Refresh(Token);
+        Assert.False(sensor.IsAsleep);
+        Assert.Equal(45f, sensor.CurrentTemperature);
+
+        time.Advance(TimeSpan.FromSeconds(11));
+        await session.UpdateAsync(ReadScope.All, Token);
+        await sensor.Refresh(Token);
+        Assert.True(sensor.IsAsleep);
+        Assert.Null(sensor.CurrentTemperature);
+        Assert.Equal(opening, gpu.Updates);
+
+        isOff = false;
+        await session.UpdateAsync(ReadScope.All, Token);
+        await sensor.Refresh(Token);
+        Assert.False(sensor.IsAsleep);
+        Assert.Equal(45f, sensor.CurrentTemperature);
+        Assert.Equal(opening + 1, gpu.Updates);
     }
 
     [Fact]

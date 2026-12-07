@@ -159,6 +159,38 @@ public sealed class FanControlAppTests : IDisposable
     }
 
     [Fact]
+    public async Task ApplyCurvesAsync_LeavesTheFansOfASleepingSensorToTheirFirmwareUntilItWakes()
+    {
+        using var app = await StartAsync();
+        await SaveCurveAsync(app, "sim:gpu", "sim:case");
+        await app.ApplyCurvesAsync(Token);
+        Assert.NotNull(caseFan.Percent);
+
+        await Task.Delay(20, Token); // until the curve is due again
+        gpu.IsAsleep = true;
+        await app.ApplyCurvesAsync(Token);
+        Assert.True(caseFan.IsAuto);
+
+        gpu.IsAsleep = false;
+        await app.ApplyCurvesAsync(Token);
+        Assert.NotNull(caseFan.Percent);
+    }
+
+    [Fact]
+    public async Task ApplyCurvesAsync_ReleasesTheFansOfASleepingSensorEvenIfItsCurveWasJustEdited()
+    {
+        using var app = await StartAsync();
+        var curve = await SaveCurveAsync(app, "sim:gpu", "sim:case");
+        await app.ApplyCurvesAsync(Token);
+
+        await SaveCurveAsync(app, "sim:gpu", "sim:case", curve.Id);
+        gpu.IsAsleep = true;
+        await app.ApplyCurvesAsync(Token);
+
+        Assert.True(caseFan.IsAuto);
+    }
+
+    [Fact]
     public async Task AttachFanControllerAsync_MovesTheCurveToTheNewControllerAndReleasesTheOldOne()
     {
         using var app = await StartAsync();
