@@ -24,3 +24,11 @@ closing it gets the pre-003 cost, plus the client's own polling.
 ## Verification
 `fcperf gui` with the window minimized (once the crash is fixed): the daemon's update count per tick should match
 the unwatched case.
+
+## What it costs now
+On simulated hardware, a watched service uses 26 Mcycles of CPU per tick and an unwatched one 9 (`fcperf service`, see 013).
+That leaves out what real hardware adds: reading this laptop's sleeping GPU takes about 620 ms per tick
+(`fcperf idle-tick`). `fancontrol.hardware.updates` counts the reads per chip.
+
+## Left to decide
+Does a minimized window count as watching? If not, the fix above still waits for the minimize crash.

@@ -1,0 +1,18 @@
+default-busy	requests=623 cpu_ms_per_tick=72.641 cpu_mcycles_per_tick=185.307 private_mb=17.4 working_set_mb=50.2 threads=14 handles=318 icu_loaded=1
+default-idle	requests=0 cpu_ms_per_tick=6.248 cpu_mcycles_per_tick=11.720 private_mb=10.3 working_set_mb=41.4 threads=13 handles=317 icu_loaded=1
+default-busy	requests=622 cpu_ms_per_tick=67.162 cpu_mcycles_per_tick=184.589 private_mb=16.7 working_set_mb=50.1 threads=14 handles=318 icu_loaded=1
+default-idle	requests=0 cpu_ms_per_tick=5.468 cpu_mcycles_per_tick=11.406 private_mb=10.5 working_set_mb=41.8 threads=13 handles=318 icu_loaded=1
+default-busy	requests=623 cpu_ms_per_tick=69.520 cpu_mcycles_per_tick=187.243 private_mb=18.9 working_set_mb=52.1 threads=15 handles=320 icu_loaded=1
+default-idle	requests=0 cpu_ms_per_tick=4.686 cpu_mcycles_per_tick=13.665 private_mb=10.4 working_set_mb=41.5 threads=13 handles=318 icu_loaded=1
+gen0-busy	requests=622 cpu_ms_per_tick=60.921 cpu_mcycles_per_tick=190.210 private_mb=13.6 working_set_mb=46.9 threads=15 handles=320 icu_loaded=1
+gen0-idle	requests=0 cpu_ms_per_tick=6.249 cpu_mcycles_per_tick=13.520 private_mb=10.0 working_set_mb=41.2 threads=13 handles=318 icu_loaded=1
+gen0-busy	requests=623 cpu_ms_per_tick=74.997 cpu_mcycles_per_tick=180.533 private_mb=11.3 working_set_mb=45.1 threads=15 handles=320 icu_loaded=1
+gen0-idle	requests=0 cpu_ms_per_tick=4.686 cpu_mcycles_per_tick=13.099 private_mb=10.5 working_set_mb=41.5 threads=13 handles=317 icu_loaded=1
+gen0-busy	requests=622 cpu_ms_per_tick=64.834 cpu_mcycles_per_tick=193.404 private_mb=13.4 working_set_mb=47.2 threads=15 handles=320 icu_loaded=1
+gen0-idle	requests=0 cpu_ms_per_tick=2.343 cpu_mcycles_per_tick=11.606 private_mb=10.6 working_set_mb=41.7 threads=13 handles=318 icu_loaded=1
+hw-default	curve_sensor=lhm:/gpu-nvidia/0/temperature/0 idle_tick_ms=622.32 alloc_bytes_per_tick=1211.00 hw_updates_per_tick=1.00 managed_heap_kb=603.00 private_mb=29.2
+hw-default	curve_sensor=lhm:/gpu-nvidia/0/temperature/0 idle_tick_ms=620.63 alloc_bytes_per_tick=1211.00 hw_updates_per_tick=1.00 managed_heap_kb=603.00 private_mb=29.5
+hw-default	curve_sensor=lhm:/gpu-nvidia/0/temperature/0 idle_tick_ms=622.60 alloc_bytes_per_tick=1211.00 hw_updates_per_tick=1.00 managed_heap_kb=582.00 private_mb=29.4
+hw-gen0	curve_sensor=lhm:/gpu-nvidia/0/temperature/0 idle_tick_ms=619.08 alloc_bytes_per_tick=1211.00 hw_updates_per_tick=1.00 managed_heap_kb=579.00 private_mb=28.7
+hw-gen0	curve_sensor=lhm:/gpu-nvidia/0/temperature/0 idle_tick_ms=623.02 alloc_bytes_per_tick=1211.00 hw_updates_per_tick=1.00 managed_heap_kb=579.00 private_mb=28.4
+hw-gen0	curve_sensor=lhm:/gpu-nvidia/0/temperature/0 idle_tick_ms=618.70 alloc_bytes_per_tick=1211.00 hw_updates_per_tick=1.00 managed_heap_kb=579.00 private_mb=28.5

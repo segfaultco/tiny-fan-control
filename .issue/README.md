@@ -10,15 +10,13 @@ Each file states where the problem is, what it costs, and a proposed fix.
 - **Live device objects:** closed 011 and 014.
 - **LHM backend options:** closed 006.
 - **Backend plan Phase 2:** closed 003.
+- **Verification loop:** closed 005, 008 and 013.
 
 ## Open
 
 | # | Title | Area | Kind | Priority |
 |---|-------|------|------|----------|
 | [012](012-minimized-window-keeps-daemon-watched.md) | A minimized main window keeps the daemon in full-refresh mode | WinUI / Service | Idle CPU | Medium |
-| [008](008-service-runtime-config.md) | Service runtime/GC settings not tuned for an idle daemon | Service | Memory | Medium |
-| [005](005-fake-parallel-refresh.md) | Refresh loop is not really parallel | App | Allocations | Low |
-| [013](013-pipe-recreated-per-request.md) | The IPC pipe and its ACL are recreated for every request | Service | Idle CPU | Low |
 
 ## Closed
 
@@ -34,11 +32,15 @@ Each file states where the problem is, what it costs, and a proposed fix.
 | [011](011-fancurve-record-equality.md) | Model equality contradicts identity | Live device objects | `AttachFanControllerUseCaseTests` |
 | [014](014-curves-hold-stale-fan-copies.md) | Curves keep driving stale `FanDevice` copies after a controller change | Live device objects | `AttachFanControllerAsync_MovesTheCurveToTheNewControllerAndReleasesTheOldOne` |
 | [006](006-enabled-hardware-groups.md) | All hardware groups enabled regardless of use | LHM backend options | measured per group, see the issue |
+| [005](005-fake-parallel-refresh.md) | Refresh loop is not really parallel | Backend plan Phase 1 | `fcperf sim-tick --watched`, see the issue |
+| [008](008-service-runtime-config.md) | Service runtime/GC settings not tuned for an idle daemon | `f2fc947` | `fcperf service` per setting; polled, 17.4 → 13.4 MB |
+| [013](013-pipe-recreated-per-request.md) | The IPC pipe and its ACL are recreated for every request | `0aab52d` | `fcperf service --watched`, 86.8 → 25.9 Mcycles per tick |
 
-The evidence comes from single cold runs (`benchmarks/README.md`), not from the verification loop, which isn't built yet.
+The numbers for 005, 008 and 013 come from the verification loop ([measurements](measurements/README.md)); the older ones
+are single cold runs (`benchmarks/README.md`).
 
 ## Plans
 
 - [PLAN-verification-loop.md](PLAN-verification-loop.md): how each item's claim is measured and checked before it is
-  closed. Revision 2 builds on the `fcperf` harness that now exists.
+  closed. Built; its Revision 3 says as what.
 - [PLAN-hardware-backends.md](PLAN-hardware-backends.md): the multi-backend architecture. Its Phase 1 absorbs 003, 006 and 010.

@@ -1,6 +1,6 @@
 # 005 — Refresh loop is not really parallel
 
-- **Status:** Open — thread-safety part mitigated by `969f1c6`
+- **Status:** Closed. Fixed by Phase 1 of the backend plan
 - **Area:** App — `src/FanControl.App/FanControlApp.cs:129-152`
 - **Kind:** Idle CPU (allocations)
 - **Priority:** Low
@@ -17,3 +17,10 @@ so there is no parallelism, only a list and a combined task allocated per tick.
 
 ## Proposed fix
 Await each refresh sequentially, as `ApplyCurvesAsync` (`:154-162`) already does.
+
+## Resolution
+Phase 1 of the backend plan made `RefreshAsync` await each device in turn, as proposed.
+
+## Evidence
+`fcperf sim-tick --watched`: a watched tick allocates 256 B and completes synchronously. 160 B of that is the simulated
+thermal profile; the other 96 B are three enumerators over the device lists, not worth changing their types for.

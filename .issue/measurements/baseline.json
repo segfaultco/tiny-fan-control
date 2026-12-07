@@ -1,0 +1,48 @@
+{
+  "label": "baseline",
+  "commit": "f2fc947ecdb34a83a6f0657fa6a2002c1e402e18",
+  "dirty": false,
+  "date": "2026-12-07T01:22:12Z",
+  "machine": {
+    "cpu": "Intel(R) Core(TM) i7-10750H CPU @ 2.60GHz",
+    "cores": 12,
+    "osBuild": 26340,
+    "dotnet": "11.0.0",
+    "powerPlan": "Balanced"
+  },
+  "runs": {
+    "count": 3,
+    "warmupSeconds": 60,
+    "windowSeconds": 60
+  },
+  "tests": {
+    "passed": 370,
+    "skipped": 3
+  },
+  "metrics": {
+    "sim-tick.ticks": 10,
+    "sim-tick.synchronous_ticks": 10,
+    "sim-tick.writes_per_tick": 2.4,
+    "sim-tick.alloc_bytes_per_tick": 0.00,
+    "sim-tick-watched.ticks": 10,
+    "sim-tick-watched.synchronous_ticks": 10,
+    "sim-tick-watched.writes_per_tick": 2.4,
+    "sim-tick-watched.alloc_bytes_per_tick": 256.00,
+    "service.requests": 0,
+    "service.cpu_ms_per_tick": 3.645,
+    "service.cpu_mcycles_per_tick": 9.834,
+    "service.private_mb": 12.7,
+    "service.working_set_mb": 43.4,
+    "service.threads": 13,
+    "service.handles": 316,
+    "service.icu_loaded": 1,
+    "service-watched.requests": 30,
+    "service-watched.cpu_ms_per_tick": 6.770,
+    "service-watched.cpu_mcycles_per_tick": 26.050,
+    "service-watched.private_mb": 14.0,
+    "service-watched.working_set_mb": 46.7,
+    "service-watched.threads": 15,
+    "service-watched.handles": 318,
+    "service-watched.icu_loaded": 1
+  }
+}

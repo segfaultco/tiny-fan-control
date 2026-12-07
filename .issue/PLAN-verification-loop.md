@@ -1,7 +1,7 @@
 # Plan — Verification loop for memory and idle CPU
 
-**Status:** in progress. Revision 3 below says, item by item, what already exists, what is being built and what was
-dropped. It overrides the rest of this file, which stays as the original reasoning. Issue numbers are `.issue` files.
+**Status:** implemented, except for 012. Revision 3 below says, item by item, what already existed, what was built and
+what was dropped. It overrides the rest of this file, which stays as the original reasoning. Issue numbers are `.issue` files.
 **Goal:** measure memory and idle CPU of the daemon before and after each fix, and turn each `.issue` item's
 claim into a pass/fail check, so every item closes with evidence.
 
@@ -22,7 +22,7 @@ The multi-backend work (`PLAN-hardware-backends.md`) closed most issues and buil
 | §4 tests for 001, 003, 004, 009, 010, 011, 014 | `BackendContractTests`, `LhmSessionTests`, `FanCurveTests`, `FanControlAppTests`, `FanDeviceTests`, `AttachFanControllerUseCaseTests` |
 | 005 | `RefreshAsync` awaits each device in turn |
 
-**Being built:**
+**Built:**
 
 | Plan item | As |
 |---|---|
@@ -30,10 +30,11 @@ The multi-backend work (`PLAN-hardware-backends.md`) closed most issues and buil
 | §1.7 `FanControl:StatePath` | the same key |
 | §3b soak | `fcperf service`, simulated hardware only, optionally with a polling client (`--watched`) |
 | §3a, 005 watched tick | `fcperf sim-tick --watched` |
+| §3b `updates per tick` | `fcperf idle-tick`, on real sensors. It confirms 001: one chip update per tick |
 | §4 test for 002 | `LhmSessionTests`: a write updates no chip |
 | §4 hardware tests | opt-in tests in `FanControl.Hardware.Tests`, read-only. No elevation needed: they only assert what holds for any chips LHM finds |
 | §5, §6 results, comparison, orchestrator | one script, `benchmarks/Verify-Perf.ps1`, and `.issue/measurements/` |
-| 008, 013 | measured with `fcperf service`, then fixed |
+| 008, 013 | measured with `fcperf service`, then fixed; see the issues |
 
 **Dropped:**
 
@@ -44,7 +45,7 @@ The multi-backend work (`PLAN-hardware-backends.md`) closed most issues and buil
 | §1.6 `RefreshIntervalMs` | Nothing needs another interval |
 | §3b hardware soak | It would drive the user's fans unattended. `fcperf idle-tick` measures the same tick on real sensors and a simulated fan; a runtime setting applies to it through the same `DOTNET_*` variable |
 | §3b counters phase, `dotnet-tools.json` | `fcperf` listens to the meter in-process. For a live service, `dnx dotnet-counters` needs no manifest |
-| §5 `expectations/NNN.json`, `NNN.json` | Two open issues don't need claims as data; each gets its before/after table |
+| §5 `expectations/NNN.json`, `NNN.json`, `baseline-initial.json` | Two open issues don't need claims as data. Each got its before/after table, with the raw runs in `measurements/` |
 | §4 `BackgroundDeamonTimingTests`, moving `Task.Delay` tests to a fake clock | 004 is closed and guarded; optional in the original plan |
 
 **Blocked:** 012. The unwatched half is done (an unwatched tick reads only the chips its curves need, tested by
