@@ -1,6 +1,6 @@
 using FanControl.Core.Models;
 
-namespace FanControl.App.Abstractions;
+namespace FanControl.App;
 
 /// <summary>
 /// Everything needed to create or replace a fan curve.

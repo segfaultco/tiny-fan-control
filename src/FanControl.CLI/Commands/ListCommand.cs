@@ -1,4 +1,4 @@
-using FanControl.App.Abstractions;
+using FanControl.App;
 using FanControl.App.Hardware;
 using FanControl.Core.Hardware;
 using FanControl.Core.Models;

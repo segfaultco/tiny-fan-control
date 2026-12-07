@@ -24,7 +24,7 @@ public enum ControlKindDto : byte
     Boost = 3,
 }
 
-/// <summary>Whether the service drives a fan. Values match <c>FanControl.App.Abstractions.FanMode</c>.</summary>
+/// <summary>Whether the service drives a fan. Values match <c>FanControl.App.FanMode</c>.</summary>
 public enum FanModeDto : byte
 {
     Curve = 0,

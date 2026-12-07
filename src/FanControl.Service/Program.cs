@@ -1,5 +1,4 @@
 using FanControl.App;
-using FanControl.App.Abstractions;
 using FanControl.App.Persistence;
 using FanControl.App.UseCases;
 using Microsoft.Extensions.Hosting.WindowsServices;
@@ -45,7 +44,7 @@ public static class Program
         builder.Services.AddSingleton<ClientActivity>();
         builder.Services.AddSingleton<PowerEvents>();
 
-        builder.Services.AddHostedService<BackgroundDeamon>();
+        builder.Services.AddHostedService<BackgroundDaemon>();
         builder.Services.AddHostedService<BackgroundGateway>();
 
         var host = builder.Build();

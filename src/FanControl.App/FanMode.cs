@@ -1,4 +1,4 @@
-namespace FanControl.App.Abstractions;
+namespace FanControl.App;
 
 /// <summary>Whether the app drives a fan, or leaves it to its firmware.</summary>
 public enum FanMode : byte

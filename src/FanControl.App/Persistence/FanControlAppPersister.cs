@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using FanControl.App.Abstractions;
 using FanControl.App.UseCases;
 using FanControl.Core.Models;
 

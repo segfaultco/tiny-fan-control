@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using FanControl.App;
-using FanControl.App.Abstractions;
 using FanControl.Core.Diagnostics;
 using FanControl.Hardware.Lhm;
 using FanControl.Hardware.Simulation;

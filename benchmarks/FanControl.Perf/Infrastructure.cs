@@ -1,6 +1,5 @@
 using System.Globalization;
 using FanControl.App;
-using FanControl.App.Abstractions;
 using FanControl.App.Hardware;
 using FanControl.App.Persistence;
 using FanControl.App.UseCases;

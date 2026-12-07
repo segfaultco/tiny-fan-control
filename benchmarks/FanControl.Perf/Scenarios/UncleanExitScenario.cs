@@ -1,4 +1,4 @@
-using FanControl.App.Abstractions;
+using FanControl.App;
 
 namespace FanControl.Perf.Scenarios;
 

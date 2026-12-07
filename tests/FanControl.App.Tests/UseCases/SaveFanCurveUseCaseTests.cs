@@ -1,4 +1,3 @@
-using FanControl.App.Abstractions;
 using FanControl.App.UseCases;
 using FanControl.Core.Models;
 using Xunit;

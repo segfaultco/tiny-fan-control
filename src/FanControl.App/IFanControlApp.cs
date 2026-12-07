@@ -1,7 +1,7 @@
 using FanControl.App.Hardware;
 using FanControl.Core.Models;
 
-namespace FanControl.App.Abstractions;
+namespace FanControl.App;
 
 /// <summary>
 /// The fan control application: the hardware, what the user asked of it, and the tick that carries it out.

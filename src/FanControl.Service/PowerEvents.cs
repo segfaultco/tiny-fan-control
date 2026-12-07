@@ -1,6 +1,6 @@
 using System.Runtime.Versioning;
 using System.ServiceProcess;
-using FanControl.App.Abstractions;
+using FanControl.App;
 
 namespace FanControl.Service;
 

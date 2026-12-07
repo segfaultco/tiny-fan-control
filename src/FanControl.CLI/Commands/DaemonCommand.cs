@@ -1,4 +1,4 @@
-using FanControl.App.Abstractions;
+using FanControl.App;
 using System.CommandLine;
 
 namespace FanControl.CLI.Commands;

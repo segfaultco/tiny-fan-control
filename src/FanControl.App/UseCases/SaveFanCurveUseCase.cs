@@ -1,4 +1,3 @@
-using FanControl.App.Abstractions;
 using FanControl.Core.Models;
 
 namespace FanControl.App.UseCases;

@@ -1,7 +1,7 @@
 using FanControl.Core.Hardware;
 using FanControl.Hardware.Simulation;
 
-namespace FanControl.Hardware.Tests;
+namespace FanControl.Hardware.Tests.Simulation;
 
 public sealed class SimulatedBackendContractTests : BackendContractTests
 {

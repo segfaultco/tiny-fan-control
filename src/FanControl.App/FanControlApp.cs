@@ -1,7 +1,6 @@
 using FanControl.Core.Diagnostics;
 using FanControl.Core.Hardware;
 using FanControl.Core.Models;
-using FanControl.App.Abstractions;
 using FanControl.App.Control;
 using FanControl.App.Hardware;
 using FanControl.App.Persistence;

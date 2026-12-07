@@ -3,7 +3,7 @@ using FanControl.Core.Models;
 using FanControl.Hardware.Simulation;
 using Xunit;
 
-namespace FanControl.Hardware.Tests;
+namespace FanControl.Hardware.Tests.Simulation;
 
 [Collection<MetricsCollection>]
 public sealed class SimulatedSessionTests

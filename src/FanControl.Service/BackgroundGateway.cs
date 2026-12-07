@@ -1,7 +1,7 @@
 using System.IO.Pipes;
 using System.Security.AccessControl;
 using System.Security.Principal;
-using FanControl.App.Abstractions;
+using FanControl.App;
 using FanControl.Ipc;
 
 namespace FanControl.Service;

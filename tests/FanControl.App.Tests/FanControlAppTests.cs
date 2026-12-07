@@ -1,5 +1,4 @@
 using System.Diagnostics.Metrics;
-using FanControl.App.Abstractions;
 using FanControl.App.Hardware;
 using FanControl.App.Persistence;
 using FanControl.App.Tests.Hardware;

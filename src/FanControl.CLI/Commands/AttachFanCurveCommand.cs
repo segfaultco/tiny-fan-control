@@ -1,4 +1,4 @@
-using FanControl.App.Abstractions;
+using FanControl.App;
 using FanControl.Core.Models;
 using Spectre.Console;
 using System.CommandLine;

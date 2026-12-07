@@ -1,4 +1,4 @@
-namespace FanControl.App.Abstractions;
+namespace FanControl.App;
 
 /// <summary>
 /// Some fan curves failed during a tick. Their fans were handed back to their firmware, and the other curves ran.
