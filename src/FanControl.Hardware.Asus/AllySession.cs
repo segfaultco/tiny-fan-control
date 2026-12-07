@@ -114,17 +114,6 @@ internal sealed class AllySession : IHardwareSession
         return ValueTask.CompletedTask;
     }
 
-    public async ValueTask ReleaseAllAsync(CancellationToken cancellationToken)
-    {
-        ThrowIfDisposed();
-        cancellationToken.ThrowIfCancellationRequested();
-
-        foreach (var controller in FanControllers)
-        {
-            await controller.ReleaseAsync(cancellationToken).ConfigureAwait(false);
-        }
-    }
-
     public void Dispose()
     {
         if (disposed)

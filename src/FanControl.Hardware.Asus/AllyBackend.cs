@@ -40,7 +40,9 @@ public sealed class AllyBackend : IHardwareBackend
 
     public ExperimentalOptions Options { get; }
 
-    public BackendProbe Probe() => ExperimentalProbe.Run(BackendId, model ?? "ROG Ally", model is not null, Options, open);
+    public BackendProbe Probe() => model is null
+        ? BackendProbe.Unsupported("This machine is not a ROG Ally.")
+        : FirmwareProbe.Run(BackendId, model, isTested: false, Options, open);
 
     public Task<IHardwareSession> OpenAsync(CancellationToken cancellationToken)
     {

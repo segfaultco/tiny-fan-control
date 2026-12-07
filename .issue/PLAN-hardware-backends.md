@@ -55,7 +55,7 @@ Phase 2 added:
     session does no I/O.
   - `FanControl:Backends:sim:Enabled=true` replaces the real backends with `SimulatedBackend.CreateShowcase()` and
     saves to `fan-control-state.simulation.json`. It is off by default.
-  - The contract suite covers acquire-before-write, Auto after `ReleaseAllAsync` (also after a crashed session),
+  - The contract suite covers acquire-before-write, Auto after a release (also after a crashed session),
     disposed sessions, profiles and missing readings. It runs on sim and on the fake LHM tree.
 - **IPC.** Protocol version 2:
   - every connection opens with a `Hello`; a stale service fails with "reinstall the service from the same release";

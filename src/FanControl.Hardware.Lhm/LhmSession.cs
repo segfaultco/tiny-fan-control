@@ -40,6 +40,12 @@ internal sealed class LhmSession : IHardwareSession
             .DistinctBy(sensor => sensor.Identifier.ToString())
             .ToArray();
 
+        // By default a sensor remembers a day of its readings, which nothing here looks at: up to 260 KB each.
+        foreach (var sensor in sensors)
+        {
+            sensor.ValuesTimeWindow = TimeSpan.Zero;
+        }
+
         var controllers = sensors.Where(sensor => sensor.SensorType == SensorType.Control).Select(CreateController).ToArray();
         var controllersById = controllers.ToDictionary(controller => controller.Id, StringComparer.OrdinalIgnoreCase);
 
@@ -87,22 +93,6 @@ internal sealed class LhmSession : IHardwareSession
 
         dueHardware.Clear();
         return ValueTask.CompletedTask;
-    }
-
-    /// <remarks>
-    /// LibreHardwareMonitor hands a control back by restoring what it found when it opened the chip. After a crash
-    /// that is the speed the crashed run left behind, so this can't undo it; only controls this session drove are
-    /// released.
-    /// </remarks>
-    public async ValueTask ReleaseAllAsync(CancellationToken cancellationToken)
-    {
-        ObjectDisposedException.ThrowIf(disposed, this);
-        cancellationToken.ThrowIfCancellationRequested();
-
-        foreach (var controller in FanControllers)
-        {
-            await controller.ReleaseAsync(cancellationToken).ConfigureAwait(false);
-        }
     }
 
     public void Dispose()
@@ -174,7 +164,11 @@ internal sealed class LhmSession : IHardwareSession
     };
 
     /// <summary>Hands <paramref name="control"/> back to the chip, unless the chip already has it.</summary>
-    /// <remarks>Never writing to a control nobody drove keeps a second session (the CLI next to the service) off the service's fans.</remarks>
+    /// <remarks>
+    /// LibreHardwareMonitor hands a control back by restoring what it found when it opened the chip. After a crash that
+    /// is the speed the crashed run left behind, which this can't undo. Never writing to a control nobody drove also
+    /// keeps a second session (the CLI next to the service) off the service's fans.
+    /// </remarks>
     private static void Release(IControl? control)
     {
         if (control?.ControlMode == ControlMode.Software)

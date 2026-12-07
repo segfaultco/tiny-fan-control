@@ -87,6 +87,27 @@ public abstract class FanController
         await (ReleaseHandler?.Invoke(cancellationToken) ?? DriveToMaximumAsync(cancellationToken)).ConfigureAwait(false);
     }
 
+    /// <summary>Releases every one of <paramref name="controllers"/>. One that fails doesn't stop the others.</summary>
+    /// <exception cref="AggregateException">Thrown after all were tried, when any failed.</exception>
+    public static async Task ReleaseAllAsync(IEnumerable<FanController> controllers, CancellationToken cancellationToken = default)
+    {
+        List<Exception>? failures = null;
+        foreach (var controller in controllers)
+        {
+            try
+            {
+                await controller.ReleaseAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                (failures ??= []).Add(exception);
+            }
+        }
+
+        if (failures is not null)
+            throw new AggregateException("Some fans could not be handed back to their firmware.", failures);
+    }
+
     /// <summary>Writes the highest output the hardware has, without the acquisition check.</summary>
     private protected abstract Task DriveToMaximumAsync(CancellationToken cancellationToken);
 

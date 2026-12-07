@@ -41,23 +41,11 @@ public sealed class DellBackend : IHardwareBackend
 
     public ExperimentalOptions Options { get; }
 
-    private string Model => $"Dell {machine.Product}";
-
     private bool IsDell => machine.Manufacturer.StartsWith("Dell", StringComparison.OrdinalIgnoreCase);
 
-    public BackendProbe Probe()
-    {
-        if (!IsDell)
-            return BackendProbe.Unsupported("This machine is not a Dell.");
-
-        if (machine.Product != TestedModel)
-            return ExperimentalProbe.Run(BackendId, Model, isDevice: true, Options, open);
-
-        using var firmware = open();
-        return firmware is null
-            ? BackendProbe.Unsupported($"Windows can't reach this {Model}'s firmware.")
-            : BackendProbe.Supported($"This machine is a {Model}.");
-    }
+    public BackendProbe Probe() => IsDell
+        ? FirmwareProbe.Run(BackendId, $"Dell {machine.Product}", isTested: machine.Product == TestedModel, Options, open)
+        : BackendProbe.Unsupported("This machine is not a Dell.");
 
     public Task<IHardwareSession> OpenAsync(CancellationToken cancellationToken)
     {

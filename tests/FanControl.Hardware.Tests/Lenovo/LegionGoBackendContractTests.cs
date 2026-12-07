@@ -6,13 +6,11 @@ namespace FanControl.Hardware.Tests.Lenovo;
 
 public sealed class LegionGoBackendContractTests : BackendContractTests, IDisposable
 {
-    private readonly string markPath = Path.GetTempFileName();
+    private readonly string markPath = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
     private readonly FakeLegionGo device = new();
 
     public LegionGoBackendContractTests()
     {
-        // The mark is the file's existence; only its unique name is wanted.
-        File.Delete(markPath);
         Backend = new LegionGoBackend(new ExperimentalOptions { Experimental = true }, markPath, FakeLegionGo.Machine, () => device);
     }
 

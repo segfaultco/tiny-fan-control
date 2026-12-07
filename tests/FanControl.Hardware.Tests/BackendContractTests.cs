@@ -91,7 +91,7 @@ public abstract class BackendContractTests
         using var session = await Backend.OpenAsync(Token);
 
         await session.UpdateAsync(ReadScope.All, Token);
-        await session.ReleaseAllAsync(Token);
+        await FanController.ReleaseAllAsync(session.FanControllers, Token);
 
         Assert.Equal(0, Writes);
     }
@@ -111,7 +111,7 @@ public abstract class BackendContractTests
     }
 
     [Fact]
-    public async Task ReleaseAllAsync_HandsEveryDrivenFanBackToItsFirmware()
+    public async Task Release_HandsEveryDrivenFanBackToItsFirmware()
     {
         using var session = await Backend.OpenAsync(Token);
         var controllable = session.Fans.Where(fan => fan.IsControllable).ToArray();
@@ -124,13 +124,13 @@ public abstract class BackendContractTests
 
         Assert.All(controllable, fan => Assert.False(IsUnderFirmwareControl(fan.Id)));
 
-        await session.ReleaseAllAsync(Token);
+        await FanController.ReleaseAllAsync(session.FanControllers, Token);
 
         Assert.All(controllable, fan => Assert.True(IsUnderFirmwareControl(fan.Id)));
     }
 
     [Fact]
-    public async Task ReleaseAllAsync_HandsBackTheFansACrashedSessionDrove()
+    public async Task Release_HandsBackTheFansACrashedSessionDrove()
     {
         var crashed = await Backend.OpenAsync(Token);
         foreach (var controller in crashed.FanControllers)
@@ -140,7 +140,7 @@ public abstract class BackendContractTests
 
         // Neither released nor disposed: the process died with its fans driven.
         using var restarted = await Backend.OpenAsync(Token);
-        await restarted.ReleaseAllAsync(Token);
+        await FanController.ReleaseAllAsync(restarted.FanControllers, Token);
 
         Assert.All(restarted.Fans.Where(fan => fan.IsControllable), fan => Assert.True(IsUnderFirmwareControl(fan.Id)));
     }
@@ -196,7 +196,10 @@ public abstract class BackendContractTests
         var (readsBefore, writesBefore) = (Reads, Writes);
 
         await Assert.ThrowsAsync<ObjectDisposedException>(() => session.UpdateAsync(ReadScope.All, Token).AsTask());
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => session.ReleaseAllAsync(Token).AsTask());
+        foreach (var controller in session.FanControllers)
+        {
+            await Assert.ThrowsAsync<ObjectDisposedException>(() => controller.ReleaseAsync(Token));
+        }
 
         Assert.Equal((readsBefore, writesBefore), (Reads, Writes));
     }
@@ -235,7 +238,7 @@ public abstract class BackendContractTests
     }
 
     [Fact]
-    public async Task ReleaseAllAsync_LeavesTheThermalProfileAlone()
+    public async Task Release_LeavesTheThermalProfileAlone()
     {
         using var session = await Backend.OpenAsync(Token);
         foreach (var controller in session.FanControllers)
@@ -247,7 +250,7 @@ public abstract class BackendContractTests
         {
             var profile = control.Profiles[^1];
             await control.SelectAsync(profile.Id, Token);
-            await session.ReleaseAllAsync(Token);
+            await FanController.ReleaseAllAsync(session.FanControllers, Token);
             await session.UpdateAsync(ReadScope.All, Token);
             await control.Refresh(Token);
 

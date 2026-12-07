@@ -1,4 +1,3 @@
-using FanControl.Core.Diagnostics;
 using FanControl.Core.Hardware;
 using FanControl.Core.Models;
 using FanControl.Hardware.Platform;
@@ -40,10 +39,9 @@ internal sealed class DellSession : IHardwareSession
     private readonly IDellFirmware firmware;
     private readonly DrivenMark drivenMark;
 
-    // By the fan's or sensor's index: what the last update read, and which fans are driven.
+    // What the last update read, by the fan's or sensor's index.
     private readonly float?[] fanSpeeds;
     private readonly float?[] temperatures;
-    private readonly bool[] driven;
     private uint? mode;
 
     private bool disposed;
@@ -55,7 +53,6 @@ internal sealed class DellSession : IHardwareSession
 
         var fans = DellDevices.ReadFanNames(firmware);
         fanSpeeds = new float?[fans.Length];
-        driven = new bool[fans.Length];
 
         var sensors = DellDevices.ReadSensors(firmware);
         temperatures = new float?[sensors.Length];
@@ -81,31 +78,20 @@ internal sealed class DellSession : IHardwareSession
 
         for (var index = 0; index < Fans.Count; index++)
         {
-            if (MustRead(scope, Fans[index].Id))
+            if (scope.Includes(Fans[index].Id))
                 fanSpeeds[index] = firmware.Run(SpeedCommand, (uint)index);
         }
 
         for (var index = 0; index < TemperatureSensors.Count; index++)
         {
-            if (MustRead(scope, TemperatureSensors[index].Id))
+            if (scope.Includes(TemperatureSensors[index].Id))
                 temperatures[index] = firmware.Run(TemperatureCommand, (uint)index) is > 0 and <= MaxTemperature and var temperature ? temperature : null;
         }
 
-        if (ThermalProfiles.Count > 0 && MustRead(scope, ProfilesId))
+        if (ThermalProfiles.Count > 0 && scope.Includes(ProfilesId))
             mode = firmware.RunThermal(ReadMode, 0)?.Current;
 
         return ValueTask.CompletedTask;
-    }
-
-    public async ValueTask ReleaseAllAsync(CancellationToken cancellationToken)
-    {
-        ThrowIfDisposed();
-        cancellationToken.ThrowIfCancellationRequested();
-
-        foreach (var controller in FanControllers)
-        {
-            await controller.ReleaseAsync(cancellationToken).ConfigureAwait(false);
-        }
     }
 
     public void Dispose()
@@ -128,7 +114,7 @@ internal sealed class DellSession : IHardwareSession
             FanController = new LevelController(id, Levels)
             {
                 Name = $"{model} - {name}",
-                AcquireHandler = _ => Acquire(index),
+                AcquireHandler = _ => Acquire(),
                 SetLevelHandler = (level, _) => SetLevel(index, level),
                 ReleaseHandler = _ => Release(index),
             },
@@ -153,18 +139,17 @@ internal sealed class DellSession : IHardwareSession
             SelectHandler = (profileId, _) => SelectProfile(profileId),
         };
 
-    private Task Acquire(int fan)
+    private Task Acquire()
     {
         ThrowIfDisposed();
-        if (!driven.Contains(true))
+        if (!IsAnyFanDriven)
         {
             drivenMark.Set();
             Write(TakeFansCommand, 0);
-            for (var other = 0; other < driven.Length; other++)
-                WriteLevel(other, Levels.Length - 1);
+            for (var fan = 0; fan < Fans.Count; fan++)
+                WriteLevel(fan, Levels.Length - 1);
         }
 
-        driven[fan] = true;
         return Task.CompletedTask;
     }
 
@@ -178,8 +163,7 @@ internal sealed class DellSession : IHardwareSession
     private Task Release(int fan)
     {
         ThrowIfDisposed();
-        driven[fan] = false;
-        if (driven.Contains(true))
+        if (IsAnyFanDriven)
         {
             WriteLevel(fan, Levels.Length - 1);
         }
@@ -210,25 +194,10 @@ internal sealed class DellSession : IHardwareSession
             throw new InvalidOperationException($"The firmware refused fan command 0x{command:X4}.");
     }
 
-    private static bool MustRead(ReadScope scope, string deviceId)
-    {
-        if (!scope.Includes(deviceId))
-            return false;
+    /// <summary>Not counting a fan that is just being taken or handed back.</summary>
+    private bool IsAnyFanDriven => FanControllers.Any(controller => controller.IsAcquired);
 
-        FanControlMetrics.RecordHardwareUpdate(deviceId);
-        return true;
-    }
-
-    private static string? ProfileIdOf(uint? mode)
-    {
-        foreach (var entry in Modes)
-        {
-            if (entry.Mode == mode)
-                return entry.Profile.Id;
-        }
-
-        return null;
-    }
+    private static string? ProfileIdOf(uint? mode) => Modes.FirstOrDefault(entry => entry.Mode == mode).Profile?.Id;
 
     private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(disposed, this);
 }

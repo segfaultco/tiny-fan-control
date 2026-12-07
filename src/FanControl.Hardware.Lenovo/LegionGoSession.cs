@@ -105,17 +105,6 @@ internal sealed class LegionGoSession : IHardwareSession
         return ValueTask.CompletedTask;
     }
 
-    public async ValueTask ReleaseAllAsync(CancellationToken cancellationToken)
-    {
-        ThrowIfDisposed();
-        cancellationToken.ThrowIfCancellationRequested();
-
-        foreach (var controller in FanControllers)
-        {
-            await controller.ReleaseAsync(cancellationToken).ConfigureAwait(false);
-        }
-    }
-
     public void Dispose()
     {
         if (disposed)
@@ -188,16 +177,7 @@ internal sealed class LegionGoSession : IHardwareSession
         return Task.CompletedTask;
     }
 
-    private static string? ProfileIdOf(uint? mode)
-    {
-        foreach (var entry in Modes)
-        {
-            if (entry.Mode == mode)
-                return entry.Profile.Id;
-        }
-
-        return null;
-    }
+    private static string? ProfileIdOf(uint? mode) => Modes.FirstOrDefault(entry => entry.Mode == mode).Profile?.Id;
 
     private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(disposed, this);
 }

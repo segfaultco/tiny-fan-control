@@ -10,10 +10,8 @@ public sealed class AllyBackendTests : IDisposable
 {
     private static readonly FirmwareCurveTable Ramp = new([0, 10, 20, 30, 40, 50, 60, 99]);
 
-    private readonly string markPath = Path.GetTempFileName();
+    private readonly string markPath = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
     private readonly FakeAlly device = new();
-
-    public AllyBackendTests() => File.Delete(markPath);
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -94,7 +92,7 @@ public sealed class AllyBackendTests : IDisposable
         await Assert.Single(session.ThermalProfiles).SelectAsync("asus-atk:profile/silent", Token);
         await DriveAsync(session.FanControllers[0]);
 
-        await session.ReleaseAllAsync(Token);
+        await session.FanControllers[0].ReleaseAsync(Token);
 
         Assert.Empty(device.Curves);
         Assert.Equal([2u, 2u], device.SelectedModes);
@@ -106,7 +104,7 @@ public sealed class AllyBackendTests : IDisposable
         device.Mode = 1;
         using var session = await Backend(FakeAlly.Machine).OpenAsync(Token);
 
-        await session.ReleaseAllAsync(Token);
+        await session.FanControllers[0].ReleaseAsync(Token);
 
         Assert.Equal(1u, device.Mode);
         Assert.Empty(device.SelectedModes);
@@ -127,7 +125,7 @@ public sealed class AllyBackendTests : IDisposable
         await DriveAsync(gpu);
         Assert.Equal([FakeAlly.GpuFanCurve], device.Curves.Keys);
 
-        await session.ReleaseAllAsync(Token);
+        await gpu.ReleaseAsync(Token);
         Assert.Empty(device.Curves);
     }
 

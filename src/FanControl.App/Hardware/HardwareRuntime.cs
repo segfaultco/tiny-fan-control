@@ -61,7 +61,7 @@ public sealed class HardwareRuntime : IDisposable
 
                 var session = await backend.OpenAsync(cancellationToken).ConfigureAwait(false);
                 sessions.Add(session);
-                await session.ReleaseAllAsync(cancellationToken).ConfigureAwait(false);
+                await FanController.ReleaseAllAsync(session.FanControllers, cancellationToken).ConfigureAwait(false);
             }
         }
         catch
@@ -87,26 +87,10 @@ public sealed class HardwareRuntime : IDisposable
         }
     }
 
-    /// <summary>Hands every fan back to its firmware. A session that fails doesn't stop the others.</summary>
-    /// <exception cref="AggregateException">Thrown when any session failed to release its fans.</exception>
-    public async Task ReleaseAllAsync(CancellationToken cancellationToken = default)
-    {
-        List<Exception>? failures = null;
-        foreach (var session in Sessions)
-        {
-            try
-            {
-                await session.ReleaseAllAsync(cancellationToken).ConfigureAwait(false);
-            }
-            catch (Exception exception) when (exception is not OperationCanceledException)
-            {
-                (failures ??= []).Add(exception);
-            }
-        }
-
-        if (failures is not null)
-            throw new AggregateException("Some fans could not be handed back to their firmware.", failures);
-    }
+    /// <summary>Hands every fan back to its firmware. One that fails doesn't stop the others.</summary>
+    /// <exception cref="AggregateException">Thrown when any fan could not be handed back.</exception>
+    public Task ReleaseAllAsync(CancellationToken cancellationToken = default) =>
+        FanController.ReleaseAllAsync(Sessions.SelectMany(session => session.FanControllers), cancellationToken);
 
     /// <summary>Closes every session. Safe to call more than once.</summary>
     public void Dispose()

@@ -39,7 +39,9 @@ public sealed class LegionGoBackend : IHardwareBackend
 
     public ExperimentalOptions Options { get; }
 
-    public BackendProbe Probe() => ExperimentalProbe.Run(BackendId, model?.Name ?? "Legion Go", model is not null, Options, open);
+    public BackendProbe Probe() => model is null
+        ? BackendProbe.Unsupported("This machine is not a Legion Go.")
+        : FirmwareProbe.Run(BackendId, model.Name, isTested: false, Options, open);
 
     public Task<IHardwareSession> OpenAsync(CancellationToken cancellationToken)
     {

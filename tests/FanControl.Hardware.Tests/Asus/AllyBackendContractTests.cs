@@ -6,13 +6,11 @@ namespace FanControl.Hardware.Tests.Asus;
 
 public sealed class AllyBackendContractTests : BackendContractTests, IDisposable
 {
-    private readonly string markPath = Path.GetTempFileName();
+    private readonly string markPath = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
     private readonly FakeAlly device = new();
 
     public AllyBackendContractTests()
     {
-        // The mark is the file's existence; only its unique name is wanted.
-        File.Delete(markPath);
         Backend = new AllyBackend(new ExperimentalOptions { Experimental = true }, markPath, FakeAlly.Machine, () => device);
     }
 

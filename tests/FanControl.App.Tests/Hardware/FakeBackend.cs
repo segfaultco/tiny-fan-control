@@ -3,7 +3,7 @@ using FanControl.Core.Models;
 
 namespace FanControl.App.Tests.Hardware;
 
-/// <summary>A backend with no devices that counts what is asked of its session, or fails to open.</summary>
+/// <summary>A backend with one fan controller that counts what is asked of its session, or fails to open.</summary>
 internal sealed class FakeBackend(
     string id,
     ProbeResult probe = ProbeResult.Supported,
@@ -20,16 +20,19 @@ internal sealed class FakeBackend(
         if (openFailure is not null)
             throw openFailure;
 
-        Session = new FakeSession();
+        Session = new FakeSession(id);
         return Task.FromResult<IHardwareSession>(Session);
     }
 }
 
 internal sealed class FakeSession : IHardwareSession
 {
+    public FakeSession(string backendId) =>
+        FanControllers = [new DutyController($"{backendId}:fan") { ReleaseHandler = _ => Release() }];
+
     public IReadOnlyList<FanDevice> Fans => [];
 
-    public IReadOnlyList<FanController> FanControllers => [];
+    public IReadOnlyList<FanController> FanControllers { get; }
 
     public IReadOnlyList<TemperatureSensor> TemperatureSensors => [];
 
@@ -49,14 +52,14 @@ internal sealed class FakeSession : IHardwareSession
         return ValueTask.CompletedTask;
     }
 
-    public ValueTask ReleaseAllAsync(CancellationToken cancellationToken)
+    public void Dispose() => Disposals++;
+
+    private Task Release()
     {
         if (ReleaseFailure is not null)
             throw ReleaseFailure;
 
         Releases++;
-        return ValueTask.CompletedTask;
+        return Task.CompletedTask;
     }
-
-    public void Dispose() => Disposals++;
 }

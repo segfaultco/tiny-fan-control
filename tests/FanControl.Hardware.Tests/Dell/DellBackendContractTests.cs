@@ -6,13 +6,11 @@ namespace FanControl.Hardware.Tests.Dell;
 
 public sealed class DellBackendContractTests : BackendContractTests, IDisposable
 {
-    private readonly string markPath = Path.GetTempFileName();
+    private readonly string markPath = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
     private readonly FakeDell device = new();
 
     public DellBackendContractTests()
     {
-        // The mark is the file's existence; only its unique name is wanted.
-        File.Delete(markPath);
         Backend = new DellBackend(new ExperimentalOptions(), markPath, FakeDell.Machine, () => device);
     }
 

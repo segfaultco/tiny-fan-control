@@ -10,10 +10,8 @@ public sealed class LegionGoBackendTests : IDisposable
 {
     private static readonly FirmwareCurveTable FullSpeed = new(Enumerable.Repeat(100, 10));
 
-    private readonly string markPath = Path.GetTempFileName();
+    private readonly string markPath = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
     private readonly FakeLegionGo device = new();
-
-    public LegionGoBackendTests() => File.Delete(markPath);
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 

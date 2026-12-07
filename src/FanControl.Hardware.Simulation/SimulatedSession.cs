@@ -96,17 +96,6 @@ internal sealed class SimulatedSession : IHardwareSession
         return ValueTask.CompletedTask;
     }
 
-    public async ValueTask ReleaseAllAsync(CancellationToken cancellationToken)
-    {
-        ObjectDisposedException.ThrowIf(disposed, this);
-        cancellationToken.ThrowIfCancellationRequested();
-
-        foreach (var controller in FanControllers)
-        {
-            await controller.ReleaseAsync(cancellationToken).ConfigureAwait(false);
-        }
-    }
-
     public void Dispose() => disposed = true;
 
     private FanController? CreateController(SimulatedFan fan) => fan.Control switch

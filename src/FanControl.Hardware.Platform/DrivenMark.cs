@@ -1,12 +1,11 @@
 namespace FanControl.Hardware.Platform;
 
 /// <summary>
-/// A file that exists while a fan may be running a table this app uploaded, so that a run after a crash knows to hand
-/// it back.
+/// A file that exists while this app may be driving the fans, so that a run after a crash knows to hand them back.
 /// </summary>
 /// <remarks>
-/// Some firmware can't tell whether a fan runs an uploaded table, and only ends it when a thermal mode is written.
-/// Without the mark, every start would have to write one.
+/// Some firmware can't tell whether its fans are driven, and hands them back only by a write that does more than that,
+/// such as selecting a thermal mode. Without the mark, every start would have to make that write.
 /// </remarks>
 public sealed class DrivenMark(string path)
 {

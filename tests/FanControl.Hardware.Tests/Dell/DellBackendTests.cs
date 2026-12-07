@@ -11,10 +11,8 @@ public sealed class DellBackendTests : IDisposable
     private const int Off = 0;
     private const int Low = 1;
 
-    private readonly string markPath = Path.GetTempFileName();
+    private readonly string markPath = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
     private readonly FakeDell device = new();
-
-    public DellBackendTests() => File.Delete(markPath);
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 

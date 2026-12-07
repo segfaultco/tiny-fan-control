@@ -69,7 +69,7 @@ public sealed class HardwareRuntimeTests
     }
 
     [Fact]
-    public async Task ReleaseAllAsync_ReleasesTheOtherSessionsWhenOneFails()
+    public async Task ReleaseAllAsync_ReleasesTheOtherFansWhenOneFails()
     {
         var broken = new FakeBackend("broken");
         var healthy = new FakeBackend("healthy");

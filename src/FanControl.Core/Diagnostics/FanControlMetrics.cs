@@ -8,7 +8,10 @@ public static class FanControlMetrics
 {
     private static readonly Meter Meter = new("FanControl");
 
-    /// <summary>Gets the count of hardware reads by session updates, per chip or device group. Opening a session does not count.</summary>
+    /// <summary>
+    /// Gets how often session updates read each chip, for backends that can only read a whole chip at once. Opening a
+    /// session does not count.
+    /// </summary>
     public static Counter<long> HardwareUpdates { get; } = Meter.CreateCounter<long>("fancontrol.hardware.updates");
 
     /// <summary>Gets the count of curves that failed in a tick, so that their fans were handed back to their firmware.</summary>
@@ -17,7 +20,7 @@ public static class FanControlMetrics
     /// <summary>Gets the durations of the daemon's ticks.</summary>
     public static Histogram<double> TickDuration { get; } = Meter.CreateHistogram<double>("fancontrol.tick.duration", "ms");
 
-    /// <summary>Counts one read of the chip or device group <paramref name="hardwareId"/>.</summary>
+    /// <summary>Counts one read of the chip <paramref name="hardwareId"/>.</summary>
     public static void RecordHardwareUpdate(string hardwareId) =>
         HardwareUpdates.Add(1, new KeyValuePair<string, object?>("hardware.id", hardwareId));
 }

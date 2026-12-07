@@ -5,16 +5,7 @@ namespace FanControl.Hardware.Tests.Simulation;
 
 public sealed class SimulatedBackendContractTests : BackendContractTests
 {
-    private readonly SimulatedBackend machine = new(
-        [new SimulatedSensor("cpu", 45f), new SimulatedSensor("gpu", 60f)],
-        [
-            new SimulatedFan("case") { Control = SimulatedControl.Duty, Rpm = 900f },
-            new SimulatedFan("cpu-fan") { Control = SimulatedControl.Levels, Rpm = 1400f },
-            new SimulatedFan("gpu-fan") { Control = SimulatedControl.FirmwareCurve, Rpm = 1800f },
-            new SimulatedFan("exhaust") { Control = SimulatedControl.Boost, Rpm = 1100f },
-            new SimulatedFan("pump") { Control = SimulatedControl.None, Rpm = 2400f },
-        ],
-        ["Quiet", "Balanced"]);
+    private readonly SimulatedBackend machine = SimulatedBackend.CreateShowcase();
 
     protected override IHardwareBackend Backend => machine;
 

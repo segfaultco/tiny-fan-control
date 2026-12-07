@@ -3,13 +3,17 @@ using FanControl.Core.Models;
 namespace FanControl.Core.Hardware;
 
 /// <summary>
-/// An open backend: its devices, one hardware read per tick, and a way to hand every fan back to its firmware.
+/// An open backend: its devices, and one hardware read per tick.
 /// </summary>
 /// <remarks>
 /// <para>
 /// Readings are cached. Only <see cref="UpdateAsync"/> reads the hardware; a device's refresh handler returns what
 /// the last update read, and a reading the hardware didn't give stays <see langword="null"/>, never 0. Nothing is
 /// written to a fan before its controller is acquired.
+/// </para>
+/// <para>
+/// Releasing a controller hands its fan back even when a run that crashed drove it. The thermal profile stays as it
+/// is, unless the firmware only takes a driven fan back by selecting one and can't say which is active.
 /// </para>
 /// <para>
 /// A session is not thread-safe. Once it is open, its callers take turns through the app.
@@ -30,11 +34,4 @@ public interface IHardwareSession : IDisposable
 
     /// <summary>Reads the hardware behind the devices in <paramref name="scope"/>, each device group once.</summary>
     ValueTask UpdateAsync(ReadScope scope, CancellationToken cancellationToken);
-
-    /// <summary>
-    /// Hands every fan back to its firmware's automatic control, including fans a crashed run left driven. The thermal
-    /// profile stays as it is, unless the firmware only takes a driven fan back by selecting one and can't say which is
-    /// active.
-    /// </summary>
-    ValueTask ReleaseAllAsync(CancellationToken cancellationToken);
 }
