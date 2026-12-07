@@ -76,6 +76,31 @@ public sealed class LegionGoBackendTests : IDisposable
         Assert.All(encoded.Skip(0x34), value => Assert.Equal(0, value));
     }
 
+    [Fact]
+    public async Task Upload_TakesACurveThatIsQuietUntilTheDeviceIsHot()
+    {
+        using var session = await Backend(FakeLegionGo.Machine).OpenAsync(Token);
+        var controller = Assert.IsType<FirmwareCurveController>(Assert.Single(session.FanControllers));
+        await controller.AcquireAsync(Token);
+
+        await controller.UploadAsync(new FirmwareCurveTable([20, 20, 20, 20, 28, 35, 53, 80, 100, 100]), Token);
+
+        Assert.True(device.RunsTable);
+    }
+
+    [Fact]
+    public async Task Upload_RefusesACurveThatIsQuietWhenTheDeviceIsHot()
+    {
+        using var session = await Backend(FakeLegionGo.Machine).OpenAsync(Token);
+        var controller = Assert.IsType<FirmwareCurveController>(Assert.Single(session.FanControllers));
+        await controller.AcquireAsync(Token);
+
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => controller.UploadAsync(new FirmwareCurveTable([20, 20, 20, 20, 28, 35, 53, 53, 53, 53]), Token));
+
+        Assert.False(device.RunsTable);
+    }
+
     [Theory]
     [InlineData(1u, new uint[] { 1 })]
     [InlineData(3u, new uint[] { 3 })]

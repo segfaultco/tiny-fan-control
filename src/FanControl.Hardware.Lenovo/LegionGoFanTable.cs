@@ -13,11 +13,12 @@ internal static class LegionGoFanTable
     private const int TemperaturesOffset = 0x1F;
 
     /// <remarks>
-    /// The minimums are those of Lenovo's own app. The firmware takes less, but a fan that slow can overheat the device.
+    /// The firmware takes any speed. The minimums are this app's own choice: low enough for a quiet curve while the
+    /// device is cool, and rising with the heat so that a curve left low can't overheat it.
     /// </remarks>
     public static FirmwareCurveShape Shape { get; } = new([10, 20, 30, 40, 50, 60, 70, 80, 90, 100])
     {
-        MinPercents = [44, 48, 55, 60, 71, 79, 87, 87, 100, 100],
+        MinPercents = [20, 20, 20, 20, 20, 30, 45, 60, 80, 100],
     };
 
     /// <summary>

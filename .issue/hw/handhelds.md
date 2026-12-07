@@ -1,6 +1,6 @@
 # Handheld hardware: Legion Go and ROG Ally
 
-> **Research from public sources only. Nothing here was run on a device.** Collected December 2026. The sources are
+> **Research from public sources only. We ran none of it on a device.** Collected December 2026. The sources are
 > protocol documentation: several are GPL or non-commercial, so describe and reimplement, never copy their code.
 
 How sure each fact is:
@@ -127,11 +127,14 @@ we should send 64, zero-padded (the class allows up to 64):
 10 … 100). It raises point 10 to point 9 when lower. Pass 0 for both ids [high: [firmware][lgo-39]]. BIOS 26 returns
 the speeds in both arrays [high: [firmware 26][lgo-26]].
 
-- **Unit:** percent [medium: [hhd][hhd-lenovo], [HC FanTable][hc-fantable]]. hhd lets users enter up to 115, so 100
-  may not be the fan's real maximum [low: [hhd settings][hhd-lenovo-yml]]. Stay within 0–100.
-- **Minimums:** Legion Space never goes below 44, 48, 55, 60, 71, 79, 87, 87, 100, 100 for the ten steps. It is also
-  the default Custom curve [medium: [notes][lgo-notes], [hhd][hhd-lenovo], [HC][hc-lgo]]. The firmware accepts less
-  [medium: [firmware][lgo-39]].
+- **Unit:** percent [high: [hhd][hhd-lenovo], [HC FanTable][hc-fantable], [LegionGoControl][lgc-cal]]. hhd lets users
+  enter up to 115, so 100 may not be the fan's real maximum [low: [hhd settings][hhd-lenovo-yml]]. Stay within 0–100.
+- **Speed follows the table, down to 20 %.** LegionGoControl measured an 83E1 on BIOS 37, each speed for two minutes
+  after five to settle: 20, 40, 60, 80, 100 % gave 1499, 3003, 4520, 6039, 7539 RPM, steady to within 1 %. That was at
+  41–56 °C, so it says nothing about load, and the thermal mode is not recorded [medium: [LegionGoControl][lgc-cal]].
+- **Lenovo's minimums:** Legion Space never goes below 44, 48, 55, 60, 71, 79, 87, 87, 100, 100 for the ten steps. It
+  is also the default Custom curve [medium: [notes][lgo-notes], [hhd][hhd-lenovo], [HC][hc-lgo]]. The firmware does not
+  enforce them [high: [firmware][lgo-39]], and hhd lets users turn them off [high: [hhd driver][hhd-lenovo-drv]].
 - **Which sensor** the EC follows: unknown [device].
 
 **What makes the table take effect.** Writing it sets an EC flag (`SFNT`) that seems to tell the EC to run the uploaded
@@ -365,8 +368,9 @@ Legion Go S: fan, temperature and profiles without Custom; no controller. Probe 
    while a table may be running, remembers it across a crash. Without the mark nothing is written. With it, the Legion
    Go selects the mode it reads; the Ally selects the one last chosen in the app, or Performance.
 3. **Ally release is for both fans at once.** The other fan gets its curve back with the next 30 s upload.
-4. **Minimums differ per step:** `FirmwareCurveShape.MinPercents`. The Legion Go has Legion Space's. The Ally has our
-   own (0, 0, 0, 0, 20, 40, 60, 80), not the ones its firmware reports in 0x00110026 and 0x00110027.
+4. **Minimums differ per step:** `FirmwareCurveShape.MinPercents`. Both devices have our own. The Legion Go's are 20 up
+   to 50 °C, then 30, 45, 60, 80, 100: Legion Space's are louder than any quiet curve below 90 °C. The Ally's are
+   0, 0, 0, 0, 20, 40, 60, 80, not the ones its firmware reports in 0x00110026 and 0x00110027.
 5. **Acquiring a Legion Go doesn't switch to Custom,** which would raise the power limit (from 8 W in Quiet to 30 W).
    The evidence that a table needs it is split.
 6. **Not covered: vendor software.** `ProbeResult` has no Conflict, so the user has to close it.
@@ -377,6 +381,7 @@ Only a device can answer these. They are the test list for the first person who 
 
 | Device | Question | Why it matters |
 |---|---|---|
+| Legion Go | Does a curve at our minimums keep it cool under load? | point 4 |
 | Legion Go | Does the table run outside Custom mode? | decides point 5 |
 | Legion Go | When does `_Q3C` fire, and does the hotkey raise the mode event? | how often to upload again |
 | Legion Go | Does the table survive sleep, hibernation, reboot? | startup release |
@@ -411,6 +416,7 @@ Links are pinned to the commit we read where the host allows it. Kernel sources 
 | [Valkirie/HandheldCompanion][hc] (HC) | CC BY-NC-SA 4.0 | both devices on Windows |
 | [hhd-dev/hhd][hhd] | LGPL-2.1 | both devices on Linux |
 | [aarron-lee/LegionGoRemapper][lgr] (LGR) | BSD-3-Clause | Legion Go on Linux |
+| [terrornoize/LegionGoControl][lgc] | none stated | Legion Go on Windows; fan speeds measured on a device |
 | [LenovoLegionToolkit][llt] (LLT) | GPL-3.0, archived | Lenovo laptops; shows what differs |
 | [corando98/LLG_Dev_scripts][llg] | unclear | same notes as hwinfo's readme |
 | Linux kernel | GPL-2.0-or-later | ASUS and Lenovo drivers and docs |
@@ -457,6 +463,8 @@ Links are pinned to the commit we read where the host allows it. Kernel sources 
 [hhd-asus]: https://github.com/hhd-dev/hhd/blob/144dd638/src/adjustor/drivers/asus/__init__.py
 [lgr]: https://github.com/aarron-lee/LegionGoRemapper/tree/6ea20449
 [lgr-space]: https://github.com/aarron-lee/LegionGoRemapper/blob/6ea20449/py_modules/legion_space.py
+[lgc]: https://github.com/terrornoize/LegionGoControl/tree/33ef5679
+[lgc-cal]: https://github.com/terrornoize/LegionGoControl/blob/33ef5679/FAN_CALIBRATION.md
 [llt]: https://github.com/BartoszCichecki/LenovoLegionToolkit/tree/63c17302
 [llt-fan]: https://github.com/BartoszCichecki/LenovoLegionToolkit/blob/63c17302/LenovoLegionToolkit.Lib/System/Management/WMI.LenovoFanMethod.cs
 [llg]: https://github.com/corando98/LLG_Dev_scripts/blob/main/wmi_interface.md
