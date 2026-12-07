@@ -1,9 +1,17 @@
 # Plan — Multiple hardware backends (LHM, Lenovo, Dell, handhelds)
 
-**Status:** Phases 1 and 2 implemented. Phase 3 built for the handhelds but never run on one; its Legion laptop half, and
-Phases 4–5, not started.
+**Status:** Phases 1 and 2 implemented. Phase 3 built for the handhelds but never run on one; its Legion laptop half not
+started. Phase 4 built and tested on an XPS 15 9500; its Alienware half, and Phase 5, not started.
 
-Phase 3 added `FanControl.Hardware.Handhelds`, from the protocols in [hw/handhelds.md](hw/handhelds.md):
+Phase 4 added `FanControl.Hardware.Dell`, with one backend, `dell-wmi` ([hw/dell.md](hw/dell.md)): fan levels, temperatures
+and thermal modes. Where it differs from the plan below:
+- **No driver.** The firmware takes the SMM fan commands through WMI, so `dell-smm` needn't wait for Phase 5.
+- **No `dell-bios`.** The thermal modes come from the same firmware, not from Dell's BIOS settings.
+- **All fans or none.** The BIOS gives up both fans together, so a fan left on Auto while the other is driven runs at its
+  highest level.
+- **Supported on the XPS 15 9500.** Any other Dell is `Experimental`.
+
+Phase 3 added `FanControl.Hardware.Lenovo` and `FanControl.Hardware.Asus`, from the protocols in [hw/handhelds.md](hw/handhelds.md):
 - **`lenovo-wmi`.** Legion Go: fan speed, CPU temperature, thermal modes and the fan table (BIOS 29 or later). Legion
   Go S: readings and modes only.
 - **`asus-atk`.** ROG Ally and Ally X: both fans' speeds and curves, CPU temperature and thermal modes.

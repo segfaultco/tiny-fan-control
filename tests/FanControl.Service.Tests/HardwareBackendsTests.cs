@@ -1,5 +1,6 @@
 using FanControl.Core.Hardware;
 using FanControl.Hardware.Asus;
+using FanControl.Hardware.Dell;
 using FanControl.Hardware.Lenovo;
 using FanControl.Hardware.Lhm;
 using FanControl.Hardware.Platform;
@@ -44,6 +45,13 @@ public sealed class HardwareBackendsTests
     {
         Assert.False(Backend<LegionGoBackend>([]).Options.Experimental);
         Assert.False(Backend<AllyBackend>([]).Options.Experimental);
+    }
+
+    [Fact]
+    public void AddHardwareBackends_LetsTheUserTurnOnAnUntestedDell()
+    {
+        Assert.False(Backend<DellBackend>([]).Options.Experimental);
+        Assert.True(Backend<DellBackend>(new() { ["FanControl:Backends:dell-wmi:Experimental"] = "true" }).Options.Experimental);
     }
 
     [Fact]
