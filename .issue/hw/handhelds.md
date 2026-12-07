@@ -361,7 +361,7 @@ Legion Go S: fan, temperature and profiles without Custom; no controller. Probe 
 
 1. **Firmware drops a curve silently:** on a profile change, a hotkey, the charger or the vendor's app.
    `FirmwareCurveStrategy` uploads the table again every 30 s, so no backend has to notice.
-2. **A profile write is the only release, and `ReleaseAllAsync` runs at every start.** `DrivenMark`, a file that exists
+2. **A profile write is the only release, and every fan is released at every start.** `DrivenMark`, a file that exists
    while a table may be running, remembers it across a crash. Without the mark nothing is written. With it, the Legion
    Go selects the mode it reads; the Ally selects the one last chosen in the app, or Performance.
 3. **Ally release is for both fans at once.** The other fan gets its curve back with the next 30 s upload.

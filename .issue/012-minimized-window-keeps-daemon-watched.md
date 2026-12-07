@@ -2,7 +2,7 @@
 
 - **Status:** Open (new in the re-review at `e19d0e5`)
 - **Area:** WinUI / Service — `src/FanControl.WinUI3/MainWindow.xaml.cs:29-36`, `src/FanControl.WinUI3/Services/FanControlService.cs:107-120`,
-  `src/FanControl.Service/Services/ClientActivity.cs:12`
+  `src/FanControl.Service/ClientActivity.cs:12`
 - **Kind:** Idle CPU
 - **Priority:** Medium
 

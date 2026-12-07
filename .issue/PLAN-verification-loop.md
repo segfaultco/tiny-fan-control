@@ -46,7 +46,7 @@ The multi-backend work (`PLAN-hardware-backends.md`) closed most issues and buil
 | §3b hardware soak | It would drive the user's fans unattended. `fcperf idle-tick` measures the same tick on real sensors and a simulated fan; a runtime setting applies to it through the same `DOTNET_*` variable |
 | §3b counters phase, `dotnet-tools.json` | `fcperf` listens to the meter in-process. For a live service, `dnx dotnet-counters` needs no manifest |
 | §5 `expectations/NNN.json`, `NNN.json`, `baseline-initial.json` | Two open issues don't need claims as data. Each got its before/after table, with the raw runs in `measurements/` |
-| §4 `BackgroundDeamonTimingTests`, moving `Task.Delay` tests to a fake clock | 004 is closed and guarded; optional in the original plan |
+| §4 `BackgroundDaemonTimingTests`, moving `Task.Delay` tests to a fake clock | 004 is closed and guarded; optional in the original plan |
 
 **Blocked:** 012. The unwatched half is done (an unwatched tick reads only the chips its curves need, tested by
 `UpdateAsync_ReadsOnlyTheChipsOfTheDevicesInScope` and `Worker_TicksApplyCurvesOnlyWhileNoClientIsWatching`). Releasing
@@ -102,7 +102,7 @@ minimized window counts as "watching". The 009 fail-safe target is now tracked i
 ## Constraints found in the code (commit `be6be5b`)
 
 - Tests use xunit 2.9.3 with hand-written fakes, no mocking library. Timing tests use real `Task.Delay`
-  (`TemperatureSensorTests`, `FanControlWorkerTests`).
+  (`TemperatureSensorTests`, `BackgroundDaemonTests`).
 - No time seam: `FanCurve.cs:136` and `TemperatureSensor.cs:75` call `Stopwatch.GetTimestamp()` directly.
 - `LibreHardwareMonitorProvider` builds and opens a concrete `Computer` in its constructor, so it can't run without hardware.
   LHM 0.9.6 exposes `IComputer`/`IHardware`/`ISensor`/`IControl` publicly, so a fake LHM tree is possible
@@ -149,7 +149,7 @@ When nobody listens, the cost is near zero. Rules: cache tag strings, and guard 
    - Register it in DI through a factory lambda.
 4. **New: `LibreHardwareMonitorOptions`** with `Motherboard`/`Cpu`/`Gpu`/`Controller` (all `true`). This is the switch for 006.
 5. **`FanControlApp`** takes an optional `FanControlMetrics? metrics = null` and records curve outcomes and sensor reads.
-6. **`BackgroundDeamon`** uses `new PeriodicTimer(interval, timeProvider)`, reads `RefreshIntervalMs` from config and records tick duration and interval.
+6. **`BackgroundDaemon`** uses `new PeriodicTimer(interval, timeProvider)`, reads `RefreshIntervalMs` from config and records tick duration and interval.
 7. **Service config keys** (command-line args already flow through `Host.CreateApplicationBuilder(args)`):
    - `FanControl:Hardware` = `Lhm` (default) | `Simulated`
    - `FanControl:Simulation:Profile` = `desktop`, plus `FanControl:Simulation:UpdateCostMicros`
@@ -230,7 +230,7 @@ Each check is written red-first in the fix's PR. The test files are new unless n
 | 001 | `FanControlAppRefreshTests`: one `RefreshAsync` on `Desktop` gives `UpdateCount == 1` per refreshed hardware. Provider test with `FakeTimeProvider`: two reads 100 ms apart give 1 update; after `Advance(250 ms)` the count is 2. | `hwUpdatesPerTick.total` goes from ≈ number of sensors to the number of distinct hardware. The before/after ratio confirms or refutes the "10–30×" estimate. Bench `Refresh(50µs)` is at least 5× faster. Real hardware is required to close. |
 | 002 | Provider test: `UpdateSpeedHandler(55)` leaves `UpdateCount` unchanged and `SoftwareWrites == [55]`. | Updates per tick drop by the fan writes per tick. The effect is small at idle (hysteresis makes writes rare); say so in the record. |
 | 003 | With 1 bound curve, hardware behind unbound sensors gets 0 updates on fast ticks and 1 per slow period; a snapshot refreshes the unbound sensors; no "Distance to TjMax" sensors are listed. | GPU updates per tick go to 0 when unbound; `sensorReadsPerTick` and `cpuMsPerTick` drop. Real hardware is required to close. |
-| 004 | `FanCurveTimingTests`: a curve applied at t=0 applies again at t=1995 ms (`Applied`); same for `TemperatureSensor`. `BackgroundDeamonTimingTests`: 10 ticks with ±5 ms jitter give 10 curve applications. | `curveThrottledPct` goes from showing skipped ticks to < 1 %. `tickIntervalP99Ms` stays within 2000 ± 50. |
+| 004 | `FanCurveTimingTests`: a curve applied at t=0 applies again at t=1995 ms (`Applied`); same for `TemperatureSensor`. `BackgroundDaemonTimingTests`: 10 ticks with ±5 ms jitter give 10 curve applications. | `curveThrottledPct` goes from showing skipped ticks to < 1 %. `tickIntervalP99Ms` stays within 2000 ± 50. |
 | 005 | Handlers wrapped in `await Task.Yield()` still give `MaxConcurrentUpdates == 1` on every hardware. | Bench `Refresh(0µs)` bytes per tick drop (no `List<Task>`/`WhenAll`). |
 | 006 | Mapping test from options to `Computer` flags. | Real hardware only: Δ private and working-set MB and Δ threads per disabled group, then decide. |
 | 007 | After construction, every `SimulatedSensor.AcceptCount == 1`, including sub-hardware sensors (currently 2). | `ProviderBenchmarks.Enumerate` bytes drop. |

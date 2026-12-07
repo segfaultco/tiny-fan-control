@@ -243,7 +243,7 @@ curve overrides the profile.
   state after a crash) → rehydrate state → plan → acquire.
 - **Tick:** `UpdateAsync(scope)` once per session (scope = channels bound to a curve, plus everything every N seconds for the
   snapshot), then run the strategies, then write.
-- **Stop:** run each strategy's release, then `ReleaseAllAsync`, then persist. This needs a change to `FanControlApp.StopAsync` and `BackgroundDeamon`'s `finally`.
+- **Stop:** run each strategy's release, then `ReleaseAllAsync`, then persist. This needs a change to `FanControlApp.StopAsync` and `BackgroundDaemon`'s `finally`.
 - **Power events:** firmware usually resets on resume. The service subscribes to suspend/resume
   (`RegisterSuspendResumeNotification`, or the service host's power event): it releases on suspend, then re-acquires and re-uploads on resume.
 - **Crash:** set the Windows service recovery action to restart. The startup release covers the gap. For EC backends whose firmware never

@@ -5,7 +5,7 @@ using FanControl.WinUI3.Models;
 namespace FanControl.WinUI3.ViewModels;
 
 /// <summary>
-/// One editable curve point. Change it through <see cref="FanViewModel.MovePoint"/>, which keeps the points
+/// One editable curve point. Change it through <see cref="CurveViewModel.MovePoint"/>, which keeps the points
 /// in temperature order.
 /// </summary>
 public sealed partial class CurvePointViewModel : ObservableObject

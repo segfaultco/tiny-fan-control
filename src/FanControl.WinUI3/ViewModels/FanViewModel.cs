@@ -53,8 +53,7 @@ public sealed partial class FanViewModel : ObservableObject
     public bool IsReadOnly => !IsControllable;
 
     /// <summary>What drives the fan and its limits, or null when it can only be monitored.</summary>
-    [ObservableProperty]
-    public partial FanControlDto? Control { get; private set; }
+    public FanControlDto? Control => _info.Control;
 
     /// <summary>What drives the fan, in a few words, e.g. "Duty cycle", "4 levels", "Firmware curve, 7 steps".</summary>
     [ObservableProperty]
@@ -113,7 +112,6 @@ public sealed partial class FanViewModel : ObservableObject
         HardwareName = info.HardwareName;
         Icon = DeviceIcons.ForFan(info.Kind);
         IsControllable = info.IsControllable;
-        Control = info.Control;
         ControlText = DescribeControl(info.Control);
         IsAuto = info.Mode == FanModeDto.Auto;
         CurveId = info.CurveId;

@@ -111,8 +111,8 @@ public sealed partial class CurveChart : UserControl
 
     private double PlotTop => Math.Round(TopMargin * _scale) / _scale;
 
-    /// <summary>Space above the plot: the edge, plus a line for the y-axis title when the curve has one.</summary>
-    private double TopMargin => EdgePadding + (Curve?.YAxisTitle is null ? 0 : AxisTitleHeight);
+    /// <summary>Space above the plot: the edge, plus a line for a boost curve's y-axis title.</summary>
+    private double TopMargin => EdgePadding + (Curve is { BoostLimits.Count: > 0 } ? AxisTitleHeight : 0);
 
     private double PlotWidth => _columns * _pitchPx / _scale;
 
@@ -297,7 +297,6 @@ public sealed partial class CurveChart : UserControl
             }
         }
 
-        key.Append(CultureInfo.InvariantCulture, $"|{curve.YAxisTitle}");
         foreach (var limit in curve.BoostLimits)
         {
             key.Append(CultureInfo.InvariantCulture, $"|{limit.Percent},{limit.Label}");
@@ -465,10 +464,10 @@ public sealed partial class CurveChart : UserControl
     /// </summary>
     private void DrawBoostAxis(CurveViewModel curve)
     {
-        if (curve.YAxisTitle is not { } title) return;
+        if (curve.BoostLimits.Count == 0) return;
 
         var labelBrush = ThemeBrush("TextFillColorSecondaryBrush");
-        AddLabel(title, 0, 0, PlotLeft + PlotWidth, TextAlignment.Left, labelBrush);
+        AddLabel("Boost over auto", 0, 0, PlotLeft + PlotWidth, TextAlignment.Left, labelBrush);
 
         const double labelWidth = 200;
         for (var i = 0; i < curve.BoostLimits.Count; i++)
