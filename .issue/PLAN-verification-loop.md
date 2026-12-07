@@ -5,7 +5,7 @@ what was dropped. It overrides the rest of this file, which stays as the origina
 **Goal:** measure memory and idle CPU of the daemon before and after each fix, and turn each `.issue` item's
 claim into a pass/fail check, so every item closes with evidence.
 
-## Revision 3 — the plan against the code (at `374e02f`)
+## Revision 3 — the plan against the code (at `f5416bc`)
 
 The multi-backend work (`PLAN-hardware-backends.md`) closed most issues and built most of the seams, under other names.
 

@@ -1,6 +1,6 @@
 # 008 — Service runtime/GC settings not tuned for an idle daemon
 
-- **Status:** Closed. Each setting was measured; one was worth it (`f2fc947`)
+- **Status:** Closed. Each setting was measured; one was worth it (`a865be0`)
 - **Area:** Service — `src/FanControl.Service/FanControl.Service.csproj`, `Program.cs`
 - **Kind:** Memory
 - **Priority:** Medium (outside Core, but the biggest memory levers)

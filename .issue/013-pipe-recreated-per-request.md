@@ -1,6 +1,6 @@
 # 013 — The IPC pipe and its ACL are recreated for every request
 
-- **Status:** Closed. Fixed in `0aab52d`, though not as proposed
+- **Status:** Closed. Fixed in `75a18ba`, though not as proposed
 - **Area:** Service — `src/FanControl.Service/Services/BackgroundGateway.cs:45-81`
 - **Kind:** Idle CPU (while a client is connected)
 - **Priority:** Low
@@ -22,12 +22,12 @@ The cost per request is small, but it is constant overhead on the watched path, 
 ## Resolution
 Measuring moved the problem. The pipe and its access rules cost 12–20 µs a request; keeping one pipe was built,
 saved under 10 %, and was dropped as not worth its complexity. What cost about 30 ms of CPU was sending the snapshot: one
-blocking pipe write per field. `0aab52d` writes each message at once, and the client reads ahead.
+blocking pipe write per field. `75a18ba` writes each message at once, and the client reads ahead.
 
 Two bugs found on the way:
-- `46feeab`: with its zero-size buffers, the pipe deadlocked on every request since the hello handshake. No client could
+- `224c80a`: with its zero-size buffers, the pipe deadlocked on every request since the hello handshake. No client could
   talk to the service.
-- `906eb7a`: a gateway that couldn't create its pipe retried at once, flooding the log.
+- `a054dc0`: a gateway that couldn't create its pipe retried at once, flooding the log.
 
 Not changed: one request per connection, and one client at a time. A client that connected and sent nothing held the gateway up
 until it hung up; since the pipe was hardened, the gateway hangs up on it after a second.

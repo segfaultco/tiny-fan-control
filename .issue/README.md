@@ -33,8 +33,8 @@ Each file states where the problem is, what it costs, and a proposed fix.
 | [014](014-curves-hold-stale-fan-copies.md) | Curves keep driving stale `FanDevice` copies after a controller change | Live device objects | `AttachFanControllerAsync_MovesTheCurveToTheNewControllerAndReleasesTheOldOne` |
 | [006](006-enabled-hardware-groups.md) | All hardware groups enabled regardless of use | LHM backend options | measured per group, see the issue |
 | [005](005-fake-parallel-refresh.md) | Refresh loop is not really parallel | Backend plan Phase 1 | `fcperf sim-tick --watched`, see the issue |
-| [008](008-service-runtime-config.md) | Service runtime/GC settings not tuned for an idle daemon | `f2fc947` | `fcperf service` per setting; polled, 17.4 → 13.4 MB |
-| [013](013-pipe-recreated-per-request.md) | The IPC pipe and its ACL are recreated for every request | `0aab52d` | `fcperf service --watched`, 86.8 → 25.9 Mcycles per tick |
+| [008](008-service-runtime-config.md) | Service runtime/GC settings not tuned for an idle daemon | `a865be0` | `fcperf service` per setting; polled, 17.4 → 13.4 MB |
+| [013](013-pipe-recreated-per-request.md) | The IPC pipe and its ACL are recreated for every request | `75a18ba` | `fcperf service --watched`, 86.8 → 25.9 Mcycles per tick |
 
 The numbers for 005, 008 and 013 come from the verification loop ([measurements](measurements/README.md)); the older ones
 are single cold runs (`benchmarks/README.md`).
