@@ -31,7 +31,7 @@ public sealed class FanControlAppPersister : IFanControlPersister
         public required IReadOnlyCollection<PersistedFanCurvePoint> Points { get; init; }
     }
 
-    /// <summary>A per-fan curve, as written before curves had names and several fans. Only read, to migrate.</summary>
+    /// <summary>A per-fan curve, as written before curves had names and several fans. Read to migrate, and kept while its devices are missing.</summary>
     private sealed record class PersistedLegacyFanCurve
     {
         public required string FanId { get; init; }
@@ -80,6 +80,15 @@ public sealed class FanControlAppPersister : IFanControlPersister
     private static readonly TimeSpan ReplaceRetryBudget = TimeSpan.FromSeconds(3);
 
     private string FilePath { get; }
+
+    /// <summary>
+    /// What the last <see cref="RehydrateAsync"/> found saved for devices that aren't there. Every save writes it again:
+    /// otherwise, a backend that fails to open once would cost the user their curves.
+    /// </summary>
+    private PersistedState missing = new();
+
+    /// <summary>The same for the fans of the curves that were restored, by curve.</summary>
+    private Dictionary<Guid, string[]> missingFanIds = [];
 
     /// <summary>The name of the state file the real hardware's choices are saved to.</summary>
     public const string StateFileName = "fan-control-state.json";
@@ -177,12 +186,20 @@ public sealed class FanControlAppPersister : IFanControlPersister
             }
         }
 
+        var missingCurves = new List<PersistedCurve>();
+        var missingLegacyCurves = new List<PersistedLegacyFanCurve>();
+        missingFanIds = [];
+        bool IsFanMissing(string fanId) => !configuredFansById.ContainsKey(fanId);
+
         foreach (var persistedCurve in persistedState.Curves ?? [])
         {
             if (!sensorsById.TryGetValue(persistedCurve.SensorId, out var sensor))
             {
+                missingCurves.Add(persistedCurve);
                 continue;
             }
+
+            missingFanIds[persistedCurve.Id] = (persistedCurve.FanIds ?? []).Where(IsFanMissing).ToArray();
 
             TryAddCurve(() => new FanCurve(
                 persistedCurve.Name,
@@ -197,8 +214,9 @@ public sealed class FanControlAppPersister : IFanControlPersister
         // Each per-fan curve from an older state file becomes a curve named after its fan.
         foreach (var legacyCurve in persistedState.FanCurves ?? [])
         {
-            if (!sensorsById.TryGetValue(legacyCurve.SensorId, out var sensor))
+            if (!sensorsById.TryGetValue(legacyCurve.SensorId, out var sensor) || IsFanMissing(legacyCurve.FanId))
             {
+                missingLegacyCurves.Add(legacyCurve);
                 continue;
             }
 
@@ -216,9 +234,16 @@ public sealed class FanControlAppPersister : IFanControlPersister
         }
 
         var autoFanIds = (persistedState.FanModes ?? new Dictionary<string, FanMode>())
-                .Where(entry => entry.Value is FanMode.Auto && configuredFansById.ContainsKey(entry.Key))
-                .Select(entry => configuredFansById[entry.Key].Id)
+                .Where(entry => entry.Value is FanMode.Auto)
+                .Select(entry => configuredFansById.TryGetValue(entry.Key, out var fan) ? fan.Id : entry.Key)
                 .ToArray();
+
+        missing = new PersistedState
+        {
+            Curves = missingCurves,
+            FanCurves = missingLegacyCurves.Count > 0 ? missingLegacyCurves : null,
+            FanControllerMappings = (persistedState.FanControllerMappings ?? []).Where(mapping => IsFanMissing(mapping.FanId)).ToArray(),
+        };
 
         return new FanControlState(configuredFans, curves, autoFanIds, persistedState.ThermalProfileId);
     }
@@ -235,7 +260,7 @@ public sealed class FanControlAppPersister : IFanControlPersister
                     Id = fanCurve.Id,
                     Name = fanCurve.Name,
                     SensorId = fanCurve.Sensor.Id,
-                    FanIds = fanCurve.Fans.Select(fan => fan.Id).ToArray(),
+                    FanIds = [.. fanCurve.Fans.Select(fan => fan.Id), .. missingFanIds.GetValueOrDefault(fanCurve.Id, [])],
                     TemperatureHysteresisC = fanCurve.TemperatureHysteresisC,
                     ProbeIntervalMs = fanCurve.ProbeIntervalMs,
                     Points = fanCurve.Points.Select(p => new PersistedFanCurvePoint { TemperatureC = p.TemperatureC, Percentage = p.Percentage }).ToArray()
@@ -256,8 +281,10 @@ public sealed class FanControlAppPersister : IFanControlPersister
         var persistedState = new PersistedState
         {
             SchemaVersion = CurrentSchemaVersion,
-            Curves = persistedCurves,
-            FanControllerMappings = persistedMappings,
+            // The missing curves come last: a fan that moved to another curve meanwhile stays with it.
+            Curves = [.. persistedCurves, .. missing.Curves],
+            FanCurves = missing.FanCurves,
+            FanControllerMappings = [.. persistedMappings, .. missing.FanControllerMappings],
             FanModes = state.AutoFanIds.ToDictionary(fanId => fanId, _ => FanMode.Auto, StringComparer.OrdinalIgnoreCase),
             ThermalProfileId = state.ThermalProfileId,
         };

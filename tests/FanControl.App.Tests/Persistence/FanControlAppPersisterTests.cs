@@ -347,7 +347,7 @@ public sealed class FanControlAppPersisterTests
     }
 
     [Fact]
-    public async Task RehydrateAsync_DropsTheModeOfAFanThatIsGone()
+    public async Task RehydrateAsync_KeepsTheModeOfAFanThatIsGone()
     {
         var stateFilePath = GetTempStateFilePath();
 
@@ -364,12 +364,58 @@ public sealed class FanControlAppPersisterTests
                 [sensor],
                 TestContext.Current.CancellationToken);
 
-            Assert.Empty(rehydrated.AutoFanIds);
+            Assert.Equal(["sim:gone"], rehydrated.AutoFanIds);
         }
         finally
         {
             DeleteTempStateFile(stateFilePath);
         }
+    }
+
+    [Fact]
+    public async Task PersistAsync_KeepsWhatWasSavedForDevicesThatAreNotThere()
+    {
+        var stateFilePath = GetTempStateFilePath();
+
+        try
+        {
+            var token = TestContext.Current.CancellationToken;
+            var cpu = new TemperatureSensor("lhm:cpu");
+            var ambient = new TemperatureSensor("dell:ambient");
+            FanDevice[] lhmFans = [FanOf("lhm:fan"), FanOf("lhm:spare")];
+            FanDevice[] dellFans = [FanOf("dell:fan"), FanOf("dell:auto")];
+            var mixed = new FanCurve("Mixed", cpu, [lhmFans[0], dellFans[0]], [(20f, 30)]);
+            var dell = new FanCurve("Dell", ambient, [lhmFans[1]], [(20f, 30)]);
+            var doomed = new FanCurve("Doomed", cpu, [dellFans[1]], [(20f, 30)]);
+            await new FanControlAppPersister(stateFilePath).PersistAsync(
+                new FanControlState([.. lhmFans, .. dellFans], [mixed, dell, doomed], ["dell:auto"], null),
+                token);
+
+            // Without Dell, the user deletes a curve and saves twice.
+            var persister = new FanControlAppPersister(stateFilePath);
+            var partial = await persister.RehydrateAsync(lhmFans, [], [cpu], token);
+            Assert.Equal(["Mixed", "Doomed"], partial.FanCurves.Select(curve => curve.Name));
+            partial = partial with { FanCurves = [mixed.WithFans([lhmFans[0]])] };
+            await persister.PersistAsync(partial, token);
+            await persister.PersistAsync(partial, token);
+
+            using var saved = JsonDocument.Parse(await File.ReadAllTextAsync(stateFilePath, token));
+            Assert.Contains(
+                saved.RootElement.GetProperty("fanControllerMappings").EnumerateArray(),
+                mapping => mapping.GetProperty("fanId").GetString() == "dell:fan");
+
+            var whole = await new FanControlAppPersister(stateFilePath).RehydrateAsync([.. lhmFans, .. dellFans], [], [cpu, ambient], token);
+            Assert.Equal(["Mixed", "Dell"], whole.FanCurves.Select(curve => curve.Name));
+            Assert.Equal(["lhm:fan", "dell:fan"], whole.FanCurves.First().Fans.Select(fan => fan.Id));
+            Assert.Equal(["lhm:spare"], whole.FanCurves.Last().Fans.Select(fan => fan.Id));
+            Assert.Equal(["dell:auto"], whole.AutoFanIds);
+        }
+        finally
+        {
+            DeleteTempStateFile(stateFilePath);
+        }
+
+        static FanDevice FanOf(string id) => new(id) { FanController = new DutyController(id) };
     }
 
     [Fact]
