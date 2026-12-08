@@ -46,7 +46,15 @@ internal sealed class FakeHardware(HardwareType type, string name, params string
         return sensor;
     }
 
-    public void Update() => Updates++;
+    public Exception? UpdateFailure { get; set; }
+
+    public void Update()
+    {
+        if (UpdateFailure is not null)
+            throw UpdateFailure;
+
+        Updates++;
+    }
 
     public string GetReport() => throw new NotSupportedException();
 

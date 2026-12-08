@@ -71,6 +71,19 @@ public sealed class LhmSessionTests
         Assert.Equal(1, desktop.SuperIo.Updates);
     }
 
+    [Fact]
+    public async Task UpdateAsync_ForgetsAChipThatFailedOnceItIsOutOfScope()
+    {
+        using var session = await desktop.Backend.OpenAsync(Token);
+        desktop.SuperIo.UpdateFailure = new IOException("The chip stopped answering.");
+        await Assert.ThrowsAsync<IOException>(() => session.UpdateAsync(ReadScope.All, Token).AsTask());
+        var updates = desktop.Cpu.Updates;
+
+        await session.UpdateAsync(ReadScope.Only(new HashSet<string> { "lhm:/intelcpu/0/temperature/0" }), Token);
+
+        Assert.Equal(updates + 1, desktop.Cpu.Updates);
+    }
+
     [Theory]
     [InlineData(HardwareType.GpuNvidia)]
     [InlineData(HardwareType.GpuAmd)]

@@ -37,6 +37,7 @@ public enum ProbeResultDto : byte
     Supported = 0,
     Unsupported = 1,
     Experimental = 2,
+    Failed = 3,
 }
 
 /// <summary>One of a level fan's discrete speeds.</summary>

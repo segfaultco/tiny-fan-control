@@ -426,13 +426,8 @@ public sealed class FanControlApp(HardwareRuntime hardware, IFanControlPersister
     /// <summary>Selects the thermal profile the user chose, if it is still there.</summary>
     private async Task SelectThermalProfileAsync(CancellationToken cancellationToken)
     {
-        if (thermalProfileId is null
-            || ThermalProfiles.FirstOrDefault(control => control.Contains(thermalProfileId)) is not { } control)
-        {
-            return;
-        }
-
-        await control.SelectAsync(thermalProfileId, cancellationToken).ConfigureAwait(false);
+        if (thermalProfileId is not null)
+            await Hardware.SelectThermalProfileAsync(thermalProfileId, cancellationToken).ConfigureAwait(false);
     }
 
     private async ValueTask<Turn> TakeTurnAsync(CancellationToken cancellationToken)

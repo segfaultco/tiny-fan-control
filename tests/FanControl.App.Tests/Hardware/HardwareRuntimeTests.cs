@@ -1,6 +1,7 @@
 using FanControl.App.Hardware;
 using FanControl.Core.Hardware;
 using FanControl.Hardware.Simulation;
+using Microsoft.Extensions.Logging;
 using Xunit;
 
 namespace FanControl.App.Tests.Hardware;
@@ -43,15 +44,99 @@ public sealed class HardwareRuntimeTests
         Assert.Equal(1, second.Session!.Releases);
     }
 
-    [Fact]
-    public async Task OpenAsync_ClosesTheSessionsItOpenedWhenALaterBackendFails()
+    public static TheoryData<Exception?, Exception?> StartFailures => new()
     {
-        var opened = new FakeBackend("opened");
-        using var runtime = new HardwareRuntime([opened, new FakeBackend("broken", openFailure: new IOException("No driver."))]);
+        { new IOException("No driver."), null },
+        { null, new IOException("No driver.") },
+        { null, new OperationCanceledException("No driver.") }, // the driver's own, not ours
+    };
 
-        await Assert.ThrowsAsync<IOException>(() => runtime.OpenAsync(Token));
+    [Theory]
+    [MemberData(nameof(StartFailures))]
+    public async Task OpenAsync_GoesOnWithoutABackendThatFails(Exception? probeFailure, Exception? openFailure)
+    {
+        var broken = new FakeBackend("broken") { ProbeFailure = probeFailure, OpenFailure = openFailure };
+        var healthy = new FakeBackend("healthy");
+        using var runtime = new HardwareRuntime([broken, healthy]);
 
-        Assert.Equal(1, opened.Session!.Disposals);
+        await runtime.OpenAsync(Token);
+        await runtime.UpdateAsync(ReadScope.All, Token);
+
+        Assert.Equal(
+            [new("broken", BackendProbe.Failed("No driver.")), new("healthy", BackendProbe.Supported("Fake."))],
+            runtime.Backends);
+        Assert.Equal("healthy:fan", Assert.Single(runtime.Fans).Id);
+        Assert.Equal(1, healthy.Session!.Updates);
+    }
+
+    [Fact]
+    public async Task OpenAsync_StopsWhenItIsCancelled()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var backend = new FakeBackend("only") { Opening = cancellation.Cancel };
+        using var runtime = new HardwareRuntime([backend]);
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => runtime.OpenAsync(cancellation.Token));
+    }
+
+    [Fact]
+    public async Task UpdateAsync_ReleasesFansThatCouldNotBeReleasedOnOpening()
+    {
+        var backend = new FakeBackend("only") { ReleaseFailure = new IOException("Busy.") };
+        using var runtime = new HardwareRuntime([backend]);
+        await runtime.OpenAsync(Token);
+        Assert.Equal(ProbeResult.Failed, Assert.Single(runtime.Backends).Probe.Result);
+
+        backend.ReleaseFailure = null;
+        await runtime.UpdateAsync(ReadScope.All, Token);
+        await runtime.UpdateAsync(ReadScope.All, Token);
+
+        Assert.Equal(1, backend.Session!.Releases);
+        Assert.Equal(ProbeResult.Supported, Assert.Single(runtime.Backends).Probe.Result);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_LeavesABackendWithoutReadingsWhileItFails()
+    {
+        var broken = new FakeBackend("broken");
+        var healthy = new FakeBackend("healthy");
+        var logger = new CountingLogger();
+        using var runtime = new HardwareRuntime([broken, healthy], logger);
+        await runtime.OpenAsync(Token);
+        await runtime.UpdateAsync(ReadScope.All, Token);
+        await RefreshAsync(broken.Session!);
+
+        broken.UpdateFailure = new IOException("The firmware stopped answering.");
+        await runtime.UpdateAsync(ReadScope.All, Token);
+        await runtime.UpdateAsync(ReadScope.All, Token);
+        await RefreshAsync(broken.Session!);
+        await RefreshAsync(healthy.Session!);
+
+        Assert.Equal(BackendProbe.Failed("The firmware stopped answering."), runtime.Backends.First().Probe);
+        Assert.Equal((null, null, null), ReadingsOf(broken.Session!));
+        Assert.Equal((1000f, 40f, "healthy:profile/quiet"), ReadingsOf(healthy.Session!));
+        Assert.Equal(1, logger.Errors);
+
+        broken.UpdateFailure = null;
+        await runtime.UpdateAsync(ReadScope.All, Token);
+        await RefreshAsync(broken.Session!);
+
+        Assert.Equal(BackendProbe.Supported("Fake."), runtime.Backends.First().Probe);
+        Assert.Equal((1000f, 40f, "broken:profile/quiet"), ReadingsOf(broken.Session!));
+    }
+
+    [Fact]
+    public async Task SelectThermalProfileAsync_SurvivesAFirmwareThatRefuses()
+    {
+        var backend = new FakeBackend("only") { ProfileFailure = new InvalidOperationException("Refused.") };
+        var logger = new CountingLogger();
+        using var runtime = new HardwareRuntime([backend], logger);
+        await runtime.OpenAsync(Token);
+
+        await runtime.SelectThermalProfileAsync("only:profile/quiet", Token);
+
+        Assert.Equal(1, logger.Errors);
+        Assert.Equal(BackendProbe.Supported("Fake."), Assert.Single(runtime.Backends).Probe);
     }
 
     [Fact]
@@ -75,7 +160,7 @@ public sealed class HardwareRuntimeTests
         var healthy = new FakeBackend("healthy");
         using var runtime = new HardwareRuntime([broken, healthy]);
         await runtime.OpenAsync(Token);
-        broken.Session!.ReleaseFailure = new IOException("The firmware stopped answering.");
+        broken.ReleaseFailure = new IOException("The firmware stopped answering.");
 
         var exception = await Assert.ThrowsAsync<AggregateException>(() => runtime.ReleaseAllAsync(Token));
 
@@ -94,5 +179,30 @@ public sealed class HardwareRuntimeTests
         runtime.Dispose();
 
         Assert.Equal(1, backend.Session!.Disposals);
+    }
+
+    private static async Task RefreshAsync(FakeSession session)
+    {
+        await session.Fans[0].Refresh(Token);
+        await session.TemperatureSensors[0].Refresh(Token);
+        await session.ThermalProfiles[0].Refresh(Token);
+    }
+
+    private static (float? Speed, float? Temperature, string? ProfileId) ReadingsOf(FakeSession session) =>
+        (session.Fans[0].CurrentSpeed, session.TemperatureSensors[0].CurrentTemperature, session.ThermalProfiles[0].ActiveProfileId);
+
+    private sealed class CountingLogger : ILogger<HardwareRuntime>
+    {
+        public int Errors { get; private set; }
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == LogLevel.Error)
+                Errors++;
+        }
     }
 }

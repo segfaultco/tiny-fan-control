@@ -1,5 +1,7 @@
 using FanControl.Core.Hardware;
 using FanControl.Core.Models;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FanControl.App.Hardware;
 
@@ -8,23 +10,28 @@ namespace FanControl.App.Hardware;
 /// per tick and hands every fan back to its firmware on the way in and on the way out.
 /// </summary>
 /// <remarks>
+/// <para>
+/// A backend that fails doesn't stop the others; <see cref="Backends"/> tells which one failed, and why.
+/// </para>
+/// <para>
 /// Not thread-safe. After <see cref="OpenAsync"/>, its callers take turns through the app; the device lists are safe
 /// to read from anywhere.
+/// </para>
 /// </remarks>
 public sealed class HardwareRuntime : IDisposable
 {
-    private IReadOnlyList<IHardwareBackend> RegisteredBackends { get; }
-
     // An array, so the per-tick loops over it allocate no enumerator.
-    private IHardwareSession[] Sessions { get; set; } = [];
+    private readonly GuardedBackend[] backends;
 
-    public HardwareRuntime(IEnumerable<IHardwareBackend> backends)
+    public HardwareRuntime(IEnumerable<IHardwareBackend> backends, ILogger<HardwareRuntime>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(backends);
 
-        RegisteredBackends = backends.ToArray();
-        if (RegisteredBackends.DistinctBy(backend => backend.Id, StringComparer.OrdinalIgnoreCase).Count() != RegisteredBackends.Count)
+        var registered = backends.ToArray();
+        if (registered.DistinctBy(backend => backend.Id, StringComparer.OrdinalIgnoreCase).Count() != registered.Length)
             throw new ArgumentException("Two backends share an id, so their device ids could collide.", nameof(backends));
+
+        this.backends = registered.Select(backend => new GuardedBackend(backend, logger ?? NullLogger<HardwareRuntime>.Instance)).ToArray();
     }
 
     public IReadOnlyCollection<FanDevice> Fans { get; private set; } = [];
@@ -35,55 +42,46 @@ public sealed class HardwareRuntime : IDisposable
 
     public IReadOnlyCollection<ThermalProfileControl> ThermalProfiles { get; private set; } = [];
 
-    /// <summary>Gets every registered backend and what its probe found, once <see cref="OpenAsync"/> ran.</summary>
-    public IReadOnlyCollection<BackendStatus> Backends { get; private set; } = [];
+    /// <summary>Gets every registered backend and how it is doing, as far as <see cref="OpenAsync"/> got.</summary>
+    public IReadOnlyCollection<BackendStatus> Backends => backends.Select(backend => backend.Status).OfType<BackendStatus>().ToArray();
+
+    private IEnumerable<IHardwareSession> Sessions => backends.Select(backend => backend.Session).OfType<IHardwareSession>();
 
     /// <summary>
-    /// Opens every backend whose probe finds its hardware, then releases every fan: a run that crashed may have left
-    /// one at a fixed speed.
+    /// Opens every backend whose probe finds its hardware, and releases its fans: a run that crashed may have left one
+    /// at a fixed speed.
     /// </summary>
-    /// <remarks>A backend that fails to open fails the whole call, and the sessions opened before it are closed.</remarks>
     public async Task OpenAsync(CancellationToken cancellationToken = default)
     {
-        if (Sessions.Length > 0)
+        if (Sessions.Any())
             throw new InvalidOperationException("The hardware is already open.");
 
-        var sessions = new List<IHardwareSession>(RegisteredBackends.Count);
-        var statuses = new List<BackendStatus>(RegisteredBackends.Count);
-        try
+        foreach (var backend in backends)
         {
-            foreach (var backend in RegisteredBackends)
-            {
-                var probe = backend.Probe();
-                statuses.Add(new BackendStatus(backend.Id, probe));
-                if (probe.Result is not ProbeResult.Supported)
-                    continue;
-
-                var session = await backend.OpenAsync(cancellationToken).ConfigureAwait(false);
-                sessions.Add(session);
-                await FanController.ReleaseAllAsync(session.FanControllers, cancellationToken).ConfigureAwait(false);
-            }
-        }
-        catch
-        {
-            sessions.ForEach(session => session.Dispose());
-            throw;
+            await backend.OpenAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        Sessions = [.. sessions];
-        Fans = sessions.SelectMany(session => session.Fans).ToArray();
-        FanControllers = sessions.SelectMany(session => session.FanControllers).ToArray();
-        TemperatureSensors = sessions.SelectMany(session => session.TemperatureSensors).ToArray();
-        ThermalProfiles = sessions.SelectMany(session => session.ThermalProfiles).ToArray();
-        Backends = statuses;
+        Fans = Sessions.SelectMany(session => session.Fans).ToArray();
+        FanControllers = Sessions.SelectMany(session => session.FanControllers).ToArray();
+        TemperatureSensors = Sessions.SelectMany(session => session.TemperatureSensors).ToArray();
+        ThermalProfiles = Sessions.SelectMany(session => session.ThermalProfiles).ToArray();
     }
 
     /// <summary>Reads the hardware behind the devices in <paramref name="scope"/>: one update per session.</summary>
     public async Task UpdateAsync(ReadScope scope, CancellationToken cancellationToken = default)
     {
-        foreach (var session in Sessions)
+        foreach (var backend in backends)
         {
-            await session.UpdateAsync(scope, cancellationToken).ConfigureAwait(false);
+            await backend.UpdateAsync(scope, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Selects the thermal profile with <paramref name="profileId"/>, if a backend has it.</summary>
+    public async Task SelectThermalProfileAsync(string profileId, CancellationToken cancellationToken = default)
+    {
+        foreach (var backend in backends)
+        {
+            await backend.SelectThermalProfileAsync(profileId, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -95,11 +93,9 @@ public sealed class HardwareRuntime : IDisposable
     /// <summary>Closes every session. Safe to call more than once.</summary>
     public void Dispose()
     {
-        foreach (var session in Sessions)
+        foreach (var backend in backends)
         {
-            session.Dispose();
+            backend.Dispose();
         }
-
-        Sessions = [];
     }
 }

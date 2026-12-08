@@ -31,9 +31,9 @@ public sealed class TemperatureSensor
     public float? CurrentTemperature { get; private set; }
 
     /// <summary>
-    /// Gets the delegate that gives the temperature the last update read from the hardware.
+    /// Gets or sets the delegate that gives the temperature the last update read from the hardware.
     /// </summary>
-    public Func<CancellationToken, ValueTask<float?>>? RefreshHandler { get; init; }
+    public Func<CancellationToken, ValueTask<float?>>? RefreshHandler { get; set; }
 
     /// <summary>
     /// Gets the delegate that tells whether the hardware is asleep, for hardware that sleeps.

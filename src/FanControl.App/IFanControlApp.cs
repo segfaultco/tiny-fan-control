@@ -18,7 +18,7 @@ public interface IFanControlApp : IDisposable
         IReadOnlyCollection<TemperatureSensor> TemperatureSensors { get; }
         IReadOnlyCollection<ThermalProfileControl> ThermalProfiles { get; }
 
-        /// <summary>Gets every registered hardware backend and what its probe found.</summary>
+        /// <summary>Gets every registered hardware backend and how it is doing.</summary>
         IReadOnlyCollection<BackendStatus> Backends { get; }
 
         /// <summary>Gets whether the app drives the fan with <paramref name="fanId"/> or leaves it to its firmware.</summary>

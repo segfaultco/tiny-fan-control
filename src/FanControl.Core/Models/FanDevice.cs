@@ -45,9 +45,9 @@ public sealed class FanDevice
     public float? CurrentSpeed { get; private set; }
 
     /// <summary>
-    /// Gets the delegate used to refresh the current speed from hardware.
+    /// Gets or sets the delegate used to refresh the current speed from hardware.
     /// </summary>
-    public Func<CancellationToken, ValueTask<float?>>? RefreshHandler { get; init; }
+    public Func<CancellationToken, ValueTask<float?>>? RefreshHandler { get; set; }
 
     /// <summary>
     /// Initializes a new instance of the <see cref="FanDevice"/> class.

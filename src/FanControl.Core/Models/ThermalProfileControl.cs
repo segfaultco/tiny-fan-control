@@ -44,10 +44,10 @@ public sealed class ThermalProfileControl
     public string? ActiveProfileId { get; private set; }
 
     /// <summary>
-    /// Gets the hardware-specific delegate that reads which profile the firmware runs, by id, or
+    /// Gets or sets the hardware-specific delegate that reads which profile the firmware runs, by id, or
     /// <see langword="null"/> when the hardware can't tell.
     /// </summary>
-    public Func<CancellationToken, ValueTask<string?>>? RefreshHandler { get; init; }
+    public Func<CancellationToken, ValueTask<string?>>? RefreshHandler { get; set; }
 
     /// <summary>
     /// Gets the hardware-specific delegate that switches the firmware to a profile, by id.

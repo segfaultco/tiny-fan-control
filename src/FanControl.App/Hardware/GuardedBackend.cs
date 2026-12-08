@@ -1,0 +1,138 @@
+using FanControl.Core.Hardware;
+using FanControl.Core.Models;
+using Microsoft.Extensions.Logging;
+
+namespace FanControl.App.Hardware;
+
+/// <summary>
+/// A registered backend and its session, behind the one place that catches its failures, so that none of them stops
+/// the other backends.
+/// </summary>
+/// <remarks>
+/// While a backend fails, its devices give no readings: the curves that follow them hand their fans back rather than
+/// trust an old temperature. The next read that works ends the failure. A backend that fails to open stays closed.
+/// </remarks>
+internal sealed class GuardedBackend(IHardwareBackend backend, ILogger logger) : IDisposable
+{
+    private BackendProbe? probe;
+
+    /// <summary>How opening or the last read failed, or <see langword="null"/> when it worked.</summary>
+    private BackendProbe? failure;
+
+    /// <summary>Whether the fans a crashed run may have driven were handed back.</summary>
+    private bool leftoversReleased;
+
+    /// <summary>Gets the open session, or <see langword="null"/> when the machine lacks the hardware or it failed to open.</summary>
+    public IHardwareSession? Session { get; private set; }
+
+    /// <summary>Gets how the backend is doing, or <see langword="null"/> until it was probed.</summary>
+    public BackendStatus? Status => (failure ?? probe) is { } state ? new(backend.Id, state) : null;
+
+    /// <summary>Opens the backend if its probe finds its hardware, then releases its fans.</summary>
+    public async ValueTask OpenAsync(CancellationToken cancellationToken) =>
+        SetFailure(await CatchAsync(this, static (self, token) => self.OpenSessionAsync(token), cancellationToken).ConfigureAwait(false));
+
+    /// <summary>Reads the hardware behind the devices in <paramref name="scope"/>.</summary>
+    public async ValueTask UpdateAsync(ReadScope scope, CancellationToken cancellationToken)
+    {
+        if (Session is not { } session)
+            return;
+
+        SetFailure(await CatchAsync(
+            (Self: this, session, scope),
+            static (args, token) => args.Self.ReadAsync(args.session, args.scope, token),
+            cancellationToken).ConfigureAwait(false));
+    }
+
+    /// <summary>Selects a thermal profile, if it is one of this backend's. A firmware that refuses can still be read.</summary>
+    public async ValueTask SelectThermalProfileAsync(string profileId, CancellationToken cancellationToken)
+    {
+        if (Session?.ThermalProfiles.FirstOrDefault(control => control.Contains(profileId)) is not { } control)
+            return;
+
+        var exception = await CatchAsync(
+            (control, profileId),
+            static (args, token) => new ValueTask(args.control.SelectAsync(args.profileId, token)),
+            cancellationToken).ConfigureAwait(false);
+        if (exception is not null)
+            logger.LogError(exception, "Hardware backend {Backend} could not select thermal profile {Profile}.", backend.Id, profileId);
+    }
+
+    public void Dispose()
+    {
+        Session?.Dispose();
+        Session = null;
+    }
+
+    /// <summary>Runs an operation on the hardware and gets what it threw, if anything.</summary>
+    /// <remarks>The operation takes its arguments from <paramref name="arguments"/>, so that a tick allocates no closure.</remarks>
+    private static async ValueTask<Exception?> CatchAsync<T>(T arguments, Func<T, CancellationToken, ValueTask> operation, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await operation(arguments, cancellationToken).ConfigureAwait(false);
+            return null;
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            return exception;
+        }
+    }
+
+    private async ValueTask OpenSessionAsync(CancellationToken cancellationToken)
+    {
+        probe = backend.Probe();
+        if (probe.Result is not ProbeResult.Supported)
+            return;
+
+        Session = await backend.OpenAsync(cancellationToken).ConfigureAwait(false);
+
+        foreach (var fan in Session.Fans)
+            fan.RefreshHandler = UnlessFailing(fan.RefreshHandler);
+
+        foreach (var sensor in Session.TemperatureSensors)
+            sensor.RefreshHandler = UnlessFailing(sensor.RefreshHandler);
+
+        foreach (var control in Session.ThermalProfiles)
+            control.RefreshHandler = UnlessFailing(control.RefreshHandler);
+
+        await ReleaseLeftoversAsync(Session, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Makes a device's refresh give no reading while the backend fails, rather than the last one it read.</summary>
+    private Func<CancellationToken, ValueTask<T>>? UnlessFailing<T>(Func<CancellationToken, ValueTask<T>>? refresh) => refresh is null
+        ? null
+        : token => failure is null ? refresh(token) : ValueTask.FromResult(default(T)!);
+
+    private async ValueTask ReadAsync(IHardwareSession session, ReadScope scope, CancellationToken cancellationToken)
+    {
+        await ReleaseLeftoversAsync(session, cancellationToken).ConfigureAwait(false);
+        await session.UpdateAsync(scope, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Releases the fans, once: a run that crashed may have left one at a fixed speed. A release that fails is tried
+    /// again before every read.
+    /// </summary>
+    private async ValueTask ReleaseLeftoversAsync(IHardwareSession session, CancellationToken cancellationToken)
+    {
+        if (leftoversReleased)
+            return;
+
+        var leftovers = session.FanControllers.Where(controller => !controller.IsAcquired);
+        await FanController.ReleaseAllAsync(leftovers, cancellationToken).ConfigureAwait(false);
+        leftoversReleased = true;
+    }
+
+    /// <summary>Remembers whether the hardware answers, and logs it when that changes.</summary>
+    private void SetFailure(Exception? exception)
+    {
+        var wasFailing = failure is not null;
+        failure = exception is null ? null : BackendProbe.Failed(exception.Message);
+
+        if (exception is not null && !wasFailing)
+            logger.LogError(exception, "Hardware backend {Backend} failed; the others go on without it.", backend.Id);
+        else if (exception is null && wasFailing)
+            logger.LogInformation("Hardware backend {Backend} works again.", backend.Id);
+    }
+}

@@ -311,9 +311,16 @@ public class ListCommand : Command
 
         foreach (var backend in backends)
         {
+            var color = backend.Probe.Result switch
+            {
+                ProbeResult.Supported => "green",
+                ProbeResult.Failed => "red",
+                _ => "grey",
+            };
+
             backendTable.AddRow(
                         backend.Id,
-                        $"[{(backend.Probe.Result == ProbeResult.Supported ? "green" : "grey")}]{backend.Probe.Result}[/]",
+                        $"[{color}]{backend.Probe.Result}[/]",
                         Markup.Escape(backend.Probe.Reason));
         }
 

@@ -16,6 +16,10 @@ namespace FanControl.Core.Hardware;
 /// is, unless the firmware only takes a driven fan back by selecting one and can't say which is active.
 /// </para>
 /// <para>
+/// A session may throw when its hardware fails: the runtime then goes on with the other backends, and tries again on
+/// the next read.
+/// </para>
+/// <para>
 /// A session is not thread-safe. Once it is open, its callers take turns through the app.
 /// </para>
 /// </remarks>

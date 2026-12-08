@@ -92,6 +92,8 @@ internal sealed class LhmSession : IHardwareSession
         ObjectDisposedException.ThrowIf(disposed, this);
         cancellationToken.ThrowIfCancellationRequested();
 
+        // First, not last: an update that threw left its hardware here.
+        dueHardware.Clear();
         foreach (var (deviceId, hardware) in owners)
         {
             if (scope.Includes(deviceId))
@@ -109,7 +111,6 @@ internal sealed class LhmSession : IHardwareSession
             FanControlMetrics.RecordHardwareUpdate(hardware.Identifier.ToString());
         }
 
-        dueHardware.Clear();
         return ValueTask.CompletedTask;
     }
 

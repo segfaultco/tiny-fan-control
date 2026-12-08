@@ -8,6 +8,8 @@ public sealed record BackendProbe(ProbeResult Result, string Reason)
     public static BackendProbe Unsupported(string reason) => new(ProbeResult.Unsupported, reason);
 
     public static BackendProbe Experimental(string reason) => new(ProbeResult.Experimental, reason);
+
+    public static BackendProbe Failed(string reason) => new(ProbeResult.Failed, reason);
 }
 
 public enum ProbeResult
@@ -23,4 +25,7 @@ public enum ProbeResult
     /// allows it.
     /// </summary>
     Experimental = 2,
+
+    /// <summary>The backend threw, so nothing can be read through it for now.</summary>
+    Failed = 3,
 }

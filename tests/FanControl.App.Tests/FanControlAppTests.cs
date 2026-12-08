@@ -229,9 +229,10 @@ public sealed class FanControlAppTests : IDisposable
     {
         Directory.CreateDirectory(stateDirectory);
         await File.WriteAllTextAsync(StatePath, "{ \"schemaVersion\": 2, \"curves\": [] }", Token);
-        using var app = CreateApp(new FakeBackend("unopenable", openFailure: new IOException("The driver is gone.")));
+        using var cancellation = new CancellationTokenSource();
+        using var app = CreateApp(new FakeBackend("slow") { Opening = cancellation.Cancel });
 
-        await Assert.ThrowsAsync<IOException>(() => app.InitAsync(Token));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => app.InitAsync(cancellation.Token));
         await app.StopAsync(Token);
 
         Assert.Equal("{ \"schemaVersion\": 2, \"curves\": [] }", await File.ReadAllTextAsync(StatePath, Token));
@@ -587,6 +588,71 @@ public sealed class FanControlAppTests : IDisposable
             Assert.Null(fan.Level);
             Assert.Null(fan.Table);
         });
+    }
+
+    [Fact]
+    public async Task ApplyCurvesAsync_HandsFansBackWhileTheirSensorsBackendFails()
+    {
+        var vendor = new FakeBackend("vendor");
+        using var app = new FanControlApp(new HardwareRuntime([vendor, machine]), new FanControlAppPersister(StatePath));
+        await app.InitAsync(Token);
+        await SaveCurveAsync(app, "vendor:sensor", "sim:case");
+        await SaveCurveAsync(app, "sim:cpu", "sim:gpu-fan");
+        await app.ApplyCurvesAsync(Token);
+        Assert.NotNull(caseFan.Percent);
+
+        vendor.UpdateFailure = new IOException("The firmware stopped answering.");
+        await Task.Delay(5, Token); // both curves are due again
+        await Assert.ThrowsAsync<FanCurvesFailedException>(() => app.ApplyCurvesAsync(Token));
+
+        Assert.Null(caseFan.Percent);
+        Assert.NotNull(gpuFan.Percent);
+
+        vendor.UpdateFailure = null;
+        await app.ApplyCurvesAsync(Token);
+
+        Assert.NotNull(caseFan.Percent);
+    }
+
+    [Fact]
+    public async Task InitAsync_SurvivesAFirmwareThatRefusesTheChosenThermalProfile()
+    {
+        var vendor = new FakeBackend("vendor");
+        using (var app = await StartAsync(vendor))
+        {
+            await app.SetThermalProfileAsync("vendor:profile/quiet", Token);
+            await app.StopAsync(Token);
+        }
+
+        vendor.ProfileFailure = new InvalidOperationException("Refused.");
+        using var restarted = await StartAsync(vendor);
+        await SaveCurveAsync(restarted, "vendor:sensor", "vendor:fan");
+        await restarted.ApplyCurvesAsync(Token);
+
+        Assert.NotNull(vendor.Session!.Duty);
+    }
+
+    [Fact]
+    public async Task StopAsync_KeepsTheCurvesOfABackendThatFailedToOpen()
+    {
+        var vendor = new FakeBackend("vendor");
+        using (var app = await StartAsync(vendor))
+        {
+            await SaveCurveAsync(app, "vendor:sensor", "vendor:fan");
+            await app.StopAsync(Token);
+        }
+
+        vendor.OpenFailure = new IOException("No driver.");
+        using (var app = await StartAsync(vendor))
+        {
+            Assert.Empty(app.FanCurves);
+            await app.StopAsync(Token);
+        }
+
+        vendor.OpenFailure = null;
+        using var recovered = await StartAsync(vendor);
+
+        Assert.Equal("vendor:fan", Assert.Single(Assert.Single(recovered.FanCurves).Fans).Id);
     }
 
     private FanControlApp CreateApp(IHardwareBackend backend, TimeProvider? time = null) =>
