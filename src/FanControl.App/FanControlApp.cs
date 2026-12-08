@@ -16,7 +16,7 @@ public sealed class FanControlApp(HardwareRuntime hardware, IFanControlPersister
     private TimeProvider Time { get; } = time ?? TimeProvider.System;
     private HardwareRuntime Hardware { get; } = hardware ?? throw new ArgumentNullException(nameof(hardware));
     private IFanControlPersister Persister { get; } = persister ?? throw new ArgumentNullException(nameof(persister));
-    private ControlPlanner Planner { get; } = new(TimeProvider.System);
+    private ControlPlanner Planner { get; } = new(time ?? TimeProvider.System);
 
     /// <summary>
     /// Every operation takes its turn here: a client's request can arrive in the middle of a tick, and the hardware
@@ -147,8 +147,7 @@ public sealed class FanControlApp(HardwareRuntime hardware, IFanControlPersister
         if (fan?.FanController is not { } controller)
             return;
 
-        identification = new Identification(fan.Id, controller, Time.GetTimestamp());
-        plans = PlanCurves();
+        SetIdentification(new Identification(fan.Id, controller, Time.GetTimestamp()));
         try
         {
             await controller.AcquireAsync(cancellationToken).ConfigureAwait(false);
@@ -226,7 +225,7 @@ public sealed class FanControlApp(HardwareRuntime hardware, IFanControlPersister
         using var turn = await TakeTurnAsync(cancellationToken).ConfigureAwait(false);
 
         suspended = true;
-        ForgetIdentification();
+        SetIdentification(null);
         foreach (var curve in fanCurves)
         {
             curve.Reset();
@@ -251,7 +250,7 @@ public sealed class FanControlApp(HardwareRuntime hardware, IFanControlPersister
 
         var wasReady = isReady;
         isReady = false;
-        ForgetIdentification();
+        SetIdentification(null);
         try
         {
             await Hardware.ReleaseAllAsync(cancellationToken).ConfigureAwait(false);
@@ -391,15 +390,7 @@ public sealed class FanControlApp(HardwareRuntime hardware, IFanControlPersister
     }
 
     /// <summary>Plans the curves, without the fan being identified: nothing else may drive it meanwhile.</summary>
-    private CurvePlan[] PlanCurves()
-    {
-        if (identification is not { } running)
-            return Planner.Plan(fanCurves, autoFanIds);
-
-        var leftOut = new HashSet<string>(autoFanIds, autoFanIds.Comparer);
-        leftOut.UnionWith(Fans.Where(fan => fan.FanController == running.Controller).Select(fan => fan.Id));
-        return Planner.Plan(fanCurves, leftOut);
-    }
+    private CurvePlan[] PlanCurves() => Planner.Plan(fanCurves, autoFanIds, identification?.Controller);
 
     /// <summary>
     /// Hands the fan being identified, if any, back to its firmware. The curve that lists it takes it over when it is
@@ -412,16 +403,15 @@ public sealed class FanControlApp(HardwareRuntime hardware, IFanControlPersister
 
         // Released before it is forgotten, so that a release that fails can be tried again.
         await running.Controller.ReleaseAsync(cancellationToken).ConfigureAwait(false);
-        ForgetIdentification();
+        SetIdentification(null);
     }
 
-    /// <summary>For when every fan is released anyway.</summary>
-    private void ForgetIdentification()
+    private void SetIdentification(Identification? value)
     {
-        if (identification is null)
+        if (identification == value)
             return;
 
-        identification = null;
+        identification = value;
         plans = PlanCurves();
     }
 

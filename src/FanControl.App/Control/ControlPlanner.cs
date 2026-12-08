@@ -32,7 +32,8 @@ internal sealed class ControlPlanner(TimeProvider time)
 {
     /// <param name="curves">The curves, in order.</param>
     /// <param name="autoFanIds">The fans the user left to their firmware, even if a curve lists them.</param>
-    public CurvePlan[] Plan(IEnumerable<FanCurve> curves, IReadOnlySet<string> autoFanIds) =>
+    /// <param name="except">A controller no curve may drive for now, if any.</param>
+    public CurvePlan[] Plan(IEnumerable<FanCurve> curves, IReadOnlySet<string> autoFanIds, FanController? except = null) =>
         curves
             .Select(curve => new CurvePlan(
                 curve,
@@ -40,6 +41,7 @@ internal sealed class ControlPlanner(TimeProvider time)
                     .Where(fan => !autoFanIds.Contains(fan.Id))
                     .Select(fan => fan.FanController)
                     .OfType<FanController>()
+                    .Where(controller => controller != except)
                     .Select(controller => StrategyFor(controller, curve))
                     .ToArray()))
             .ToArray();

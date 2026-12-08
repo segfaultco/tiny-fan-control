@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 using FanControl.WinUI3.Controls;
@@ -25,9 +24,8 @@ public sealed class FanGroup(bool isMonitorOnly, IEnumerable<FanPlacementViewMod
 
     public string Title => isMonitorOnly ? "Monitor only" : "Controllable";
 
-    public string Explanation => isMonitorOnly
-        ? "The firmware doesn't let these fans be controlled. Their readings are still shown, for information."
-        : "";
+    /// <summary>Why the fans can only be monitored.</summary>
+    public string Explanation => "The firmware doesn't let these fans be controlled. Their readings are still shown, for information.";
 
     /// <summary>Lists use this as the group's accessible name.</summary>
     public override string ToString() => Title;
@@ -73,7 +71,7 @@ public sealed partial class SetupViewModel : ObservableObject
     public IReadOnlyList<MachineChoice> Choices { get; }
 
     /// <summary>The fans that can be controlled, then those that can only be monitored.</summary>
-    public ObservableCollection<FanPlacementViewModel> Fans { get; } = [];
+    public List<FanPlacementViewModel> Fans { get; } = [];
 
     /// <summary><see cref="Fans"/>, as the list shows them.</summary>
     [ObservableProperty]
@@ -329,7 +327,10 @@ public sealed partial class FanPlacementViewModel : ObservableObject
         get => Math.Max(0, IndexOf(Position));
         set
         {
-            if (value >= 0 && value < _owner.PositionOptions.Count) Position = _owner.PositionOptions[value];
+            if (value < 0 || value >= _owner.PositionOptions.Count || value == PositionIndex) return;
+
+            _owner.SelectedFan = this;
+            Position = _owner.PositionOptions[value];
         }
     }
 

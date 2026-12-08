@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using FanControl.Ipc;
 using FanControl.WinUI3.Models;
+using FanControl.WinUI3.ViewModels;
 
 namespace FanControl.WinUI3.Services;
 
@@ -17,7 +18,7 @@ public sealed class DemoDaemonClient : IDaemonClient
 {
     private const float UnmanagedPercentage = 40f;
     private const double SpinUpSeconds = 1.5;
-    private const int IdentifyLimitMs = 60_000;
+    private const int IdentifyLimitMs = FanFinderViewModel.LimitSeconds * 1000;
     private const string FirmwareCurveSensorId = "demo:temp-gpu";
     private const string Board = "Nuvoton NCT6798D";
     private const string Cpu = "AMD Ryzen 7 7700X";

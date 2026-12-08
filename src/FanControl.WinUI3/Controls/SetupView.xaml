@@ -122,7 +122,6 @@
                         AutomationProperties.Name="Fans"
                         IsSynchronizedWithCurrentItem="False"
                         ItemsSource="{x:Bind FanGroups.View, Mode=OneWay}"
-                        GotFocus="OnPlacementFocused"
                         SelectionChanged="OnFanSelectionChanged"
                         SelectionMode="Single">
                         <ListView.ItemContainerTransitions>
@@ -139,7 +138,7 @@
                             </ItemsPanelTemplate>
                         </ListView.ItemsPanel>
                         <ListView.GroupStyle>
-                            <GroupStyle HidesIfEmpty="True">
+                            <GroupStyle>
                                 <GroupStyle.HeaderContainerStyle>
                                     <!-- The fans that can be controlled have no header, and it takes no room. -->
                                     <Style TargetType="ListViewHeaderItem">
@@ -189,6 +188,8 @@
                                     <!-- Press to spin the fan up, and find it. One that can only be read has just a gray icon. -->
                                     <Grid Width="36" Height="36" VerticalAlignment="Center">
                                         <ToggleButton
+                                            x:Name="SpinUpButton"
+                                            x:Load="{x:Bind IsControllable}"
                                             Width="36"
                                             Height="36"
                                             Padding="0"
@@ -196,8 +197,7 @@
                                             Click="OnSpinUpClicked"
                                             IsChecked="{x:Bind IsSpinning, Mode=OneWay}"
                                             IsEnabled="{x:Bind CanSpinUp, Mode=OneWay}"
-                                            ToolTipService.ToolTip="{x:Bind SpinUpTip, Mode=OneWay}"
-                                            Visibility="{x:Bind IsControllable}">
+                                            ToolTipService.ToolTip="{x:Bind SpinUpTip, Mode=OneWay}">
                                             <!-- Two icons: one wouldn't follow the button's color when it is checked. -->
                                             <Grid>
                                                 <controls:DeviceIcon
@@ -208,23 +208,25 @@
                                                     SpinRpm="{x:Bind Fan.Rpm, Mode=OneWay}"
                                                     Visibility="{x:Bind IsNotSpinning, Mode=OneWay}"/>
                                                 <controls:DeviceIcon
+                                                    x:Name="SpinningIcon"
+                                                    x:Load="{x:Bind IsSpinning, Mode=OneWay}"
                                                     Width="20"
                                                     Height="20"
                                                     Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
                                                     Kind="{x:Bind Fan.Icon, Mode=OneWay}"
-                                                    SpinRpm="{x:Bind Fan.Rpm, Mode=OneWay}"
-                                                    Visibility="{x:Bind IsSpinning, Mode=OneWay}"/>
+                                                    SpinRpm="{x:Bind Fan.Rpm, Mode=OneWay}"/>
                                             </Grid>
                                         </ToggleButton>
                                         <controls:DeviceIcon
+                                            x:Name="MonitorOnlyIcon"
+                                            x:Load="{x:Bind IsMonitorOnly}"
                                             Width="20"
                                             Height="20"
                                             HorizontalAlignment="Center"
                                             VerticalAlignment="Center"
                                             Foreground="{ThemeResource TextFillColorDisabledBrush}"
                                             Kind="{x:Bind Fan.Icon, Mode=OneWay}"
-                                            SpinRpm="{x:Bind Fan.Rpm, Mode=OneWay}"
-                                            Visibility="{x:Bind IsMonitorOnly}"/>
+                                            SpinRpm="{x:Bind Fan.Rpm, Mode=OneWay}"/>
                                     </Grid>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                         <TextBlock

@@ -26,10 +26,6 @@ public sealed partial class SetupView : UserControl
     /// <summary>A fan's place when its list of positions was opened.</summary>
     private FanPosition _openedOn;
 
-    /// <summary>The fan just placed from its list, and when: the closing list gives the focus back to that fan's row.</summary>
-    private FanPlacementViewModel? _placedFromList;
-    private long _placedFromListAt;
-
     public SetupView(MainViewModel owner, SetupViewModel viewModel)
     {
         _owner = owner;
@@ -44,7 +40,6 @@ public sealed partial class SetupView : UserControl
         Stage.SlotHovered += OnModelSlotHovered;
 
         viewModel.PropertyChanged += OnViewModelPropertyChanged;
-        viewModel.Fans.CollectionChanged += (_, _) => UpdateNoFans();
         viewModel.Finder.PropertyChanged += OnFinderPropertyChanged;
         Unloaded += (_, _) =>
         {
@@ -76,6 +71,9 @@ public sealed partial class SetupView : UserControl
             case nameof(SetupViewModel.Kind):
                 ShowStep();
                 break;
+            case nameof(SetupViewModel.Groups):
+                UpdateNoFans();
+                break;
             case nameof(SetupViewModel.SelectedFan):
                 if (!ReferenceEquals(FanList.SelectedItem, ViewModel.SelectedFan)) FanList.SelectedItem = ViewModel.SelectedFan;
                 if (ViewModel.SelectedFan is { } fan) FanList.ScrollIntoView(fan);
@@ -94,7 +92,6 @@ public sealed partial class SetupView : UserControl
                 FrameworkElementAutomationPeer.FromElement(FinderHelp)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
                 break;
             case nameof(FanFinderViewModel.IsAvailable):
-            case nameof(FanFinderViewModel.IsRunning):
                 ShowHelp();
                 break;
         }
@@ -172,32 +169,6 @@ public sealed partial class SetupView : UserControl
         if (FanList.SelectedItem is FanPlacementViewModel fan) ViewModel.SelectedFan = fan;
     }
 
-    /// <summary>
-    /// Focusing anything in a fan's row, its position list included, makes it the fan being placed. A combo box takes
-    /// the click itself and doesn't select its row, so the row is found from what got focus.
-    /// </summary>
-    private void OnPlacementFocused(object sender, RoutedEventArgs e)
-    {
-        if ((e.OriginalSource as FrameworkElement)?.DataContext is not FanPlacementViewModel fan) return;
-
-        // The click that follows selects the row.
-        if (e.OriginalSource is ToggleButton { FocusState: FocusState.Pointer }) return;
-
-        if (fan == _placedFromList && Environment.TickCount64 - _placedFromListAt < 500)
-        {
-            // Not someone coming back to the row, only its list closing.
-            DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, FocusSelectedFan);
-            return;
-        }
-
-        ViewModel.SelectedFan = fan;
-    }
-
-    private void FocusSelectedFan()
-    {
-        if (ViewModel.SelectedFan is { } fan) (FanList.ContainerFromItem(fan) as Control)?.Focus(FocusState.Programmatic);
-    }
-
     /// <summary>Touch and keyboard have no hover to open the tooltip with.</summary>
     private void OnGroupHeaderClicked(object sender, RoutedEventArgs e)
     {
@@ -212,9 +183,13 @@ public sealed partial class SetupView : UserControl
         button.IsChecked = fan.IsSpinning; // the click checked it, whether or not the fan could be sped up
     }
 
+    /// <summary>A combo box takes the click itself and doesn't select its row.</summary>
     private void OnPositionListOpened(object sender, object e)
     {
-        if ((sender as FrameworkElement)?.DataContext is FanPlacementViewModel fan) _openedOn = fan.Position;
+        if ((sender as FrameworkElement)?.DataContext is not FanPlacementViewModel fan) return;
+
+        _openedOn = fan.Position;
+        ViewModel.SelectedFan = fan;
     }
 
     /// <summary>Placing a fan from its list moves on to the next one to speed up, as placing it on the model does.</summary>
@@ -223,21 +198,16 @@ public sealed partial class SetupView : UserControl
         if ((sender as FrameworkElement)?.DataContext is not FanPlacementViewModel fan) return;
         if (!ViewModel.Finder.IsRunning || fan != ViewModel.SelectedFan || !fan.IsPlaced || fan.Position == _openedOn) return;
 
-        _placedFromList = fan;
-        _placedFromListAt = Environment.TickCount64;
         ViewModel.SelectNext();
-        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, FocusSelectedFan);
+
+        // After the list gave the focus back to the fan just placed.
+        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+            (FanList.ContainerFromItem(ViewModel.SelectedFan) as Control)?.Focus(FocusState.Programmatic));
     }
 
     private void OnModelSlotHovered(object? sender, FanPosition position) => ViewModel.HoverSlot(position);
 
-    private void OnModelSlotClicked(object? sender, FanPosition position)
-    {
-        ViewModel.PlaceSelected(position);
-
-        // Focus left on the fan just placed would select it again when the window is next activated, and stop this one.
-        if (ViewModel.Finder.IsRunning) FocusSelectedFan();
-    }
+    private void OnModelSlotClicked(object? sender, FanPosition position) => ViewModel.PlaceSelected(position);
 
     private void OnModelFanClicked(object? sender, string fanId)
     {

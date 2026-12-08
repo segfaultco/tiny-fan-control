@@ -33,15 +33,12 @@ public sealed partial class FanFinderViewModel : ObservableObject
     /// <summary>Fans sped up since <see cref="_usualRpm"/> was read. They may still be slowing down, so they don't count as speeding up along.</summary>
     private readonly HashSet<string> _tried = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>The selected fan; while running, the one to speed up.</summary>
-    private FanViewModel? _fan;
-
     /// <summary>The fan the service was last asked to speed up, or null.</summary>
     private string? _asked;
 
     private bool _asking;
     private long _askedAt;
-    private long? _stoppedAt;
+    private long _stoppedAt;
 
     /// <summary>How the last run ended, when there is something to say about it.</summary>
     private string? _note;
@@ -52,7 +49,6 @@ public sealed partial class FanFinderViewModel : ObservableObject
 
         _clock = DispatcherQueue.GetForCurrentThread().CreateTimer();
         _clock.Interval = TimeSpan.FromSeconds(1);
-        _clock.Tick += (_, _) => Update();
 
         Update();
     }
@@ -60,9 +56,6 @@ public sealed partial class FanFinderViewModel : ObservableObject
     /// <summary>False when the machine has no fan that can be sped up.</summary>
     [ObservableProperty]
     public partial bool IsAvailable { get; private set; }
-
-    [ObservableProperty]
-    public partial bool IsRunning { get; private set; }
 
     /// <summary>The fan being sped up, or null.</summary>
     [ObservableProperty]
@@ -76,38 +69,27 @@ public sealed partial class FanFinderViewModel : ObservableObject
     [ObservableProperty]
     public partial string TimeLeftText { get; private set; } = "";
 
+    public bool IsRunning => SpinningFan is not null;
+
     public bool IsConnected => _owner.IsConnected;
 
     /// <summary>True when placing the selected fan moves on to another one.</summary>
-    public bool LeadsOn
-    {
-        get;
-        set
-        {
-            if (field == value) return;
-            field = value;
-            Update();
-        }
-    }
+    public bool LeadsOn { get; set; }
 
-    private string? Wanted => IsRunning && _fan is { IsControllable: true } fan ? fan.Id : null;
-
-    /// <summary>Takes note of the selected fan, and stops if that isn't the one being sped up.</summary>
+    /// <summary>
+    /// Stops if the selected fan isn't the one being sped up. To speed up the fan about to be selected, call
+    /// <see cref="Start"/> first.
+    /// </summary>
     public void Select(FanViewModel? fan)
     {
-        if (ReferenceEquals(fan, _fan)) return;
+        if (fan == SpinningFan) return;
 
-        if (!string.Equals(fan?.Id, _fan?.Id, StringComparison.OrdinalIgnoreCase))
-        {
-            _note = null;
-            Stop();
-        }
-
-        _fan = fan;
+        Stop();
+        _note = null;
         Update();
     }
 
-    /// <summary>Selects <paramref name="fan"/> and speeds it up, in place of any other.</summary>
+    /// <summary>Speeds up <paramref name="fan"/>, in place of any other.</summary>
     public void Start(FanViewModel fan)
     {
         if (!IsConnected || !fan.IsControllable) return;
@@ -115,18 +97,18 @@ public sealed partial class FanFinderViewModel : ObservableObject
         if (!IsRunning)
         {
             _note = null;
-            if (_stoppedAt is { } stopped && Environment.TickCount64 - stopped >= SlowDownMs)
+            if (Environment.TickCount64 - _stoppedAt >= SlowDownMs)
             {
                 _usualRpm.Clear();
                 _tried.Clear();
             }
 
             foreach (var other in _owner.Fans) _usualRpm.TryAdd(other.Id, other.Rpm);
-            IsRunning = true;
+            _clock.Tick += OnTick;
             _clock.Start();
         }
 
-        _fan = fan;
+        SpinningFan = fan;
         Ask();
         Update();
     }
@@ -145,7 +127,7 @@ public sealed partial class FanFinderViewModel : ObservableObject
         }
         else if (IsRunning && !_asking && _asked is not null && state.IdentifiedFanId != _asked)
         {
-            Stop($"{_fan?.ShortName} is back to its usual speed. Press its icon to spin it up again.");
+            Stop($"{SpinningFan?.ShortName} is back to its usual speed. Press its icon to spin it up again.");
         }
 
         Update();
@@ -155,10 +137,11 @@ public sealed partial class FanFinderViewModel : ObservableObject
     {
         if (!IsRunning) return;
 
-        IsRunning = false;
+        SpinningFan = null;
         _stoppedAt = Environment.TickCount64;
         _note = note;
         _clock.Stop();
+        _clock.Tick -= OnTick; // the timer would keep this alive, and the whole setup with it
         Ask();
         Update();
     }
@@ -171,10 +154,10 @@ public sealed partial class FanFinderViewModel : ObservableObject
         _asking = true;
         try
         {
-            while (!string.Equals(Wanted, _asked, StringComparison.OrdinalIgnoreCase))
+            while (!string.Equals(SpinningFan?.Id, _asked, StringComparison.OrdinalIgnoreCase))
             {
-                var wanted = Wanted;
-                if (wanted is not null && _tried.Add(wanted) && _fan is { IsAuto: false, CurveId: not null } driven)
+                var wanted = SpinningFan?.Id;
+                if (wanted is not null && _tried.Add(wanted) && SpinningFan is { IsAuto: false, CurveId: not null } driven)
                 {
                     _usualRpm[wanted] = driven.Rpm; // its curve may have changed it since the start
                 }
@@ -188,10 +171,9 @@ public sealed partial class FanFinderViewModel : ObservableObject
         catch (Exception ex)
         {
             _asked = null;
-            _note = FanControlService.Describe(ex);
-            IsRunning = false;
-            _stoppedAt = Environment.TickCount64;
-            _clock.Stop();
+            var note = FanControlService.Describe(ex);
+            Stop(note);
+            _note = note; // also when it was the stop that failed
         }
         finally
         {
@@ -201,20 +183,21 @@ public sealed partial class FanFinderViewModel : ObservableObject
         Update();
     }
 
+    private void OnTick(DispatcherQueueTimer sender, object args) => Update();
+
     private void Update()
     {
         IsAvailable = _owner.Fans.Any(fan => fan.IsControllable);
         var elapsedMs = Environment.TickCount64 - _askedAt;
         var secondsLeft = Math.Clamp(LimitSeconds - (elapsedMs / 1000d), 0, LimitSeconds);
-        TimeLeftText = Wanted is null ? "" : $"{Math.Ceiling(secondsLeft):0} s left";
-        SpinningFan = Wanted is null ? null : _fan;
+        TimeLeftText = IsRunning ? $"{Math.Ceiling(secondsLeft):0} s left" : "";
         Status = Describe(elapsedMs);
     }
 
     /// <remarks>Without the fan's speed or the time left, which its row shows: a screen reader reads out every change.</remarks>
     private string Describe(long elapsedMs)
     {
-        if (!IsRunning || _fan is not { } fan) return _note ?? "";
+        if (SpinningFan is not { } fan) return _note ?? "";
 
         if (!fan.HasReading) return $"{fan.ShortName} is at full speed. It doesn't report its speed, so go by sight and sound.";
 

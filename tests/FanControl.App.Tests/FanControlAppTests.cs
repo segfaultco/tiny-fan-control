@@ -369,8 +369,7 @@ public sealed class FanControlAppTests : IDisposable
     public async Task IdentifyFanAsync_EndsByItselfEvenWithNoCurveToApply()
     {
         var time = new ManualTime();
-        using var app = new FanControlApp(new HardwareRuntime([machine]), new FanControlAppPersister(StatePath), time);
-        await app.InitAsync(Token);
+        using var app = await StartAsync(time: time);
         await app.IdentifyFanAsync("sim:case", Token);
 
         time.Advance(FanControlApp.IdentifyLimit - TimeSpan.FromSeconds(1));
@@ -590,11 +589,12 @@ public sealed class FanControlAppTests : IDisposable
         });
     }
 
-    private FanControlApp CreateApp(IHardwareBackend backend) => new(new HardwareRuntime([backend]), new FanControlAppPersister(StatePath));
+    private FanControlApp CreateApp(IHardwareBackend backend, TimeProvider? time = null) =>
+        new(new HardwareRuntime([backend]), new FanControlAppPersister(StatePath), time);
 
-    private async Task<FanControlApp> StartAsync(IHardwareBackend? backend = null)
+    private async Task<FanControlApp> StartAsync(IHardwareBackend? backend = null, TimeProvider? time = null)
     {
-        var app = CreateApp(backend ?? machine);
+        var app = CreateApp(backend ?? machine, time);
         await app.InitAsync(Token);
         return app;
     }
