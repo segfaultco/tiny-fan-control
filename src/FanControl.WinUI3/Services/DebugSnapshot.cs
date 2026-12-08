@@ -41,9 +41,9 @@ namespace FanControl.WinUI3.Services;
 /// <item><c>FANCONTROL_SNAPSHOT_NONE</c>: 1 to clear the selection, as on a first run.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_WIZARD</c>: 1, 2 or 3 to render the new-curve wizard at that step instead.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_SETUP</c>: 1 or 2 to open the machine setup at that step.</item>
-/// <item><c>FANCONTROL_SNAPSHOT_MACHINE</c>: Workstation, Laptop or Handheld, the machine the setup starts on.</item>
+/// <item><c>FANCONTROL_SNAPSHOT_MACHINE</c>: Tower, SmallFormFactor, Laptop or Handheld, the machine the setup starts on.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_FIRSTRUN</c>: 1, with SETUP, to start as if nothing were saved yet.</item>
-/// <item><c>FANCONTROL_SNAPSHOT_PLACED</c>: with SETUP, how many fans to place before the picture.</item>
+/// <item><c>FANCONTROL_SNAPSHOT_PLACED</c>: with SETUP, how many fans to place before the picture, or where to place them in turn, e.g. Top,Front 3.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_FIND</c>: with SETUP at 2, how many seconds to spin up the fan being placed before the picture.</item>
 /// </list>
 /// </summary>
@@ -121,13 +121,19 @@ internal static class DebugSnapshot
                 if (viewModel.Setup is { } setup)
                 {
                     setup.Step = setupStep - 1;
-                    if (int.TryParse(Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_PLACED"), out var placed))
+                    if (Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_PLACED") is { Length: > 0 } places)
                     {
                         // Place the first fans the way someone working down the list would.
-                        FanPosition[] order = kind == MachineKind.Workstation
-                            ? [FanPosition.CpuCooler, FanPosition.Front, FanPosition.Front, FanPosition.Rear, FanPosition.Top]
-                            : [FanPosition.Left, FanPosition.Right, FanPosition.Center];
-                        for (var i = 0; i < placed && i < order.Length && setup.SelectedFan is not null; i++) setup.PlaceSelected(order[i]);
+                        FanPosition[] order = kind switch
+                        {
+                            MachineKind.Tower => [FanPosition.CpuCooler, FanPosition.Front, FanPosition.Front, FanPosition.Rear, FanPosition.Top],
+                            MachineKind.SmallFormFactor => [FanPosition.CpuCooler, FanPosition.Front, FanPosition.Top, FanPosition.Top, FanPosition.Bottom],
+                            _ => [FanPosition.Left, FanPosition.Right, FanPosition.Center],
+                        };
+                        var picks = int.TryParse(places, out var placed)
+                            ? order.Take(placed).Select(position => new FanPlace(position, 0))
+                            : places.Split(',').Select(MachineProfileStore.ParsePlace);
+                        foreach (var place in picks.Take(setup.Fans.Count)) setup.PlaceSelected(place);
                     }
 
                     if (int.TryParse(Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_FIND"), out var seconds))

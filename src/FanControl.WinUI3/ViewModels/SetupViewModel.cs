@@ -41,8 +41,11 @@ public sealed partial class SetupViewModel : ObservableObject
 
     private readonly MainViewModel _owner;
 
-    /// <summary>Positions picked so far by fan id, kept across a change of machine kind where they still fit.</summary>
-    private readonly Dictionary<string, FanPosition> _picked;
+    /// <summary>Places picked so far by fan id, kept across a change of machine kind where they still fit.</summary>
+    private readonly Dictionary<string, FanPlace> _picked;
+
+    /// <summary>True while the list is filled, which picks nothing.</summary>
+    private bool _isRebuilding;
 
     /// <summary>What the last placement did besides placing, e.g. moving a fan off a place that was full.</summary>
     private string _notice = "";
@@ -61,7 +64,7 @@ public sealed partial class SetupViewModel : ObservableObject
         };
         IsFirstRun = existing is null;
         _picked = existing?.Fans.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.OrdinalIgnoreCase)
-            ?? new Dictionary<string, FanPosition>(StringComparer.OrdinalIgnoreCase);
+            ?? new Dictionary<string, FanPlace>(StringComparer.OrdinalIgnoreCase);
 
         Choices = Machines.All.Select(kind => new MachineChoice(kind)).ToArray();
         Kind = existing?.Kind ?? guess;
@@ -114,13 +117,13 @@ public sealed partial class SetupViewModel : ObservableObject
     public IReadOnlyList<FanPosition> PositionOptions { get; private set; } = [];
 
     /// <summary>Places the fan being placed, then moves on to the next fan that has no place yet.</summary>
-    public void PlaceSelected(FanPosition position)
+    public void PlaceSelected(FanPlace place)
     {
         if (SelectedFan is not { } fan) return;
 
         // The clicked slot goes away with the redraw, without telling the pointer it left.
         _hovered = FanPosition.None;
-        fan.Position = position;
+        fan.MoveTo(place);
         SelectNext();
     }
 
@@ -157,7 +160,7 @@ public sealed partial class SetupViewModel : ObservableObject
     public MachineProfile ToProfile() => new(
         Kind,
         Fans.Where(fan => fan.Position != FanPosition.None)
-            .ToDictionary(fan => fan.Fan.Id, fan => fan.Position, StringComparer.OrdinalIgnoreCase));
+            .ToDictionary(fan => fan.Fan.Id, fan => fan.Place, StringComparer.OrdinalIgnoreCase));
 
     /// <summary>Picks up fans that came or went and new readings. Called after every sync of the owner.</summary>
     public void RefreshLive()
@@ -183,13 +186,14 @@ public sealed partial class SetupViewModel : ObservableObject
 
     internal void OnPlacementChanged(FanPlacementViewModel fan)
     {
-        _picked[fan.Fan.Id] = fan.Position;
+        if (_isRebuilding) return;
+
         _notice = "";
 
         // A place holds as many fans as the model draws there. Taking a full one moves its last fan off, so every
         // placed fan stays on the model and the one moved off is next in line to be placed again.
         var sharing = Fans.Where(other => other != fan && other.Position == fan.Position).ToList();
-        var capacity = Machines.Capacity(fan.Position);
+        var capacity = Machines.Capacity(Kind, fan.Position);
         if (fan.Position != FanPosition.None && sharing.Count >= capacity)
         {
             var moved = sharing[^1];
@@ -198,6 +202,10 @@ public sealed partial class SetupViewModel : ObservableObject
             _notice = $"{moved.Fan.ShortName} moved off {Machines.Label(fan.Position)}, which has room for {room}.";
         }
 
+        var taken = Fans.Where(other => other != fan).Select(other => other.Place);
+        if (Machines.FreeSlot(Kind, fan.Place, taken) is { } place) fan.Slot = place.Slot;
+
+        _picked[fan.Fan.Id] = fan.Place;
         UpdateModel();
     }
 
@@ -237,15 +245,18 @@ public sealed partial class SetupViewModel : ObservableObject
         PositionLabels = PositionOptions.Select(Machines.Label).ToArray();
 
         var selectedId = SelectedFan?.Fan.Id;
-        Fans.Clear();
-        foreach (var fan in ReportedFans())
-        {
-            // A place picked for another kind of machine doesn't carry over; a graphics card's fans start on the card.
-            var position = _picked.TryGetValue(fan.Id, out var picked) && Machines.Fits(Kind, picked)
+        // A place picked for another kind of machine doesn't carry over, nor one that is full here; a graphics card's
+        // fans start on the card.
+        var places = Machines.Settle(Kind, ReportedFans().Select(fan => (
+            fan.Id,
+            _picked.TryGetValue(fan.Id, out var picked) && Machines.Fits(Kind, picked.Position)
                 ? picked
-                : Machines.Guess(Kind, fan.Icon);
-            Fans.Add(new FanPlacementViewModel(this, fan, position));
-        }
+                : new FanPlace(Machines.Guess(Kind, fan.Icon), 0))));
+
+        _isRebuilding = true;
+        Fans.Clear();
+        Fans.AddRange(ReportedFans().Select(fan => new FanPlacementViewModel(this, fan, places.GetValueOrDefault(fan.Id))));
+        _isRebuilding = false;
 
         Groups = Fans.GroupBy(fan => fan.IsMonitorOnly).Select(fans => new FanGroup(fans.Key, fans)).ToArray();
 
@@ -258,18 +269,10 @@ public sealed partial class SetupViewModel : ObservableObject
     private void UpdateModel()
     {
         var placing = Step == 1;
-        var slots = new Dictionary<FanPosition, int>();
-        ModelFans = Fans.Select(fan =>
-        {
-            var slot = fan.Position == FanPosition.None ? 0 : slots.GetValueOrDefault(fan.Position);
-            if (fan.Position != FanPosition.None) slots[fan.Position] = slot + 1;
-            return new ModelFan(fan.Fan.Id, fan.Position, slot, fan.Fan.Rpm, placing && fan == SelectedFan);
-        }).ToArray();
+        ModelFans = Fans.Select(fan => new ModelFan(fan.Fan.Id, fan.Position, fan.Slot, fan.Fan.Rpm, placing && fan == SelectedFan)).ToArray();
 
         // A new list redraws the model, so only replace it when the open places really change, not on every reading.
-        IReadOnlyList<FanPosition> open = placing && SelectedFan is { } selected
-            ? Machines.Positions(Kind).Where(position => position != selected.Position).ToArray()
-            : Array.Empty<FanPosition>();
+        IReadOnlyList<FanPosition> open = placing && SelectedFan is not null ? Machines.Positions(Kind) : [];
         if (!open.SequenceEqual(OpenPositions)) OpenPositions = open;
 
         Finder.LeadsOn = SelectedFan is { Position: FanPosition.None } && Unplaced().Any(fan => fan.Fan.IsControllable);
@@ -300,12 +303,13 @@ public sealed partial class FanPlacementViewModel : ObservableObject
 {
     private readonly SetupViewModel _owner;
 
-    public FanPlacementViewModel(SetupViewModel owner, FanViewModel fan, FanPosition position)
+    public FanPlacementViewModel(SetupViewModel owner, FanViewModel fan, FanPlace place)
     {
         _owner = owner;
         Fan = fan;
         IsControllable = fan.IsControllable;
-        Position = position;
+        Slot = place.Slot;
+        Position = place.Position;
     }
 
     public FanViewModel Fan { get; }
@@ -321,6 +325,11 @@ public sealed partial class FanPlacementViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(PositionIndex), nameof(PlacementLabel), nameof(IsPlaced))]
     public partial FanPosition Position { get; set; }
 
+    /// <summary>Which of the slots at <see cref="Position"/> the fan fills.</summary>
+    public int Slot { get; internal set; }
+
+    public FanPlace Place => new(Position, Slot);
+
     /// <summary>The place as an index into <see cref="PositionLabels"/>, for the row's combo box.</summary>
     public int PositionIndex
     {
@@ -330,7 +339,7 @@ public sealed partial class FanPlacementViewModel : ObservableObject
             if (value < 0 || value >= _owner.PositionOptions.Count || value == PositionIndex) return;
 
             _owner.SelectedFan = this;
-            Position = _owner.PositionOptions[value];
+            MoveTo(new FanPlace(_owner.PositionOptions[value], 0));
         }
     }
 
@@ -356,6 +365,14 @@ public sealed partial class FanPlacementViewModel : ObservableObject
     public string PlacementLabel => Machines.Label(Position);
 
     public bool IsPlaced => Position != FanPosition.None;
+
+    /// <summary>Puts the fan at <paramref name="place"/>, or in the first free slot there if that one is taken.</summary>
+    public void MoveTo(FanPlace place)
+    {
+        Slot = place.Slot;
+        if (Position == place.Position) _owner.OnPlacementChanged(this);
+        else Position = place.Position;
+    }
 
     /// <summary>Lists use this as the item's accessible name.</summary>
     public override string ToString() => $"{Fan.ShortName}, {PlacementLabel}";

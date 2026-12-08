@@ -19,7 +19,7 @@ THESIS: The user's own machine, drawn in the app icon's isometric graphite, is t
 
 OWN-WORLD: Mica shell, Fluent controls, system accent. The model uses the icon's material: graphite gradients on light theme, pale aluminium on dark theme, the icon's own blade shape, the accent only for the selected fan and open slots.
 
-STORY: Pick workstation, laptop or handheld and watch the model become it. Then match each reported fan to a place; it appears on the model, spinning at its live speed. Finish, and the sidebar keeps the little model.
+STORY: Pick tower, small form factor, laptop or handheld and watch the model become it. Then match each reported fan to a place; it appears on the model, spinning at its live speed. Finish, and the sidebar keeps the little model.
 
 FIRST VIEWPORT: Left column 380 px: two step bars, step caption, title, help, the choice list, footer with Skip, Back and Next. Right, the rest: a layer card holding the isometric model at about 70% of its height, a name plate under it.
 

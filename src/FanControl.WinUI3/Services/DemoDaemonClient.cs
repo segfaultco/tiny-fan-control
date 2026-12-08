@@ -62,15 +62,15 @@ public sealed class DemoDaemonClient : IDaemonClient
 
     /// <summary>The demo machine as if the setup had run: a tower with every fan placed.</summary>
     public static MachineProfile Machine { get; } = new(
-        MachineKind.Workstation,
-        new Dictionary<string, FanPosition>(StringComparer.OrdinalIgnoreCase)
+        MachineKind.Tower,
+        new Dictionary<string, FanPlace>(StringComparer.OrdinalIgnoreCase)
         {
-            ["demo:fan-1"] = FanPosition.CpuCooler,
-            ["demo:fan-2"] = FanPosition.Front,
-            ["demo:fan-3"] = FanPosition.Front,
-            ["demo:fan-4"] = FanPosition.Rear,
-            ["demo:fan-5"] = FanPosition.Top,
-            ["demo:fan-gpu"] = FanPosition.GraphicsCard,
+            ["demo:fan-1"] = new(FanPosition.CpuCooler, 0),
+            ["demo:fan-2"] = new(FanPosition.Front, 0),
+            ["demo:fan-3"] = new(FanPosition.Front, 1),
+            ["demo:fan-4"] = new(FanPosition.Rear, 0),
+            ["demo:fan-5"] = new(FanPosition.Top, 0),
+            ["demo:fan-gpu"] = new(FanPosition.GraphicsCard, 0),
         });
 
     private static readonly CurrentSnapshotMessage.BackendDto[] Backends =

@@ -55,7 +55,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     public bool IsSetupOpen => Setup is not null;
 
-    public MachineKind MachineKind => Profile?.Kind ?? MachineKind.Workstation;
+    public MachineKind MachineKind => Profile?.Kind ?? MachineKind.Tower;
 
     public string MachineName => Machines.Name(MachineKind);
 
@@ -104,12 +104,12 @@ public sealed partial class MainViewModel : ObservableObject
         try
         {
             return Windows.System.Power.PowerManager.BatteryStatus == Windows.System.Power.BatteryStatus.NotPresent
-                ? MachineKind.Workstation
+                ? MachineKind.Tower
                 : MachineKind.Laptop;
         }
         catch (Exception)
         {
-            return MachineKind.Workstation;
+            return MachineKind.Tower;
         }
     }
 
@@ -361,16 +361,11 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
-        var slots = new Dictionary<FanPosition, int>();
         var placed = new List<Controls.ModelFan>();
         foreach (var fan in Fans)
         {
-            var position = profile.PositionOf(fan.Id);
-            if (position == FanPosition.None) continue;
-
-            var slot = slots.GetValueOrDefault(position);
-            slots[position] = slot + 1;
-            placed.Add(new Controls.ModelFan(fan.Id, position, slot, fan.Rpm, false));
+            var place = profile.PlaceOf(fan.Id);
+            if (place.Position != FanPosition.None) placed.Add(new Controls.ModelFan(fan.Id, place.Position, place.Slot, fan.Rpm, false));
         }
 
         MachineFans = placed;

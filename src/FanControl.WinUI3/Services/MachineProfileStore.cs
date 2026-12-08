@@ -44,12 +44,7 @@ public sealed class MachineProfileStore
             if (JsonSerializer.Deserialize(stream, MachineJsonContext.Default.StoredMachine) is not { } stored) return null;
 
             var kind = Machines.ParseKind(stored.Kind);
-            var fans = (stored.Fans ?? [])
-                .Select(entry => (entry.Key, Position: Enum.TryParse<FanPosition>(entry.Value, true, out var position) ? position : FanPosition.None))
-                .Where(entry => entry.Position != FanPosition.None && Machines.Fits(kind, entry.Position))
-                .ToDictionary(entry => entry.Key, entry => entry.Position, StringComparer.OrdinalIgnoreCase);
-
-            return new MachineProfile(kind, fans);
+            return new MachineProfile(kind, Machines.Settle(kind, (stored.Fans ?? []).Select(entry => (entry.Key, ParsePlace(entry.Value)))));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -70,8 +65,8 @@ public sealed class MachineProfileStore
         {
             Kind = profile.Kind.ToString(),
             Fans = profile.Fans
-                .Where(entry => entry.Value != FanPosition.None)
-                .ToDictionary(entry => entry.Key, entry => entry.Value.ToString()),
+                .Where(entry => entry.Value.Position != FanPosition.None)
+                .ToDictionary(entry => entry.Key, entry => $"{entry.Value.Position} {entry.Value.Slot + 1}"),
         };
 
         Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
@@ -80,6 +75,14 @@ public sealed class MachineProfileStore
         var temporary = _path + ".tmp";
         File.WriteAllText(temporary, JsonSerializer.Serialize(stored, MachineJsonContext.Default.StoredMachine));
         File.Move(temporary, _path, overwrite: true);
+    }
+
+    /// <summary>"Front 2" or, as it was saved before the slot was, "Front".</summary>
+    internal static FanPlace ParsePlace(string? value)
+    {
+        var parts = (value ?? "").Split(' ');
+        if (!Enum.TryParse<FanPosition>(parts[0], true, out var position)) return default;
+        return new FanPlace(position, parts.Length > 1 && int.TryParse(parts[1], out var number) ? number - 1 : 0);
     }
 
     internal sealed class StoredMachine

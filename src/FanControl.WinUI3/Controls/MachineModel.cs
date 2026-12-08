@@ -24,9 +24,9 @@ namespace FanControl.WinUI3.Controls;
 public sealed record ModelFan(string Id, FanPosition Position, int Slot, double Rpm, bool IsSelected);
 
 /// <summary>
-/// The user's machine drawn in the app icon's isometric style: a workstation with a glass side panel, an open laptop
-/// or a handheld. Placed fans sit where the user put them and turn at their live speed. While a fan is being placed,
-/// each place with room for it shows an open slot that can be clicked.
+/// The user's machine drawn in the app icon's isometric style: a tower or a small case with a glass side panel, an
+/// open laptop or a handheld. Placed fans sit where the user put them and turn at their live speed. While a fan is
+/// being placed, each place with room for it shows an open slot that can be clicked.
 /// </summary>
 /// <remarks>
 /// Drawn in millimetres with a fixed isometric projection and scaled to fit by a Viewbox. Flat parts (a fan, the
@@ -38,7 +38,7 @@ public sealed partial class MachineModel : UserControl
 {
     public static readonly DependencyProperty KindProperty = DependencyProperty.Register(
         nameof(Kind), typeof(MachineKind), typeof(MachineModel),
-        new PropertyMetadata(MachineKind.Workstation, (d, _) => ((MachineModel)d).OnKindChanged()));
+        new PropertyMetadata(MachineKind.Tower, (d, _) => ((MachineModel)d).OnKindChanged()));
 
     public static readonly DependencyProperty FansProperty = DependencyProperty.Register(
         nameof(Fans), typeof(IReadOnlyList<ModelFan>), typeof(MachineModel),
@@ -70,11 +70,25 @@ public sealed partial class MachineModel : UserControl
         "M-4.63 -9.98L-5.22 -11.51L-5.7 -13.09L-6.07 -14.71L-6.33 -16.37L-6.49 -18.06L-6.53 -19.79L-6.44 -21.53L-6.23 -23.29L-5.88 -25.07L-5.4 -26.85L-4.77 -28.63L-4 -30.41L-3.07 -32.16L-2 -33.89L-0.77 -35.58L0.62 -37.22L2.16 -38.8L3.87 -40.32A40.5 40.5 0 0 1 27.77 -29.48L25.11 -29.66L22.53 -29.63L20.05 -29.4L17.68 -28.98L15.43 -28.38L13.32 -27.62L11.35 -26.72L9.52 -25.68L7.85 -24.53L6.33 -23.27L4.96 -21.92L3.76 -20.49L2.71 -19L1.83 -17.46L1.1 -15.88L0.52 -14.27L0.09 -12.64L-0.16 -11Z" +
         "M4.91 -9.84L5.74 -11.26L6.68 -12.62L7.72 -13.92L8.85 -15.16L10.08 -16.34L11.4 -17.44L12.82 -18.46L14.33 -19.39L15.93 -20.23L17.63 -20.96L19.41 -21.58L21.28 -22.08L23.23 -22.45L25.25 -22.69L27.34 -22.78L29.48 -22.72L31.69 -22.5L33.93 -22.11A40.5 40.5 0 0 1 40.36 3.33L38.84 1.13L37.21 -0.86L35.48 -2.66L33.68 -4.25L31.81 -5.63L29.9 -6.81L27.96 -7.79L26.01 -8.57L24.07 -9.16L22.13 -9.56L20.23 -9.79L18.36 -9.84L16.55 -9.73L14.79 -9.46L13.1 -9.04L11.48 -8.49L9.94 -7.81L8.5 -6.98Z";
 
-    // Workstation case, in mm: a mid tower on short feet.
-    private const double CaseWidth = 240;
-    private const double CaseDepth = 460;
-    private const double CaseHeight = 460;
+    /// <summary>
+    /// A desktop case, in mm: its size, the rim round its glass, how round its upright edges are, how far its mesh is
+    /// held in from them, and the size of its feet.
+    /// </summary>
+    private sealed record DesktopCase(double Width, double Depth, double Height, double Rim, double Round, double Margin, double Foot)
+    {
+        public double Top => Feet + Height;
+    }
+
+    // Deep and tall enough that its front and top, which hide what is close behind them, leave the fans inside in view.
+    private static readonly DesktopCase Tower = new(240, 560, 560, 16, 20, 24, 52);
+
+    // Narrow for the same reason: its one fan on the floor sits near the front.
+    private static readonly DesktopCase SmallCase = new(170, 360, 290, 11, 13, 17, 36);
+
     private const double Feet = 14;
+
+    /// <summary>How far a fan on the outside of a case stands out of its mesh; the rest of it is sunk in.</summary>
+    private const double OuterLift = 7;
 
     // Laptop base and lid.
     private const double LaptopWidth = 330;
@@ -110,7 +124,7 @@ public sealed partial class MachineModel : UserControl
     }
 
     /// <summary>Raised when an open slot is clicked, with the place it stands for.</summary>
-    public event EventHandler<FanPosition>? SlotClicked;
+    public event EventHandler<FanPlace>? SlotClicked;
 
     /// <summary>Raised when the pointer moves onto an open slot, with its place, and with None when it leaves.</summary>
     public event EventHandler<FanPosition>? SlotHovered;
@@ -130,7 +144,7 @@ public sealed partial class MachineModel : UserControl
         set => SetValue(FansProperty, value);
     }
 
-    /// <summary>Places that offer an open slot, for the fan being placed. Empty or null shows none.</summary>
+    /// <summary>Where to offer the slots no fan is in, for the fan being placed. Empty or null shows none.</summary>
     public IReadOnlyList<FanPosition>? OpenPositions
     {
         get => (IReadOnlyList<FanPosition>?)GetValue(OpenPositionsProperty);
@@ -181,8 +195,11 @@ public sealed partial class MachineModel : UserControl
             case MachineKind.Handheld:
                 DrawHandheld(shown);
                 break;
+            case MachineKind.SmallFormFactor:
+                DrawSmallCase(shown);
+                break;
             default:
-                DrawWorkstation(shown);
+                DrawTower(shown);
                 break;
         }
 
@@ -204,108 +221,55 @@ public sealed partial class MachineModel : UserControl
         _structure = string.Join("|", (Fans ?? []).Select(fan => $"{fan.Id}:{fan.Position}:{fan.Slot}:{fan.IsSelected}"));
 
         var placed = (Fans ?? []).Count(fan => fan.Position != FanPosition.None);
-        AutomationProperties.SetName(this, $"Model of a {Machines.Name(Kind).ToLowerInvariant()}, {Format.Count(placed, "fan")} placed");
+        AutomationProperties.SetName(this, $"{Machines.Name(Kind)} model, {Format.Count(placed, "fan")} placed");
     }
 
     // ---- Scenes ----------------------------------------------------------------------------------------------------
 
-    private void DrawWorkstation(HashSet<string> shown)
+    /// <summary>
+    /// A desktop case: the shell, its glass and meshes, and the fans on its own sides. <paramref name="back"/> draws what
+    /// lies behind the fans on the floor, <paramref name="parts"/> what lies in front of them, with the fans on it: what
+    /// is further back, to the right or lower down goes first.
+    /// </summary>
+    private void DrawCase(HashSet<string> shown, DesktopCase size, Action back, Action parts)
     {
-        const double w = CaseWidth, d = CaseDepth, h = CaseHeight, z0 = Feet, top = Feet + CaseHeight;
+        var (w, d, h, rim, round, margin, foot) = size;
+        var top = size.Top;
+        const double z0 = Feet;
         var p = _palette;
 
-        FloorShadow(0, 0, w, d, 44);
+        FloorShadow(0, 0, w, d, foot * 0.85);
 
         // Feet, the two at the back first.
         var floor = new Plane(new(0, 0, 0), new(1, 0, 0), new(0, 1, 0));
-        foreach (var y in new[] { 20.0, d - 72 })
+        foreach (var y in new[] { round, d - round - foot })
         {
-            foreach (var x in new[] { 168.0, 20.0 }) RaisedRect(floor, x, y, x + 52, y + 52, 12, z0, p.Foot, p.FootLight, p.ShroudDark);
+            foreach (var x in new[] { w - round - foot, round }) RaisedRect(floor, x, y, x + foot, y + foot, 12, z0, p.Foot, p.FootLight, p.ShroudDark);
         }
 
         // Inside, seen through the glass: floor, back wall and the motherboard tray, darker where they meet.
-        // Held in from the shell's rounded corners, which would not cover theirs.
-        const double held = 16;
-        Face(p.Floor, null, new(0, 0, z0), new(w - held, 0, z0), new(w - held, d - held, z0), new(0, d - held, z0));
-        Face(p.Wall, null, new(0, 0, z0), new(w - held, 0, z0), new(w - held, 0, top - held), new(0, 0, top - held));
-        Face(p.Tray, null, new(0, 0, z0), new(0, d - held, z0), new(0, d - held, top - held), new(0, 0, top - held));
+        // Held in from the shell's rounded corners, which would not cover theirs, but no further than its rim does.
+        Face(p.Floor, null, new(0, 0, z0), new(w - rim, 0, z0), new(w - rim, d - rim, z0), new(0, d - rim, z0));
+        Face(p.Wall, null, new(0, 0, z0), new(w - rim, 0, z0), new(w - rim, 0, top - rim), new(0, 0, top - rim));
+        Face(p.Tray, null, new(0, 0, z0), new(0, d - rim, z0), new(0, d - rim, top - rim), new(0, 0, top - rim));
         if (!IsCompact)
         {
-            Occlude(new Plane(new(0, 0, z0), new(1, 0, 0), new(0, 1, 0)), 0, w - held, 0, 80);
-            Occlude(new Plane(new(0, 0, z0), new(0, 1, 0), new(1, 0, 0)), 0, d - held, 0, 60);
-            Occlude(new Plane(new(0, 0, z0), new(1, 0, 0), new(0, 0, 1)), 0, w - held, 0, 70);
-            Occlude(new Plane(new(0, 0, top - held), new(1, 0, 0), new(0, 0, -1)), 0, w - held, 0, 90);
-            Occlude(new Plane(new(0, 0, z0), new(0, 1, 0), new(0, 0, 1)), 0, d - held, 0, 70);
-            Occlude(new Plane(new(0, 0, top - held), new(0, 1, 0), new(0, 0, -1)), 0, d - held, 0, 90);
-            Occlude(new Plane(new(0, 0, z0), new(0, 0, 1), new(0, 1, 0)), 0, h - held, 0, 40);
-
-            // The back panel: the board's I/O shield and the expansion slot covers.
-            var back = OnPlane(new Plane(new(0, 0.5, z0), new(1, 0, 0), new(0, 0, 1)), 1);
-            back.Children.Add(Shape(Rect(8, 318, 46, 420, 2), p.Board, p.BoardEdge, 0.8));
-            var ports = new StringBuilder();
-            for (var row = 0; row < 5; row++) ports.Append(Rect(15, 330 + (row * 17), 39, 340 + (row * 17), 1.5));
-            back.Children.Add(Shape(ports.ToString(), p.Throat, null, 0));
-            var slots = new StringBuilder();
-            for (var slot = 0; slot < 7; slot++) slots.Append(Rect(16, 110 + (slot * 21), 150, 122 + (slot * 21), 2));
-            back.Children.Add(Shape(slots.ToString(), p.Board, p.BoardEdge, 0.8));
-
-            // A drive on the tray, below the graphics card.
-            var drive = RaisedRect(new Plane(new(1, 0, z0), new(0, 1, 0), new(0, 0, 1)), 82, 12, 182, 58, 4, 8, p.Shroud, p.ShroudLight, p.ShroudDark, p.BoardEdge);
-            drive.Children.Add(Shape(Rect(92, 22, 146, 48, 2), p.BoardEdge, null, 0));
+            var k = h / Tower.Height;
+            Occlude(new Plane(new(0, 0, z0), new(1, 0, 0), new(0, 1, 0)), 0, w - rim, 0, 80 * k);
+            Occlude(new Plane(new(0, 0, z0), new(0, 1, 0), new(1, 0, 0)), 0, d - rim, 0, 60 * k);
+            Occlude(new Plane(new(0, 0, z0), new(1, 0, 0), new(0, 0, 1)), 0, w - rim, 0, 70 * k);
+            Occlude(new Plane(new(0, 0, top - rim), new(1, 0, 0), new(0, 0, -1)), 0, w - rim, 0, 90 * k);
+            Occlude(new Plane(new(0, 0, z0), new(0, 1, 0), new(0, 0, 1)), 0, d - rim, 0, 70 * k);
+            Occlude(new Plane(new(0, 0, top - rim), new(0, 1, 0), new(0, 0, -1)), 0, d - rim, 0, 90 * k);
+            Occlude(new Plane(new(0, 0, z0), new(0, 0, 1), new(0, 1, 0)), 0, h - rim, 0, 40 * k);
+            back();
         }
 
         FansAt(shown, FanPosition.Bottom);
-
-        if (!IsCompact)
-        {
-            // Motherboard: power stages round the socket, an M.2 shield, the chipset, memory and the power plug.
-            Face(p.Board, p.BoardEdge, new(1, 25, z0 + 110), new(1, 330, z0 + 110), new(1, 330, z0 + 420), new(1, 25, z0 + 420));
-            Box(new(1, 100, z0 + 250), new(18, 132, z0 + 366), p.Heatsink, p.HeatsinkSide, p.HeatsinkFront);
-            Box(new(1, 112, z0 + 196), new(5, 262, z0 + 224), p.Heatsink, p.HeatsinkSide, p.HeatsinkFront);
-            Box(new(1, 250, z0 + 114), new(9, 302, z0 + 146), p.Heatsink, p.HeatsinkSide, p.HeatsinkFront);
-            Box(new(1, 215, z0 + 240), new(34, 222, z0 + 380), p.Ram, p.RamSide, p.RamSide);
-            Box(new(1, 228, z0 + 240), new(34, 235, z0 + 380), p.Ram, p.RamSide, p.RamSide);
-            Box(new(1, 312, z0 + 296), new(14, 326, z0 + 372), p.Ram, p.RamSide, p.RamSide);
-        }
-
-        FansAt(shown, FanPosition.Rear);
-
-        // Tower cooler: a finned block with its fan on the front. It and the graphics card stay in a thumbnail, where
-        // they are what makes the box read as a computer.
-        if (!IsCompact) Occlude(new Plane(new(1.5, 150, z0 + 235), new(0, 1, 0), new(0, 0, -1)), 0, 50, 0, 36);
-        Box(new(15, 150, z0 + 235), new(135, 200, z0 + 365), p.Heatsink, p.HeatsinkSide, p.HeatsinkFront);
-        if (!IsCompact)
-        {
-            var fins = new StringBuilder();
-            for (var z = z0 + 244; z < z0 + 362; z += 7) fins.Append(Line(new(135, 152, z), new(135, 198, z)));
-            Stroke(fins.ToString(), p.Fin, 1.6);
-            fins.Clear();
-            for (var z = z0 + 244; z < z0 + 362; z += 7) fins.Append(Line(new(133, 200, z), new(17, 200, z)));
-            Stroke(fins.ToString(), p.BoardEdge, 1);
-        }
-
-        FansAt(shown, FanPosition.CpuCooler);
-
-        // Graphics card: a long shroud, rounded at its ends, with a groove down its side and its bracket at the back.
-        if (!IsCompact)
-        {
-            Occlude(new Plane(new(1.5, 25, z0 + 150), new(0, 1, 0), new(0, 0, -1)), 0, 310, 0, 40);
-            Box(new(8, 22, z0 + 118), new(132, 25, z0 + 196), p.BoardEdge, p.Shroud, p.Shroud);
-        }
-
-        var card = RaisedRect(new Plane(new(0, 0, z0 + 150), new(1, 0, 0), new(0, 1, 0)), 8, 25, 130, 335, 12, 36, p.Shroud, p.ShroudLight, p.ShroudDark, p.BoardEdge);
-        if (!IsCompact)
-        {
-            card.Children.Add(Shape(RoundedRectPath(16, 32, 122, 327, 8), new SolidColorBrush(p.Occlusion) { Opacity = 0.3 }, null, 0));
-            Stroke(Line(new(130, 44, z0 + 166), new(130, 318, z0 + 166)), p.Fin, 1.6);
-            Stroke(Line(new(130, 44, z0 + 164.5), new(130, 318, z0 + 164.5)), p.BoardEdge, 1);
-        }
-
-        FansAt(shown, FanPosition.GraphicsCard);
+        parts();
 
         // The glass, catching a soft reflection, then the shell round it: the two sides in one piece, rounded where
         // they meet, with the window cut out.
-        const double rim = 16, round = 20;
         var glass = Face(p.Glass, null, new(w, rim, z0 + rim), new(w, d - rim, z0 + rim), new(w, d - rim, top - rim), new(w, rim, top - rim));
         glass.Opacity = p.GlassOpacity;
         Face(Reflection(), null, new(w, rim, z0 + rim), new(w, d - rim, z0 + rim), new(w, d - rim, top - rim), new(w, rim, top - rim));
@@ -318,23 +282,157 @@ public sealed partial class MachineModel : UserControl
         FansAt(shown, FanPosition.Side);
 
         // Front: a mesh set into the shell.
+        const double holes = 11;
+        var corner = margin * 0.66;
         var front = new Plane(new(w, d, top), new(-1, 0, 0), new(0, 0, -1));
-        Inset(front, 24, 22, w - 24, h - 22, 16);
-        if (!IsCompact) Holes(front, 35, w - 35, 33, h - 33);
+        Inset(front, margin, margin, w - margin, h - margin, corner);
+        if (!IsCompact) Holes(front, margin + holes, w - margin - holes, margin + holes, h - margin - holes);
         FansAt(shown, FanPosition.Front);
 
-        // Top, with a vent and the power button.
+        // Top, with a vent and, in front of it, the power button.
         OnPlane(lid, 1).Children.Add(Shape(RoundedRectPath(0, 0, w, d, round), p.Top, p.Highlight, 1.2));
         var flat = new Plane(new(0, 0, top), new(0, 1, 0), new(1, 0, 0));
-        Inset(flat, 26, 26, d - 56, w - 26, 16);
+        var ventEnd = d - (margin * 2.3);
+        Inset(flat, margin, margin, ventEnd, w - margin, corner);
         if (!IsCompact)
         {
-            Holes(flat, 37, d - 67, 37, w - 37);
-            var button = Raised(new Plane(new(w / 2, d - 30, top), new(0, 1, 0), new(1, 0, 0)), CircleOutline(new P2(0, 0), 9, 32), 2.5, p.Button, p.PartLight, p.PartDark);
-            button.Children.Add(Shape(Circle(0, 0, 3.2), Brush(p.Accent), null, 0));
+            Holes(flat, margin + holes, ventEnd - holes, margin + holes, w - margin - holes);
+            var button = Raised(new Plane(new(w / 2, d - (margin * 1.25), top), new(0, 1, 0), new(1, 0, 0)), CircleOutline(new P2(0, 0), margin * 0.375, 32), 2.5, p.Button, p.PartLight, p.PartDark);
+            button.Children.Add(Shape(Circle(0, 0, margin * 0.135), Brush(p.Accent), null, 0));
         }
 
         FansAt(shown, FanPosition.Top);
+    }
+
+    private void DrawTower(HashSet<string> shown)
+    {
+        const double z0 = Feet;
+        var p = _palette;
+
+        void Back()
+        {
+            BackPanel(ioZ0: 300, ports: 5, slotZ0: 88, slots: 8);
+
+            // Two drives on the tray, below the board.
+            foreach (var y in new[] { 62.0, 184.0 })
+            {
+                var drive = RaisedRect(new Plane(new(1, 0, z0), new(0, 1, 0), new(0, 0, 1)), y, 30, y + 100, 76, 4, 8, p.Shroud, p.ShroudLight, p.ShroudDark, p.BoardEdge);
+                drive.Children.Add(Shape(Rect(y + 10, 40, y + 64, 66, 2), p.BoardEdge, null, 0));
+            }
+
+            Face(p.Board, p.BoardEdge, new(1, 12, z0 + 148), new(1, 256, z0 + 148), new(1, 256, z0 + 453), new(1, 12, z0 + 453));
+        }
+
+        void Parts()
+        {
+            FansAt(shown, FanPosition.Rear);
+            GraphicsCard(z0 + 152, height: 34, x1: 130, y1: 314);
+            FansAt(shown, FanPosition.GraphicsCard);
+
+            CpuCooler(new(15, 120, z0 + 275), new(135, 170, z0 + 405));
+            FansAt(shown, FanPosition.CpuCooler);
+            Memory(z0 + 296, z0 + 429, 202, 218);
+        }
+
+        DrawCase(shown, Tower, Back, Parts);
+    }
+
+    /// <summary>
+    /// A small case, of the kind that stands on a desk: a mini-ITX board at the back with the graphics card under it, and
+    /// room for a fan on the floor near the front.
+    /// </summary>
+    private void DrawSmallCase(HashSet<string> shown)
+    {
+        const double z0 = Feet;
+        var p = _palette;
+
+        void Back()
+        {
+            BackPanel(ioZ0: 106, ports: 4, slotZ0: 12, slots: 3);
+            Face(p.Board, p.BoardEdge, new(1, 10, z0 + 98), new(1, 180, z0 + 98), new(1, 180, z0 + 274), new(1, 10, z0 + 274));
+        }
+
+        void Parts()
+        {
+            GraphicsCard(z0 + 52, height: 26, x1: 118, y1: 240);
+            FansAt(shown, FanPosition.GraphicsCard);
+            CpuCooler(new(12, 70, z0 + 140), new(100, 104, z0 + 228));
+            FansAt(shown, FanPosition.CpuCooler);
+            Memory(z0 + 140, z0 + 260, 134, 146);
+        }
+
+        DrawCase(shown, SmallCase, Back, Parts);
+
+        // Left with air round it, so it looks smaller than the tower.
+        Reserve(600, 600);
+    }
+
+    /// <summary>The inside of a case's back: the board's I/O shield, and the covers of its expansion slots.</summary>
+    private void BackPanel(double ioZ0, int ports, double slotZ0, int slots)
+    {
+        var p = _palette;
+        var back = OnPlane(new Plane(new(0, 0.5, Feet), new(1, 0, 0), new(0, 0, 1)), 1);
+        back.Children.Add(Shape(Rect(8, ioZ0, 46, ioZ0 + 14 + (ports * 17), 2), p.Board, p.BoardEdge, 0.8));
+        var rows = new StringBuilder();
+        for (var row = 0; row < ports; row++) rows.Append(Rect(15, ioZ0 + 10 + (row * 17), 39, ioZ0 + 21 + (row * 17), 1.5));
+        back.Children.Add(Shape(rows.ToString(), p.Throat, null, 0));
+        var covers = new StringBuilder();
+        for (var slot = 0; slot < slots; slot++) covers.Append(Rect(8, slotZ0 + (slot * 21), 122, slotZ0 + 12 + (slot * 21), 2));
+        back.Children.Add(Shape(covers.ToString(), p.Board, p.BoardEdge, 0.8));
+    }
+
+    /// <summary>Two sticks of memory standing out of the board, from <paramref name="y0"/> and <paramref name="y1"/> on.</summary>
+    private void Memory(double z0, double z1, double y0, double y1)
+    {
+        if (IsCompact) return;
+
+        var p = _palette;
+        foreach (var y in new[] { y0, y1 }) Box(new(1, y, z0), new(34, y + 6, z1), p.Ram, p.RamSide, p.RamSide);
+    }
+
+    /// <summary>
+    /// A tower cooler: a finned block for its fan to go on the front of. It and the graphics card stay in a thumbnail,
+    /// where they are what makes the box read as a computer.
+    /// </summary>
+    private void CpuCooler(V3 min, V3 max)
+    {
+        var p = _palette;
+        if (!IsCompact) Occlude(new Plane(new(1.5, min.Y, min.Z), new(0, 1, 0), new(0, 0, -1)), 0, max.Y - min.Y, 0, 36);
+        Box(min, max, p.Heatsink, p.HeatsinkSide, p.HeatsinkFront);
+        if (IsCompact) return;
+
+        var (sides, fronts) = (new StringBuilder(), new StringBuilder());
+        for (var z = min.Z + 9; z < max.Z - 3; z += 7)
+        {
+            sides.Append(Line(new(max.X, min.Y + 2, z), new(max.X, max.Y - 2, z)));
+            fronts.Append(Line(new(max.X - 2, max.Y, z), new(min.X + 2, max.Y, z)));
+        }
+
+        Stroke(sides.ToString(), p.Fin, 1.6);
+        Stroke(fronts.ToString(), p.BoardEdge, 1);
+    }
+
+    /// <summary>
+    /// A graphics card, held to the back of the case by its bracket: a long shroud, rounded at its ends, with a groove
+    /// down its side.
+    /// </summary>
+    private void GraphicsCard(double z, double height, double x1, double y1)
+    {
+        const double y0 = 4;
+        var p = _palette;
+        if (!IsCompact)
+        {
+            Occlude(new Plane(new(1.5, y0, z), new(0, 1, 0), new(0, 0, -1)), 0, y1 - y0, 0, 40);
+            Box(new(6, 1, z - 5), new(x1 + 6, y0, z + height + 5), p.HeatsinkSide, p.HeatsinkFront, p.HeatsinkFront);
+        }
+
+        var card = RaisedRect(new Plane(new(0, 0, z), new(1, 0, 0), new(0, 1, 0)), 8, y0, x1, y1, 12, height, p.Shroud, p.ShroudLight, p.ShroudDark, p.BoardEdge);
+        if (IsCompact) return;
+
+        card.Children.Add(Shape(RoundedRectPath(16, y0 + 7, x1 - 8, y1 - 8, 8), new SolidColorBrush(p.Occlusion) { Opacity = 0.3 }, null, 0));
+        var groove = z + (height * 0.45);
+        Stroke(Line(new(x1, y0 + 19, groove), new(x1, y1 - 17, groove)), p.Fin, 1.6);
+        Stroke(Line(new(x1, y0 + 19, groove - 1.5), new(x1, y1 - 17, groove - 1.5)), p.BoardEdge, 1);
     }
 
     private void DrawLaptop(HashSet<string> shown)
@@ -468,42 +566,52 @@ public sealed partial class MachineModel : UserControl
 
     /// <summary>
     /// Where a place's fan goes: the surface it's mounted on (origin under the fan's center), its size and thickness in
-    /// mm, and whether it stands proud of that surface or sits behind it, as behind glass or a screen.
+    /// mm, and how much of that thickness stands proud of the surface: none of it behind glass or a screen.
     /// </summary>
-    private readonly record struct FanMount(Plane Surface, double Size, double Depth, bool Proud)
+    private readonly record struct FanMount(Plane Surface, double Size, double Depth, double Lift)
     {
-        /// <summary>The plane of the fan's own face, lifted off the surface by its thickness when it stands proud.</summary>
-        public Plane Face => Proud ? Surface with { Origin = Surface.Origin + (Normal(Surface) * Depth) } : Surface;
+        /// <summary>The plane of the fan's own face.</summary>
+        public Plane Face => Surface with { Origin = Surface.Origin + (Normal(Surface) * Lift) };
+
+        /// <summary>How much of the fan's sides shows: what stands proud, or all of them through the glass.</summary>
+        public double Body => Lift > 0 ? Lift : Depth;
     }
 
     private FanMount? Mount(FanPosition position, int slot)
     {
-        if (slot < 0 || slot >= Machines.Capacity(position)) return null;
+        if (slot < 0 || slot >= Machines.Capacity(Kind, position)) return null;
 
         var front = (U: new V3(-1, 0, 0), V: new V3(0, 0, -1));
         var flat = (U: new V3(0, 1, 0), V: new V3(1, 0, 0));
         var side = (U: new V3(0, 1, 0), V: new V3(0, 0, -1));
-        const double z0 = Feet, top = Feet + CaseHeight, caseFan = 20;
+        const double z0 = Feet, caseFan = 20;
+        var (tower, small) = (Tower, SmallCase);
 
-        (V3 Origin, (V3 U, V3 V) Axes, double Size, double Depth, bool Proud)? mount = (Kind, position) switch
+        // Slots count from the top down the front, and from the back forward everywhere else.
+        (V3 Origin, (V3 U, V3 V) Axes, double Size, double Depth, double Lift)? mount = (Kind, position) switch
         {
-            (MachineKind.Workstation, FanPosition.Front) => (new(CaseWidth / 2, CaseDepth, z0 + 355 - (slot * 135)), front, 118, caseFan, true),
-            (MachineKind.Workstation, FanPosition.Top) => (new(CaseWidth / 2, 95 + (slot * 130), top), flat, 118, caseFan, true),
-            (MachineKind.Workstation, FanPosition.Rear) => (new(130, 0, z0 + 330), front, 118, caseFan, true),
-            (MachineKind.Workstation, FanPosition.Bottom) => (new(CaseWidth / 2, 100 + (slot * 135), z0), flat, 118, caseFan, true),
-            (MachineKind.Workstation, FanPosition.Side) => (new(CaseWidth + 0.5, 150 + (slot * 150), z0 + 230), side, 118, caseFan, false),
-            (MachineKind.Workstation, FanPosition.CpuCooler) => (new(75, 200, z0 + 300), front, 118, caseFan, true),
-            (MachineKind.Workstation, FanPosition.GraphicsCard) => (new(69, 80 + (slot * 100), z0 + 186), flat, 92, 8, true),
-            (MachineKind.Laptop, FanPosition.Left) => (new(250, 48, LaptopBase), flat, 56, 5, true),
-            (MachineKind.Laptop, FanPosition.Center) => (new(165, 48, LaptopBase), flat, 56, 5, true),
-            (MachineKind.Laptop, FanPosition.Right) => (new(80, 48, LaptopBase), flat, 56, 5, true),
-            (MachineKind.Handheld, FanPosition.Left) => (new(36, 92, HandheldThickness - 2), flat, 40, 2, false),
-            (MachineKind.Handheld, FanPosition.Center) => (new(36, 145, HandheldThickness - 2), flat, 40, 2, false),
-            (MachineKind.Handheld, FanPosition.Right) => (new(36, 198, HandheldThickness - 2), flat, 40, 2, false),
+            (MachineKind.Tower, FanPosition.Front) => (new(tower.Width / 2, tower.Depth, z0 + 430 - (slot * 150)), front, 118, caseFan, OuterLift),
+            (MachineKind.Tower, FanPosition.Top) => (new(tower.Width / 2, 125 + (slot * 140), tower.Top), flat, 118, caseFan, OuterLift),
+            (MachineKind.Tower, FanPosition.Rear) => (new(130, 0, z0 + 370), front, 118, caseFan, caseFan),
+            (MachineKind.Tower, FanPosition.Bottom) => (new(130, 85 + (slot * 127), z0), flat, 118, caseFan, caseFan),
+            (MachineKind.Tower, FanPosition.Side) => (new(tower.Width + 0.5, 160 + (slot * 170), z0 + 190), side, 118, caseFan, 0),
+            (MachineKind.Tower, FanPosition.CpuCooler) => (new(75, 170, z0 + 340), front, 118, caseFan, caseFan),
+            (MachineKind.Tower, FanPosition.GraphicsCard) => (new(69, 60 + (slot * 98), z0 + 186), flat, 92, 8, 8),
+            (MachineKind.SmallFormFactor, FanPosition.Front) => (new(small.Width / 2, small.Depth, z0 + 158), front, 118, caseFan, OuterLift),
+            (MachineKind.SmallFormFactor, FanPosition.Top) => (new(small.Width / 2, 107 + (slot * 124), small.Top), flat, 118, caseFan, OuterLift),
+            (MachineKind.SmallFormFactor, FanPosition.Bottom) => (new(92, 238, z0), flat, 118, caseFan, caseFan),
+            (MachineKind.SmallFormFactor, FanPosition.CpuCooler) => (new(56, 104, z0 + 184), front, 84, 15, 15),
+            (MachineKind.SmallFormFactor, FanPosition.GraphicsCard) => (new(63, 43 + (slot * 72), z0 + 78), flat, 66, 6, 6),
+            (MachineKind.Laptop, FanPosition.Left) => (new(250, 48, LaptopBase), flat, 56, 5, 5),
+            (MachineKind.Laptop, FanPosition.Center) => (new(165, 48, LaptopBase), flat, 56, 5, 5),
+            (MachineKind.Laptop, FanPosition.Right) => (new(80, 48, LaptopBase), flat, 56, 5, 5),
+            (MachineKind.Handheld, FanPosition.Left) => (new(36, 92, HandheldThickness - 2), flat, 40, 2, 0),
+            (MachineKind.Handheld, FanPosition.Center) => (new(36, 145, HandheldThickness - 2), flat, 40, 2, 0),
+            (MachineKind.Handheld, FanPosition.Right) => (new(36, 198, HandheldThickness - 2), flat, 40, 2, 0),
             _ => null,
         };
 
-        return mount is { } m ? new FanMount(new Plane(m.Origin, m.Axes.U, m.Axes.V), m.Size, m.Depth, m.Proud) : null;
+        return mount is { } m ? new FanMount(new Plane(m.Origin, m.Axes.U, m.Axes.V), m.Size, m.Depth, m.Lift) : null;
     }
 
     /// <summary>
@@ -518,11 +626,11 @@ public sealed partial class MachineModel : UserControl
     /// </summary>
     private void FansUnder(HashSet<string> shown, Action? cover, params FanPosition[] positions)
     {
-        foreach (var fan in (Fans ?? []).Where(fan => positions.Contains(fan.Position)))
+        // What lies flat goes first, so no shadow or open slot is drawn over the fan next to it.
+        var fans = (Fans ?? []).Where(fan => positions.Contains(fan.Position)).OrderBy(fan => fan.Slot).ToList();
+        foreach (var fan in fans)
         {
-            if (Mount(fan.Position, fan.Slot) is not { } mount) continue;
-            DrawFan(mount, fan);
-            shown.Add(fan.Id);
+            if (Mount(fan.Position, fan.Slot) is { Lift: > 0 } mount) CastShadow(mount, fan.Id);
         }
 
         var pluses = new List<Action>();
@@ -530,9 +638,19 @@ public sealed partial class MachineModel : UserControl
         {
             foreach (var position in positions.Where(open.Contains))
             {
-                var taken = (Fans ?? []).Count(fan => fan.Position == position);
-                if (Mount(position, taken) is { } mount) pluses.Add(DrawSlot(mount.Surface with { Origin = mount.Surface.Origin + (Normal(mount.Surface) * 0.5) }, mount.Size, position));
+                for (var slot = 0; Mount(position, slot) is { } mount; slot++)
+                {
+                    if (fans.Any(fan => fan.Position == position && fan.Slot == slot)) continue;
+                    pluses.Add(DrawSlot(mount.Surface with { Origin = mount.Surface.Origin + (Normal(mount.Surface) * 0.5) }, mount.Size, new FanPlace(position, slot)));
+                }
             }
+        }
+
+        foreach (var fan in fans)
+        {
+            if (Mount(fan.Position, fan.Slot) is not { } mount) continue;
+            DrawFan(mount, fan);
+            shown.Add(fan.Id);
         }
 
         cover?.Invoke();
@@ -556,7 +674,6 @@ public sealed partial class MachineModel : UserControl
         var p = _palette;
         var plane = mount.Face;
         var scale = mount.Size / FanUnits;
-        if (mount.Proud) CastShadow(mount, fan.Id);
 
         var group = OnPlane(plane, scale);
         group.Tag = fan.Id;
@@ -567,11 +684,12 @@ public sealed partial class MachineModel : UserControl
 
         // The sides, with the waist between the frame's two flanges where it is thick enough to have one.
         var outline = RoundedOutline(-50, -50, 50, 50, 14, 8);
-        Sides(group, plane, scale, outline, through, p.FanSideLight, p.FanSideDark);
-        if (mount.Depth >= 12)
+        var body = Recede(plane, scale) * mount.Body;
+        Sides(group, plane, scale, outline, body, p.FanSideLight, p.FanSideDark);
+        if (mount.Body >= 12)
         {
-            Seam(group, outline, through * 0.28);
-            Seam(group, outline, through * 0.74);
+            Seam(group, outline, body * 0.28);
+            Seam(group, outline, body * 0.74);
         }
 
         // The throat: the wall running back, and the far opening seen through it.
@@ -651,11 +769,11 @@ public sealed partial class MachineModel : UserControl
     {
         var normal = Normal(mount.Surface);
         var along = (Light * -1) + (normal * Light.Dot(normal));
-        var fall = new P2(along.Dot(mount.Surface.U), along.Dot(mount.Surface.V)) * (mount.Depth * 0.5);
+        var fall = new P2(along.Dot(mount.Surface.U), along.Dot(mount.Surface.V)) * (mount.Lift * 0.5);
         var half = mount.Size / 2;
         var layer = OnPlane(mount.Surface, 1);
         layer.Tag = fanId;
-        SoftShadow(layer, fall.X - half, fall.Y - half, fall.X + half, fall.Y + half, mount.Size * 0.14, mount.Depth * 0.55, _palette.CastAlpha);
+        SoftShadow(layer, fall.X - half, fall.Y - half, fall.X + half, fall.Y + half, mount.Size * 0.14, mount.Lift * 0.55, _palette.CastAlpha);
     }
 
     /// <summary>The throat's inner wall, lit where it faces up: shaded across the way back, like the icon's.</summary>
@@ -681,9 +799,10 @@ public sealed partial class MachineModel : UserControl
     /// An open slot: a dashed outline lying on its face. Returns the drawing of its plus, upright over the center,
     /// for the caller to paint once anything that covers the slot is down.
     /// </summary>
-    private Action DrawSlot(Plane plane, double size, FanPosition position)
+    private Action DrawSlot(Plane plane, double size, FanPlace place)
     {
         var p = _palette;
+        var position = place.Position;
         var accent = p.AccentOn(darkSurface: !p.IsLight || IsInside(position));
         var group = OnPlane(plane, size / FanUnits);
         var fill = new SolidColorBrush(accent) { Opacity = 0.16 };
@@ -706,7 +825,7 @@ public sealed partial class MachineModel : UserControl
         group.Tapped += (_, e) =>
         {
             e.Handled = true;
-            SlotClicked?.Invoke(this, position);
+            SlotClicked?.Invoke(this, place);
         };
         ToolTipService.SetToolTip(group, $"Place here: {Machines.Label(position)}");
 
@@ -1092,6 +1211,13 @@ public sealed partial class MachineModel : UserControl
         _minY = Math.Min(_minY, point.Y);
         _maxX = Math.Max(_maxX, point.X);
         _maxY = Math.Max(_maxY, point.Y);
+    }
+
+    /// <summary>Widens the drawing's bounds to at least this, the drawing in the middle.</summary>
+    private void Reserve(double width, double height)
+    {
+        var (x, y) = (Math.Max(0, width - (_maxX - _minX)) / 2, Math.Max(0, height - (_maxY - _minY)) / 2);
+        (_minX, _maxX, _minY, _maxY) = (_minX - x, _maxX + x, _minY - y, _maxY + y);
     }
 
     private Path Face(Brush? fill, Brush? stroke, params V3[] corners)

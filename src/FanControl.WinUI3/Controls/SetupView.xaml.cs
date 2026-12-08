@@ -144,6 +144,7 @@ public sealed partial class SetupView : UserControl
         {
             MachineKind.Laptop => "Left and right as you face the screen.",
             MachineKind.Handheld => "Left and right as you hold it.",
+            MachineKind.SmallFormFactor => "Front, top and bottom as you face the case.",
             _ => "Front, top and rear as you face the case.",
         };
 
@@ -207,7 +208,7 @@ public sealed partial class SetupView : UserControl
 
     private void OnModelSlotHovered(object? sender, FanPosition position) => ViewModel.HoverSlot(position);
 
-    private void OnModelSlotClicked(object? sender, FanPosition position) => ViewModel.PlaceSelected(position);
+    private void OnModelSlotClicked(object? sender, FanPlace place) => ViewModel.PlaceSelected(place);
 
     private void OnModelFanClicked(object? sender, string fanId)
     {
