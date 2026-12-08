@@ -57,35 +57,20 @@ public sealed class AttachFanCurveCommand : Command
         SetAction(async (result, cancellationToken) =>
         {
             var fanIds = result.GetRequiredValue(FanIdOption);
-            var name = result.GetValue(NameOption);
-            if (string.IsNullOrWhiteSpace(name))
-            {
-                name = NameAfter(fanIds[0], await client.GetSnapshotAsync(cancellationToken).ConfigureAwait(false));
-            }
-
             var curve = new SaveFanCurveMessage(
                 Guid.NewGuid().ToString(),
-                name,
+                result.GetValue(NameOption) ?? string.Empty,
                 result.GetRequiredValue(SensorIdOption),
                 fanIds,
                 result.GetRequiredValue(PointsOption),
                 result.GetValue(HysteresisOption),
                 result.GetValue(ProbeIntervalOption));
 
-            await client.SaveCurveAsync(curve, cancellationToken).ConfigureAwait(false);
+            var snapshot = await client.SaveCurveAsync(curve, cancellationToken).ConfigureAwait(false);
 
             console.MarkupLineInterpolated(
-                $"[green]Created[/] curve [blue]{name}[/] ({curve.CurveId}) for fans [blue]{string.Join(", ", fanIds)}[/] using sensor [blue]{curve.SensorId}[/] with probe interval [blue]{curve.ProbeIntervalMs} ms[/].");
+                $"[green]Created[/] curve [blue]{snapshot.FindCurve(curve.CurveId)?.Name}[/] ({curve.CurveId}) for fans [blue]{string.Join(", ", fanIds)}[/] using sensor [blue]{curve.SensorId}[/] with probe interval [blue]{curve.ProbeIntervalMs} ms[/].");
         });
-    }
-
-    /// <summary>The name a curve gets after its fan, or after the fan's id when the fan has none or isn't there.</summary>
-    private static string NameAfter(string fanId, CurrentSnapshotMessage snapshot)
-    {
-        var fanName = snapshot.FindFan(fanId)?.Name;
-        var name = string.IsNullOrWhiteSpace(fanName) ? fanId : fanName.Trim();
-
-        return name.Length <= SaveFanCurveMessage.MaxNameLength ? name : name[..SaveFanCurveMessage.MaxNameLength];
     }
 
     private static CurvePointDto[]? ParsePoints(ArgumentResult result)

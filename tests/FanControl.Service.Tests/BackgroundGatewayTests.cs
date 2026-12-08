@@ -144,6 +144,14 @@ public sealed class BackgroundGatewayTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ReadsNothingForAClientThatOnlyChangesSomething()
+    {
+        await RequestAsync(new SetFanModeMessage("x", FanModeDto.Auto));
+
+        Assert.Equal(0, app.RefreshCallCount);
+    }
+
+    [Fact]
     public async Task AnswersAlthoughACurveFails()
     {
         app.CurvesFail = true;

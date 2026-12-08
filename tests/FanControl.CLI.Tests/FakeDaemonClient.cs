@@ -2,7 +2,7 @@ using FanControl.Ipc;
 
 namespace FanControl.CLI.Tests;
 
-/// <summary>A service that keeps what it was sent, and answers with <see cref="Snapshot"/> or fails with <see cref="Failure"/>.</summary>
+/// <summary>A service that keeps what it was sent, and answers with <see cref="Snapshot"/>, plus any curve it was sent, or fails with <see cref="Failure"/>.</summary>
 internal sealed class FakeDaemonClient : IDaemonClient
 {
     public CurrentSnapshotMessage Snapshot { get; set; } = new([], [], [], [], []);
@@ -16,7 +16,12 @@ internal sealed class FakeDaemonClient : IDaemonClient
 
     public Task<CurrentSnapshotMessage> GetSnapshotAsync(CancellationToken cancellationToken) => AnswerAsync(new RequestSnapshotMessage());
 
-    public Task<CurrentSnapshotMessage> SaveCurveAsync(SaveFanCurveMessage curve, CancellationToken cancellationToken) => AnswerAsync(curve);
+    public Task<CurrentSnapshotMessage> SaveCurveAsync(SaveFanCurveMessage curve, CancellationToken cancellationToken)
+    {
+        var name = curve.Name.Length > 0 ? curve.Name : "Named by the service";
+        Snapshot = Snapshot with { FanCurves = [.. Snapshot.FanCurves, new(curve.CurveId, name, curve.SensorId, curve.FanIds, curve.TemperatureHysteresisC, curve.ProbeIntervalMs, null, null, curve.Points)] };
+        return AnswerAsync(curve);
+    }
 
     public Task<CurrentSnapshotMessage> DeleteCurveAsync(string curveId, CancellationToken cancellationToken) => AnswerAsync(new DeleteFanCurveMessage(curveId));
 

@@ -1,5 +1,4 @@
 using FanControl.App.Hardware;
-using FanControl.App.Persistence;
 using FanControl.Core.Hardware;
 using FanControl.Hardware.Asus;
 using FanControl.Hardware.Dell;
@@ -31,13 +30,13 @@ public static class HardwareBackends
             services.AddSingleton<IHardwareBackend>(new LhmBackend(OptionsOf<LhmOptions>(configuration, LhmBackend.BackendId)));
             services.AddSingleton<IHardwareBackend>(new LegionGoBackend(
                 OptionsOf<ExperimentalOptions>(configuration, LegionGoBackend.BackendId),
-                DrivenMarkPath(LegionGoBackend.BackendId)));
+                DrivenMarkPath(configuration, LegionGoBackend.BackendId)));
             services.AddSingleton<IHardwareBackend>(new AllyBackend(
                 OptionsOf<ExperimentalOptions>(configuration, AllyBackend.BackendId),
-                DrivenMarkPath(AllyBackend.BackendId)));
+                DrivenMarkPath(configuration, AllyBackend.BackendId)));
             services.AddSingleton<IHardwareBackend>(new DellBackend(
                 OptionsOf<ExperimentalOptions>(configuration, DellBackend.BackendId),
-                DrivenMarkPath(DellBackend.BackendId)));
+                DrivenMarkPath(configuration, DellBackend.BackendId)));
         }
 
         services.AddSingleton<HardwareRuntime>();
@@ -53,5 +52,6 @@ public static class HardwareBackends
     private static T OptionsOf<T>(IConfiguration configuration, string backendId) where T : new() =>
         configuration.GetSection($"FanControl:Backends:{backendId}").Get<T>() ?? new T();
 
-    private static string DrivenMarkPath(string backendId) => AppDataFolder.PathOf($"{backendId}.driven");
+    private static string DrivenMarkPath(IConfiguration configuration, string backendId) =>
+        DataFolder.PathOf(configuration, $"{backendId}.driven");
 }

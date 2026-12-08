@@ -34,8 +34,6 @@ public sealed class ThermalProfileControl
 
     public string Id { get; }
 
-    public string Name { get; init; } = string.Empty;
-
     public IReadOnlyList<ThermalProfile> Profiles { get; }
 
     /// <summary>

@@ -97,10 +97,9 @@ public sealed class BackgroundGateway(
     {
         try
         {
-            await StartWatchingAsync(cancellationToken).ConfigureAwait(false);
             await (message switch
             {
-                RequestSnapshotMessage => Task.CompletedTask,
+                RequestSnapshotMessage => StartWatchingAsync(cancellationToken),
                 SaveFanCurveMessage save => App.SaveFanCurveAsync(DefinitionOf(save), cancellationToken),
                 DeleteFanCurveMessage delete => App.DeleteFanCurveAsync(ParseCurveId(delete.CurveId), cancellationToken),
                 SetFanModeMessage set => App.SetFanModeAsync(set.FanId, (FanMode)set.Mode, cancellationToken),

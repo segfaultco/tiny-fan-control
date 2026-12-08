@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Reflection;
 using FanControl.Ipc;
 using Spectre.Console;
 using Xunit;
@@ -12,6 +13,18 @@ public sealed class FanControlCliTests
     private readonly FakeDaemonClient service = new();
     private readonly StringWriter output = new();
     private readonly StringWriter error = new();
+
+    /// <summary>The service alone drives the hardware and saves what the user chose. Others ask it to, through its pipe.</summary>
+    [Fact]
+    public void TheCommandLineReachesNothingButTheServicesPipe()
+    {
+        Assert.Equal(["FanControl.Ipc"], OwnReferencesOf(typeof(FanControlCli).Assembly));
+        Assert.Empty(OwnReferencesOf(typeof(IDaemonClient).Assembly));
+
+        static IEnumerable<string?> OwnReferencesOf(Assembly assembly) => assembly.GetReferencedAssemblies()
+            .Select(reference => reference.Name)
+            .Where(name => name?.StartsWith("FanControl.", StringComparison.Ordinal) is true);
+    }
 
     [Fact]
     public async Task List_ShowsWhatDrivesEachKindOfFanAndItsOutput()
@@ -124,26 +137,13 @@ public sealed class FanControlCliTests
         Assert.Equal((0f, 2000), (curve.TemperatureHysteresisC, curve.ProbeIntervalMs));
     }
 
-    [Theory]
-    [InlineData("SIM:CASE", "The sim:case")]
-    [InlineData("sim:missing", "sim:missing")]
-    public async Task AttachCurve_NamesTheCurveAfterItsFirstFan(string fanId, string name)
-    {
-        service.Snapshot = SnapshotOf(Fan("sim:case", Duty));
-
-        await RunAsync("attach-curve", "--fan-id", fanId, "--sensor-id", "sim:cpu", "--points", "30:25");
-
-        Assert.Equal(name, service.Sent.OfType<SaveFanCurveMessage>().Single().Name);
-    }
-
     [Fact]
-    public async Task AttachCurve_CutsALongFanNameToWhatACurveNameMayBe()
+    public async Task AttachCurve_LeavesNamingTheCurveToTheService()
     {
-        service.Snapshot = SnapshotOf(Fan("sim:case", Duty) with { Name = new string('x', 100) });
-
         await RunAsync("attach-curve", "--fan-id", "sim:case", "--sensor-id", "sim:cpu", "--points", "30:25");
 
-        Assert.Equal(new string('x', 64), service.Sent.OfType<SaveFanCurveMessage>().Single().Name);
+        Assert.Empty(Assert.IsType<SaveFanCurveMessage>(Assert.Single(service.Sent)).Name);
+        Assert.Contains("Created curve Named by the service (", output.ToString());
     }
 
     [Theory]

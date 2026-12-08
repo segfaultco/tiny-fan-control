@@ -32,11 +32,6 @@ public abstract class FanController
     public string Id { get; }
 
     /// <summary>
-    /// Gets the human-readable controller name.
-    /// </summary>
-    public string Name { get; init; } = string.Empty;
-
-    /// <summary>
     /// Gets the hardware-specific delegate that takes the fan from its firmware, e.g. switches an embedded controller
     /// to manual mode, or <see langword="null"/> when the first write takes control by itself.
     /// </summary>

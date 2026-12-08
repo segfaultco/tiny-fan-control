@@ -16,7 +16,7 @@ public sealed class ListCommand : Command
     private Option<int> IntervalOption { get; } = new("--interval")
     {
         Description = "Refresh interval in milliseconds for watch mode",
-        DefaultValueFactory = _ => 1000,
+        DefaultValueFactory = _ => 2000, // as often as the service reads the hardware
         CustomParser = ParseInterval
     };
 

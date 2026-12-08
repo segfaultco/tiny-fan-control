@@ -43,7 +43,7 @@ internal sealed class LegionGoSession : IHardwareSession
         this.firmware = firmware;
         this.drivenMark = drivenMark;
 
-        FanControllers = model.HasFanTable ? [CreateController(model)] : [];
+        FanControllers = model.HasFanTable ? [CreateController()] : [];
         Fans =
         [
             new FanDevice(FanId)
@@ -72,7 +72,6 @@ internal sealed class LegionGoSession : IHardwareSession
         [
             new ThermalProfileControl(ProfilesId, modes.Select(entry => entry.Profile))
             {
-                Name = model.Name,
                 RefreshHandler = _ => ValueTask.FromResult(ProfileIdOf(mode)),
                 SelectHandler = (profileId, _) => SelectProfile(profileId),
             },
@@ -117,9 +116,8 @@ internal sealed class LegionGoSession : IHardwareSession
     /// The firmware takes a table in any mode, so acquiring the fan doesn't switch to Custom: that would also raise the
     /// power limit, from 8 W in Quiet to 30 W.
     /// </remarks>
-    private FirmwareCurveController CreateController(LegionGoModel model) => new(FanId, LegionGoFanTable.Shape)
+    private FirmwareCurveController CreateController() => new(FanId, LegionGoFanTable.Shape)
     {
-        Name = $"{model.Name} - Fan",
         UploadHandler = (table, _) => Upload(table),
         ReadBackHandler = _ => ReadBack(),
         ReleaseHandler = _ => Release(),

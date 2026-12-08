@@ -267,7 +267,7 @@ public sealed class FanCurve : IEquatable<FanCurve>
     public override int GetHashCode() => Id.GetHashCode();
 
     /// <summary>The name a curve gets after its fan: the fan's name, or its id when it has none, cut to <see cref="MaxNameLength"/>.</summary>
-    private static string DefaultNameFor(FanDevice fan)
+    public static string DefaultNameFor(FanDevice fan)
     {
         var name = string.IsNullOrWhiteSpace(fan.Name) ? fan.Id : fan.Name.Trim();
         return name.Length <= MaxNameLength ? name : name[..MaxNameLength];

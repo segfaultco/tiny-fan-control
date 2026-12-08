@@ -11,7 +11,7 @@
     <Property Id="ARPPRODUCTICON" Value="FanControl.ico" />
     <Property Id="ARPNOMODIFY" Value="1" />
 
-    <!-- Data, where the service saves the curves, isn't listed: upgrades and uninstalls leave it alone. -->
+    <!-- Data, where the service keeps its files, isn't listed: upgrades and uninstalls leave it alone. -->
     <StandardDirectory Id="ProgramFiles6432Folder">
       <Directory Id="INSTALLFOLDER" Name="FanControl">
         <Directory Id="ServiceFolder" Name="Service" />
@@ -35,7 +35,7 @@
           Start="auto"
           ErrorControl="normal"
           Vital="yes"
-          Arguments="--FanControl:StatePath=&quot;[INSTALLFOLDER]Data\fan-control-state.json&quot;">
+          Arguments="--FanControl:DataFolder=&quot;[INSTALLFOLDER]Data&quot;">
           <util:ServiceConfig
             FirstFailureActionType="restart"
             SecondFailureActionType="restart"

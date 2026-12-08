@@ -2,6 +2,7 @@ namespace FanControl.Ipc;
 
 /// <summary>Creates or replaces the fan curve with <see cref="CurveId"/>. Answered with a snapshot.</summary>
 /// <param name="CurveId">The curve's id (a GUID), chosen by the sender when it creates the curve.</param>
+/// <param name="Name">The curve's name; blank to name it after its first fan.</param>
 /// <param name="FanIds">The fans the curve drives; they leave any other curve.</param>
 public sealed record SaveFanCurveMessage(
     string CurveId,

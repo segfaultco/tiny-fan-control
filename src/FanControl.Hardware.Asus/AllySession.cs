@@ -61,7 +61,6 @@ internal sealed class AllySession : IHardwareSession
             HardwareKind = HardwareKind.Motherboard,
             FanController = new FirmwareCurveController($"{AllyBackend.BackendId}:{fan.LocalId}", AllyFanCurve.Shape)
             {
-                Name = $"{model} - {fan.Name}",
                 UploadHandler = (table, _) => Upload(fan.CurveDevice, table),
                 ReleaseHandler = ReleaseAsync,
             },
@@ -82,7 +81,6 @@ internal sealed class AllySession : IHardwareSession
         [
             new ThermalProfileControl($"{AllyBackend.BackendId}:profiles", Modes.Select(entry => entry.Profile))
             {
-                Name = model,
                 SelectHandler = SelectProfileAsync,
             },
         ];

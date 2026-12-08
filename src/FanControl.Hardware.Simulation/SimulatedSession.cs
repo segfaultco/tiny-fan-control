@@ -111,7 +111,6 @@ internal sealed class SimulatedSession : IHardwareSession
 
     private DutyController CreateDutyController(SimulatedFan fan) => new(DeviceIdOf(fan.LocalId))
     {
-        Name = fan.LocalId,
         AcquireHandler = Acquire(fan),
         ReleaseHandler = Release(fan),
         SetDutyHandler = WriteHandler<float>(fan, percent => fan.Percent = percent),
@@ -119,7 +118,6 @@ internal sealed class SimulatedSession : IHardwareSession
 
     private LevelController CreateLevelController(SimulatedFan fan) => new(DeviceIdOf(fan.LocalId), Levels)
     {
-        Name = fan.LocalId,
         AcquireHandler = Acquire(fan),
         ReleaseHandler = Release(fan),
         SetLevelHandler = WriteHandler<int>(fan, level => fan.Level = level),
@@ -127,7 +125,6 @@ internal sealed class SimulatedSession : IHardwareSession
 
     private FirmwareCurveController CreateFirmwareCurveController(SimulatedFan fan) => new(DeviceIdOf(fan.LocalId), Shape)
     {
-        Name = fan.LocalId,
         AcquireHandler = Acquire(fan),
         ReleaseHandler = Release(fan),
         UploadHandler = WriteHandler<FirmwareCurveTable>(fan, table => fan.Table = table),
@@ -136,7 +133,6 @@ internal sealed class SimulatedSession : IHardwareSession
 
     private BoostController CreateBoostController(SimulatedFan fan) => new(DeviceIdOf(fan.LocalId), maxBoostPercent: 50f)
     {
-        Name = fan.LocalId,
         AcquireHandler = Acquire(fan),
         ReleaseHandler = Release(fan),
         SetBoostHandler = WriteHandler<float>(fan, percent => fan.Percent = percent),
@@ -191,7 +187,6 @@ internal sealed class SimulatedSession : IHardwareSession
     private ThermalProfileControl CreateProfileControl() =>
         new(ProfilesId, backend.ThermalProfiles.Select(name => new ThermalProfile(ProfileIdOf(name), name)))
         {
-            Name = "Simulation",
             RefreshHandler = _ => ReadActiveProfile(),
             SelectHandler = (profileId, _) => SelectProfile(profileId),
         };

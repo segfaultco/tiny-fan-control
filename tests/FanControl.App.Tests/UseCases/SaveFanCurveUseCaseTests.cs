@@ -31,6 +31,23 @@ public sealed class SaveFanCurveUseCaseTests
         Assert.Same(output.FanCurve, Assert.Single(output.FanCurves));
     }
 
+    [Theory]
+    [InlineData(" Case fan ", "Case fan")]
+    [InlineData("", "fan-1")]
+    [InlineData("A fan with a name that is a good deal longer than what a curve's may be", "A fan with a name that is a good deal longer than what a curve's")]
+    public void Execute_NamesACurveWithoutANameAfterItsFirstFan(string fanName, string curveName)
+    {
+        var fan1 = new FanDevice("fan-1") { Name = fanName, FanController = ControllableFan("fan-1").FanController };
+
+        var output = SaveFanCurveUseCase.Execute(new SaveFanCurveInput(
+            new FanCurveDefinition(null, " ", "sensor-1", ["fan-1", "fan-2"], [(20f, 30)]),
+            [fan1, ControllableFan("fan-2")],
+            [new TemperatureSensor("sensor-1")],
+            []));
+
+        Assert.Equal(curveName, output.FanCurve.Name);
+    }
+
     [Fact]
     public void Execute_ReplacesCurveWithSameIdInPlace()
     {
@@ -109,11 +126,11 @@ public sealed class SaveFanCurveUseCaseTests
     }
 
     [Fact]
-    public void Execute_ThrowsWhenNameIsBlank()
+    public void Execute_ThrowsWhenThereIsNothingToNameTheCurveAfter()
     {
         Assert.Throws<ArgumentException>(() => SaveFanCurveUseCase.Execute(new SaveFanCurveInput(
-            new FanCurveDefinition(null, "  ", "sensor-1", ["fan-1"], [(20f, 30)]),
-            [ControllableFan("fan-1")],
+            new FanCurveDefinition(null, "  ", "sensor-1", [], [(20f, 30)]),
+            [],
             [new TemperatureSensor("sensor-1")],
             [])));
     }

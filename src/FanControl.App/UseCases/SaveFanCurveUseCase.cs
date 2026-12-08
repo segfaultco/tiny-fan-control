@@ -54,8 +54,12 @@ public static class SaveFanCurveUseCase
             fans.Add(fan);
         }
 
+        var name = string.IsNullOrWhiteSpace(definition.Name) && fans.Count > 0
+            ? FanCurve.DefaultNameFor(fans[0])
+            : definition.Name;
+
         var fanCurve = new FanCurve(
-                definition.Name,
+                name,
                 sensor,
                 fans,
                 definition.Points,

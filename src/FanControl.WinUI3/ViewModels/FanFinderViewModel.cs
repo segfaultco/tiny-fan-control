@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 using FanControl.WinUI3.Models;
-using FanControl.WinUI3.Services;
 using Microsoft.UI.Dispatching;
 
 namespace FanControl.WinUI3.ViewModels;

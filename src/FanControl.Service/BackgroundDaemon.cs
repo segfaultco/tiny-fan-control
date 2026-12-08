@@ -47,10 +47,10 @@ public sealed class BackgroundDaemon(
     {
         Logger.LogInformation("Fan control service starting with interval {Interval}.", TickInterval);
 
+        using var watchdog = new Watchdog(WatchdogPeriod, () => FailFast("The fan control service hangs.", null));
+
         try
         {
-            using var watchdog = new Watchdog(WatchdogPeriod, () => FailFast("The fan control service hangs.", null));
-
             await App.InitAsync(stoppingToken).ConfigureAwait(false);
             watchdog.Feed();
             await TickAsync(readEverything: true, stoppingToken).ConfigureAwait(false);

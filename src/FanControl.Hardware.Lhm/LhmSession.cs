@@ -173,7 +173,6 @@ internal sealed class LhmSession : IHardwareSession
     /// </remarks>
     private DutyController CreateController(ISensor sensor) => new(DeviceIdOf(sensor.Identifier))
     {
-        Name = NameOf(sensor),
         SetDutyHandler = (speed, _) =>
         {
             ObjectDisposedException.ThrowIf(disposed, this);
