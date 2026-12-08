@@ -103,6 +103,7 @@ public sealed class BackgroundGateway(
             DeleteFanCurveMessage delete => App.DeleteFanCurveAsync(ParseCurveId(delete.CurveId), cancellationToken),
             SetFanModeMessage set => App.SetFanModeAsync(set.FanId, (FanMode)set.Mode, cancellationToken),
             SetThermalProfileMessage set => App.SetThermalProfileAsync(set.ProfileId, cancellationToken),
+            IdentifyFanMessage identify => App.IdentifyFanAsync(identify.FanId, cancellationToken),
             _ => throw new InvalidDataException($"Unsupported IPC message type: {message.Identifier}."),
         }).ConfigureAwait(false);
 

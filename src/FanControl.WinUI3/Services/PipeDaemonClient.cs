@@ -34,6 +34,9 @@ public sealed class PipeDaemonClient : IDaemonClient
     public Task<CurrentSnapshotMessage> SetThermalProfileAsync(string profileId, CancellationToken cancellationToken) =>
         SendAsync(new SetThermalProfileMessage(profileId), cancellationToken);
 
+    public Task<CurrentSnapshotMessage> IdentifyFanAsync(string? fanId, CancellationToken cancellationToken) =>
+        SendAsync(new IdentifyFanMessage(fanId), cancellationToken);
+
     private async Task<CurrentSnapshotMessage> SendAsync(IMessage message, CancellationToken cancellationToken)
     {
         await using var pipe = await ServicePipe.ConnectAsync(cancellationToken).ConfigureAwait(false);

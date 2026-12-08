@@ -11,7 +11,7 @@ Scope: the first-run setup that opens in the main window when no machine profile
 
 Audience and job: a PC enthusiast telling the app what they own and where each reported fan physically sits, so later screens can say "Front, top" instead of "Fan #3".
 
-Constraints: native WinUI 3 controls only; inherits the app's Fluent/Mica shell and system accent; stored in the app's local settings; no hardware command to identify a fan, so live RPM does that job.
+Constraints: native WinUI 3 controls only; inherits the app's Fluent/Mica shell and system accent; stored in the app's local settings; a fan is identified by spinning it up on request (60 seconds at most, never slower than normal), with live RPM where the hardware can't single one out.
 
 ## Direction contract
 

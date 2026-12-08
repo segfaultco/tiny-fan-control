@@ -63,7 +63,8 @@ public sealed class ProtocolTests
             [
                 new CurrentSnapshotMessage.ThermalProfileDto("ec:profile/quiet", "Quiet", false),
                 new CurrentSnapshotMessage.ThermalProfileDto("ec:profile/performance", "Performance", true),
-            ]);
+            ],
+            "ec:cpu");
 
         var typed = Assert.IsType<CurrentSnapshotMessage>(await RoundTripAsync(message));
 
@@ -101,6 +102,7 @@ public sealed class ProtocolTests
         }
 
         Assert.Equal(message.Profiles, typed.Profiles);
+        Assert.Equal("ec:cpu", typed.IdentifiedFanId);
     }
 
     [Fact]
@@ -125,6 +127,16 @@ public sealed class ProtocolTests
         var typed = Assert.IsType<SetThermalProfileMessage>(await RoundTripAsync(new SetThermalProfileMessage("ec:profile/quiet")));
 
         Assert.Equal(new SetThermalProfileMessage("ec:profile/quiet"), typed);
+    }
+
+    [Theory]
+    [InlineData("ec:cpu")]
+    [InlineData(null)]
+    public async Task ReadAsync_ShouldDispatch_IdentifyFanMessage(string? fanId)
+    {
+        var typed = Assert.IsType<IdentifyFanMessage>(await RoundTripAsync(new IdentifyFanMessage(fanId)));
+
+        Assert.Equal(fanId, typed.FanId);
     }
 
     [Fact]

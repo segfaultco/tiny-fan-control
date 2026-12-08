@@ -5,9 +5,12 @@ using System.Linq;
 using FanControl.WinUI3.Models;
 using FanControl.WinUI3.Services;
 using FanControl.WinUI3.ViewModels;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 
 namespace FanControl.WinUI3.Controls;
 
@@ -19,6 +22,13 @@ public sealed partial class SetupView : UserControl
 {
     private readonly MainViewModel _owner;
     private int _shownStep = -1;
+
+    /// <summary>A fan's place when its list of positions was opened.</summary>
+    private FanPosition _openedOn;
+
+    /// <summary>The fan just placed from its list, and when: the closing list gives the focus back to that fan's row.</summary>
+    private FanPlacementViewModel? _placedFromList;
+    private long _placedFromListAt;
 
     public SetupView(MainViewModel owner, SetupViewModel viewModel)
     {
@@ -35,7 +45,12 @@ public sealed partial class SetupView : UserControl
 
         viewModel.PropertyChanged += OnViewModelPropertyChanged;
         viewModel.Fans.CollectionChanged += (_, _) => UpdateNoFans();
-        Unloaded += (_, _) => viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        viewModel.Finder.PropertyChanged += OnFinderPropertyChanged;
+        Unloaded += (_, _) =>
+        {
+            viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            viewModel.Finder.PropertyChanged -= OnFinderPropertyChanged;
+        };
 
         ShowStep();
         Loaded += (_, _) => KindList.Focus(FocusState.Programmatic);
@@ -68,6 +83,23 @@ public sealed partial class SetupView : UserControl
         }
     }
 
+    private void OnFinderPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(FanFinderViewModel.Status) when ViewModel.Step == 1:
+                ShowHelp();
+
+                // This is how a screen reader hears that a fan sped up.
+                FrameworkElementAutomationPeer.FromElement(FinderHelp)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+                break;
+            case nameof(FanFinderViewModel.IsAvailable):
+            case nameof(FanFinderViewModel.IsRunning):
+                ShowHelp();
+                break;
+        }
+    }
+
     private void ShowStep()
     {
         var step = ViewModel.Step;
@@ -75,9 +107,8 @@ public sealed partial class SetupView : UserControl
         _shownStep = step;
 
         StepCount.Text = $"{step + 1} of {SetupViewModel.StepCount}";
-        (StepTitle.Text, StepHelp.Text) = step == 0
-            ? ("Which machine is this?", "It decides where fans can go in the next step. You can change it later from the sidebar.")
-            : ("Where does each fan sit?", FansHelp(ViewModel.Kind));
+        StepTitle.Text = step == 0 ? "Which machine is this?" : "Where does each fan sit?";
+        ShowHelp();
 
         Motion.FillBar(StepFill1, true, animate: false);
         Motion.FillBar(StepFill2, step >= 1, animate: step != previous);
@@ -96,12 +127,33 @@ public sealed partial class SetupView : UserControl
         UpdateNoFans();
     }
 
-    private static string FansHelp(MachineKind kind) => kind switch
+    private void ShowHelp()
     {
-        MachineKind.Laptop => "Left and right as you face the screen. Each icon spins at its fan's live speed, so the one you can hear is easy to match.",
-        MachineKind.Handheld => "Left and right as you hold it. Each icon spins at its fan's live speed, so the one you can hear is easy to match.",
-        _ => "Front, top and rear as you face the case. Each icon spins at its fan's live speed, so the one you can see or hear is easy to match.",
-    };
+        var step = ViewModel.Step;
+        StepHelp.Text = step == 0
+            ? "It decides where fans can go in the next step. You can change it later from the sidebar."
+            : FansHelp();
+
+        var finder = ViewModel.Finder;
+        FinderHelp.Visibility = step == 1 && finder.IsAvailable ? Visibility.Visible : Visibility.Collapsed;
+        FinderHelp.Text = finder.Status.Length > 0
+            ? finder.Status
+            : "To find a fan, press its icon: it runs at full speed for up to a minute. Place it, and the next one spins up.";
+    }
+
+    private string FansHelp()
+    {
+        var facing = ViewModel.Kind switch
+        {
+            MachineKind.Laptop => "Left and right as you face the screen.",
+            MachineKind.Handheld => "Left and right as you hold it.",
+            _ => "Front, top and rear as you face the case.",
+        };
+
+        return ViewModel.Finder.IsAvailable
+            ? facing
+            : $"{facing} Each icon spins at its fan's live speed, so the one you can see or hear is easy to match.";
+    }
 
     private void UpdateNoFans()
     {
@@ -126,12 +178,66 @@ public sealed partial class SetupView : UserControl
     /// </summary>
     private void OnPlacementFocused(object sender, RoutedEventArgs e)
     {
-        if ((e.OriginalSource as FrameworkElement)?.DataContext is FanPlacementViewModel fan) ViewModel.SelectedFan = fan;
+        if ((e.OriginalSource as FrameworkElement)?.DataContext is not FanPlacementViewModel fan) return;
+
+        // The click that follows selects the row.
+        if (e.OriginalSource is ToggleButton { FocusState: FocusState.Pointer }) return;
+
+        if (fan == _placedFromList && Environment.TickCount64 - _placedFromListAt < 500)
+        {
+            // Not someone coming back to the row, only its list closing.
+            DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, FocusSelectedFan);
+            return;
+        }
+
+        ViewModel.SelectedFan = fan;
+    }
+
+    private void FocusSelectedFan()
+    {
+        if (ViewModel.SelectedFan is { } fan) (FanList.ContainerFromItem(fan) as Control)?.Focus(FocusState.Programmatic);
+    }
+
+    /// <summary>Touch and keyboard have no hover to open the tooltip with.</summary>
+    private void OnGroupHeaderClicked(object sender, RoutedEventArgs e)
+    {
+        if (ToolTipService.GetToolTip((DependencyObject)sender) is ToolTip tip) tip.IsOpen = true;
+    }
+
+    private void OnSpinUpClicked(object sender, RoutedEventArgs e)
+    {
+        if (sender is not ToggleButton { DataContext: FanPlacementViewModel fan } button) return;
+
+        ViewModel.ToggleSpinUp(fan);
+        button.IsChecked = fan.IsSpinning; // the click checked it, whether or not the fan could be sped up
+    }
+
+    private void OnPositionListOpened(object sender, object e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is FanPlacementViewModel fan) _openedOn = fan.Position;
+    }
+
+    /// <summary>Placing a fan from its list moves on to the next one to speed up, as placing it on the model does.</summary>
+    private void OnPositionListClosed(object sender, object e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not FanPlacementViewModel fan) return;
+        if (!ViewModel.Finder.IsRunning || fan != ViewModel.SelectedFan || !fan.IsPlaced || fan.Position == _openedOn) return;
+
+        _placedFromList = fan;
+        _placedFromListAt = Environment.TickCount64;
+        ViewModel.SelectNext();
+        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, FocusSelectedFan);
     }
 
     private void OnModelSlotHovered(object? sender, FanPosition position) => ViewModel.HoverSlot(position);
 
-    private void OnModelSlotClicked(object? sender, FanPosition position) => ViewModel.PlaceSelected(position);
+    private void OnModelSlotClicked(object? sender, FanPosition position)
+    {
+        ViewModel.PlaceSelected(position);
+
+        // Focus left on the fan just placed would select it again when the window is next activated, and stop this one.
+        if (ViewModel.Finder.IsRunning) FocusSelectedFan();
+    }
 
     private void OnModelFanClicked(object? sender, string fanId)
     {

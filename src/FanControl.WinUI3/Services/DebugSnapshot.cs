@@ -40,6 +40,7 @@ namespace FanControl.WinUI3.Services;
 /// <item><c>FANCONTROL_SNAPSHOT_MACHINE</c>: Workstation, Laptop or Handheld, the machine the setup starts on.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_FIRSTRUN</c>: 1, with SETUP, to start as if nothing were saved yet.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_PLACED</c>: with SETUP, how many fans to place before the picture.</item>
+/// <item><c>FANCONTROL_SNAPSHOT_FIND</c>: with SETUP at 2, how many seconds to spin up the fan being placed before the picture.</item>
 /// </list>
 /// </summary>
 internal static class DebugSnapshot
@@ -123,6 +124,12 @@ internal static class DebugSnapshot
                             ? [FanPosition.CpuCooler, FanPosition.Front, FanPosition.Front, FanPosition.Rear, FanPosition.Top]
                             : [FanPosition.Left, FanPosition.Right, FanPosition.Center];
                         for (var i = 0; i < placed && i < order.Length && setup.SelectedFan is not null; i++) setup.PlaceSelected(order[i]);
+                    }
+
+                    if (int.TryParse(Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_FIND"), out var seconds))
+                    {
+                        if (setup.SelectedFan is { } fan) setup.ToggleSpinUp(fan);
+                        await Task.Delay(TimeSpan.FromSeconds(seconds));
                     }
                 }
             }

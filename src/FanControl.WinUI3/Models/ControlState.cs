@@ -67,6 +67,7 @@ public sealed record SensorInfo(string Id, string Name, string HardwareName, Har
 /// <param name="Backends">Every hardware backend the service knows, and whether this machine has its hardware.</param>
 /// <param name="Profiles">The firmware's thermal profiles, with the one it runs marked active.</param>
 /// <param name="Error">Why the service is unreachable, when <paramref name="Connection"/> is Disconnected.</param>
+/// <param name="IdentifiedFanId">The fan running at full speed to be identified, or null.</param>
 public sealed record ControlState(
     IReadOnlyList<CurveInfo> Curves,
     IReadOnlyList<FanInfo> Fans,
@@ -74,7 +75,8 @@ public sealed record ControlState(
     IReadOnlyList<CurrentSnapshotMessage.BackendDto> Backends,
     IReadOnlyList<CurrentSnapshotMessage.ThermalProfileDto> Profiles,
     ConnectionStatus Connection,
-    string? Error)
+    string? Error,
+    string? IdentifiedFanId = null)
 {
     public static ControlState Initial { get; } = new([], [], [], [], [], ConnectionStatus.Connecting, null);
 }

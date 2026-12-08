@@ -56,6 +56,20 @@ public interface IFanControlApp : IDisposable
                 string profileId,
                 CancellationToken cancellationToken = default);
 
+        /// <summary>Gets the fan being identified, or <see langword="null"/>.</summary>
+        string? IdentifiedFanId { get; }
+
+        /// <summary>
+        /// Runs one fan at full speed, so that someone can tell which fan it is, then hands it back to its firmware or its
+        /// curve. It ends by itself after a minute, when another fan is identified, and when the machine sleeps.
+        /// </summary>
+        /// <param name="fanId">The fan, or <see langword="null"/> to end it now.</param>
+        /// <param name="cancellationToken">A token used to cancel the operation.</param>
+        /// <exception cref="InvalidOperationException">Thrown when the fan is unknown or nothing can drive it.</exception>
+        Task IdentifyFanAsync(
+                string? fanId,
+                CancellationToken cancellationToken = default);
+
         Task InitAsync(CancellationToken cancellationToken = default);
         /// <summary>Refreshes every fan and sensor reading and applies the curves.</summary>
         /// <exception cref="FanCurvesFailedException">Thrown when a curve failed; its fans were released and the others ran.</exception>

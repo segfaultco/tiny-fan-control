@@ -29,7 +29,7 @@ Curve-first: a curve reads one sensor and drives a set of fans, and fans that no
 - Curves: create, edit points, presets, hysteresis, probe interval; apply to the service.
 - Fans can be controllable or monitor-only. Graphics-card fans report as GPU hardware.
 - The first-boot machine setup (device kind and fan positions) is stored by the WinUI app in its local settings, not in the service; the CLI does not know the layout (decided 2026-12-06).
-- No command exists to drive a single fan for identification; fans are told apart by their live RPM.
+- The service can run one fan at full speed so the user can find it; it hands the fan back when told to, or after 60 seconds. Some firmware (Dell) speeds up all of its fans at once, and monitor-only fans can't be sped up, so live RPM still matters.
 - Unpackaged, self-contained WinUI 3 app (Windows App SDK 2.7, .NET 11), Debug snapshot harness via `FANCONTROL_SNAPSHOT` + `--demo`.
 
 ## Brand Commitments

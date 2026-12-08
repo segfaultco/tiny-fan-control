@@ -16,6 +16,8 @@ namespace FanControl.WinUI3.Services;
 public sealed class DemoDaemonClient : IDaemonClient
 {
     private const float UnmanagedPercentage = 40f;
+    private const double SpinUpSeconds = 1.5;
+    private const int IdentifyLimitMs = 60_000;
     private const string FirmwareCurveSensorId = "demo:temp-gpu";
     private const string Board = "Nuvoton NCT6798D";
     private const string Cpu = "AMD Ryzen 7 7700X";
@@ -97,6 +99,13 @@ public sealed class DemoDaemonClient : IDaemonClient
 
     private string _activeProfileId = "demo:profile/balanced";
 
+    private string? _identifiedFanId;
+    private long _identifiedAt;
+
+    /// <summary>Each fan's speed in the last snapshot: a fan takes a while to reach a new one.</summary>
+    private readonly Dictionary<string, double> _rpms = [];
+    private long _rpmsAt;
+
     public Task<CurrentSnapshotMessage> GetSnapshotAsync(CancellationToken cancellationToken) =>
         Task.FromResult(Snapshot());
 
@@ -169,6 +178,23 @@ public sealed class DemoDaemonClient : IDaemonClient
         return Snapshot();
     }
 
+    public async Task<CurrentSnapshotMessage> IdentifyFanAsync(string? fanId, CancellationToken cancellationToken)
+    {
+        await Task.Delay(100, cancellationToken).ConfigureAwait(false);
+        if (fanId is not null && !Fans.Any(fan => fan.Id == fanId && fan.Control is not null))
+        {
+            throw new InvalidOperationException($"Fan '{fanId}' can only be monitored.");
+        }
+
+        lock (_gate)
+        {
+            _identifiedFanId = fanId;
+            _identifiedAt = Environment.TickCount64;
+        }
+
+        return Snapshot();
+    }
+
     private CurrentSnapshotMessage Snapshot()
     {
         // Temperatures drift slowly so the live marker on the chart visibly moves.
@@ -186,6 +212,7 @@ public sealed class DemoDaemonClient : IDaemonClient
         var curveByFan = new Dictionary<string, (FanCurve Curve, float Percentage)>();
         HashSet<string> autoFanIds;
         string activeProfileId;
+        string? identifiedFanId;
 
         lock (_gate)
         {
@@ -208,6 +235,9 @@ public sealed class DemoDaemonClient : IDaemonClient
 
             autoFanIds = [.. _autoFanIds];
             activeProfileId = _activeProfileId;
+
+            if (Environment.TickCount64 - _identifiedAt >= IdentifyLimitMs) _identifiedFanId = null;
+            identifiedFanId = _identifiedFanId;
         }
 
         var fans = Fans.Select(fan =>
@@ -239,6 +269,8 @@ public sealed class DemoDaemonClient : IDaemonClient
                 }
             }
 
+            if (fan.Id == identifiedFanId) percentage = 100f;
+
             return new CurrentSnapshotMessage.FanDeviceDto(
                 fan.Id,
                 $"{fan.Hardware} - {fan.Name}",
@@ -246,16 +278,29 @@ public sealed class DemoDaemonClient : IDaemonClient
                 fan.Kind,
                 fan.Control,
                 autoFanIds.Contains(fan.Id) ? FanModeDto.Auto : FanModeDto.Curve,
-                fan.MaxRpm * percentage / 100f,
+                SpinToward(fan.Id, fan.MaxRpm * percentage / 100f),
                 applied,
                 level,
                 table);
         }).ToArray();
 
+        lock (_gate) _rpmsAt = Environment.TickCount64;
+
         var profiles = Profiles
             .Select(profile => new CurrentSnapshotMessage.ThermalProfileDto(profile.Id, profile.Name, profile.Id == activeProfileId))
             .ToArray();
 
-        return new CurrentSnapshotMessage(Backends, sensors, curves, fans, profiles);
+        return new CurrentSnapshotMessage(Backends, sensors, curves, fans, profiles, identifiedFanId);
+    }
+
+    /// <summary>The fan's speed now, some of the way from the last snapshot's to <paramref name="rpm"/>.</summary>
+    private float SpinToward(string fanId, float rpm)
+    {
+        lock (_gate)
+        {
+            var seconds = (Environment.TickCount64 - _rpmsAt) / 1000d;
+            var last = _rpms.GetValueOrDefault(fanId, rpm);
+            return (float)(_rpms[fanId] = rpm + ((last - rpm) * Math.Exp(-seconds / SpinUpSeconds)));
+        }
     }
 }

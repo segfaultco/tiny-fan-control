@@ -99,6 +99,13 @@ public sealed class FanControlService(IDaemonClient client)
     public Task SetThermalProfileAsync(string profileId) =>
         RunCommandAsync(token => client.SetThermalProfileAsync(profileId, token));
 
+    /// <summary>
+    /// Runs a fan at full speed for up to a minute, so that someone can tell which one it is. Null ends it now. Throws
+    /// when the service rejects it or doesn't answer.
+    /// </summary>
+    public Task IdentifyFanAsync(string? fanId) =>
+        RunCommandAsync(token => client.IdentifyFanAsync(fanId, token));
+
     public static string Describe(Exception ex) => ex switch
     {
         OperationCanceledException or TimeoutException => "The service didn't answer in time.",
@@ -197,7 +204,7 @@ public sealed class FanControlService(IDaemonClient client)
                 curveByFan.GetValueOrDefault(fan.Id)))
             .ToArray();
 
-        return new ControlState(curves, fans, sensors, snapshot.Backends, snapshot.Profiles, ConnectionStatus.Connected, null);
+        return new ControlState(curves, fans, sensors, snapshot.Backends, snapshot.Profiles, ConnectionStatus.Connected, null, snapshot.IdentifiedFanId);
     }
 
     private sealed class PollingLease(FanControlService owner) : IDisposable

@@ -119,6 +119,9 @@ public sealed partial class MainWindow : WindowEx
         {
             _polling?.Dispose();
             _polling = null;
+
+            // Nobody is left to see which fan it is, only to hear it.
+            ViewModel.Setup?.Finder.Stop();
         }
     }
 

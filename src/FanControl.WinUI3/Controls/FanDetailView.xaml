@@ -93,7 +93,7 @@
             IsClosable="False"
             IsOpen="{x:Bind Fan.IsReadOnly, Mode=OneWay}"
             Visibility="{x:Bind Fan.IsReadOnly, Mode=OneWay}"
-            Message="No speed controller is paired with this fan, so its speed is shown but can't be changed."
+            Message="The firmware doesn't let this fan be controlled. Its readings are still shown, for information."
             Severity="Informational"
             Title="Monitor only"/>
     </Grid>

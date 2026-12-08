@@ -57,7 +57,7 @@ public static class Snapshots
                 string.Equals(profile.Id, control.ActiveProfileId, StringComparison.OrdinalIgnoreCase))))
             .ToArray();
 
-        return new CurrentSnapshotMessage(backends, sensors, fanCurves, fans, profiles);
+        return new CurrentSnapshotMessage(backends, sensors, fanCurves, fans, profiles, app.IdentifiedFanId);
     }
 
     private static FanControlDto? ControlOf(FanController? controller) => controller switch

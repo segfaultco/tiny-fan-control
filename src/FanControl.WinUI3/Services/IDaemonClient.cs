@@ -20,4 +20,7 @@ public interface IDaemonClient
 
     /// <summary>Switches the firmware to a thermal profile; the service selects it again after every start and resume.</summary>
     Task<CurrentSnapshotMessage> SetThermalProfileAsync(string profileId, CancellationToken cancellationToken);
+
+    /// <summary>Runs a fan at full speed for up to a minute, so that someone can tell which one it is. Null ends it now.</summary>
+    Task<CurrentSnapshotMessage> IdentifyFanAsync(string? fanId, CancellationToken cancellationToken);
 }

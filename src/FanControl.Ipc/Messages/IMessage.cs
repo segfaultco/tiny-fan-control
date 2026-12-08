@@ -12,6 +12,7 @@ public interface IMessage
         Hello = 6,
         SetFanMode = 7,
         SetThermalProfile = 8,
+        IdentifyFan = 9,
     }
 
     IpcMessageType Identifier { get; }

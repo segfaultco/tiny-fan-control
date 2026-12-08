@@ -4,8 +4,11 @@ namespace FanControl.Ipc;
 
 public sealed class StreamProtocol
 {
-    /// <summary>Version 1 had no hello. 2: hello, snapshot with backends, control kinds, fan modes and thermal profiles.</summary>
-    public const int Version = 2;
+    /// <summary>
+    /// Version 1 had no hello. 2: hello, snapshot with backends, control kinds, fan modes and thermal profiles.
+    /// 3: identifying a fan.
+    /// </summary>
+    public const int Version = 3;
 
     private const string NoHandshakeMessage =
         "The Fan Control service didn't answer the handshake. It is probably older than this app; reinstall the service from the same release.";
@@ -132,6 +135,7 @@ public sealed class StreamProtocol
         IMessage.IpcMessageType.Hello => HelloMessage.ReadPayload(reader),
         IMessage.IpcMessageType.SetFanMode => SetFanModeMessage.ReadPayload(reader),
         IMessage.IpcMessageType.SetThermalProfile => SetThermalProfileMessage.ReadPayload(reader),
+        IMessage.IpcMessageType.IdentifyFan => IdentifyFanMessage.ReadPayload(reader),
         _ => throw new InvalidDataException($"Unknown message type: {identifier}."),
     };
 }

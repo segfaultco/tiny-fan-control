@@ -6,6 +6,10 @@
     xmlns:controls="using:FanControl.WinUI3.Controls"
     xmlns:vm="using:FanControl.WinUI3.ViewModels">
 
+    <UserControl.Resources>
+        <CollectionViewSource x:Name="FanGroups" IsSourceGrouped="True" Source="{x:Bind ViewModel.Groups, Mode=OneWay}"/>
+    </UserControl.Resources>
+
     <!--
         Machine setup. Questions on the left; on the right, the machine itself, redrawn by every answer: the kind of
         computer first, then each fan where the user puts it, turning at its live speed.
@@ -56,6 +60,12 @@
                 <TextBlock
                     x:Name="StepHelp"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    TextWrapping="Wrap"/>
+                <!-- How to find a fan or, while one is spun up, how that goes. Two lines, so the list below never moves. -->
+                <TextBlock
+                    x:Name="FinderHelp"
+                    MinHeight="40"
+                    AutomationProperties.LiveSetting="Polite"
                     TextWrapping="Wrap"/>
             </StackPanel>
 
@@ -110,7 +120,8 @@
                         x:Name="FanList"
                         VerticalAlignment="Top"
                         AutomationProperties.Name="Fans"
-                        ItemsSource="{x:Bind ViewModel.Fans}"
+                        IsSynchronizedWithCurrentItem="False"
+                        ItemsSource="{x:Bind FanGroups.View, Mode=OneWay}"
                         GotFocus="OnPlacementFocused"
                         SelectionChanged="OnFanSelectionChanged"
                         SelectionMode="Single">
@@ -122,6 +133,51 @@
                                 <Setter Property="Padding" Value="12,0,8,0"/>
                             </Style>
                         </ListView.ItemContainerStyle>
+                        <ListView.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <ItemsStackPanel AreStickyGroupHeadersEnabled="False"/>
+                            </ItemsPanelTemplate>
+                        </ListView.ItemsPanel>
+                        <ListView.GroupStyle>
+                            <GroupStyle HidesIfEmpty="True">
+                                <GroupStyle.HeaderContainerStyle>
+                                    <!-- The fans that can be controlled have no header, and it takes no room. -->
+                                    <Style TargetType="ListViewHeaderItem">
+                                        <Setter Property="MinHeight" Value="0"/>
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="ListViewHeaderItem">
+                                                    <ContentPresenter
+                                                        Content="{TemplateBinding Content}"
+                                                        ContentTemplate="{TemplateBinding ContentTemplate}"/>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </GroupStyle.HeaderContainerStyle>
+                                <GroupStyle.HeaderTemplate>
+                                    <DataTemplate x:DataType="vm:FanGroup">
+                                        <Button
+                                            Margin="0,12,0,0"
+                                            Padding="12,4,12,4"
+                                            AutomationProperties.HelpText="{x:Bind Explanation}"
+                                            AutomationProperties.Name="{x:Bind Title}"
+                                            Background="Transparent"
+                                            BorderBrush="Transparent"
+                                            Click="OnGroupHeaderClicked"
+                                            Visibility="{x:Bind IsMonitorOnly}">
+                                            <ToolTipService.ToolTip>
+                                                <ToolTip Content="{x:Bind Explanation}"/>
+                                            </ToolTipService.ToolTip>
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Title}"/>
+                                                <FontIcon Margin="0,3,0,0" FontSize="14" Glyph="&#xE946;"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </GroupStyle.HeaderTemplate>
+                            </GroupStyle>
+                        </ListView.GroupStyle>
                         <ListView.ItemTemplate>
                             <DataTemplate x:DataType="vm:FanPlacementViewModel">
                                 <Grid Padding="0,8" ColumnSpacing="12">
@@ -130,18 +186,58 @@
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <controls:DeviceIcon
-                                        Width="20"
-                                        Height="20"
-                                        VerticalAlignment="Center"
-                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                        Kind="{x:Bind Fan.Icon, Mode=OneWay}"
-                                        SpinRpm="{x:Bind Fan.Rpm, Mode=OneWay}"/>
+                                    <!-- Press to spin the fan up, and find it. One that can only be read has just a gray icon. -->
+                                    <Grid Width="36" Height="36" VerticalAlignment="Center">
+                                        <ToggleButton
+                                            Width="36"
+                                            Height="36"
+                                            Padding="0"
+                                            AutomationProperties.Name="{x:Bind SpinUpLabel}"
+                                            Click="OnSpinUpClicked"
+                                            IsChecked="{x:Bind IsSpinning, Mode=OneWay}"
+                                            IsEnabled="{x:Bind CanSpinUp, Mode=OneWay}"
+                                            ToolTipService.ToolTip="{x:Bind SpinUpTip, Mode=OneWay}"
+                                            Visibility="{x:Bind IsControllable}">
+                                            <!-- Two icons: one wouldn't follow the button's color when it is checked. -->
+                                            <Grid>
+                                                <controls:DeviceIcon
+                                                    Width="20"
+                                                    Height="20"
+                                                    Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                                    Kind="{x:Bind Fan.Icon, Mode=OneWay}"
+                                                    SpinRpm="{x:Bind Fan.Rpm, Mode=OneWay}"
+                                                    Visibility="{x:Bind IsNotSpinning, Mode=OneWay}"/>
+                                                <controls:DeviceIcon
+                                                    Width="20"
+                                                    Height="20"
+                                                    Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
+                                                    Kind="{x:Bind Fan.Icon, Mode=OneWay}"
+                                                    SpinRpm="{x:Bind Fan.Rpm, Mode=OneWay}"
+                                                    Visibility="{x:Bind IsSpinning, Mode=OneWay}"/>
+                                            </Grid>
+                                        </ToggleButton>
+                                        <controls:DeviceIcon
+                                            Width="20"
+                                            Height="20"
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Center"
+                                            Foreground="{ThemeResource TextFillColorDisabledBrush}"
+                                            Kind="{x:Bind Fan.Icon, Mode=OneWay}"
+                                            SpinRpm="{x:Bind Fan.Rpm, Mode=OneWay}"
+                                            Visibility="{x:Bind IsMonitorOnly}"/>
+                                    </Grid>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                         <TextBlock
                                             Text="{x:Bind Fan.ShortName, Mode=OneWay}"
                                             TextTrimming="CharacterEllipsis"
-                                            ToolTipService.ToolTip="{x:Bind Fan.Name, Mode=OneWay}"/>
+                                            ToolTipService.ToolTip="{x:Bind Fan.Name, Mode=OneWay}"
+                                            Visibility="{x:Bind IsControllable}"/>
+                                        <TextBlock
+                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                            Text="{x:Bind Fan.ShortName, Mode=OneWay}"
+                                            TextTrimming="CharacterEllipsis"
+                                            ToolTipService.ToolTip="{x:Bind Fan.Name, Mode=OneWay}"
+                                            Visibility="{x:Bind IsMonitorOnly}"/>
                                         <TextBlock
                                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                             Style="{StaticResource CaptionTextBlockStyle}"
@@ -149,7 +245,7 @@
                                             TextTrimming="CharacterEllipsis">
                                             <Run Text="{x:Bind Fan.RpmText, Mode=OneWay}"/>
                                             <Run Text="·"/>
-                                            <Run Text="{x:Bind Fan.HardwareName, Mode=OneWay}"/>
+                                            <Run Text="{x:Bind Detail, Mode=OneWay}"/>
                                         </TextBlock>
                                     </StackPanel>
                                     <ComboBox
@@ -157,6 +253,8 @@
                                         Width="148"
                                         VerticalAlignment="Center"
                                         AutomationProperties.Name="{x:Bind Fan.ShortName, Mode=OneWay}"
+                                        DropDownClosed="OnPositionListClosed"
+                                        DropDownOpened="OnPositionListOpened"
                                         ItemsSource="{x:Bind PositionLabels}"
                                         SelectedIndex="{x:Bind PositionIndex, Mode=TwoWay}"/>
                                 </Grid>

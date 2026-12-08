@@ -69,6 +69,17 @@ public abstract class FanController
         IsAcquired = true;
     }
 
+    /// <summary>Runs the fan as fast as the hardware allows, until the next write or release.</summary>
+    /// <remarks>What the controller was last set to is forgotten, so that the next write goes through whatever it is.</remarks>
+    /// <param name="cancellationToken">A token used to cancel the write.</param>
+    /// <exception cref="InvalidOperationException">Thrown when the controller is not acquired.</exception>
+    public Task RunAtMaximumAsync(CancellationToken cancellationToken = default)
+    {
+        ThrowUnlessAcquired();
+        ForgetOutput();
+        return DriveToMaximumAsync(cancellationToken);
+    }
+
     /// <summary>
     /// Hands the fan back to its firmware's automatic control. Hardware without that mode is driven to its maximum
     /// instead, its only other safe state.

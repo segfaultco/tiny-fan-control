@@ -18,6 +18,21 @@ public sealed record MachineChoice(MachineKind Kind)
     public override string ToString() => Name;
 }
 
+/// <summary>Fans listed together: those that can be controlled, or those that can only be monitored.</summary>
+public sealed class FanGroup(bool isMonitorOnly, IEnumerable<FanPlacementViewModel> fans) : List<FanPlacementViewModel>(fans)
+{
+    public bool IsMonitorOnly => isMonitorOnly;
+
+    public string Title => isMonitorOnly ? "Monitor only" : "Controllable";
+
+    public string Explanation => isMonitorOnly
+        ? "The firmware doesn't let these fans be controlled. Their readings are still shown, for information."
+        : "";
+
+    /// <summary>Lists use this as the group's accessible name.</summary>
+    public override string ToString() => Title;
+}
+
 /// <summary>
 /// The machine setup: what kind of computer this is, then where each fan the service reports sits in it. Nothing is
 /// saved until <see cref="Finish"/>; closing the setup otherwise leaves the saved profile as it was.
@@ -40,6 +55,12 @@ public sealed partial class SetupViewModel : ObservableObject
     public SetupViewModel(MainViewModel owner, MachineProfile? existing, MachineKind guess)
     {
         _owner = owner;
+        Finder = new FanFinderViewModel(owner);
+        Finder.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(FanFinderViewModel.SpinningFan)) UpdateModel();
+            else if (e.PropertyName is nameof(FanFinderViewModel.TimeLeftText)) RefreshSpinning();
+        };
         IsFirstRun = existing is null;
         _picked = existing?.Fans.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.OrdinalIgnoreCase)
             ?? new Dictionary<string, FanPosition>(StringComparer.OrdinalIgnoreCase);
@@ -51,7 +72,15 @@ public sealed partial class SetupViewModel : ObservableObject
 
     public IReadOnlyList<MachineChoice> Choices { get; }
 
+    /// <summary>The fans that can be controlled, then those that can only be monitored.</summary>
     public ObservableCollection<FanPlacementViewModel> Fans { get; } = [];
+
+    /// <summary><see cref="Fans"/>, as the list shows them.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<FanGroup> Groups { get; private set; } = [];
+
+    /// <summary>Speeds up the fan being placed, to tell which one it is.</summary>
+    public FanFinderViewModel Finder { get; }
 
     /// <summary>True when no profile was saved before: the setup then offers to skip rather than cancel.</summary>
     public bool IsFirstRun { get; }
@@ -94,7 +123,33 @@ public sealed partial class SetupViewModel : ObservableObject
         // The clicked slot goes away with the redraw, without telling the pointer it left.
         _hovered = FanPosition.None;
         fan.Position = position;
-        SelectedFan = Fans.Skip(Fans.IndexOf(fan) + 1).Concat(Fans).FirstOrDefault(other => other.Position == FanPosition.None) ?? fan;
+        SelectNext();
+    }
+
+    /// <summary>
+    /// Moves on to the next fan that has no place yet. If the last one was sped up, so is this one, and the fans that
+    /// can be come first: the others are easier once they are the ones left.
+    /// </summary>
+    public void SelectNext()
+    {
+        var next = Finder.IsRunning ? Unplaced().FirstOrDefault(fan => fan.Fan.IsControllable) : null;
+        if (next is not null) Finder.Start(next.Fan);
+        else Finder.Stop();
+
+        SelectedFan = next ?? Unplaced().FirstOrDefault() ?? SelectedFan;
+    }
+
+    /// <summary>Makes <paramref name="fan"/> the one being placed and speeds it up, or stops if it is sped up already.</summary>
+    public void ToggleSpinUp(FanPlacementViewModel fan)
+    {
+        if (Finder.SpinningFan == fan.Fan)
+        {
+            Finder.Stop();
+            return;
+        }
+
+        Finder.Start(fan.Fan);
+        SelectedFan = fan;
     }
 
     public void SelectFan(string fanId) =>
@@ -109,8 +164,10 @@ public sealed partial class SetupViewModel : ObservableObject
     /// <summary>Picks up fans that came or went and new readings. Called after every sync of the owner.</summary>
     public void RefreshLive()
     {
-        var ids = _owner.Fans.Select(fan => fan.Id).ToArray();
-        if (!ids.SequenceEqual(Fans.Select(fan => fan.Fan.Id)))
+        Finder.RefreshLive();
+
+        var reported = ReportedFans().Select(fan => (fan.Id, fan.IsControllable));
+        if (!reported.SequenceEqual(Fans.Select(fan => (fan.Fan.Id, fan.IsControllable))))
         {
             RebuildFans();
             return;
@@ -154,13 +211,27 @@ public sealed partial class SetupViewModel : ObservableObject
         RebuildFans();
     }
 
-    partial void OnStepChanged(int value) => UpdateModel();
+    partial void OnStepChanged(int value)
+    {
+        Finder.Stop();
+        UpdateModel();
+    }
 
     partial void OnSelectedFanChanged(FanPlacementViewModel? value)
     {
         _hovered = FanPosition.None;
+        Finder.Select(value?.Fan);
         UpdateModel();
     }
+
+    /// <summary>The other fans that have no place yet, from the one after the fan being placed on round.</summary>
+    private IEnumerable<FanPlacementViewModel> Unplaced()
+    {
+        var after = SelectedFan is { } selected ? Fans.IndexOf(selected) + 1 : 0;
+        return Fans.Skip(after).Concat(Fans.Take(after)).Where(fan => fan != SelectedFan && fan.Position == FanPosition.None);
+    }
+
+    private IEnumerable<FanViewModel> ReportedFans() => _owner.Fans.OrderBy(fan => fan.IsControllable ? 0 : 1);
 
     private void RebuildFans()
     {
@@ -169,7 +240,7 @@ public sealed partial class SetupViewModel : ObservableObject
 
         var selectedId = SelectedFan?.Fan.Id;
         Fans.Clear();
-        foreach (var fan in _owner.Fans)
+        foreach (var fan in ReportedFans())
         {
             // A place picked for another kind of machine doesn't carry over; a graphics card's fans start on the card.
             var position = _picked.TryGetValue(fan.Id, out var picked) && Machines.Fits(Kind, picked)
@@ -177,6 +248,8 @@ public sealed partial class SetupViewModel : ObservableObject
                 : Machines.Guess(Kind, fan.Icon);
             Fans.Add(new FanPlacementViewModel(this, fan, position));
         }
+
+        Groups = Fans.GroupBy(fan => fan.IsMonitorOnly).Select(fans => new FanGroup(fans.Key, fans)).ToArray();
 
         SelectedFan = Fans.FirstOrDefault(fan => fan.Fan.Id == selectedId)
             ?? Fans.FirstOrDefault(fan => fan.Position == FanPosition.None)
@@ -201,17 +274,26 @@ public sealed partial class SetupViewModel : ObservableObject
             : Array.Empty<FanPosition>();
         if (!open.SequenceEqual(OpenPositions)) OpenPositions = open;
 
+        Finder.LeadsOn = SelectedFan is { Position: FanPosition.None } && Unplaced().Any(fan => fan.Fan.IsControllable);
+        RefreshSpinning();
+
         var placed = Fans.Count(fan => fan.Position != FanPosition.None);
         PlacedText = Machines.PlacedSummary(placed, Fans.Count);
         var hint = SelectedFan switch
         {
             _ when Fans.Count == 0 => "Fans the service reports will show up here.",
             { } fan when placing && _hovered != FanPosition.None => $"Place {fan.Fan.ShortName} here: {Machines.Label(_hovered)}.",
+            { Position: FanPosition.None } fan when Finder.SpinningFan is not null => $"Found {fan.Fan.ShortName}? Pick the + where it sits.",
             { Position: FanPosition.None } fan => $"Placing {fan.Fan.ShortName}: pick a + on the model.",
             { } fan => $"{fan.Fan.ShortName}: {fan.PlacementLabel}. Pick a + to move it.",
             _ => "",
         };
         HintText = _notice.Length > 0 && placing ? $"{_notice} {hint}" : hint;
+    }
+
+    private void RefreshSpinning()
+    {
+        foreach (var fan in Fans) fan.RefreshSpinning();
     }
 }
 
@@ -224,10 +306,15 @@ public sealed partial class FanPlacementViewModel : ObservableObject
     {
         _owner = owner;
         Fan = fan;
+        IsControllable = fan.IsControllable;
         Position = position;
     }
 
     public FanViewModel Fan { get; }
+
+    public bool IsControllable { get; }
+
+    public bool IsMonitorOnly => !IsControllable;
 
     /// <summary>The places this fan can take, "Not placed" first; the same for every fan of the machine.</summary>
     public IReadOnlyList<string> PositionLabels => _owner.PositionLabels;
@@ -246,6 +333,25 @@ public sealed partial class FanPlacementViewModel : ObservableObject
         }
     }
 
+    /// <summary>True while the setup runs this fan at full speed, to find it.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsNotSpinning), nameof(SpinUpTip))]
+    public partial bool IsSpinning { get; private set; }
+
+    public bool IsNotSpinning => !IsSpinning;
+
+    /// <summary>False while the service can't be reached, and for a fan that can only be monitored.</summary>
+    [ObservableProperty]
+    public partial bool CanSpinUp { get; private set; }
+
+    /// <summary>Beside the fan's speed: what it's part of or, while it is sped up, for how much longer.</summary>
+    [ObservableProperty]
+    public partial string Detail { get; private set; } = "";
+
+    public string SpinUpLabel => $"Spin up {Fan.ShortName}";
+
+    public string SpinUpTip => IsSpinning ? $"Stop {Fan.ShortName}" : $"{SpinUpLabel} to find it";
+
     public string PlacementLabel => Machines.Label(Position);
 
     public bool IsPlaced => Position != FanPosition.None;
@@ -254,6 +360,13 @@ public sealed partial class FanPlacementViewModel : ObservableObject
     public override string ToString() => $"{Fan.ShortName}, {PlacementLabel}";
 
     partial void OnPositionChanged(FanPosition value) => _owner.OnPlacementChanged(this);
+
+    internal void RefreshSpinning()
+    {
+        IsSpinning = _owner.Finder.SpinningFan == Fan;
+        CanSpinUp = Fan.IsControllable && _owner.Finder.IsConnected;
+        Detail = IsSpinning ? _owner.Finder.TimeLeftText : Fan.HardwareName;
+    }
 
     private int IndexOf(FanPosition position)
     {

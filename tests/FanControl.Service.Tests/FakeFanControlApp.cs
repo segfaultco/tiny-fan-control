@@ -40,6 +40,14 @@ internal sealed class FakeFanControlApp : IFanControlApp
     public Task SetThermalProfileAsync(string profileId, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
 
+    public string? IdentifiedFanId { get; private set; }
+
+    public Task IdentifyFanAsync(string? fanId, CancellationToken cancellationToken = default)
+    {
+        IdentifiedFanId = fanId;
+        return Task.CompletedTask;
+    }
+
     public Task InitAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();

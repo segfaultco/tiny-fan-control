@@ -1,6 +1,7 @@
 using System.Diagnostics.Metrics;
 using FanControl.App.Hardware;
 using FanControl.App.Persistence;
+using FanControl.App.Tests.Control;
 using FanControl.App.Tests.Hardware;
 using FanControl.Core.Diagnostics;
 using FanControl.Core.Hardware;
@@ -309,6 +310,116 @@ public sealed class FanControlAppTests : IDisposable
         Assert.Equal(FanMode.Auto, restarted.GetFanMode("sim:case"));
         Assert.True(caseFan.IsAuto);
         Assert.Null(caseFan.Percent);
+    }
+
+    [Fact]
+    public async Task IdentifyFanAsync_RunsEachKindOfFanAtFullSpeedOneAtATime()
+    {
+        using var app = await StartAsync(fleet);
+
+        await app.IdentifyFanAsync("sim:duty-fan", Token);
+        Assert.Equal("sim:duty-fan", app.IdentifiedFanId);
+        Assert.Equal(100f, dutyFan.Percent);
+
+        await app.IdentifyFanAsync("sim:level-fan", Token);
+        Assert.Equal("sim:level-fan", app.IdentifiedFanId);
+        Assert.True(dutyFan.IsAuto);
+        Assert.Equal(3, levelFan.Level);
+
+        await app.IdentifyFanAsync("sim:firmware-fan", Token);
+        Assert.True(levelFan.IsAuto);
+        Assert.All(firmwareFan.Table!.Percentages, percent => Assert.Equal(100, percent));
+
+        await app.IdentifyFanAsync("sim:boost-fan", Token);
+        Assert.True(firmwareFan.IsAuto);
+        Assert.Equal(50f, boostFan.Percent);
+
+        await app.IdentifyFanAsync(null, Token);
+        Assert.Null(app.IdentifiedFanId);
+        Assert.All(fleet.Fans, fan => Assert.True(fan.IsAuto));
+    }
+
+    [Fact]
+    public async Task IdentifyFanAsync_KeepsTheFansCurveOffItUntilItEnds()
+    {
+        using var app = await StartAsync();
+        await SaveCurveAsync(app, "sim:cpu", "sim:case");
+        await app.ApplyCurvesAsync(Token);
+        Assert.NotEqual(100f, caseFan.Percent);
+
+        await app.IdentifyFanAsync("sim:case", Token);
+
+        // A tick past the curve's probe interval, and an edit of the curve, leave it at full speed.
+        await Task.Delay(20, Token);
+        await app.ApplyCurvesAsync(Token);
+        await SaveCurveAsync(app, "sim:cpu", "sim:case", app.FanCurves.Single().Id);
+        await app.RefreshAsync(Token);
+        Assert.Equal(100f, caseFan.Percent);
+
+        await app.IdentifyFanAsync(null, Token);
+        Assert.True(caseFan.IsAuto);
+
+        await Task.Delay(20, Token);
+        await app.ApplyCurvesAsync(Token);
+        Assert.False(caseFan.IsAuto);
+        Assert.NotEqual(100f, caseFan.Percent);
+    }
+
+    [Fact]
+    public async Task IdentifyFanAsync_EndsByItselfEvenWithNoCurveToApply()
+    {
+        var time = new ManualTime();
+        using var app = new FanControlApp(new HardwareRuntime([machine]), new FanControlAppPersister(StatePath), time);
+        await app.InitAsync(Token);
+        await app.IdentifyFanAsync("sim:case", Token);
+
+        time.Advance(FanControlApp.IdentifyLimit - TimeSpan.FromSeconds(1));
+        await app.ApplyCurvesAsync(Token);
+        Assert.Equal(100f, caseFan.Percent);
+
+        time.Advance(TimeSpan.FromSeconds(1));
+        await app.ApplyCurvesAsync(Token);
+        Assert.True(caseFan.IsAuto);
+        Assert.Null(app.IdentifiedFanId);
+    }
+
+    [Fact]
+    public async Task IdentifyFanAsync_EndsWhenTheMachineSleeps()
+    {
+        using var app = await StartAsync();
+        await app.IdentifyFanAsync("sim:case", Token);
+
+        await app.SuspendAsync(Token);
+
+        Assert.True(caseFan.IsAuto);
+        Assert.Null(app.IdentifiedFanId);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => app.IdentifyFanAsync("sim:case", Token));
+        Assert.True(caseFan.IsAuto);
+    }
+
+    [Fact]
+    public async Task IdentifyFanAsync_EndsWhenTheServiceStops()
+    {
+        using var app = await StartAsync();
+        await app.IdentifyFanAsync("sim:case", Token);
+
+        await app.StopAsync(Token);
+
+        Assert.True(caseFan.IsAuto);
+        Assert.Null(app.IdentifiedFanId);
+    }
+
+    [Theory]
+    [InlineData("sim:nope")]
+    [InlineData("sim:monitor-fan")]
+    public async Task IdentifyFanAsync_ThrowsForAFanItCannotDriveAndKeepsTheOneItHas(string fanId)
+    {
+        using var app = await StartAsync(fleet);
+        await app.IdentifyFanAsync("sim:duty-fan", Token);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => app.IdentifyFanAsync(fanId, Token));
+
+        Assert.Equal("sim:duty-fan", app.IdentifiedFanId);
     }
 
     [Fact]

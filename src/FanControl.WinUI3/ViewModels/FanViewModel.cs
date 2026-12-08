@@ -85,6 +85,9 @@ public sealed partial class FanViewModel : ObservableObject
     [ObservableProperty]
     public partial double Rpm { get; private set; }
 
+    /// <summary>False while the hardware gives no speed, which <see cref="Rpm"/> shows as 0.</summary>
+    internal bool HasReading => _info.Rpm is not null;
+
     /// <summary>What the service does with this fan right now, in a few words.</summary>
     [ObservableProperty]
     public partial string StatusText { get; private set; } = "";

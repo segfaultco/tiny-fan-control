@@ -8,8 +8,12 @@ using FanControl.App.UseCases;
 
 namespace FanControl.App;
 
-public sealed class FanControlApp(HardwareRuntime hardware, IFanControlPersister persister) : IFanControlApp
+public sealed class FanControlApp(HardwareRuntime hardware, IFanControlPersister persister, TimeProvider? time = null) : IFanControlApp
 {
+    /// <summary>The longest a fan runs at full speed to be identified, whether or not the client that asked is still there.</summary>
+    internal static readonly TimeSpan IdentifyLimit = TimeSpan.FromSeconds(60);
+
+    private TimeProvider Time { get; } = time ?? TimeProvider.System;
     private HardwareRuntime Hardware { get; } = hardware ?? throw new ArgumentNullException(nameof(hardware));
     private IFanControlPersister Persister { get; } = persister ?? throw new ArgumentNullException(nameof(persister));
     private ControlPlanner Planner { get; } = new(TimeProvider.System);
@@ -34,6 +38,9 @@ public sealed class FanControlApp(HardwareRuntime hardware, IFanControlPersister
     private HashSet<string> autoFanIds = new(StringComparer.OrdinalIgnoreCase);
     private string? thermalProfileId;
 
+    /// <summary>The fan running at full speed to be identified. The plan leaves out what drives it meanwhile.</summary>
+    private Identification? identification;
+
     /// <summary>Between <see cref="SuspendAsync"/> and <see cref="ResumeAsync"/>: the fans are released and stay so.</summary>
     private bool suspended;
 
@@ -43,6 +50,8 @@ public sealed class FanControlApp(HardwareRuntime hardware, IFanControlPersister
     public IReadOnlyCollection<ThermalProfileControl> ThermalProfiles => Hardware.ThermalProfiles;
     public IReadOnlyCollection<BackendStatus> Backends => Hardware.Backends;
     public IReadOnlyCollection<FanCurve> FanCurves => fanCurves;
+
+    public string? IdentifiedFanId => identification?.FanId;
 
     public FanMode GetFanMode(string fanId) => autoFanIds.Contains(fanId) ? FanMode.Auto : FanMode.Curve;
 
@@ -99,12 +108,7 @@ public sealed class FanControlApp(HardwareRuntime hardware, IFanControlPersister
     {
         using var turn = await TakeTurnWhenReadyAsync("setting a fan mode", cancellationToken).ConfigureAwait(false);
 
-        var fan = Fans.FirstOrDefault(candidate => string.Equals(candidate.Id, fanId, StringComparison.OrdinalIgnoreCase))
-            ?? throw new InvalidOperationException($"Fan '{fanId}' was not found.");
-
-        if (!fan.IsControllable)
-            throw new InvalidOperationException($"Fan '{fanId}' is not controllable.");
-
+        var fan = FindControllableFan(fanId);
         var modes = new HashSet<string>(autoFanIds, autoFanIds.Comparer);
         var changed = mode is FanMode.Auto ? modes.Add(fan.Id) : modes.Remove(fan.Id);
         if (changed)
@@ -128,6 +132,35 @@ public sealed class FanControlApp(HardwareRuntime hardware, IFanControlPersister
         await PersistChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    public async Task IdentifyFanAsync(
+        string? fanId,
+        CancellationToken cancellationToken = default)
+    {
+        using var turn = await TakeTurnWhenReadyAsync("identifying a fan", cancellationToken).ConfigureAwait(false);
+
+        var fan = fanId is null ? null : FindControllableFan(fanId);
+        if (fan is not null && suspended)
+            throw new InvalidOperationException("The machine is going to sleep.");
+
+        // One at a time: two fans at full speed tell nobody which is which.
+        await EndIdentificationAsync(cancellationToken).ConfigureAwait(false);
+        if (fan?.FanController is not { } controller)
+            return;
+
+        identification = new Identification(fan.Id, controller, Time.GetTimestamp());
+        plans = PlanCurves();
+        try
+        {
+            await controller.AcquireAsync(cancellationToken).ConfigureAwait(false);
+            await controller.RunAtMaximumAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            await EndIdentificationAsync(CancellationToken.None).ConfigureAwait(false);
+            throw;
+        }
+    }
+
     public async Task InitAsync(CancellationToken cancellationToken = default)
     {
         using var turn = await TakeTurnAsync(cancellationToken).ConfigureAwait(false);
@@ -146,7 +179,7 @@ public sealed class FanControlApp(HardwareRuntime hardware, IFanControlPersister
         fanCurves = [.. state.FanCurves];
         autoFanIds = new HashSet<string>(state.AutoFanIds, StringComparer.OrdinalIgnoreCase);
         thermalProfileId = state.ThermalProfileId;
-        plans = Planner.Plan(fanCurves, autoFanIds);
+        plans = PlanCurves();
 
         await SelectThermalProfileAsync(cancellationToken).ConfigureAwait(false);
         isReady = true;
@@ -193,6 +226,7 @@ public sealed class FanControlApp(HardwareRuntime hardware, IFanControlPersister
         using var turn = await TakeTurnAsync(cancellationToken).ConfigureAwait(false);
 
         suspended = true;
+        ForgetIdentification();
         foreach (var curve in fanCurves)
         {
             curve.Reset();
@@ -217,6 +251,7 @@ public sealed class FanControlApp(HardwareRuntime hardware, IFanControlPersister
 
         var wasReady = isReady;
         isReady = false;
+        ForgetIdentification();
         try
         {
             await Hardware.ReleaseAllAsync(cancellationToken).ConfigureAwait(false);
@@ -231,10 +266,9 @@ public sealed class FanControlApp(HardwareRuntime hardware, IFanControlPersister
     private async Task ApplyCurvesUnderGateAsync(CancellationToken cancellationToken)
     {
         CollectDueCurves(includeIdle: false);
-        if (dueCurves.Count == 0)
-            return;
+        if (dueCurves.Count > 0)
+            await Hardware.UpdateAsync(ReadScope.Only(dueSensorIds), cancellationToken).ConfigureAwait(false);
 
-        await Hardware.UpdateAsync(ReadScope.Only(dueSensorIds), cancellationToken).ConfigureAwait(false);
         await ApplyDueCurvesAsync(cancellationToken).ConfigureAwait(false);
     }
 
@@ -259,12 +293,24 @@ public sealed class FanControlApp(HardwareRuntime hardware, IFanControlPersister
     /// <summary>
     /// Applies each due curve on its own. A curve that fails, e.g. because its sensor stopped giving readings, hands
     /// its fans back to their firmware until it works again, and the other curves still run. So does one whose sensor is
-    /// asleep, which is no failure.
+    /// asleep, which is no failure. Also ends an identification that ran its time.
     /// </summary>
     /// <exception cref="FanCurvesFailedException">Thrown after every curve ran, when any of them failed.</exception>
     private async Task ApplyDueCurvesAsync(CancellationToken cancellationToken)
     {
         List<Exception>? failures = null;
+        if (identification is { } running && Time.GetElapsedTime(running.Timestamp) >= IdentifyLimit)
+        {
+            try
+            {
+                await EndIdentificationAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                (failures ??= []).Add(exception); // and the next tick tries again
+            }
+        }
+
         foreach (var plan in dueCurves)
         {
             if (plan.Curve.Sensor.IsAsleep)
@@ -331,7 +377,7 @@ public sealed class FanControlApp(HardwareRuntime hardware, IFanControlPersister
     private async Task ReplanAsync(CancellationToken cancellationToken)
     {
         var previous = plans;
-        plans = Planner.Plan(fanCurves, autoFanIds);
+        plans = PlanCurves();
         await PersistChangesAsync(cancellationToken).ConfigureAwait(false);
 
         var driven = plans.SelectMany(plan => plan.Controllers).ToHashSet();
@@ -342,6 +388,49 @@ public sealed class FanControlApp(HardwareRuntime hardware, IFanControlPersister
             .ToArray();
 
         await FanController.ReleaseAllAsync(dropped, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Plans the curves, without the fan being identified: nothing else may drive it meanwhile.</summary>
+    private CurvePlan[] PlanCurves()
+    {
+        if (identification is not { } running)
+            return Planner.Plan(fanCurves, autoFanIds);
+
+        var leftOut = new HashSet<string>(autoFanIds, autoFanIds.Comparer);
+        leftOut.UnionWith(Fans.Where(fan => fan.FanController == running.Controller).Select(fan => fan.Id));
+        return Planner.Plan(fanCurves, leftOut);
+    }
+
+    /// <summary>
+    /// Hands the fan being identified, if any, back to its firmware. The curve that lists it takes it over when it is
+    /// next due.
+    /// </summary>
+    private async Task EndIdentificationAsync(CancellationToken cancellationToken)
+    {
+        if (identification is not { } running)
+            return;
+
+        // Released before it is forgotten, so that a release that fails can be tried again.
+        await running.Controller.ReleaseAsync(cancellationToken).ConfigureAwait(false);
+        ForgetIdentification();
+    }
+
+    /// <summary>For when every fan is released anyway.</summary>
+    private void ForgetIdentification()
+    {
+        if (identification is null)
+            return;
+
+        identification = null;
+        plans = PlanCurves();
+    }
+
+    private FanDevice FindControllableFan(string fanId)
+    {
+        var fan = Fans.FirstOrDefault(candidate => string.Equals(candidate.Id, fanId, StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidOperationException($"Fan '{fanId}' was not found.");
+
+        return fan.IsControllable ? fan : throw new InvalidOperationException($"Fan '{fanId}' is not controllable.");
     }
 
     /// <summary>Selects the thermal profile the user chose, if it is still there.</summary>
@@ -401,6 +490,9 @@ public sealed class FanControlApp(HardwareRuntime hardware, IFanControlPersister
         Hardware.Dispose();
         gate.Dispose();
     }
+
+    /// <param name="Controller">What drove the fan when it started; the fan can be given another meanwhile.</param>
+    private sealed record Identification(string FanId, FanController Controller, long Timestamp);
 
     /// <summary>The right to run one operation, until it is disposed.</summary>
     private readonly struct Turn(SemaphoreSlim gate) : IDisposable
