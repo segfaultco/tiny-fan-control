@@ -1,12 +1,10 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Text;
 using FanControl.WinUI3.Models;
 using FanControl.WinUI3.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 
@@ -105,22 +103,16 @@ public sealed partial class CurveThumbnail : UserControl
             for (var row = 0; row < Rows; row++)
             {
                 var target = row >= lit ? off : row == lit - 1 ? (isNow ? nowCap : cap) : (isNow ? nowBody : body);
-                AddCell(target, column * Pitch, (Rows - 1 - row) * Pitch);
+                DotMatrix.AddCell(target, column * Pitch, (Rows - 1 - row) * Pitch, Cell);
             }
         }
 
-        _off.Data = Parse(off);
-        _body.Data = Parse(body);
-        _cap.Data = Parse(cap);
-        _nowBody.Data = Parse(nowBody);
-        _nowCap.Data = Parse(nowCap);
+        _off.Data = DotMatrix.Parse(off);
+        _body.Data = DotMatrix.Parse(body);
+        _cap.Data = DotMatrix.Parse(cap);
+        _nowBody.Data = DotMatrix.Parse(nowBody);
+        _nowCap.Data = DotMatrix.Parse(nowCap);
     }
-
-    private static void AddCell(StringBuilder data, double left, double top) =>
-        data.Append(CultureInfo.InvariantCulture, $"M{left},{top}h{Cell}v{Cell}h-{Cell}z");
-
-    private static Geometry? Parse(StringBuilder data) =>
-        data.Length == 0 ? null : (Geometry)XamlBindingHelper.ConvertValue(typeof(Geometry), data.ToString());
 
     private Brush Brush(string key) => ThemeResources.Brush(this, key);
 }

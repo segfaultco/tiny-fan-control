@@ -107,6 +107,9 @@ public sealed class DemoDaemonClient : IDaemonClient
     private readonly Dictionary<string, double> _rpms = [];
     private long _rpmsAt;
 
+    /// <summary>The temperature each curve's speed was set at, which its hysteresis is measured from.</summary>
+    private readonly Dictionary<string, float> _heldAt = [];
+
     public Task<CurrentSnapshotMessage> GetSnapshotAsync(CancellationToken cancellationToken) =>
         Task.FromResult(Snapshot());
 
@@ -134,6 +137,9 @@ public sealed class DemoDaemonClient : IDaemonClient
                     _curves[i] = (id, other with { FanIds = other.FanIds.Where(fan => !curve.FanIds.Contains(fan)).ToArray() });
                 }
             }
+
+            // A saved curve starts over: its next reading sets the speed.
+            _heldAt.Remove(curveId);
 
             var index = _curves.FindIndex(entry => entry.Id == curveId);
             if (index >= 0) _curves[index] = (curveId, curve);
@@ -196,6 +202,17 @@ public sealed class DemoDaemonClient : IDaemonClient
         return Snapshot();
     }
 
+    /// <summary>The temperature the curve's speed is set at after a reading, held within its hysteresis as in the service.</summary>
+    private float HoldUnderGate(string curveId, FanCurve curve, float temperatureC)
+    {
+        if (!_heldAt.TryGetValue(curveId, out var heldAt) || Math.Abs(temperatureC - heldAt) >= curve.HysteresisC)
+        {
+            _heldAt[curveId] = heldAt = temperatureC;
+        }
+
+        return heldAt;
+    }
+
     private CurrentSnapshotMessage Snapshot()
     {
         // Temperatures drift slowly so the live marker on the chart visibly moves.
@@ -220,7 +237,8 @@ public sealed class DemoDaemonClient : IDaemonClient
             foreach (var (id, curve) in _curves)
             {
                 var sensorIndex = Array.FindIndex(Sensors, sensor => sensor.Id == curve.SensorId);
-                var percentage = sensorIndex >= 0 ? (float)CurveMath.Evaluate(curve.Points, temperatures[sensorIndex]) : UnmanagedPercentage;
+                float? heldAt = sensorIndex >= 0 ? HoldUnderGate(id, curve, temperatures[sensorIndex]) : null;
+                var percentage = heldAt is { } held ? (float)CurveMath.Evaluate(curve.Points, held) : UnmanagedPercentage;
                 foreach (var fanId in curve.FanIds) curveByFan[fanId] = (curve, percentage);
 
                 curves.Add(new CurrentSnapshotMessage.FanCurveDto(
@@ -231,6 +249,7 @@ public sealed class DemoDaemonClient : IDaemonClient
                     curve.HysteresisC,
                     curve.ProbeIntervalMs,
                     percentage,
+                    heldAt,
                     curve.Points.Select(point => point.ToDto()).ToArray()));
             }
 

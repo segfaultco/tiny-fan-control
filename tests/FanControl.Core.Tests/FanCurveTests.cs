@@ -206,6 +206,7 @@ public sealed class FanCurveTests
         await sensor.Refresh(TestContext.Current.CancellationToken);
         await curve.UpdateTargetAsync(TestContext.Current.CancellationToken);
         Assert.Equal(30f, curve.TargetPercentage);
+        Assert.Equal(20f, curve.TargetTemperatureC);
 
         nextTemperature = 22.1f;
         await Task.Delay(5, TestContext.Current.CancellationToken);
@@ -216,6 +217,7 @@ public sealed class FanCurveTests
         // Absolute tolerance, not decimal-place rounding: 33.15 sits on a rounding boundary, and a one-ULP
         // float difference (e.g. the JIT fusing the multiply-add) flips it between 33.1 and 33.2.
         Assert.Equal(33.15d, curve.TargetPercentage.Value, 0.001);
+        Assert.Equal(22.1f, curve.TargetTemperatureC);
     }
 
     [Fact]
@@ -304,6 +306,7 @@ public sealed class FanCurveTests
         curve.Reset();
 
         Assert.Null(curve.TargetPercentage);
+        Assert.Null(curve.TargetTemperatureC);
         Assert.True(curve.IsProbeDue);
     }
 

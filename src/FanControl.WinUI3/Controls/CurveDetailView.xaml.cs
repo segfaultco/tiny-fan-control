@@ -18,6 +18,20 @@ public sealed partial class CurveDetailView : UserControl
         typeof(CurveDetailView),
         new PropertyMetadata(null, (d, _) => ((CurveDetailView)d).OnCurveChanged()));
 
+    /// <summary>Whether the window is wide enough for the selected point's label.</summary>
+    public static readonly DependencyProperty HasRoomProperty = DependencyProperty.Register(
+        nameof(HasRoom),
+        typeof(bool),
+        typeof(CurveDetailView),
+        new PropertyMetadata(true));
+
+    /// <summary>How wide the hysteresis meter is; 0 when there is no room for it. Its number box stays.</summary>
+    public static readonly DependencyProperty MeterWidthProperty = DependencyProperty.Register(
+        nameof(MeterWidth),
+        typeof(double),
+        typeof(CurveDetailView),
+        new PropertyMetadata(0.0));
+
     public CurveDetailView()
     {
         InitializeComponent();
@@ -31,8 +45,42 @@ public sealed partial class CurveDetailView : UserControl
         set => SetValue(CurveProperty, value);
     }
 
-    // Instance method: x:Bind function bindings on the control's own members can't call statics.
+    public bool HasRoom
+    {
+        get => (bool)GetValue(HasRoomProperty);
+        private set => SetValue(HasRoomProperty, value);
+    }
+
+    public double MeterWidth
+    {
+        get => (double)GetValue(MeterWidthProperty);
+        private set => SetValue(MeterWidthProperty, value);
+    }
+
+    // Instance methods: x:Bind function bindings on the control's own members can't call statics.
     public string PresetButtonName(string presetName) => $"Preset: {presetName}";
+
+    public Visibility SummaryVisibility(bool isDirty, bool justApplied) => isDirty || justApplied ? Visibility.Collapsed : Visibility.Visible;
+
+    public Visibility MeterVisibility(double width, bool usesHysteresis) => width > 0 && usesHysteresis ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>The meter's share of the settings row that it and the sensor box split, and the space to its left.</summary>
+    private const double MeterShare = 1 / 2.4;
+    private const double MeterGap = 12;
+
+    /// <summary>The rest of that row: the two number boxes and the page's padding.</summary>
+    private const double SettingsWidth = 268;
+
+    /// <summary>Narrower than this, the selected point's boxes have no room for their label.</summary>
+    private const double RoomyWidth = 704;
+
+    private void OnScrollerSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        // At least the window's height, so the chart takes what the rest leaves.
+        Root.MinHeight = e.NewSize.Height;
+        HasRoom = e.NewSize.Width >= RoomyWidth;
+        MeterWidth = HysteresisMeter.FitWidth(((e.NewSize.Width - SettingsWidth) * MeterShare) - MeterGap);
+    }
 
     private void OnCurveChanged() => Root.Visibility = Curve is null ? Visibility.Collapsed : Visibility.Visible;
 
@@ -80,6 +128,11 @@ public sealed partial class CurveDetailView : UserControl
         }
     }
 
+    private void OnOverlayHelpOpening(object? sender, object e)
+    {
+        if (Curve?.ExplainOverlay() is var (reason, when)) (OverlayReason.Text, OverlayWhen.Text) = (reason, when);
+    }
+
     /// <summary>Offers every controllable fan not on this curve; fans on another curve say where they come from.</summary>
     private void OnAddFanMenuOpening(object? sender, object e)
     {
@@ -106,7 +159,7 @@ public sealed partial class CurveDetailView : UserControl
     /// <summary>Built on open, so the menu always offers the mode the fan isn't in now.</summary>
     private void OnFanOptionsOpening(object? sender, object e)
     {
-        if (sender is not MenuFlyout menu || menu.Target is not FrameworkElement { DataContext: FanViewModel fan }) return;
+        if (sender is not MenuFlyout menu || menu.Target is not FrameworkElement { Tag: FanViewModel fan }) return;
 
         menu.Items.Clear();
         menu.Items.Add(fan.IsAuto

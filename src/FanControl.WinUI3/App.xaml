@@ -12,15 +12,25 @@
             </ResourceDictionary.MergedDictionaries>
 
             <!-- In-app logo: black fan on light surfaces, white fan on dark ones (tray/taskbar: Services\AppIcon). -->
+            <!--
+                A curve's hysteresis on the chart: the edge the fans slow down below, and the one they speed up above. Picked
+                to stay apart from the default accent and the "now" amber, also for color-blind readers.
+            -->
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Light">
                     <BitmapImage x:Key="AppLogoImage" UriSource="ms-appx:///Assets/FanControl.Black.ico"/>
+                    <SolidColorBrush x:Key="HysteresisCoolerBrush" Color="#7C3AED"/>
+                    <SolidColorBrush x:Key="HysteresisWarmerBrush" Color="#D6336C"/>
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Dark">
                     <BitmapImage x:Key="AppLogoImage" UriSource="ms-appx:///Assets/FanControl.White.ico"/>
+                    <SolidColorBrush x:Key="HysteresisCoolerBrush" Color="#9D7BFF"/>
+                    <SolidColorBrush x:Key="HysteresisWarmerBrush" Color="#FF7096"/>
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="HighContrast">
                     <BitmapImage x:Key="AppLogoImage" UriSource="ms-appx:///Assets/FanControl.White.ico"/>
+                    <SolidColorBrush x:Key="HysteresisCoolerBrush" Color="{ThemeResource SystemColorHotlightColor}"/>
+                    <SolidColorBrush x:Key="HysteresisWarmerBrush" Color="{ThemeResource SystemColorHotlightColor}"/>
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
 

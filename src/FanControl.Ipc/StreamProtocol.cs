@@ -6,9 +6,9 @@ public sealed class StreamProtocol
 {
     /// <summary>
     /// Version 1 had no hello. 2: hello, snapshot with backends, control kinds, fan modes and thermal profiles.
-    /// 3: identifying a fan.
+    /// 3: identifying a fan. 4: the temperature a curve's target was set at.
     /// </summary>
-    public const int Version = 3;
+    public const int Version = 4;
 
     private const string NoHandshakeMessage =
         "The Fan Control service didn't answer the handshake. It is probably older than this app; reinstall the service from the same release.";

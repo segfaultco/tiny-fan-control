@@ -33,6 +33,7 @@ public static class Snapshots
                 curve.TemperatureHysteresisC,
                 curve.ProbeIntervalMs,
                 curve.TargetPercentage,
+                curve.TargetTemperatureC,
                 curve.Points.Select(point => new CurvePointDto(point.TemperatureC, point.Percentage)).ToArray()))
             .ToArray();
 

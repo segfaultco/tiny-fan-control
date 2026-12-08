@@ -186,7 +186,7 @@ public sealed class FanControlService(IDaemonClient client)
                 dto.TemperatureHysteresisC,
                 dto.ProbeIntervalMs);
 
-            return new CurveInfo(dto.Id, curve, dto.TargetPercentage);
+            return new CurveInfo(dto.Id, curve, dto.TargetPercentage, dto.TargetTemperatureC);
         }).ToArray();
 
         var fans = snapshot.Fans

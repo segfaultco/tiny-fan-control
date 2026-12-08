@@ -24,6 +24,7 @@ public sealed record CurrentSnapshotMessage(
 
     /// <param name="FanIds">The fans the curve drives, in order. A fan is in at most one curve.</param>
     /// <param name="TargetPercentage">What the curve gives at its last reading, or null while its fans are released.</param>
+    /// <param name="TargetTemperatureC">The reading the target was set at, which the hysteresis is measured from, or null while its fans are released.</param>
     public sealed record FanCurveDto(
         string Id,
         string Name,
@@ -32,6 +33,7 @@ public sealed record CurrentSnapshotMessage(
         float TemperatureHysteresisC,
         int ProbeIntervalMs,
         float? TargetPercentage,
+        float? TargetTemperatureC,
         IReadOnlyList<CurvePointDto> Points);
 
     /// <param name="Name">Full name, which usually starts with <paramref name="HardwareName"/>.</param>
@@ -92,8 +94,9 @@ public sealed record CurrentSnapshotMessage(
             var temperatureHysteresisC = reader.ReadSingle();
             var probeIntervalMs = reader.ReadInt32();
             var targetPercentage = WireFormat.ReadNullableSingle(reader);
+            var targetTemperatureC = WireFormat.ReadNullableSingle(reader);
             var points = WireFormat.ReadPoints(reader);
-            fanCurves[i] = new FanCurveDto(id, name, sensorId, fanIds, temperatureHysteresisC, probeIntervalMs, targetPercentage, points);
+            fanCurves[i] = new FanCurveDto(id, name, sensorId, fanIds, temperatureHysteresisC, probeIntervalMs, targetPercentage, targetTemperatureC, points);
         }
 
         var fans = new FanDeviceDto[WireFormat.ReadCount(reader, "fan")];
@@ -166,6 +169,7 @@ public sealed record CurrentSnapshotMessage(
             writer.Write(fanCurve.TemperatureHysteresisC);
             writer.Write(fanCurve.ProbeIntervalMs);
             WireFormat.WriteNullableSingle(writer, fanCurve.TargetPercentage);
+            WireFormat.WriteNullableSingle(writer, fanCurve.TargetTemperatureC);
             WireFormat.WritePoints(writer, fanCurve.Points);
         }
 

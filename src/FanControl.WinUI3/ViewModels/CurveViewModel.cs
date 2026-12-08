@@ -66,16 +66,47 @@ public sealed partial class CurveViewModel : ObservableObject
     [ObservableProperty]
     public partial string Summary { get; private set; } = "";
 
-    /// <summary>Where the drafted curve puts the fans at the selected sensor's current temperature.</summary>
+    /// <summary>The selected sensor's temperature, and where the drafted curve and its hysteresis put the fans.</summary>
     public (double TemperatureC, double Percentage)? OperatingPoint =>
         SelectedSensor?.TemperatureC is { } temperature && Points.Count > 0
-            ? (temperature, CurveMath.Evaluate(DraftPoints(), temperature))
+            ? (temperature, Hold?.Percentage ?? CurveMath.Evaluate(DraftPoints(), temperature))
             : null;
+
+    /// <summary>
+    /// What the hysteresis holds the fans at: as the service runs it or, with unsaved changes, as it would from the
+    /// current reading. Null without a reading, or when the fans run the curve in firmware, which has no use for it.
+    /// </summary>
+    [ObservableProperty]
+    public partial HoldBand? Hold { get; private set; }
+
+    /// <summary>False when the fans run the curve in firmware: the hysteresis is the service's alone.</summary>
+    [ObservableProperty]
+    public partial bool UsesHysteresis { get; private set; } = true;
+
+    /// <summary>What the hysteresis does now, in a sentence; empty without a reading.</summary>
+    [ObservableProperty]
+    public partial string HoldText { get; private set; } = "";
+
+    [ObservableProperty]
+    public partial bool IsHolding { get; private set; }
+
+    [ObservableProperty]
+    public partial bool IsSpeedingUp { get; private set; }
+
+    [ObservableProperty]
+    public partial bool IsSlowingDown { get; private set; }
 
     // What the chart draws for the fans that follow this curve. Recomputed with the draft and on every refresh.
 
     /// <summary>How a fan that doesn't run the curve as drawn follows it; null when none needs one.</summary>
     public CurveOverlay? Overlay { get; private set; }
+
+    /// <summary>Whether the chart draws <see cref="Overlay"/>, which then has a name in its key.</summary>
+    [ObservableProperty]
+    public partial bool HasOverlay { get; private set; }
+
+    [ObservableProperty]
+    public partial string OverlayCaption { get; private set; } = "";
 
     /// <summary>
     /// The most the fans add, one mark per distinct limit, when every fan the curve drives boosts over its firmware;
@@ -89,12 +120,8 @@ public sealed partial class CurveViewModel : ObservableObject
     public partial string Name { get; set; } = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SensorShortName), nameof(SensorHardwareName), nameof(Icon))]
+    [NotifyPropertyChangedFor(nameof(Icon))]
     public partial SensorViewModel? SelectedSensor { get; set; }
-
-    public string SensorShortName => SelectedSensor?.ShortName ?? "No sensor";
-
-    public string SensorHardwareName => SelectedSensor?.HardwareName ?? "";
 
     /// <summary>The curve looks like what it follows: a CPU curve shows a chip.</summary>
     public DeviceIconKind Icon => SelectedSensor?.Icon ?? DeviceIconKind.Thermometer;
@@ -112,10 +139,12 @@ public sealed partial class CurveViewModel : ObservableObject
     public partial string PresetName { get; private set; } = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasSelectedPoint))]
+    [NotifyPropertyChangedFor(nameof(HasSelectedPoint), nameof(HasNoSelectedPoint))]
     public partial CurvePointViewModel? SelectedPoint { get; set; }
 
     public bool HasSelectedPoint => SelectedPoint is not null;
+
+    public bool HasNoSelectedPoint => SelectedPoint is null;
 
     /// <summary>
     /// Editable proxy for the selected point, in whole degrees of the user's unit; NaN (an empty box) when nothing is
@@ -166,7 +195,7 @@ public sealed partial class CurveViewModel : ObservableObject
         }
     }
 
-    public string PointTemperatureHeader => $"Point {Temperatures.Symbol}";
+    public string TemperatureSymbol => Temperatures.Symbol;
 
     public string PointTemperatureName => $"Selected point temperature ({Temperatures.Symbol})";
 
@@ -250,6 +279,10 @@ public sealed partial class CurveViewModel : ObservableObject
 
         OnDraftChanged();
     }
+
+    /// <summary>Sets the hysteresis to the nearest step, as dragging it does.</summary>
+    public void DragHysteresis(double hysteresisC) =>
+        HysteresisC = Math.Clamp(Math.Round(hysteresisC / HoldBand.StepC) * HoldBand.StepC, 0, CurveMath.MaxHysteresisC);
 
     /// <summary>The draft as the service will receive it.</summary>
     internal FanCurve DraftCurve() => new(
@@ -371,7 +404,7 @@ public sealed partial class CurveViewModel : ObservableObject
     /// <summary>Blanks the readings once the service stops answering.</summary>
     internal void MarkStale()
     {
-        _info = _info with { TargetPercentage = null };
+        _info = _info with { TargetPercentage = null, TargetTemperatureC = null };
     }
 
     /// <summary>
@@ -387,6 +420,12 @@ public sealed partial class CurveViewModel : ObservableObject
         UpdateCommandStates();
 
         // The chart's "now" marker follows the selected sensor, and its overlay follows the fans' modes and controls.
+        UpdateChart();
+    }
+
+    private void UpdateChart()
+    {
+        UpdateHold();
         UpdateOverlay();
         CurveChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -397,10 +436,10 @@ public sealed partial class CurveViewModel : ObservableObject
         SensorTemperatureText = Format.Temperature(SelectedSensor?.TemperatureC);
         OnPropertyChanged(nameof(SelectedPointTemperature));
         OnPropertyChanged(nameof(Hysteresis));
-        OnPropertyChanged(nameof(PointTemperatureHeader));
+        OnPropertyChanged(nameof(TemperatureSymbol));
         OnPropertyChanged(nameof(PointTemperatureName));
         OnPropertyChanged(nameof(HysteresisHeader));
-        CurveChanged?.Invoke(this, EventArgs.Empty);
+        UpdateChart();
     }
 
     /// <summary>Tells Apply and Remove buttons to re-query only when their answer changes.</summary>
@@ -469,7 +508,7 @@ public sealed partial class CurveViewModel : ObservableObject
         UpdateSummary();
     }
 
-    private void UpdateSummary() => Summary = $"{SensorShortName} · {(Fans.Count == 0 ? "No fans" : Format.Count(Fans.Count, "fan"))}";
+    private void UpdateSummary() => Summary = $"{SelectedSensor?.ShortName ?? "No sensor"} · {(Fans.Count == 0 ? "No fans" : Format.Count(Fans.Count, "fan"))}";
 
     private void ResetDraft()
     {
@@ -512,9 +551,8 @@ public sealed partial class CurveViewModel : ObservableObject
         }
 
         PresetName = CurvePresets.Match(DraftPoints())?.Name ?? CurvePresets.CustomName;
-        UpdateOverlay();
         RefreshDraftState();
-        CurveChanged?.Invoke(this, EventArgs.Empty);
+        UpdateChart();
     }
 
     /// <summary>The applied curve can change without the draft changing, so this runs on every reset.</summary>
@@ -632,29 +670,76 @@ public sealed partial class CurveViewModel : ObservableObject
     /// <summary>The drafted points as the service will receive them.</summary>
     internal CurvePoint[] DraftPoints() => Points.Select(point => point.ToModel()).ToArray();
 
+    private void UpdateHold()
+    {
+        UsesHysteresis = !AllFollowing(ControlKindDto.FirmwareCurve);
+        Hold = ComputeHold();
+
+        var state = Hold?.State;
+        IsHolding = state == HoldState.Holding;
+        IsSpeedingUp = state == HoldState.SpeedingUp;
+        IsSlowingDown = state == HoldState.SlowingDown;
+        HoldText = DescribeHold(Hold);
+    }
+
+    private HoldBand? ComputeHold()
+    {
+        if (SelectedSensor?.TemperatureC is not { } reading || Points.Count == 0 || !UsesHysteresis) return null;
+
+        // Applying starts the curve over, so a draft holds from the reading it is applied at.
+        var center = IsDirty ? reading : _info.TargetTemperatureC ?? reading;
+        return HoldBand.Create(DraftPoints(), center, HysteresisC, reading);
+    }
+
+    private string DescribeHold(HoldBand? hold)
+    {
+        if (hold is null)
+        {
+            return UsesHysteresis ? "" : "Runs in firmware, without hysteresis";
+        }
+
+        return hold.State switch
+        {
+            HoldState.Off => "No hysteresis: every reading sets the speed",
+            HoldState.SpeedingUp => $"Speeding up to {Format.Percent(hold.NextPercentage)}",
+            HoldState.SlowingDown => $"Slowing down to {Format.Percent(hold.NextPercentage)}",
+            _ => $"{(IsDirty ? "Would hold" : "Holding")} {Format.Percent(hold.Percentage)} from {Format.Degrees(hold.LowC)} to {Format.PreciseTemperature(hold.HighC)}",
+        };
+    }
+
     private void UpdateOverlay()
     {
         Overlay = ComputeOverlay();
+        HasOverlay = Overlay is not null;
+        OverlayCaption = Overlay?.Caption ?? "";
         BoostLimits = ComputeBoostLimits();
     }
 
-    /// <summary>
-    /// What the chart draws over the matrix: the first fan that follows the curve other than as drawn, a firmware
-    /// table in preference to levels. Null when every fan runs the curve as drawn or is left to its firmware.
-    /// </summary>
-    private CurveOverlay? ComputeOverlay()
+    private CurveOverlay? ComputeOverlay() => OverlaidFan() switch
     {
-        var fan = FirstFollowing(ControlKindDto.FirmwareCurve) ?? FirstFollowing(ControlKindDto.Levels);
-        if (fan is not { Control: { } control }) return null;
+        { Control: { Kind: ControlKindDto.FirmwareCurve } control } => CurveOverlay.FirmwareTable(DraftPoints(), control),
+        { Control: { } control } fan => CurveOverlay.LevelStaircase(fan.ShortName, DraftPoints(), control.Levels),
+        _ => null,
+    };
 
-        var others = FollowingCount() - 1;
-        var more = others > 0 ? $" · +{others} more" : "";
-        var points = DraftPoints();
+    /// <summary>Why the chart draws <see cref="Overlay"/>, and when; null when it draws none.</summary>
+    public (string Reason, string When)? ExplainOverlay()
+    {
+        if (OverlaidFan() is not { Control: { } control } fan) return null;
 
-        return control.Kind == ControlKindDto.FirmwareCurve
-            ? CurveOverlay.FirmwareTable($"{fan.ShortName} runs this table in its firmware{more}", points, control)
-            : CurveOverlay.LevelStaircase($"{fan.ShortName} runs {Format.Count(control.Levels.Count, "level")}{more}", points, control.Levels);
+        var (reason, when) = control.Kind == ControlKindDto.FirmwareCurve
+            ? CurveOverlay.ExplainFirmwareTable(fan.ShortName, control)
+            : CurveOverlay.ExplainLevels(fan.ShortName, control.Levels, OperatingPoint);
+
+        if (FollowingCount() > 1) when += $" Other fans here don't run the curve exactly as drawn either; the chart shows {fan.ShortName}.";
+        return (reason, when);
     }
+
+    /// <summary>
+    /// The fan the chart draws over the matrix: the first that follows the curve other than as drawn, a firmware table in
+    /// preference to levels. Null when every fan runs the curve as drawn or is left to its firmware.
+    /// </summary>
+    private FanViewModel? OverlaidFan() => FirstFollowing(ControlKindDto.FirmwareCurve) ?? FirstFollowing(ControlKindDto.Levels);
 
     /// <summary>The first fan, in order, that is left to the curve and runs it with <paramref name="kind"/>.</summary>
     private FanViewModel? FirstFollowing(ControlKindDto kind)
@@ -665,6 +750,20 @@ public sealed partial class CurveViewModel : ObservableObject
         }
 
         return null;
+    }
+
+    /// <summary>True when fans are left to the curve and every one of them runs it with <paramref name="kind"/>.</summary>
+    private bool AllFollowing(ControlKindDto kind)
+    {
+        var any = false;
+        foreach (var fan in Fans)
+        {
+            if (fan.IsAuto) continue;
+            if (fan.Control?.Kind != kind) return false;
+            any = true;
+        }
+
+        return any;
     }
 
     /// <summary>Fans that follow the curve other than as drawn. Boost fans count, though the chart draws no overlay for them.</summary>
@@ -685,11 +784,12 @@ public sealed partial class CurveViewModel : ObservableObject
     /// </summary>
     private BoostLimit[] ComputeBoostLimits()
     {
+        if (!AllFollowing(ControlKindDto.Boost)) return [];
+
         var fansByLimit = new SortedDictionary<double, List<string>>();
         foreach (var fan in Fans)
         {
-            if (fan.IsAuto) continue;
-            if (fan.Control is not { Kind: ControlKindDto.Boost } control) return [];
+            if (fan.IsAuto || fan.Control is not { } control) continue;
 
             if (!fansByLimit.TryGetValue(control.MaxPercent, out var names))
             {

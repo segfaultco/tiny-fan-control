@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="FanControl.WinUI3.Controls.HysteresisMeter"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    AutomationProperties.AccessibilityView="Raw"
+    IsTabStop="False">
+
+    <UserControl.Resources>
+        <Style x:Key="GripStyle" TargetType="Rectangle">
+            <Setter Property="Width" Value="8"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="RadiusX" Value="3"/>
+            <Setter Property="RadiusY" Value="3"/>
+            <Setter Property="Stroke" Value="{ThemeResource SolidBackgroundFillColorBaseBrush}"/>
+            <Setter Property="StrokeThickness" Value="1.5"/>
+        </Style>
+    </UserControl.Resources>
+
+    <!-- Where each side of the band ends, over the band itself. Lines up with the number boxes and their headers. -->
+    <Grid x:Name="Root">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="32"/>
+        </Grid.RowDefinitions>
+
+        <Grid x:Name="Labels" Margin="0,0,0,8" VerticalAlignment="Bottom">
+            <StackPanel HorizontalAlignment="Left" Orientation="Horizontal" Spacing="4">
+                <FontIcon
+                    FontSize="10"
+                    Foreground="{ThemeResource HysteresisCoolerBrush}"
+                    Glyph="&#xE70D;"/>
+                <TextBlock x:Name="CoolerLabel" Style="{StaticResource CaptionTextBlockStyle}"/>
+                <TextBlock
+                    x:Name="CoolerSpeed"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Style="{StaticResource CaptionTextBlockStyle}"/>
+            </StackPanel>
+            <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" Spacing="4">
+                <TextBlock
+                    x:Name="WarmerSpeed"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Style="{StaticResource CaptionTextBlockStyle}"/>
+                <TextBlock x:Name="WarmerLabel" Style="{StaticResource CaptionTextBlockStyle}"/>
+                <FontIcon
+                    FontSize="10"
+                    Foreground="{ThemeResource HysteresisWarmerBrush}"
+                    Glyph="&#xE70E;"/>
+            </StackPanel>
+        </Grid>
+
+        <Canvas
+            x:Name="Strip"
+            Grid.Row="1"
+            Background="Transparent"
+            ManipulationMode="All"
+            PointerCanceled="OnPointerReleased"
+            PointerCaptureLost="OnPointerCaptureLost"
+            PointerMoved="OnPointerMoved"
+            PointerPressed="OnPointerPressed"
+            PointerReleased="OnPointerReleased"
+            ToolTipService.ToolTip="Drag to set how far the temperature may move before the fans change speed.">
+            <Path x:Name="OffCells" Fill="{ThemeResource DividerStrokeColorDefaultBrush}"/>
+            <!-- As on the chart, the top lit cell of a column is solid and those under it are dimmer. -->
+            <Path x:Name="CoolerCaps" Fill="{ThemeResource HysteresisCoolerBrush}"/>
+            <Path x:Name="HeldCells" Fill="{ThemeResource TextFillColorPrimaryBrush}" Opacity="0.42"/>
+            <Path x:Name="HeldCaps" Fill="{ThemeResource TextFillColorPrimaryBrush}"/>
+            <Path x:Name="WarmerCells" Fill="{ThemeResource HysteresisWarmerBrush}" Opacity="0.35"/>
+            <Path x:Name="WarmerCaps" Fill="{ThemeResource HysteresisWarmerBrush}"/>
+            <Path x:Name="NowCells" Fill="{ThemeResource SystemFillColorCautionBrush}" Opacity="0.55"/>
+            <Path x:Name="NowCaps" Fill="{ThemeResource SystemFillColorCautionBrush}"/>
+            <Rectangle x:Name="CoolerGrip" Fill="{ThemeResource HysteresisCoolerBrush}" Style="{StaticResource GripStyle}"/>
+            <Rectangle x:Name="WarmerGrip" Fill="{ThemeResource HysteresisWarmerBrush}" Style="{StaticResource GripStyle}"/>
+        </Canvas>
+    </Grid>
+</UserControl>

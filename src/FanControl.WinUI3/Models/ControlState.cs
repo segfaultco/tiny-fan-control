@@ -34,7 +34,8 @@ public sealed record FanCurve(
 }
 
 /// <param name="TargetPercentage">What the curve gives at its last reading, or null while its fans are released.</param>
-public sealed record CurveInfo(string Id, FanCurve Curve, float? TargetPercentage);
+/// <param name="TargetTemperatureC">The reading the target was set at, which the hysteresis is measured from.</param>
+public sealed record CurveInfo(string Id, FanCurve Curve, float? TargetPercentage, float? TargetTemperatureC);
 
 /// <param name="Name">Full name; usually <paramref name="HardwareName"/> followed by the sensor's own name.</param>
 /// <param name="Rpm">Measured speed; hardware fan sensors report RPM.</param>

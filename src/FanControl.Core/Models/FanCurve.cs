@@ -79,9 +79,10 @@ public sealed class FanCurve : IEquatable<FanCurve>
     public bool IsProbeDue => Stopwatch.GetElapsedTime(LastProbeTimestamp).TotalMilliseconds >= ProbeIntervalMs * DueFraction;
 
     /// <summary>
-    /// Gets or sets the previous temperature used for hysteresis comparisons.
+    /// Gets the temperature <see cref="TargetPercentage"/> was set at, in °C, which the hysteresis is measured from, or
+    /// <see langword="null"/> since <see cref="Reset"/>.
     /// </summary>
-    private float PreviousTemperature { get; set; }
+    public float? TargetTemperatureC { get; private set; }
 
     /// <summary>
     /// Gets or sets the timestamp for the last sensor probe attempt.
@@ -213,13 +214,13 @@ public sealed class FanCurve : IEquatable<FanCurve>
             throw new InvalidOperationException("Cannot apply fan curve because sensor temperature is non-finite.");
 
         // Hysteresis only holds a target the fans follow; after a reset, the first reading sets it.
-        if (TargetPercentage is not null
-            && MathF.Abs(currentTemperature - PreviousTemperature) < TemperatureHysteresisC)
+        if (TargetTemperatureC is { } targetTemperature
+            && MathF.Abs(currentTemperature - targetTemperature) < TemperatureHysteresisC)
         {
             return;
         }
 
-        PreviousTemperature = currentTemperature;
+        TargetTemperatureC = currentTemperature;
         TargetPercentage = Evaluate(currentTemperature);
     }
 
@@ -231,6 +232,7 @@ public sealed class FanCurve : IEquatable<FanCurve>
     public void Reset()
     {
         TargetPercentage = null;
+        TargetTemperatureC = null;
         LastProbeTimestamp = 0;
     }
 

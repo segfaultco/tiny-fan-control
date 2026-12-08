@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
@@ -32,6 +33,9 @@ namespace FanControl.WinUI3.Services;
 /// <item><c>FANCONTROL_SNAPSHOT_UNIT</c>: Celsius or Fahrenheit.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_EDIT</c>: 1 to select a curve point and nudge it, leaving unsaved changes.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_APPLIED</c>: 1, with EDIT, to apply that change and show its confirmation.</item>
+/// <item><c>FANCONTROL_SNAPSHOT_FANS</c>: how many fans to put on the selected curve, 0 for none.</item>
+/// <item><c>FANCONTROL_SNAPSHOT_HYSTERESIS</c>: °C of hysteresis to give the selected curve; with APPLIED, applied.</item>
+/// <item><c>FANCONTROL_SNAPSHOT_DELAY</c>: ms to let the demo temperatures drift before the picture.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_REVEAL</c>: 0 to 1, how far into a new curve's reveal to show the selected curve.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_TRAY</c>: 1 to render the tray flyout instead.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_NONE</c>: 1 to clear the selection, as on a first run.</item>
@@ -148,11 +152,26 @@ internal static class DebugSnapshot
                 }
             }
 
+            if (int.TryParse(Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_FANS"), out var fanCount) && viewModel.SelectedCurve is { } fanCurve)
+            {
+                while (fanCurve.Fans.Count > fanCount) fanCurve.RemoveFan(fanCurve.Fans[^1]);
+                foreach (var fan in fanCurve.AvailableFans().Take(fanCount - fanCurve.Fans.Count).ToArray()) fanCurve.AddFan(fan);
+            }
+
+            if (double.TryParse(Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_HYSTERESIS"), CultureInfo.InvariantCulture, out var hysteresis) &&
+                viewModel.SelectedCurve is { } heldCurve)
+            {
+                heldCurve.HysteresisC = hysteresis;
+                if (Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_APPLIED") == "1") await heldCurve.ApplyCommand.ExecuteAsync(null);
+            }
+
             // After the edit, as from the Settings dialog over it.
             if (Enum.TryParse<TemperatureUnit>(Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_UNIT"), true, out var unit))
             {
                 viewModel.Settings.TemperatureUnit = unit;
             }
+
+            if (int.TryParse(Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_DELAY"), out var delay)) await Task.Delay(delay);
 
             // Mica isn't part of the XAML tree, so stand in for it with the matching solid fill.
             root.Background = ThemeResources.Brush(root, "SolidBackgroundFillColorBaseBrush");

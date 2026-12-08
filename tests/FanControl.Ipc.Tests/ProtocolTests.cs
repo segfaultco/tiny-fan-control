@@ -43,6 +43,7 @@ public sealed class ProtocolTests
                 1.5f,
                 1000,
                 65f,
+                47.5f,
                 [new CurvePointDto(35f, 25), new CurvePointDto(60f, 80)])],
             [
                 new CurrentSnapshotMessage.FanDeviceDto(
@@ -81,6 +82,7 @@ public sealed class ProtocolTests
         Assert.Equal(1.5f, fanCurve.TemperatureHysteresisC);
         Assert.Equal(1000, fanCurve.ProbeIntervalMs);
         Assert.Equal(65f, fanCurve.TargetPercentage);
+        Assert.Equal(47.5f, fanCurve.TargetTemperatureC);
         Assert.Equal(message.FanCurves[0].Points, fanCurve.Points);
 
         // The records hold lists, which compare by reference, so the fans are compared field by field.
