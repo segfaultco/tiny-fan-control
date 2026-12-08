@@ -5,7 +5,6 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FanControl.Ipc;
 using FanControl.WinUI3.Models;
-using FanControl.WinUI3.Services;
 
 namespace FanControl.WinUI3.ViewModels;
 
@@ -148,7 +147,7 @@ public sealed partial class FanViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ModeError = FanControlService.Describe(ex);
+            ModeError = ex.Message;
         }
     }
 

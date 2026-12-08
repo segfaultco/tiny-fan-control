@@ -8,7 +8,6 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FanControl.Ipc;
 using FanControl.WinUI3.Models;
-using FanControl.WinUI3.Services;
 
 namespace FanControl.WinUI3.ViewModels;
 
@@ -346,7 +345,7 @@ public sealed partial class CurveViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ErrorMessage = FanControlService.Describe(ex);
+            ErrorMessage = ex.Message;
         }
     }
 

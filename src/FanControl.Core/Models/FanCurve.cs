@@ -111,8 +111,8 @@ public sealed class FanCurve : IEquatable<FanCurve>
     /// Thrown when <paramref name="sensor"/>, <paramref name="fans"/>, or <paramref name="points"/> is <see langword="null"/>.
     /// </exception>
     /// <exception cref="ArgumentException">
-    /// Thrown when the name is blank or too long, a fan appears twice, no points are provided, or two points share
-    /// the same temperature.
+    /// Thrown when the name is blank or too long, a fan appears twice, no points are provided, a point's temperature is
+    /// non-finite, or two points share the same temperature.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Thrown when <paramref name="temperatureHysteresisC"/> is negative or non-finite,
@@ -267,7 +267,7 @@ public sealed class FanCurve : IEquatable<FanCurve>
     public override int GetHashCode() => Id.GetHashCode();
 
     /// <summary>The name a curve gets after its fan: the fan's name, or its id when it has none, cut to <see cref="MaxNameLength"/>.</summary>
-    public static string DefaultNameFor(FanDevice fan)
+    private static string DefaultNameFor(FanDevice fan)
     {
         var name = string.IsNullOrWhiteSpace(fan.Name) ? fan.Id : fan.Name.Trim();
         return name.Length <= MaxNameLength ? name : name[..MaxNameLength];
@@ -283,6 +283,9 @@ public sealed class FanCurve : IEquatable<FanCurve>
 
         if (normalized.Length == 0)
             throw new ArgumentException("At least one fan curve point is required.", nameof(points));
+
+        if (normalized.Any(point => !float.IsFinite(point.TemperatureC)))
+            throw new ArgumentException("Fan curve temperatures must be finite.", nameof(points));
 
         for (var index = 1; index < normalized.Length; index++)
         {

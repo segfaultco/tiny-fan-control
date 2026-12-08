@@ -171,7 +171,7 @@ public sealed partial class FanFinderViewModel : ObservableObject
         catch (Exception ex)
         {
             _asked = null;
-            var note = FanControlService.Describe(ex);
+            var note = ex.Message;
             Stop(note);
             _note = note; // also when it was the stop that failed
         }

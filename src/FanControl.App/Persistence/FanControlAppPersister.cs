@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using FanControl.App.UseCases;
 using FanControl.Core.Models;
 using Microsoft.Extensions.Logging;
 
@@ -96,12 +95,6 @@ public sealed class FanControlAppPersister : IFanControlPersister
     /// <summary>The name of the state file the real hardware's choices are saved to.</summary>
     public const string StateFileName = "fan-control-state.json";
 
-    /// <summary>Saves to <see cref="StateFileName"/> in the user's application data.</summary>
-    public FanControlAppPersister()
-        : this(AppDataFolder.PathOf(StateFileName))
-    {
-    }
-
     public FanControlAppPersister(string filePath, ILogger<FanControlAppPersister>? logger = null)
     {
         if (string.IsNullOrWhiteSpace(filePath))
@@ -140,13 +133,13 @@ public sealed class FanControlAppPersister : IFanControlPersister
                 .Select(group => group.Last())
                 .ToArray();
 
-        // A saved pairing overrides the backend's guess, under the same rule as attaching one by hand.
+        // A saved pairing overrides the backend's guess.
         foreach (var fan in configuredFans)
         {
             if (mappingsByFanId.TryGetValue(fan.Id, out var controllerId)
                 && fanControllersById.TryGetValue(controllerId, out var controller))
             {
-                AttachFanControllerUseCase.Attach(fan, controller, configuredFans);
+                Attach(fan, controller, configuredFans);
             }
         }
 
@@ -347,6 +340,22 @@ public sealed class FanControlAppPersister : IFanControlPersister
         IOException { HResult: ErrorSharingViolation or ErrorLockViolation } => true,
         _ => false,
     };
+
+    /// <summary>
+    /// Makes <paramref name="controller"/> drive <paramref name="fan"/> and no other fan: one that it drove loses it.
+    /// </summary>
+    private static void Attach(FanDevice fan, FanController controller, IEnumerable<FanDevice> fans)
+    {
+        foreach (var other in fans)
+        {
+            if (other != fan && other.FanController == controller)
+            {
+                other.FanController = null;
+            }
+        }
+
+        fan.FanController = controller;
+    }
 
     private static IEnumerable<(float TemperatureC, int Percentage)> ToTuples(IReadOnlyCollection<PersistedFanCurvePoint>? points) =>
         (points ?? []).Select(p => (p.TemperatureC, p.Percentage));

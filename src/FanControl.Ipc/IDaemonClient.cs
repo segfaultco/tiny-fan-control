@@ -1,17 +1,15 @@
-using System.Threading;
-using System.Threading.Tasks;
-using FanControl.Ipc;
-using FanControl.WinUI3.Models;
+namespace FanControl.Ipc;
 
-namespace FanControl.WinUI3.Services;
-
-/// <summary>The service's IPC surface. Every call answers with a fresh snapshot.</summary>
+/// <summary>
+/// The service's IPC surface, for the app and the command line. Every call answers with a fresh snapshot, or throws a
+/// <see cref="DaemonException"/> that says why not.
+/// </summary>
 public interface IDaemonClient
 {
     Task<CurrentSnapshotMessage> GetSnapshotAsync(CancellationToken cancellationToken);
 
-    /// <summary>Creates the curve with <paramref name="curveId"/>, or replaces it. Its fans leave any other curve.</summary>
-    Task<CurrentSnapshotMessage> SaveCurveAsync(string curveId, FanCurve curve, CancellationToken cancellationToken);
+    /// <summary>Creates the curve, or replaces the one with the same id. Its fans leave any other curve.</summary>
+    Task<CurrentSnapshotMessage> SaveCurveAsync(SaveFanCurveMessage curve, CancellationToken cancellationToken);
 
     Task<CurrentSnapshotMessage> DeleteCurveAsync(string curveId, CancellationToken cancellationToken);
 

@@ -13,7 +13,6 @@ namespace FanControl.App;
 public interface IFanControlApp : IDisposable
 {
         IReadOnlyCollection<FanDevice> Fans { get; }
-        IReadOnlyCollection<FanController> FanControllers { get; }
         IReadOnlyCollection<FanCurve> FanCurves { get; }
         IReadOnlyCollection<TemperatureSensor> TemperatureSensors { get; }
         IReadOnlyCollection<ThermalProfileControl> ThermalProfiles { get; }
@@ -27,12 +26,6 @@ public interface IFanControlApp : IDisposable
         /// <summary>Creates a curve, or replaces the one with the same id. Its fans leave any other curve.</summary>
         Task<FanCurve> SaveFanCurveAsync(
                 FanCurveDefinition definition,
-                CancellationToken cancellationToken = default);
-
-        /// <summary>Makes a controller drive a fan. The controller the fan had before goes back to its firmware.</summary>
-        Task AttachFanControllerAsync(
-                string fanId,
-                string controllerId,
                 CancellationToken cancellationToken = default);
 
         /// <summary>Removes a curve. Its fans go back to their firmware. Unknown ids are ignored.</summary>

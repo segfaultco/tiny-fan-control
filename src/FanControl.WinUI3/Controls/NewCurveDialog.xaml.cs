@@ -209,7 +209,7 @@ public sealed partial class NewCurveDialog : ContentDialog
         }
         catch (Exception ex)
         {
-            ErrorBar.Message = FanControlService.Describe(ex);
+            ErrorBar.Message = ex.Message;
             ErrorBar.IsOpen = true;
             args.Cancel = true;
         }

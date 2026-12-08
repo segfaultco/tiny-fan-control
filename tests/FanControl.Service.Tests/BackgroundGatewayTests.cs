@@ -19,11 +19,11 @@ public sealed class BackgroundGatewayTests : IAsyncLifetime
     private readonly string pipeName = $"fancontrol-tests-{Guid.NewGuid():N}";
     private readonly StreamProtocol protocol = new();
     private readonly ErrorCounter errors = new();
+    private readonly FakeFanControlApp app = new() { Backends = [new BackendStatus("fake", BackendProbe.Supported("Found."))] };
     private readonly BackgroundGateway gateway;
 
     public BackgroundGatewayTests()
     {
-        var app = new FakeFanControlApp { Backends = [new BackendStatus("fake", BackendProbe.Supported("Found."))] };
         gateway = new BackgroundGateway(app, new ClientActivity(), errors) { ListeningPipeName = pipeName };
     }
 
@@ -115,6 +115,44 @@ public sealed class BackgroundGatewayTests : IAsyncLifetime
         Assert.Equal(new HelloMessage(StreamProtocol.Version), await ReadAsync(client));
     }
 
+    public static TheoryData<Exception, string> Failures => new()
+    {
+        { new InvalidOperationException("Fan 'x' was not found."), "Fan 'x' was not found." },
+        { new ArgumentException("A fan curve needs a name.", "name"), "A fan curve needs a name." },
+        { new IOException("The driver is gone."), "The driver is gone." },
+    };
+
+    [Theory]
+    [MemberData(nameof(Failures), DisableDiscoveryEnumeration = true)]
+    public async Task TellsAClientWhyItsRequestFailed(Exception failure, string reason)
+    {
+        app.RequestFailure = failure;
+
+        Assert.Equal(new RequestFailedMessage(reason), await RequestAsync(new SetFanModeMessage("x", FanModeDto.Auto)));
+
+        Assert.Equal(1, errors.Count);
+        await AssertAnswersAsync();
+    }
+
+    [Fact]
+    public async Task ReadsEverythingForTheFirstClientAfterNobodyWatched()
+    {
+        await AssertAnswersAsync();
+        await AssertAnswersAsync();
+
+        Assert.Equal(1, app.RefreshCallCount);
+    }
+
+    [Fact]
+    public async Task AnswersAlthoughACurveFails()
+    {
+        app.CurvesFail = true;
+
+        await AssertAnswersAsync();
+
+        Assert.Equal(1, app.RefreshCallCount);
+    }
+
     [Fact]
     public async Task WaitsForItsNameWhileAnotherProcessHoldsIt()
     {
@@ -163,14 +201,16 @@ public sealed class BackgroundGatewayTests : IAsyncLifetime
     }
 
     /// <summary>Asks for a snapshot as a client does, and expects all of it.</summary>
-    private async Task AssertAnswersAsync()
-    {
-        AssertComplete(await RequestAsync().WaitAsync(Patience, Token));
+    private async Task AssertAnswersAsync() => AssertComplete(await RequestAsync(new RequestSnapshotMessage()));
 
-        async Task<IMessage> RequestAsync()
+    private Task<IMessage> RequestAsync(IMessage request)
+    {
+        return ConnectAndRequestAsync().WaitAsync(Patience, Token);
+
+        async Task<IMessage> ConnectAndRequestAsync()
         {
             await using var client = await ConnectAsync();
-            return await protocol.RequestAsync(client, new RequestSnapshotMessage(), Token);
+            return await protocol.RequestAsync(client, request, Token);
         }
     }
 
@@ -182,12 +222,8 @@ public sealed class BackgroundGatewayTests : IAsyncLifetime
 
     private Task<IMessage> ReadAsync(Stream client) => protocol.ReadAsync(client, Token).WaitAsync(Patience, Token);
 
-    /// <summary>Connects as the app does. This process owns the pipe: as its user, or as an administrator when elevated.</summary>
-    private Task<NamedPipeClientStream> ConnectAsync()
-    {
-        using var identity = WindowsIdentity.GetCurrent();
-        return ServicePipe.ConnectAsync(pipeName, [identity.Owner!], Token);
-    }
+    /// <summary>Connects as the app does.</summary>
+    private Task<NamedPipeClientStream> ConnectAsync() => ServicePipe.ConnectAsync(pipeName, Token);
 
     /// <summary>Counts the errors the gateway logs.</summary>
     private sealed class ErrorCounter : ILogger<BackgroundGateway>

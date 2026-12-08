@@ -4,16 +4,20 @@ using FanControl.Core.Models;
 
 namespace FanControl.Service.Tests;
 
-/// <summary>An app that only counts the calls the service makes; <see cref="CurvesFail"/> makes every apply fail.</summary>
+/// <summary>
+/// An app that only counts the calls the service makes; <see cref="CurvesFail"/> makes every apply fail, and
+/// <see cref="RequestFailure"/> is how every client's request fails.
+/// </summary>
 internal sealed class FakeFanControlApp : IFanControlApp
 {
-    public bool CurvesFail { get; init; }
+    public bool CurvesFail { get; set; }
+
+    public Exception RequestFailure { get; set; } = new NotSupportedException();
 
     /// <summary>Gets what each tick waits for, if anything.</summary>
     public Task? Tick { get; init; }
 
     public IReadOnlyCollection<FanDevice> Fans { get; } = Array.Empty<FanDevice>();
-    public IReadOnlyCollection<FanController> FanControllers { get; } = Array.Empty<FanController>();
     public IReadOnlyCollection<FanCurve> FanCurves { get; } = Array.Empty<FanCurve>();
     public IReadOnlyCollection<TemperatureSensor> TemperatureSensors { get; } = Array.Empty<TemperatureSensor>();
     public IReadOnlyCollection<ThermalProfileControl> ThermalProfiles { get; } = Array.Empty<ThermalProfileControl>();
@@ -27,21 +31,18 @@ internal sealed class FakeFanControlApp : IFanControlApp
     public int StopCallCount { get; private set; }
 
     public Task<FanCurve> SaveFanCurveAsync(FanCurveDefinition definition, CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException();
-
-    public Task AttachFanControllerAsync(string fanId, string controllerId, CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException();
+        Task.FromException<FanCurve>(RequestFailure);
 
     public Task DeleteFanCurveAsync(Guid curveId, CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException();
+        Task.FromException(RequestFailure);
 
     public FanMode GetFanMode(string fanId) => FanMode.Curve;
 
     public Task SetFanModeAsync(string fanId, FanMode mode, CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException();
+        Task.FromException(RequestFailure);
 
     public Task SetThermalProfileAsync(string profileId, CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException();
+        Task.FromException(RequestFailure);
 
     public string? IdentifiedFanId { get; private set; }
 

@@ -12,6 +12,10 @@ public sealed record SaveFanCurveMessage(
     float TemperatureHysteresisC,
     int ProbeIntervalMs) : IMessage
 {
+    // Same as FanControl.Core.Models.FanCurve's.
+    public const int DefaultProbeIntervalMs = 2000;
+    public const int MaxNameLength = 64;
+
     public IMessage.IpcMessageType Identifier => IMessage.IpcMessageType.SaveFanCurve;
 
     internal static SaveFanCurveMessage ReadPayload(BinaryReader reader)

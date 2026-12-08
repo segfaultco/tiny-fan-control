@@ -3,22 +3,19 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <AssemblyName>fancontrol</AssemblyName>
-    <ApplicationManifest>app.manifest</ApplicationManifest>
     <PublishSingleFile>true</PublishSingleFile>
-    <SelfContained>true</SelfContained>
+    <PublishSelfContained>true</PublishSelfContained>
+    <PublishTrimmed>true</PublishTrimmed>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="System.CommandLine" Version="3.0.0" />
     <PackageReference Include="Spectre.Console" Version="0.57.2" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\FanControl.App\FanControl.App.csproj" />
-    <ProjectReference Include="..\FanControl.Core\FanControl.Core.csproj" />
-    <ProjectReference Include="..\FanControl.Hardware.Lhm\FanControl.Hardware.Lhm.csproj" />
+    <ProjectReference Include="..\FanControl.Ipc\FanControl.Ipc.csproj" />
   </ItemGroup>
 
 </Project>

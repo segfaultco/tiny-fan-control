@@ -248,7 +248,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ProfileError = FanControlService.Describe(ex);
+            ProfileError = ex.Message;
         }
     }
 

@@ -234,7 +234,7 @@ public sealed partial class CurveDetailView : UserControl
         }
         catch (Exception ex)
         {
-            curve.ErrorMessage = FanControlService.Describe(ex);
+            curve.ErrorMessage = ex.Message;
         }
     }
 }

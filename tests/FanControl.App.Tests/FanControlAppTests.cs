@@ -192,23 +192,6 @@ public sealed class FanControlAppTests : IDisposable
     }
 
     [Fact]
-    public async Task AttachFanControllerAsync_MovesTheCurveToTheNewControllerAndReleasesTheOldOne()
-    {
-        using var app = await StartAsync();
-        await SaveCurveAsync(app, "sim:cpu", "sim:case");
-        await app.ApplyCurvesAsync(Token);
-        Assert.NotNull(caseFan.Percent);
-
-        // The case fan turns out to be wired to the other header.
-        await app.AttachFanControllerAsync("sim:case", "sim:gpu-fan", Token);
-        await Task.Delay(20, Token);
-        await app.ApplyCurvesAsync(Token);
-
-        Assert.Null(caseFan.Percent);
-        Assert.NotNull(gpuFan.Percent);
-    }
-
-    [Fact]
     public async Task StopAsync_ReleasesEveryFanThenSavesTheCurves()
     {
         using (var app = await StartAsync())
@@ -222,6 +205,23 @@ public sealed class FanControlAppTests : IDisposable
         Assert.Null(caseFan.Percent);
         using var restarted = await StartAsync();
         Assert.Equal("sim:case", Assert.Single(Assert.Single(restarted.FanCurves).Fans).Id);
+    }
+
+    [Fact]
+    public async Task StopAsync_NothingTakesTheFansBackAfterIt()
+    {
+        using var app = await StartAsync();
+        await SaveCurveAsync(app, "sim:cpu", "sim:case");
+        await app.ApplyCurvesAsync(Token);
+        await app.StopAsync(Token);
+
+        // Past the curve's probe interval, so a refresh that ran would write the fan.
+        await Task.Delay(20, Token);
+        await app.RefreshAsync(Token);
+        await app.ApplyCurvesAsync(Token);
+        await app.ResumeAsync(Token);
+
+        Assert.Null(caseFan.Percent);
     }
 
     [Fact]
@@ -556,17 +556,18 @@ public sealed class FanControlAppTests : IDisposable
         await app.ApplyCurvesAsync(Token);
 
         // The curve gives 67.5 %, and each controller runs what its own model makes of that.
-        var dutyController = app.FanControllers.OfType<DutyController>().Single();
+        var controllers = app.Fans.Select(fan => fan.FanController).ToArray();
+        var dutyController = controllers.OfType<DutyController>().Single();
         Assert.Equal(dutyController.Snap(duty.Evaluate(temperatureC)), dutyFan.Percent);
 
         // Levels sit at 0, 35, 65 and 100 %, with boundaries halfway between: 67.5 % is past the Low/Medium
         // boundary (50 %) and short of the Medium/High one (82.5 %), so the quantizer picks Medium, index 2.
         Assert.Equal(2, levelFan.Level);
 
-        var firmwareController = app.FanControllers.OfType<FirmwareCurveController>().Single();
+        var firmwareController = controllers.OfType<FirmwareCurveController>().Single();
         Assert.Equal(firmwareController.Shape.Resample(firmware), firmwareFan.Table);
 
-        var boostController = app.FanControllers.OfType<BoostController>().Single();
+        var boostController = controllers.OfType<BoostController>().Single();
         Assert.Equal(boostController.Snap(boost.Evaluate(temperatureC)), boostFan.Percent);
     }
 

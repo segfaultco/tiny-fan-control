@@ -20,6 +20,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/FanControl.App.Tests/FanControl.App.Tests.csproj" />
+    <Project Path="tests/FanControl.CLI.Tests/FanControl.CLI.Tests.csproj" />
     <Project Path="tests/FanControl.Core.Tests/FanControl.Core.Tests.csproj" />
     <Project Path="tests/FanControl.Hardware.Tests/FanControl.Hardware.Tests.csproj" />
     <Project Path="tests/FanControl.Ipc.Tests/FanControl.Ipc.Tests.csproj" />

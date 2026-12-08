@@ -14,7 +14,7 @@ public sealed class BackgroundGateway(
 
     /// <summary>
     /// How long a client may take to send its request, and again to take the answer. Clients are served one at a time, so
-    /// this is how long a stuck one holds up the next; the app waits 2 seconds for a snapshot.
+    /// this is how long a stuck one holds up the next, which waits 2 seconds for its turn.
     /// </summary>
     private static readonly TimeSpan ClientPatience = TimeSpan.FromSeconds(1);
 
@@ -68,7 +68,6 @@ public sealed class BackgroundGateway(
         await Protocol.ServeAsync(pipe, async request =>
         {
             patience.CancelAfter(Timeout.InfiniteTimeSpan); // the client waits for the service now
-            ClientActivity.RecordRequest();
             var answer = await HandleAsync(request, cancellationToken).ConfigureAwait(false);
             patience.CancelAfter(ClientPatience);
             return answer;
@@ -93,22 +92,55 @@ public sealed class BackgroundGateway(
         }
     }
 
-    /// <summary>Does what a client asks; the answer is always how things are after it.</summary>
+    /// <summary>Does what a client asks. The answer is how things are after it, or why it failed.</summary>
     private async Task<IMessage> HandleAsync(IMessage message, CancellationToken cancellationToken)
     {
-        await (message switch
+        try
         {
-            RequestSnapshotMessage => Task.CompletedTask,
-            SaveFanCurveMessage save => App.SaveFanCurveAsync(DefinitionOf(save), cancellationToken),
-            DeleteFanCurveMessage delete => App.DeleteFanCurveAsync(ParseCurveId(delete.CurveId), cancellationToken),
-            SetFanModeMessage set => App.SetFanModeAsync(set.FanId, (FanMode)set.Mode, cancellationToken),
-            SetThermalProfileMessage set => App.SetThermalProfileAsync(set.ProfileId, cancellationToken),
-            IdentifyFanMessage identify => App.IdentifyFanAsync(identify.FanId, cancellationToken),
-            _ => throw new InvalidDataException($"Unsupported IPC message type: {message.Identifier}."),
-        }).ConfigureAwait(false);
+            await StartWatchingAsync(cancellationToken).ConfigureAwait(false);
+            await (message switch
+            {
+                RequestSnapshotMessage => Task.CompletedTask,
+                SaveFanCurveMessage save => App.SaveFanCurveAsync(DefinitionOf(save), cancellationToken),
+                DeleteFanCurveMessage delete => App.DeleteFanCurveAsync(ParseCurveId(delete.CurveId), cancellationToken),
+                SetFanModeMessage set => App.SetFanModeAsync(set.FanId, (FanMode)set.Mode, cancellationToken),
+                SetThermalProfileMessage set => App.SetThermalProfileAsync(set.ProfileId, cancellationToken),
+                IdentifyFanMessage identify => App.IdentifyFanAsync(identify.FanId, cancellationToken),
+                _ => throw new InvalidDataException($"Unsupported IPC message type: {message.Identifier}."),
+            }).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            Logger.LogError(exception, "A client's {Request} request failed.", message.Identifier);
+            return new RequestFailedMessage(ReasonOf(exception));
+        }
 
         return Snapshots.Of(App);
     }
+
+    /// <summary>With nobody watching, the daemon reads only what the curves need; whoever looks first gets the rest read now.</summary>
+    private async Task StartWatchingAsync(CancellationToken cancellationToken)
+    {
+        if (!ClientActivity.IsWatched)
+        {
+            try
+            {
+                await App.RefreshAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (FanCurvesFailedException)
+            {
+                // The readings are in, and the daemon's next tick reports the curve.
+            }
+        }
+
+        ClientActivity.RecordRequest();
+    }
+
+    /// <summary>The exception's message, without the parameter name that .NET adds to an argument's.</summary>
+    private static string ReasonOf(Exception exception) =>
+        exception is ArgumentException { ParamName: { } parameter }
+            ? exception.Message.Replace($" (Parameter '{parameter}')", string.Empty)
+            : exception.Message;
 
     private static FanCurveDefinition DefinitionOf(SaveFanCurveMessage message) => new(
         ParseCurveId(message.CurveId),

@@ -1,0 +1,69 @@
+using System.Runtime.Versioning;
+
+namespace FanControl.Ipc;
+
+/// <summary>Talks to FanControl.Service over its named pipe, one connection per request.</summary>
+[SupportedOSPlatform("windows")]
+public sealed class PipeDaemonClient : IDaemonClient
+{
+    /// <summary>How long the service may take to answer. Setting a fan or a profile can be slow hardware work.</summary>
+    private static readonly TimeSpan AnswerTimeout = TimeSpan.FromSeconds(5);
+
+    private readonly StreamProtocol _protocol = new();
+
+    /// <summary>The name the service listens on; tests use their own, apart from a running service's.</summary>
+    internal string PipeName { get; init; } = ServicePipe.Name;
+
+    /// <summary>How long to wait for a turn. A service that isn't running has no pipe, and one would be waited for forever.</summary>
+    internal TimeSpan ConnectTimeout { get; init; } = TimeSpan.FromSeconds(2);
+
+    public Task<CurrentSnapshotMessage> GetSnapshotAsync(CancellationToken cancellationToken) =>
+        SendAsync(new RequestSnapshotMessage(), cancellationToken);
+
+    public Task<CurrentSnapshotMessage> SaveCurveAsync(SaveFanCurveMessage curve, CancellationToken cancellationToken) =>
+        SendAsync(curve, cancellationToken);
+
+    public Task<CurrentSnapshotMessage> DeleteCurveAsync(string curveId, CancellationToken cancellationToken) =>
+        SendAsync(new DeleteFanCurveMessage(curveId), cancellationToken);
+
+    public Task<CurrentSnapshotMessage> SetFanModeAsync(string fanId, FanModeDto mode, CancellationToken cancellationToken) =>
+        SendAsync(new SetFanModeMessage(fanId, mode), cancellationToken);
+
+    public Task<CurrentSnapshotMessage> SetThermalProfileAsync(string profileId, CancellationToken cancellationToken) =>
+        SendAsync(new SetThermalProfileMessage(profileId), cancellationToken);
+
+    public Task<CurrentSnapshotMessage> IdentifyFanAsync(string? fanId, CancellationToken cancellationToken) =>
+        SendAsync(new IdentifyFanMessage(fanId), cancellationToken);
+
+    private async Task<CurrentSnapshotMessage> SendAsync(IMessage message, CancellationToken cancellationToken) =>
+        await AskAsync(message, cancellationToken).ConfigureAwait(false) switch
+        {
+            CurrentSnapshotMessage snapshot => snapshot,
+            RequestFailedMessage failed => throw new DaemonException(failed.Reason),
+            var answer => throw new DaemonException($"The Fan Control service gave an unexpected answer: {answer.Identifier}."),
+        };
+
+    private async Task<IMessage> AskAsync(IMessage message, CancellationToken cancellationToken)
+    {
+        using var patience = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        try
+        {
+            patience.CancelAfter(ConnectTimeout);
+            await using var pipe = await ServicePipe.ConnectAsync(PipeName, patience.Token).ConfigureAwait(false);
+
+            patience.CancelAfter(AnswerTimeout);
+            return await _protocol.RequestAsync(pipe, message, patience.Token).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            throw new DaemonException(
+                exception switch
+                {
+                    OperationCanceledException => "The Fan Control service isn't answering. Make sure it is installed and running.",
+                    EndOfStreamException => "The Fan Control service closed the connection without answering. Its log has the details.",
+                    _ => exception.Message,
+                },
+                exception);
+        }
+    }
+}

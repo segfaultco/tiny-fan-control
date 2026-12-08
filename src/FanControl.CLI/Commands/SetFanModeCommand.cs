@@ -1,6 +1,6 @@
-using FanControl.App;
-using Spectre.Console;
 using System.CommandLine;
+using FanControl.Ipc;
+using Spectre.Console;
 
 namespace FanControl.CLI.Commands;
 
@@ -12,30 +12,27 @@ public sealed class SetFanModeCommand : Command
         Required = true
     };
 
-    private Option<FanMode> ModeOption { get; } = new("--mode")
+    private Option<FanModeDto> ModeOption { get; } = new("--mode")
     {
         Description = "auto leaves the fan to its firmware; curve lets its curve drive it",
         Required = true
     };
 
-    public SetFanModeCommand(IFanControlApp app)
-            : base("fan-mode", "Leave a fan to its firmware (auto) or let its curve drive it (curve)")
+    public SetFanModeCommand(IDaemonClient client, IAnsiConsole console)
+        : base("fan-mode", "Leave a fan to its firmware (auto) or let its curve drive it (curve)")
     {
         Options.Add(FanIdOption);
-        Options.Add(ModeOption);
+        Options.Add(ModeOption.AcceptOnlyFromAmong(StringComparer.OrdinalIgnoreCase, "auto", "curve"));
 
         SetAction(async (result, cancellationToken) =>
         {
-            var fanId = result.GetValue(FanIdOption)
-                            ?? throw new InvalidOperationException("--fan-id is required.");
-            var mode = result.GetValue(ModeOption);
+            var fanId = result.GetRequiredValue(FanIdOption);
+            var mode = result.GetRequiredValue(ModeOption);
 
-            await app.SetFanModeAsync(fanId, mode, cancellationToken).ConfigureAwait(false);
+            var snapshot = await client.SetFanModeAsync(fanId, mode, cancellationToken).ConfigureAwait(false);
 
-            var fan = app.Fans.First(candidate => string.Equals(candidate.Id, fanId, StringComparison.OrdinalIgnoreCase));
-            var outcome = mode == FanMode.Curve ? "now follows [blue]its curve[/]" : "is left to its firmware (Auto)";
-
-            AnsiConsole.MarkupLine($"[green]Fan[/] [blue]{Markup.Escape(fan.Name)}[/] ([grey]{Markup.Escape(fan.Id)}[/]) {outcome}.");
+            var outcome = mode == FanModeDto.Curve ? "now follows its curve" : "is left to its firmware (Auto)";
+            console.MarkupLineInterpolated($"[green]Fan[/] [blue]{snapshot.FindFan(fanId)?.Name}[/] ([grey]{fanId}[/]) {outcome}.");
         });
     }
 }

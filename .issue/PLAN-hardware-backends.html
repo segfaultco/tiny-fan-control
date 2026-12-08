@@ -70,18 +70,20 @@
       </defs>
       <!-- pipe -->
       <path class="e d" d="M91,28 V12 H516 V28" marker-start="url(#a1)" marker-end="url(#a1)"/>
+      <path class="e d" d="M516,12 H670 V28" marker-end="url(#a1)"/>
       <text class="l" x="304" y="16" text-anchor="middle">named pipe at runtime</text>
       <!-- row 1 -->
       <rect class="box" x="16" y="28" width="150" height="44" rx="6"/>
       <text class="t" x="91" y="47" text-anchor="middle">FanControl.WinUI3</text><text class="s" x="91" y="63" text-anchor="middle">tray app · UI only</text>
       <rect class="box" x="226" y="28" width="156" height="44" rx="6"/>
-      <text class="t" x="304" y="47" text-anchor="middle">FanControl.Ipc</text><text class="s" x="304" y="63" text-anchor="middle">messages · protocol v2</text>
+      <text class="t" x="304" y="47" text-anchor="middle">FanControl.Ipc</text><text class="s" x="304" y="63" text-anchor="middle">messages · client · protocol v3</text>
       <rect class="box" x="442" y="28" width="148" height="44" rx="6"/>
       <text class="t" x="516" y="47" text-anchor="middle">FanControl.Service</text><text class="s" x="516" y="63" text-anchor="middle">composition root</text>
       <rect class="box" x="606" y="28" width="128" height="44" rx="6"/>
-      <text class="t" x="670" y="47" text-anchor="middle">FanControl.CLI</text><text class="s" x="670" y="63" text-anchor="middle">App + Hardware.Lhm</text>
+      <text class="t" x="670" y="47" text-anchor="middle">FanControl.CLI</text><text class="s" x="670" y="63" text-anchor="middle">pipe client, like the app</text>
       <path class="e" d="M166,50 H226" marker-end="url(#a1)"/>
       <path class="e" d="M442,50 H382" marker-end="url(#a1)"/>
+      <path class="e" d="M670,72 V86 H304 V72" marker-end="url(#a1)"/>
       <!-- composition bus -->
       <path class="e" d="M516,72 V100 H81"/>
       <path class="e" d="M81,100 V136" marker-end="url(#a1)"/>
@@ -118,7 +120,7 @@
       <text class="t" x="375" y="317" text-anchor="middle">FanControl.Core</text>
       <text class="s" x="375" y="333" text-anchor="middle">backend contracts · fan controllers · FanCurve. References no other project or package.</text>
     </svg>
-    <figcaption>Solid arrows mean “references”. Only the composition roots see both App and the backends, so App can't depend on vendor code. The CLI runs the app in its own process: it references App and Hardware.Lhm, and neither Ipc nor the simulation. Each vendor has its own project, all alike, on top of a small shared Hardware.Platform; only Lenovo uses System.Management. References from the composition roots to Core are left out.</figcaption>
+    <figcaption>Solid arrows mean “references”. Only the composition root, the service, sees both App and the backends, so App can't depend on vendor code. The app and the CLI reference only Ipc. Each vendor has its own project, all alike, on top of a small shared Hardware.Platform; only Lenovo uses System.Management. References from the service to Core are left out.</figcaption>
   </figure>
 </section>
 

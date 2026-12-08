@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <InternalsVisibleTo Include="FanControl.Ipc.Tests" />
     <InternalsVisibleTo Include="FanControl.Service.Tests" />
   </ItemGroup>
 

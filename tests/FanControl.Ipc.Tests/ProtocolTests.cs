@@ -142,6 +142,14 @@ public sealed class ProtocolTests
     }
 
     [Fact]
+    public async Task ReadAsync_ShouldDispatch_RequestFailedMessage()
+    {
+        var typed = Assert.IsType<RequestFailedMessage>(await RoundTripAsync(new RequestFailedMessage("Fan 'x' was not found.")));
+
+        Assert.Equal(new RequestFailedMessage("Fan 'x' was not found."), typed);
+    }
+
+    [Fact]
     public async Task ReadAsync_ShouldDispatch_SaveFanCurveMessage()
     {
         var message = new SaveFanCurveMessage(

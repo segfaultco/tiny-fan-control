@@ -113,17 +113,26 @@ public sealed class DemoDaemonClient : IDaemonClient
     public Task<CurrentSnapshotMessage> GetSnapshotAsync(CancellationToken cancellationToken) =>
         Task.FromResult(Snapshot());
 
-    public async Task<CurrentSnapshotMessage> SaveCurveAsync(string curveId, FanCurve curve, CancellationToken cancellationToken)
+    public async Task<CurrentSnapshotMessage> SaveCurveAsync(SaveFanCurveMessage message, CancellationToken cancellationToken)
     {
+        var curveId = message.CurveId;
+        var curve = new FanCurve(
+            message.Name,
+            message.SensorId,
+            message.FanIds,
+            message.Points.Select(CurvePoint.FromDto).ToArray(),
+            message.TemperatureHysteresisC,
+            message.ProbeIntervalMs);
+
         await Task.Delay(300, cancellationToken).ConfigureAwait(false);
         if (curve.FanIds.FirstOrDefault(id => !Fans.Any(fan => fan.Id == id && fan.Control is not null)) is { } stuck)
         {
-            throw new InvalidOperationException($"Fan '{stuck}' does not support speed updates.");
+            throw new DaemonException($"Fan '{stuck}' does not support speed updates.");
         }
 
         if (curve.FanIds.Contains("demo:fan-gpu") && curve.SensorId != FirmwareCurveSensorId)
         {
-            throw new InvalidOperationException($"The firmware of fan 'demo:fan-gpu' reads '{FirmwareCurveSensorId}'; its curve must too.");
+            throw new DaemonException($"The firmware of fan 'demo:fan-gpu' reads '{FirmwareCurveSensorId}'; its curve must too.");
         }
 
         lock (_gate)
@@ -161,7 +170,7 @@ public sealed class DemoDaemonClient : IDaemonClient
         await Task.Delay(300, cancellationToken).ConfigureAwait(false);
         if (!Fans.Any(fan => fan.Id == fanId && fan.Control is not null))
         {
-            throw new InvalidOperationException($"Fan '{fanId}' can only be monitored.");
+            throw new DaemonException($"Fan '{fanId}' can only be monitored.");
         }
 
         lock (_gate)
@@ -178,7 +187,7 @@ public sealed class DemoDaemonClient : IDaemonClient
         await Task.Delay(300, cancellationToken).ConfigureAwait(false);
         if (!Profiles.Any(profile => profile.Id == profileId))
         {
-            throw new InvalidOperationException($"No thermal profile has the id '{profileId}'.");
+            throw new DaemonException($"No thermal profile has the id '{profileId}'.");
         }
 
         lock (_gate) _activeProfileId = profileId;
@@ -190,7 +199,7 @@ public sealed class DemoDaemonClient : IDaemonClient
         await Task.Delay(100, cancellationToken).ConfigureAwait(false);
         if (fanId is not null && !Fans.Any(fan => fan.Id == fanId && fan.Control is not null))
         {
-            throw new InvalidOperationException($"Fan '{fanId}' can only be monitored.");
+            throw new DaemonException($"Fan '{fanId}' can only be monitored.");
         }
 
         lock (_gate)

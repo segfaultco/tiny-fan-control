@@ -202,7 +202,7 @@ internal sealed class LhmSession : IHardwareSession
     /// <remarks>
     /// LibreHardwareMonitor hands a control back by restoring what it found when it opened the chip. After a crash that
     /// is the speed the crashed run left behind, which this can't undo. Never writing to a control nobody drove also
-    /// keeps a second session (the CLI next to the service) off the service's fans.
+    /// keeps a second session off the service's fans.
     /// </remarks>
     private static void Release(IControl? control)
     {

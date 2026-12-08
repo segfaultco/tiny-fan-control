@@ -1,0 +1,35 @@
+using FanControl.Ipc;
+
+namespace FanControl.CLI.Tests;
+
+/// <summary>A service that keeps what it was sent, and answers with <see cref="Snapshot"/> or fails with <see cref="Failure"/>.</summary>
+internal sealed class FakeDaemonClient : IDaemonClient
+{
+    public CurrentSnapshotMessage Snapshot { get; set; } = new([], [], [], [], []);
+
+    public Exception? Failure { get; set; }
+
+    public List<IMessage> Sent { get; } = [];
+
+    /// <summary>Called with how many requests there were, on each one.</summary>
+    public Action<int>? OnRequest { get; set; }
+
+    public Task<CurrentSnapshotMessage> GetSnapshotAsync(CancellationToken cancellationToken) => AnswerAsync(new RequestSnapshotMessage());
+
+    public Task<CurrentSnapshotMessage> SaveCurveAsync(SaveFanCurveMessage curve, CancellationToken cancellationToken) => AnswerAsync(curve);
+
+    public Task<CurrentSnapshotMessage> DeleteCurveAsync(string curveId, CancellationToken cancellationToken) => AnswerAsync(new DeleteFanCurveMessage(curveId));
+
+    public Task<CurrentSnapshotMessage> SetFanModeAsync(string fanId, FanModeDto mode, CancellationToken cancellationToken) => AnswerAsync(new SetFanModeMessage(fanId, mode));
+
+    public Task<CurrentSnapshotMessage> SetThermalProfileAsync(string profileId, CancellationToken cancellationToken) => AnswerAsync(new SetThermalProfileMessage(profileId));
+
+    public Task<CurrentSnapshotMessage> IdentifyFanAsync(string? fanId, CancellationToken cancellationToken) => AnswerAsync(new IdentifyFanMessage(fanId));
+
+    private Task<CurrentSnapshotMessage> AnswerAsync(IMessage request)
+    {
+        Sent.Add(request);
+        OnRequest?.Invoke(Sent.Count);
+        return Failure is null ? Task.FromResult(Snapshot) : Task.FromException<CurrentSnapshotMessage>(Failure);
+    }
+}

@@ -6,9 +6,10 @@ public sealed class StreamProtocol
 {
     /// <summary>
     /// Version 1 had no hello. 2: hello, snapshot with backends, control kinds, fan modes and thermal profiles.
-    /// 3: identifying a fan. 4: the temperature a curve's target was set at.
+    /// 3: identifying a fan. 4: the temperature a curve's target was set at. 5: a request that
+    /// fails is answered with the reason.
     /// </summary>
-    public const int Version = 4;
+    public const int Version = 5;
 
     private const string NoHandshakeMessage =
         "The Fan Control service didn't answer the handshake. It is probably older than this app; reinstall the service from the same release.";
@@ -136,6 +137,7 @@ public sealed class StreamProtocol
         IMessage.IpcMessageType.SetFanMode => SetFanModeMessage.ReadPayload(reader),
         IMessage.IpcMessageType.SetThermalProfile => SetThermalProfileMessage.ReadPayload(reader),
         IMessage.IpcMessageType.IdentifyFan => IdentifyFanMessage.ReadPayload(reader),
+        IMessage.IpcMessageType.RequestFailed => RequestFailedMessage.ReadPayload(reader),
         _ => throw new InvalidDataException($"Unknown message type: {identifier}."),
     };
 }

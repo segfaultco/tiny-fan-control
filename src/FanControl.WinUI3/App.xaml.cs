@@ -1,4 +1,5 @@
 using System;
+using FanControl.Ipc;
 using FanControl.WinUI3.Controls;
 using FanControl.WinUI3.Services;
 using FanControl.WinUI3.ViewModels;

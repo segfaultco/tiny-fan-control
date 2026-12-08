@@ -95,7 +95,7 @@ Where Phase 1 is simpler than the design below, on purpose, until a backend need
 - `IHardwareSession` is `IDisposable`: every planned backend closes its handles synchronously.
 - No per-session scheduler: the tick loop is the only caller that touches the hardware.
 - The service registers backends with `AddHardwareBackends(configuration)`; a backend's options come from
-  `FanControl:Backends:<id>` (LHM: which hardware groups to open, issue 006). The CLI uses the defaults.
+  `FanControl:Backends:<id>` (LHM: which hardware groups to open, issue 006).
 - Fail-safe (decision 6): the proposed release to Auto is implemented.
 **Diagrams:** [PLAN-hardware-backends.html](PLAN-hardware-backends.html) (project references, interface map, runtime sequence).
 **Goal:** LibreHardwareMonitor (LHM) becomes one backend among several. The daemon can then read and control
@@ -163,7 +163,7 @@ Every family also has an **Auto** state (firmware in charge). That is the safe s
 ## 4. Target architecture
 
 ```
-                 ┌────────────── FanControl.Service / CLI (composition) ──────────────┐
+                 ┌───────────────── FanControl.Service (composition) ─────────────────┐
                  │ AddHardwareBackends(cfg, b => b.AddLhm().AddLenovo().AddDell()…)   │
                  └───────────────────────────────┬────────────────────────────────────┘
 FanControl.App   │ FanControlApp ─ tick ─► HardwareRuntime ─► ControlPlanner ─► IFanControlStrategy
@@ -259,7 +259,7 @@ curve overrides the profile.
   Curves bind by ID, so a curve can mix backends, except a `FirmwareCurveActuator` with a bound sensor. There the UI locks the sensor to the firmware's.
 - **State file v2:** add `schemaVersion: 2`. Unprefixed IDs migrate to `lhm:`. Add a per-fan `mode` (`auto` | `curve`) and the selected thermal profile. A v1 file still loads; it is only rewritten as v2.
 - **Fan ↔ controller pairing** moves out of `ConfigureHardwareUseCase` and into the backends (LHM keeps its `/fan/`→`/control/` rule internally).
-  Manual pairing (`AttachFanControllerUseCase`) stays for LHM, where the rule guesses wrong.
+  A pairing saved in the state file still overrides the backend's; nothing sets a new one.
 
 ### 4.5 IPC and UI
 
@@ -289,7 +289,7 @@ curve overrides the profile.
 | `FanControl.Simulation` | From the verification plan. Also registers a `sim` backend that covers every actuator kind, so the UI can be built without the hardware. | Core, Lhm |
 | `tests/FanControl.Hardware.Contract.Tests` | `BackendContractTests<TFixture>`, run against each backend's fake (§6) | all backends |
 
-`FanControl.App` references only Core. Service and CLI reference the backends and compose them. WinUI references neither; it talks IPC only, as now.
+`FanControl.App` references only Core. The service references the backends and composes them. WinUI and the CLI reference neither; they talk IPC only.
 
 ## 6. Testing
 

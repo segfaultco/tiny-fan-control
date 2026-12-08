@@ -27,10 +27,10 @@ public sealed record FanCurve(
     float HysteresisC,
     int ProbeIntervalMs)
 {
-    // Same defaults as FanControl.Core.Models.FanCurve.
+    // Same default as FanControl.Core.Models.FanCurve.
     public const float DefaultHysteresisC = 1f;
-    public const int DefaultProbeIntervalMs = 2000;
-    public const int MaxNameLength = 64;
+    public const int DefaultProbeIntervalMs = SaveFanCurveMessage.DefaultProbeIntervalMs;
+    public const int MaxNameLength = SaveFanCurveMessage.MaxNameLength;
 }
 
 /// <param name="TargetPercentage">What the curve gives at its last reading, or null while its fans are released.</param>

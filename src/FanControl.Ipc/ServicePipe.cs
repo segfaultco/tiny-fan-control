@@ -45,9 +45,11 @@ public static class ServicePipe
     /// Connects to the service, and not to another account's process that took the pipe's name first. Any process can do
     /// that while the service isn't listening.
     /// </summary>
+    /// <param name="name">The pipe's name: <see cref="Name"/>, or a test's own.</param>
+    /// <param name="cancellationToken">Ends the wait for the service, which otherwise lasts until it listens.</param>
     /// <exception cref="UnauthorizedAccessException">Thrown when another account's process has the name.</exception>
     [SupportedOSPlatform("windows")]
-    public static Task<NamedPipeClientStream> ConnectAsync(CancellationToken cancellationToken)
+    public static Task<NamedPipeClientStream> ConnectAsync(string name, CancellationToken cancellationToken)
     {
         using var identity = WindowsIdentity.GetCurrent();
         SecurityIdentifier[] serviceAccounts =
@@ -57,7 +59,7 @@ public static class ServicePipe
             identity.User!, // a service that a developer runs unelevated
         ];
 
-        return ConnectAsync(Name, serviceAccounts, cancellationToken);
+        return ConnectAsync(name, serviceAccounts, cancellationToken);
     }
 
     [SupportedOSPlatform("windows")]

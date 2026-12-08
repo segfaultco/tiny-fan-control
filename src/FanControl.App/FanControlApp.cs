@@ -44,8 +44,10 @@ public sealed class FanControlApp(HardwareRuntime hardware, IFanControlPersister
     /// <summary>Between <see cref="SuspendAsync"/> and <see cref="ResumeAsync"/>: the fans are released and stay so.</summary>
     private bool suspended;
 
+    /// <summary>Whether the fans are this app's to drive. Once stopped, a late request or wake must not take them back.</summary>
+    private bool MayDrive => isReady && !suspended;
+
     public IReadOnlyCollection<FanDevice> Fans { get; private set; } = Array.Empty<FanDevice>();
-    public IReadOnlyCollection<FanController> FanControllers => Hardware.FanControllers;
     public IReadOnlyCollection<TemperatureSensor> TemperatureSensors => Hardware.TemperatureSensors;
     public IReadOnlyCollection<ThermalProfileControl> ThermalProfiles => Hardware.ThermalProfiles;
     public IReadOnlyCollection<BackendStatus> Backends => Hardware.Backends;
@@ -70,22 +72,6 @@ public sealed class FanControlApp(HardwareRuntime hardware, IFanControlPersister
         fanCurves = [.. output.FanCurves];
         await ReplanAsync(cancellationToken).ConfigureAwait(false);
         return output.FanCurve;
-    }
-
-    public async Task AttachFanControllerAsync(
-        string fanId,
-        string controllerId,
-        CancellationToken cancellationToken = default)
-    {
-        using var turn = await TakeTurnWhenReadyAsync("attaching a fan controller", cancellationToken).ConfigureAwait(false);
-
-        AttachFanControllerUseCase.Execute(new AttachFanControllerInput(
-            fanId,
-            controllerId,
-            Fans,
-            FanControllers));
-
-        await ReplanAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public async Task DeleteFanCurveAsync(
@@ -188,7 +174,7 @@ public sealed class FanControlApp(HardwareRuntime hardware, IFanControlPersister
     {
         using var turn = await TakeTurnAsync(cancellationToken).ConfigureAwait(false);
 
-        if (suspended)
+        if (!MayDrive)
             return;
 
         await Hardware.UpdateAsync(ReadScope.All, cancellationToken).ConfigureAwait(false);
@@ -216,7 +202,7 @@ public sealed class FanControlApp(HardwareRuntime hardware, IFanControlPersister
     {
         using var turn = await TakeTurnAsync(cancellationToken).ConfigureAwait(false);
 
-        if (!suspended)
+        if (MayDrive)
             await ApplyCurvesUnderGateAsync(cancellationToken).ConfigureAwait(false);
     }
 
@@ -239,6 +225,9 @@ public sealed class FanControlApp(HardwareRuntime hardware, IFanControlPersister
         using var turn = await TakeTurnAsync(cancellationToken).ConfigureAwait(false);
 
         suspended = false;
+        if (!MayDrive)
+            return;
+
         await SelectThermalProfileAsync(cancellationToken).ConfigureAwait(false);
         await ApplyCurvesUnderGateAsync(cancellationToken).ConfigureAwait(false);
     }
@@ -370,7 +359,7 @@ public sealed class FanControlApp(HardwareRuntime hardware, IFanControlPersister
 
     /// <summary>
     /// Plans the curves again after a change, saves the change, then hands back to their firmware the controllers the
-    /// new plan no longer drives: a deleted curve's fans, a fan the user set to Auto, a controller a fan was moved off.
+    /// new plan no longer drives: a deleted curve's fans, a fan the user set to Auto.
     /// </summary>
     /// <exception cref="AggregateException">Thrown when some of those controllers could not be released.</exception>
     private async Task ReplanAsync(CancellationToken cancellationToken)

@@ -17,7 +17,7 @@ public static class SaveFanCurveUseCase
 
         if (string.IsNullOrWhiteSpace(definition.SensorId))
         {
-            throw new ArgumentException("Value cannot be null or whitespace.", nameof(definition.SensorId));
+            throw new ArgumentException("A fan curve needs a temperature sensor.", nameof(definition.SensorId));
         }
 
         ArgumentNullException.ThrowIfNull(definition.FanIds);

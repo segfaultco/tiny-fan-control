@@ -50,6 +50,19 @@ public sealed class FanCurveTests
     }
 
     [Theory]
+    [InlineData(float.NaN)]
+    [InlineData(float.PositiveInfinity)]
+    public void Constructor_ThrowsWhenATemperatureIsNotFinite(float temperature)
+    {
+        var exception = Assert.Throws<ArgumentException>(() => new FanCurve(
+                    new FanDevice("fan-1"),
+                    new TemperatureSensor("sensor-1"),
+                    [(temperature, 30), (50f, 75)]));
+
+        Assert.Contains("finite", exception.Message);
+    }
+
+    [Theory]
     [InlineData(-1, 0)]
     [InlineData(101, 100)]
     public void Constructor_ClampsPercentageToRange(int inputPercentage, int expectedPercentage)

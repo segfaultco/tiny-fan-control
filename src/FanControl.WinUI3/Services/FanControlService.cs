@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -16,8 +15,6 @@ namespace FanControl.WinUI3.Services;
 /// <remarks><see cref="Changed"/> can be raised from any thread; subscribers marshal to their dispatcher.</remarks>
 public sealed class FanControlService(IDaemonClient client)
 {
-    private const int SnapshotTimeoutMs = 2000;
-    private const int CommandTimeoutMs = 5000;
     private const int PollIntervalMs = 2000;
 
     private readonly object _gate = new();
@@ -57,10 +54,7 @@ public sealed class FanControlService(IDaemonClient client)
 
         try
         {
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(SnapshotTimeoutMs);
-
-            var snapshot = await client.GetSnapshotAsync(timeout.Token).ConfigureAwait(false);
+            var snapshot = await client.GetSnapshotAsync(cancellationToken).ConfigureAwait(false);
             Publish(sequence, _ => FromSnapshot(snapshot));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -68,12 +62,8 @@ public sealed class FanControlService(IDaemonClient client)
         }
         catch (Exception ex)
         {
-            var error = ex is OperationCanceledException or TimeoutException
-                ? "Make sure the Fan Control service is installed and running."
-                : Describe(ex);
-
             // Keep the last fans so open drafts survive a dropped connection.
-            Publish(sequence, state => state with { Connection = ConnectionStatus.Disconnected, Error = error });
+            Publish(sequence, state => state with { Connection = ConnectionStatus.Disconnected, Error = ex.Message });
         }
     }
 
@@ -82,41 +72,42 @@ public sealed class FanControlService(IDaemonClient client)
     /// the service rejects it or doesn't answer.
     /// </summary>
     public Task SaveCurveAsync(string curveId, FanCurve curve) =>
-        RunCommandAsync(token => client.SaveCurveAsync(curveId, curve, token));
+        RunCommandAsync(client.SaveCurveAsync(
+            new SaveFanCurveMessage(
+                curveId,
+                curve.Name,
+                curve.SensorId,
+                curve.FanIds,
+                curve.Points.Select(point => point.ToDto()).ToArray(),
+                curve.HysteresisC,
+                curve.ProbeIntervalMs),
+            CancellationToken.None));
 
     /// <summary>Removes a curve; its fans go back to their firmware. Throws when the service rejects it or doesn't answer.</summary>
     public Task DeleteCurveAsync(string curveId) =>
-        RunCommandAsync(token => client.DeleteCurveAsync(curveId, token));
+        RunCommandAsync(client.DeleteCurveAsync(curveId, CancellationToken.None));
 
     /// <summary>
     /// Leaves a fan to its firmware (Auto), or lets its curve drive it again (Curve). Throws when the service rejects it
     /// or doesn't answer.
     /// </summary>
     public Task SetFanModeAsync(string fanId, FanModeDto mode) =>
-        RunCommandAsync(token => client.SetFanModeAsync(fanId, mode, token));
+        RunCommandAsync(client.SetFanModeAsync(fanId, mode, CancellationToken.None));
 
     /// <summary>Switches the firmware to a thermal profile. Throws when the service rejects it or doesn't answer.</summary>
     public Task SetThermalProfileAsync(string profileId) =>
-        RunCommandAsync(token => client.SetThermalProfileAsync(profileId, token));
+        RunCommandAsync(client.SetThermalProfileAsync(profileId, CancellationToken.None));
 
     /// <summary>
     /// Runs a fan at full speed for up to a minute, so that someone can tell which one it is. Null ends it now. Throws
     /// when the service rejects it or doesn't answer.
     /// </summary>
     public Task IdentifyFanAsync(string? fanId) =>
-        RunCommandAsync(token => client.IdentifyFanAsync(fanId, token));
+        RunCommandAsync(client.IdentifyFanAsync(fanId, CancellationToken.None));
 
-    public static string Describe(Exception ex) => ex switch
+    private async Task RunCommandAsync(Task<CurrentSnapshotMessage> command)
     {
-        OperationCanceledException or TimeoutException => "The service didn't answer in time.",
-        EndOfStreamException => "The service closed the connection without answering. Its log has the details.",
-        _ => ex.Message,
-    };
-
-    private async Task RunCommandAsync(Func<CancellationToken, Task<CurrentSnapshotMessage>> command)
-    {
-        using var timeout = new CancellationTokenSource(CommandTimeoutMs);
-        var snapshot = await command(timeout.Token).ConfigureAwait(false);
+        var snapshot = await command.ConfigureAwait(false);
 
         // A refresh that started before the command must not overwrite its answer with older state.
         Publish(Interlocked.Increment(ref _sequence), _ => FromSnapshot(snapshot));
