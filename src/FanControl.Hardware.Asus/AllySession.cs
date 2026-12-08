@@ -107,9 +107,8 @@ internal sealed class AllySession : IHardwareSession
                 fanSpeeds[index] = firmware.Read(FanMap[index].SpeedDevice) is <= MaxSpeedReading and var speed ? speed * 100 : null;
         }
 
-        // The firmware says 0 when it has no temperature.
         if (scope.Includes(CpuTemperatureId))
-            cpuTemperature = firmware.Read(CpuTemperatureDevice) is > 0 and var temperature ? temperature : null;
+            cpuTemperature = firmware.Read(CpuTemperatureDevice);
 
         return ValueTask.CompletedTask;
     }

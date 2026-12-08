@@ -50,4 +50,22 @@ public sealed class TemperatureSensorTests
         Assert.Equal(42.25f, sensor.CurrentTemperature);
         Assert.Equal(cancellationTokenSource.Token, observedToken);
     }
+
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(-55f)]
+    [InlineData(127f)]
+    [InlineData(float.NaN)]
+    [InlineData(float.PositiveInfinity)]
+    public async Task Refresh_TakesATemperatureThatCannotBeTrueForNoReading(float temperature)
+    {
+        var reading = 42f;
+        var sensor = new TemperatureSensor("sensor-1") { RefreshHandler = _ => ValueTask.FromResult<float?>(reading) };
+        await sensor.Refresh(TestContext.Current.CancellationToken);
+
+        reading = temperature;
+        await sensor.Refresh(TestContext.Current.CancellationToken);
+
+        Assert.Null(sensor.CurrentTemperature);
+    }
 }

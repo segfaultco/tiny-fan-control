@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using FanControl.App.UseCases;
 using FanControl.Core.Models;
+using Microsoft.Extensions.Logging;
 
 namespace FanControl.App.Persistence;
 
@@ -81,6 +82,8 @@ public sealed class FanControlAppPersister : IFanControlPersister
 
     private string FilePath { get; }
 
+    private ILogger? Logger { get; }
+
     /// <summary>
     /// What the last <see cref="RehydrateAsync"/> found saved for devices that aren't there. Every save writes it again:
     /// otherwise, a backend that fails to open once would cost the user their curves.
@@ -99,7 +102,7 @@ public sealed class FanControlAppPersister : IFanControlPersister
     {
     }
 
-    public FanControlAppPersister(string filePath)
+    public FanControlAppPersister(string filePath, ILogger<FanControlAppPersister>? logger = null)
     {
         if (string.IsNullOrWhiteSpace(filePath))
         {
@@ -107,6 +110,7 @@ public sealed class FanControlAppPersister : IFanControlPersister
         }
 
         FilePath = filePath;
+        Logger = logger;
     }
 
     public async Task<FanControlState> RehydrateAsync(
@@ -356,14 +360,23 @@ public sealed class FanControlAppPersister : IFanControlPersister
             return new PersistedState();
         }
 
-        await using var stream = File.OpenRead(FilePath);
-        var persistedState = await JsonSerializer
-            .DeserializeAsync<PersistedState>(stream, SerializerOptions, cancellationToken)
-                .ConfigureAwait(false);
+        try
+        {
+            await using var stream = File.OpenRead(FilePath);
+            var persistedState = await JsonSerializer
+                .DeserializeAsync<PersistedState>(stream, SerializerOptions, cancellationToken)
+                    .ConfigureAwait(false) ?? throw new JsonException("There is nothing in it.");
 
-        ArgumentNullException.ThrowIfNull(persistedState);
-
-        return persistedState.SchemaVersion < 2 ? MigrateFromVersionOne(persistedState) : persistedState;
+            return persistedState.SchemaVersion < 2 ? MigrateFromVersionOne(persistedState) : persistedState;
+        }
+        catch (JsonException exception)
+        {
+            // Moved, for someone to repair: the next save would overwrite it.
+            var movedTo = $"{FilePath}.unreadable";
+            await ReplaceWithRetryAsync(FilePath, movedTo, cancellationToken).ConfigureAwait(false);
+            Logger?.LogError(exception, "Nothing saved could be restored: the file can't be read. It is now {Path}.", movedTo);
+            return new PersistedState();
+        }
     }
 
     /// <summary>Gives every device id its backend prefix. The file itself is only rewritten by the next save.</summary>

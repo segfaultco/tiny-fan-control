@@ -9,6 +9,9 @@ internal sealed class FakeFanControlApp : IFanControlApp
 {
     public bool CurvesFail { get; init; }
 
+    /// <summary>Gets what each tick waits for, if anything.</summary>
+    public Task? Tick { get; init; }
+
     public IReadOnlyCollection<FanDevice> Fans { get; } = Array.Empty<FanDevice>();
     public IReadOnlyCollection<FanController> FanControllers { get; } = Array.Empty<FanController>();
     public IReadOnlyCollection<FanCurve> FanCurves { get; } = Array.Empty<FanCurve>();
@@ -91,6 +94,6 @@ internal sealed class FakeFanControlApp : IFanControlApp
     {
     }
 
-    private Task ApplyCurves() =>
-        CurvesFail ? Task.FromException(new FanCurvesFailedException([new InvalidOperationException("No reading.")])) : Task.CompletedTask;
+    private Task ApplyCurves() => Tick ?? (
+        CurvesFail ? Task.FromException(new FanCurvesFailedException([new InvalidOperationException("No reading.")])) : Task.CompletedTask);
 }

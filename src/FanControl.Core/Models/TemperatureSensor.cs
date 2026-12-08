@@ -5,6 +5,9 @@ namespace FanControl.Core.Models;
 /// </summary>
 public sealed class TemperatureSensor
 {
+    /// <summary>Hotter than any chip gets, in °C.</summary>
+    private const float MaxTemperature = 125f;
+
     /// <summary>
     /// Gets the unique identifier for this temperature sensor.
     /// </summary>
@@ -26,7 +29,8 @@ public sealed class TemperatureSensor
     public HardwareKind HardwareKind { get; init; }
 
     /// <summary>
-    /// Gets the latest refreshed sensor temperature in °C, or <see langword="null"/> when the hardware gave no reading.
+    /// Gets the latest refreshed sensor temperature in °C, or <see langword="null"/> when the hardware gave no reading, or
+    /// one that can't be true: many sensors read 0 or 127 for none, and a curve that believed a 0 would slow its fans.
     /// </summary>
     public float? CurrentTemperature { get; private set; }
 
@@ -69,6 +73,7 @@ public sealed class TemperatureSensor
         if (RefreshHandler is null)
             return;
 
-        CurrentTemperature = await RefreshHandler(cancellationToken).ConfigureAwait(false);
+        var reading = await RefreshHandler(cancellationToken).ConfigureAwait(false);
+        CurrentTemperature = reading is > 0f and <= MaxTemperature ? reading : null;
     }
 }

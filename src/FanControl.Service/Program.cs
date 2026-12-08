@@ -33,7 +33,8 @@ public static class Program
             ? "fan-control-state.simulation.json"
             : FanControlAppPersister.StateFileName;
         var statePath = builder.Configuration["FanControl:StatePath"] ?? AppDataFolder.PathOf(stateFileName);
-        builder.Services.AddSingleton<IFanControlPersister>(new FanControlAppPersister(statePath));
+        builder.Services.AddSingleton<IFanControlPersister>(services =>
+            new FanControlAppPersister(statePath, services.GetRequiredService<ILogger<FanControlAppPersister>>()));
         builder.Services.AddSingleton<IFanControlApp, FanControlApp>();
         builder.Services.AddSingleton<ClientActivity>();
         builder.Services.AddSingleton<PowerEvents>();

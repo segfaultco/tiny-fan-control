@@ -545,6 +545,34 @@ public sealed class FanControlAppPersisterTests
         }
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("null")]
+    [InlineData("\0\0\0\0")]
+    [InlineData("""{ "schemaVersion": 3, "curves": [ { "id": """)]
+    public async Task RehydrateAsync_StartsAfreshAndKeepsAFileThatCannotBeRead(string contents)
+    {
+        var stateFilePath = GetTempStateFilePath();
+
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(stateFilePath)!);
+            await File.WriteAllTextAsync(stateFilePath, contents, TestContext.Current.CancellationToken);
+            var persister = new FanControlAppPersister(stateFilePath);
+
+            var state = await persister.RehydrateAsync([], [], [], TestContext.Current.CancellationToken);
+            await persister.PersistAsync(state, TestContext.Current.CancellationToken);
+
+            Assert.Empty(state.FanCurves);
+            Assert.Equal(contents, await File.ReadAllTextAsync($"{stateFilePath}.unreadable", TestContext.Current.CancellationToken));
+            Assert.True(File.Exists(stateFilePath));
+        }
+        finally
+        {
+            DeleteTempStateFile(stateFilePath);
+        }
+    }
+
     private static string GetTempStateFilePath()
     {
         var tempDirectoryPath = Path.Combine(Path.GetTempPath(), "modern-fan-control-tests", Guid.NewGuid().ToString("N"));

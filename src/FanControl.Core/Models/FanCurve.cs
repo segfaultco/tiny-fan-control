@@ -197,7 +197,7 @@ public sealed class FanCurve : IEquatable<FanCurve>
     /// </summary>
     /// <param name="cancellationToken">A token used to cancel the sensor refresh.</param>
     /// <returns>A task that completes when the target is up to date.</returns>
-    /// <exception cref="InvalidOperationException">Thrown when the sensor gave no reading, or a non-finite one.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when the sensor gave no reading.</exception>
     public async ValueTask UpdateTargetAsync(CancellationToken cancellationToken = default)
     {
         if (!IsProbeDue)
@@ -209,9 +209,6 @@ public sealed class FanCurve : IEquatable<FanCurve>
 
         if (Sensor.CurrentTemperature is not { } currentTemperature)
             throw new InvalidOperationException("Cannot apply fan curve because sensor temperature is unavailable.");
-
-        if (!float.IsFinite(currentTemperature))
-            throw new InvalidOperationException("Cannot apply fan curve because sensor temperature is non-finite.");
 
         // Hysteresis only holds a target the fans follow; after a reset, the first reading sets it.
         if (TargetTemperatureC is { } targetTemperature

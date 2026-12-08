@@ -95,9 +95,8 @@ internal sealed class LegionGoSession : IHardwareSession
         if (scope.Includes(FanId))
             fanSpeed = firmware.ReadFeature(FanSpeedFeature);
 
-        // The firmware says 0 when it has no temperature.
         if (scope.Includes(CpuTemperatureId))
-            cpuTemperature = firmware.ReadFeature(CpuTemperatureFeature) is > 0 and var temperature ? temperature : null;
+            cpuTemperature = firmware.ReadFeature(CpuTemperatureFeature);
 
         if (scope.Includes(ProfilesId))
             mode = firmware.ReadMode();

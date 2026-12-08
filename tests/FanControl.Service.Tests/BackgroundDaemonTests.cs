@@ -99,6 +99,56 @@ public sealed class BackgroundDaemonTests
         Assert.True(recorded >= 0);
     }
 
+    [Fact]
+    public async Task Daemon_EndsTheProcessWhenATickHangs()
+    {
+        var hang = new TaskCompletionSource();
+        var ended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var daemon = new BackgroundDaemon(new FakeFanControlApp { Tick = hang.Task }, new ClientActivity(), NullLogger<BackgroundDaemon>.Instance)
+        {
+            WatchdogPeriod = TimeSpan.FromMilliseconds(50),
+            FailFast = (_, _) => ended.TrySetResult(),
+        };
+
+        await daemon.StartAsync(CancellationToken.None);
+
+        await ended.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        hang.SetResult();
+        await daemon.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task Daemon_HandsTheFansBackThenEndsTheProcessWhenATickFails()
+    {
+        var app = new FakeFanControlApp { Tick = Task.FromException(new IOException("Nobody expected this.")) };
+        var stopsBeforeTheEnd = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var daemon = new BackgroundDaemon(app, new ClientActivity(), NullLogger<BackgroundDaemon>.Instance)
+        {
+            FailFast = (_, _) => stopsBeforeTheEnd.TrySetResult(app.StopCallCount),
+        };
+
+        await daemon.StartAsync(CancellationToken.None);
+
+        Assert.Equal(1, await stopsBeforeTheEnd.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Daemon_LeavesTheProcessAloneWhileItTicksAndWhenItStops()
+    {
+        var ended = false;
+        using var daemon = new BackgroundDaemon(new FakeFanControlApp(), new ClientActivity(), NullLogger<BackgroundDaemon>.Instance)
+        {
+            WatchdogPeriod = TimeSpan.FromSeconds(1.3),
+            FailFast = (_, _) => ended = true,
+        };
+
+        await daemon.StartAsync(CancellationToken.None);
+        await Task.Delay(4500, TestContext.Current.CancellationToken); // longer than the watchdog waits
+        await daemon.StopAsync(CancellationToken.None);
+
+        Assert.False(ended);
+    }
+
     private sealed class WarningCounter : ILogger<BackgroundDaemon>
     {
         public int Warnings { get; private set; }

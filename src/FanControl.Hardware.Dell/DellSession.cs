@@ -20,9 +20,6 @@ internal sealed class DellSession : IHardwareSession
     private const uint ReadMode = 0;
     private const uint SelectMode = 1;
 
-    /// <summary>Sensors read as more than this, or 0, when they have no temperature.</summary>
-    private const uint MaxTemperature = 127;
-
     private const string ProfilesId = $"{DellBackend.BackendId}:profiles";
 
     /// <summary>The percentages are the speeds the firmware states for an XPS 15 9500, of 2800 and 4800 RPM.</summary>
@@ -85,7 +82,7 @@ internal sealed class DellSession : IHardwareSession
         for (var index = 0; index < TemperatureSensors.Count; index++)
         {
             if (scope.Includes(TemperatureSensors[index].Id))
-                temperatures[index] = firmware.Run(TemperatureCommand, (uint)index) is > 0 and <= MaxTemperature and var temperature ? temperature : null;
+                temperatures[index] = firmware.Run(TemperatureCommand, (uint)index);
         }
 
         if (ThermalProfiles.Count > 0 && scope.Includes(ProfilesId))
