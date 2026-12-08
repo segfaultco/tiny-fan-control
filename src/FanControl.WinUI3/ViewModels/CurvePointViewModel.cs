@@ -24,7 +24,7 @@ public sealed partial class CurvePointViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(Label))]
     public partial double Percentage { get; set; }
 
-    public string Label => $"{TemperatureC:0}° → {Percentage:0}%";
+    public string Label => $"{Temperatures.ToShown(TemperatureC):0}° → {Percentage:0}%";
 
     public CurvePoint ToModel() => new(TemperatureC, (int)Math.Round(Percentage));
 }

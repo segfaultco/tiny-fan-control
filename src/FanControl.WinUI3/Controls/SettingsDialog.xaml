@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="FanControl.WinUI3.Controls.SettingsDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
+    Title="Settings"
+    CloseButtonText="Close"
+    RequestedTheme="{x:Bind Settings.Theme, Mode=OneWay}"
+    Style="{StaticResource DefaultContentDialogStyle}">
+
+    <ContentDialog.Resources>
+        <!-- The cards sit on the window's fill, as in Windows' own Settings. The dialog's own is as white as they are. -->
+        <SolidColorBrush x:Key="ContentDialogTopOverlay" Color="Transparent"/>
+        <Style x:Key="GroupHeaderStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+            <Setter Property="Margin" Value="0,0,0,2"/>
+            <Setter Property="AutomationProperties.HeadingLevel" Value="Level2"/>
+        </Style>
+    </ContentDialog.Resources>
+
+    <!-- Between 476, below which a card moves its control under its text, and the 498 a dialog has room for. -->
+    <StackPanel Width="496" Spacing="4">
+        <InfoBar
+            Margin="0,0,0,12"
+            IsClosable="False"
+            IsOpen="{x:Bind Settings.HasSaveError, Mode=OneWay}"
+            Message="{x:Bind Settings.SaveError, Mode=OneWay}"
+            Severity="Warning"
+            Title="Couldn't save this. It lasts until you exit."
+            Visibility="{x:Bind Settings.HasSaveError, Mode=OneWay}"/>
+
+        <TextBlock Style="{StaticResource GroupHeaderStyle}" Text="Appearance"/>
+
+        <toolkit:SettingsCard Description="For the window and the tray flyout." Header="Theme">
+            <toolkit:SettingsCard.HeaderIcon>
+                <FontIcon Glyph="&#xE790;"/>
+            </toolkit:SettingsCard.HeaderIcon>
+            <ComboBox
+                MinWidth="168"
+                AutomationProperties.Name="Theme"
+                SelectedIndex="{x:Bind Settings.ThemeIndex, Mode=TwoWay}">
+                <!-- In the order of ElementTheme. -->
+                <ComboBoxItem Content="Same as Windows"/>
+                <ComboBoxItem Content="Light"/>
+                <ComboBoxItem Content="Dark"/>
+            </ComboBox>
+        </toolkit:SettingsCard>
+
+        <toolkit:SettingsCard Description="Changes what you read, not your curves." Header="Temperature unit">
+            <toolkit:SettingsCard.HeaderIcon>
+                <FontIcon Glyph="&#xE9CA;"/>
+            </toolkit:SettingsCard.HeaderIcon>
+            <RadioButtons
+                Margin="0,0,-16,0"
+                AutomationProperties.Name="Temperature unit"
+                MaxColumns="2"
+                SelectedIndex="{x:Bind Settings.TemperatureUnitIndex, Mode=TwoWay}">
+                <RadioButtons.Resources>
+                    <!-- It has no header, but would leave room under one. -->
+                    <Thickness x:Key="RadioButtonsTopHeaderMargin">0</Thickness>
+                </RadioButtons.Resources>
+                <!-- In the order of TemperatureUnit. The columns are equally wide, so the gap follows both. -->
+                <RadioButton MinWidth="0" Margin="0,0,16,0" AutomationProperties.Name="Celsius" Content="°C"/>
+                <RadioButton MinWidth="0" AutomationProperties.Name="Fahrenheit" Content="°F"/>
+            </RadioButtons>
+        </toolkit:SettingsCard>
+
+        <TextBlock Margin="0,16,0,2" Style="{StaticResource GroupHeaderStyle}" Text="About"/>
+
+        <InfoBar
+            x:Name="FailureBar"
+            Severity="Error"
+            Visibility="{x:Bind FailureBar.IsOpen, Mode=OneWay}"/>
+
+        <toolkit:SettingsCard Description="{x:Bind VersionText}" Header="Fan Control">
+            <toolkit:SettingsCard.HeaderIcon>
+                <ImageIcon Source="{ThemeResource AppLogoImage}"/>
+            </toolkit:SettingsCard.HeaderIcon>
+            <Button
+                x:Name="CopyButton"
+                MinWidth="168"
+                Click="OnCopyClicked"
+                Content="Copy system details"
+                ToolTipService.ToolTip="Versions and hardware, to paste into a report"/>
+        </toolkit:SettingsCard>
+
+        <toolkit:SettingsCard
+            ActionIconToolTip="Opens in your browser"
+            AutomationProperties.HelpText="Opens in your browser"
+            AutomationProperties.Name="Fan Control on GitHub"
+            Click="OnGitHubClicked"
+            Description="Source code and known issues."
+            Header="GitHub"
+            IsClickEnabled="True">
+            <toolkit:SettingsCard.HeaderIcon>
+                <!-- GitHub's mark, from Octicons. -->
+                <PathIcon Data="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/>
+            </toolkit:SettingsCard.HeaderIcon>
+            <toolkit:SettingsCard.ActionIcon>
+                <FontIcon Glyph="&#xE8A7;"/>
+            </toolkit:SettingsCard.ActionIcon>
+        </toolkit:SettingsCard>
+    </StackPanel>
+</ContentDialog>

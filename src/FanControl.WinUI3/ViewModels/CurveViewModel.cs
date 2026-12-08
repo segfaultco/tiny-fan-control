@@ -117,13 +117,22 @@ public sealed partial class CurveViewModel : ObservableObject
 
     public bool HasSelectedPoint => SelectedPoint is not null;
 
-    /// <summary>Editable proxy for the selected point; NaN (an empty box) when nothing is selected.</summary>
+    /// <summary>
+    /// Editable proxy for the selected point, in whole degrees of the user's unit; NaN (an empty box) when nothing is
+    /// selected.
+    /// </summary>
     public double SelectedPointTemperature
     {
-        get => SelectedPoint?.TemperatureC ?? double.NaN;
+        get => SelectedPoint is { } point ? Math.Round(Temperatures.ToShown(point.TemperatureC)) : double.NaN;
         set
         {
-            if (SelectedPoint is { } point && !double.IsNaN(value)) MovePoint(point, value, point.Percentage);
+            // The box hands back what it was given, which is rounded; taking that for an edit would move the point.
+            if (SelectedPoint is not { } point || double.IsNaN(value) || value == SelectedPointTemperature) return;
+
+            MovePoint(point, Temperatures.FromShown(value), point.Percentage);
+
+            // The point may have stopped short of it, or not moved at all.
+            OnPropertyChanged();
         }
     }
 
@@ -138,7 +147,30 @@ public sealed partial class CurveViewModel : ObservableObject
     }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Hysteresis))]
     public partial double HysteresisC { get; set; }
+
+    /// <summary>Editable proxy for the hysteresis, to a tenth of a degree of the user's unit.</summary>
+    public double Hysteresis
+    {
+        get => Math.Round(Temperatures.SpanToShown(HysteresisC), 1);
+        set
+        {
+            if (value == Hysteresis) return;
+
+            // An emptied NumberBox reports NaN.
+            HysteresisC = double.IsNaN(value)
+                ? _info.Curve.HysteresisC
+                : Math.Clamp(Temperatures.SpanFromShown(value), 0, CurveMath.MaxHysteresisC);
+            OnPropertyChanged();
+        }
+    }
+
+    public string PointTemperatureHeader => $"Point {Temperatures.Symbol}";
+
+    public string PointTemperatureName => $"Selected point temperature ({Temperatures.Symbol})";
+
+    public string HysteresisHeader => $"Hysteresis {Temperatures.Symbol}";
 
     [ObservableProperty]
     public partial double ProbeIntervalMs { get; set; }
@@ -177,21 +209,22 @@ public sealed partial class CurveViewModel : ObservableObject
         if (name.Length > 0) Name = name.Length <= FanCurve.MaxNameLength ? name : name[..FanCurve.MaxNameLength];
     }
 
-    /// <summary>Moves a point, rounded to whole units and kept between its neighbours.</summary>
+    /// <summary>Moves a point, rounded to whole units as shown and kept between its neighbours.</summary>
     public void MovePoint(CurvePointViewModel point, double temperatureC, double percentage)
     {
         var index = Points.IndexOf(point);
         if (index < 0) return;
 
+        // Changing only the speed leaves a temperature set in the other unit alone.
         var (min, max) = TemperatureRange(index);
-        point.TemperatureC = Math.Clamp(Math.Round(temperatureC), min, max);
+        if (temperatureC != point.TemperatureC) point.TemperatureC = Math.Clamp(Temperatures.Snap(temperatureC), min, max);
         point.Percentage = Math.Clamp(Math.Round(percentage), 0, 100);
     }
 
     /// <summary>Adds a point unless it would sit closer than <see cref="CurveMath.MinimumGapC"/> to another one.</summary>
     public bool AddPointAt(double temperatureC, double percentage)
     {
-        temperatureC = Math.Round(Math.Clamp(temperatureC, CurveMath.MinTemperatureC, CurveMath.MaxTemperatureC));
+        temperatureC = Temperatures.Snap(Math.Clamp(temperatureC, CurveMath.MinTemperatureC, CurveMath.MaxTemperatureC));
         var index = Points.Count(point => point.TemperatureC < temperatureC);
         if (index > 0 && temperatureC - Points[index - 1].TemperatureC < CurveMath.MinimumGapC) return false;
         if (index < Points.Count && Points[index].TemperatureC - temperatureC < CurveMath.MinimumGapC) return false;
@@ -241,7 +274,7 @@ public sealed partial class CurveViewModel : ObservableObject
             if (edges[i + 1] - edges[i] > edges[widest + 1] - edges[widest]) widest = i;
         }
 
-        var temperature = Math.Round((edges[widest] + edges[widest + 1]) / 2);
+        var temperature = (edges[widest] + edges[widest + 1]) / 2;
         AddPointAt(temperature, CurveMath.Evaluate(DraftPoints(), temperature));
     }
 
@@ -358,6 +391,18 @@ public sealed partial class CurveViewModel : ObservableObject
         CurveChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>Shows temperatures in the unit the user switched to. The draft stays as it is.</summary>
+    internal void RefreshUnit()
+    {
+        SensorTemperatureText = Format.Temperature(SelectedSensor?.TemperatureC);
+        OnPropertyChanged(nameof(SelectedPointTemperature));
+        OnPropertyChanged(nameof(Hysteresis));
+        OnPropertyChanged(nameof(PointTemperatureHeader));
+        OnPropertyChanged(nameof(PointTemperatureName));
+        OnPropertyChanged(nameof(HysteresisHeader));
+        CurveChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     /// <summary>Tells Apply and Remove buttons to re-query only when their answer changes.</summary>
     private void UpdateCommandStates()
     {
@@ -391,20 +436,11 @@ public sealed partial class CurveViewModel : ObservableObject
         OnDraftChanged();
     }
 
-    partial void OnHysteresisCChanged(double value)
-    {
-        // An emptied NumberBox reports NaN.
-        if (double.IsNaN(value))
-        {
-            HysteresisC = _info.Curve.HysteresisC;
-            return;
-        }
-
-        OnDraftChanged();
-    }
+    partial void OnHysteresisCChanged(double value) => OnDraftChanged();
 
     partial void OnProbeIntervalMsChanged(double value)
     {
+        // An emptied NumberBox reports NaN.
         if (double.IsNaN(value))
         {
             ProbeIntervalMs = _info.Curve.ProbeIntervalMs;

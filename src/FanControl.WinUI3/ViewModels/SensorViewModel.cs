@@ -44,6 +44,9 @@ public sealed partial class SensorViewModel : ObservableObject
     /// <summary>Lists use this as the item's accessible name.</summary>
     public override string ToString() => Name;
 
+    /// <summary>Shows the reading in the unit the user switched to.</summary>
+    internal void RefreshUnit() => TemperatureText = Format.Temperature(TemperatureC);
+
     internal void Update(SensorInfo info)
     {
         Name = info.Name;

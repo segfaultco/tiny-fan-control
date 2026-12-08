@@ -16,18 +16,14 @@
         <MicaBackdrop Kind="Base"/>
     </Window.SystemBackdrop>
 
-    <Grid>
+    <Grid x:Name="Root" KeyboardAcceleratorPlacementMode="Hidden">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <TitleBar x:Name="AppTitleBar" Title="Fan Control">
-            <TitleBar.IconSource>
-                <ImageIconSource ImageSource="{ThemeResource AppLogoImage}"/>
-            </TitleBar.IconSource>
-        </TitleBar>
+        <TitleBar x:Name="AppTitleBar" Title="Fan Control"/>
 
         <!-- Centered on the whole window, not on the space the title bar leaves between its title and the caption
              buttons. It ignores the pointer, so the title bar stays draggable underneath it. -->
@@ -66,7 +62,7 @@
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
-            <!-- Curves first; fans that no curve drives sit apart, below; then Hardware, a read-only page; the machine at the foot. -->
+            <!-- Curves first; fans that no curve drives sit apart, below; then Hardware, a read-only page. At the foot: the machine, the settings and feedback. -->
             <Grid x:Name="Sidebar">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*"/>
@@ -353,11 +349,12 @@
                     Visibility="{x:Bind ViewModel.HasNoFans, Mode=OneWay}"/>
 
                 <!-- The machine from the setup, its placed fans turning; opens the setup again. -->
-                <Border
+                <StackPanel
                     Grid.Row="1"
                     Padding="0,8,0,0"
                     BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
-                    BorderThickness="0,1,0,0">
+                    BorderThickness="0,1,0,0"
+                    Spacing="4">
                     <Button
                         x:Name="MachineButton"
                         Padding="8,6"
@@ -396,7 +393,40 @@
                                 Glyph="&#xE76C;"/>
                         </Grid>
                     </Button>
-                </Border>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Button
+                            Padding="12,8"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Stretch"
+                            AutomationProperties.Name="Settings"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Click="OnSettingsClicked"
+                            ToolTipService.ToolTip="Settings (Ctrl+,)">
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <FontIcon
+                                    Width="20"
+                                    FontSize="16"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Glyph="&#xE713;"/>
+                                <TextBlock
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    Text="Settings"/>
+                            </Grid>
+                        </Button>
+                        <controls:FeedbackButton Grid.Column="1"/>
+                    </Grid>
+                </StackPanel>
             </Grid>
 
             <Border

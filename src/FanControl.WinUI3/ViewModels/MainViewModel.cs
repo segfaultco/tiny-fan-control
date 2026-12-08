@@ -24,9 +24,14 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly DispatcherQueue _dispatcher;
 
     /// <remarks>Must be created on the UI thread.</remarks>
-    public MainViewModel(FanControlService service, MachineProfileStore profiles)
+    public MainViewModel(FanControlService service, MachineProfileStore profiles, AppSettingsStore settings)
     {
         Service = service;
+        Settings = new SettingsViewModel(settings);
+        Settings.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(SettingsViewModel.TemperatureUnit)) RefreshUnit();
+        };
         _profiles = profiles;
         Profile = profiles.Load();
         _dispatcher = DispatcherQueue.GetForCurrentThread();
@@ -136,6 +141,9 @@ public sealed partial class MainViewModel : ObservableObject
 
     /// <summary>The backends the service knows, shown on the Hardware page.</summary>
     public HardwareViewModel Hardware { get; } = new();
+
+    /// <summary>The app's own settings, changed in the Settings dialog.</summary>
+    public SettingsViewModel Settings { get; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsConnected), nameof(IsDisconnected), nameof(ConnectionText))]
@@ -334,6 +342,12 @@ public sealed partial class MainViewModel : ObservableObject
 
         SyncMachine();
         Setup?.RefreshLive();
+    }
+
+    private void RefreshUnit()
+    {
+        foreach (var sensor in Sensors) sensor.RefreshUnit();
+        foreach (var curve in Curves) curve.RefreshUnit();
     }
 
     /// <summary>The sidebar's little model and its summary: placed fans only, turning at their live speeds.</summary>

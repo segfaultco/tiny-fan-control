@@ -26,6 +26,10 @@ namespace FanControl.WinUI3.Services;
 /// <item><c>FANCONTROL_SNAPSHOT_CURVE</c>: index of the curve to select.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_FAN</c>: index of the unassigned fan to select.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_HARDWARE</c>: 1 to select the Hardware page.</item>
+/// <item><c>FANCONTROL_SNAPSHOT_SETTINGS</c>: 1 to render the Settings dialog instead, open before OVERRIDE and UNIT change.</item>
+/// <item><c>FANCONTROL_SNAPSHOT_FEEDBACK</c>: 1 to render the feedback flyout instead.</item>
+/// <item><c>FANCONTROL_SNAPSHOT_OVERRIDE</c>: Light or Dark, as picked in Settings against THEME, which is Windows'.</item>
+/// <item><c>FANCONTROL_SNAPSHOT_UNIT</c>: Celsius or Fahrenheit.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_EDIT</c>: 1 to select a curve point and nudge it, leaving unsaved changes.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_APPLIED</c>: 1, with EDIT, to apply that change and show its confirmation.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_REVEAL</c>: 0 to 1, how far into a new curve's reveal to show the selected curve.</item>
@@ -93,6 +97,14 @@ internal static class DebugSnapshot
 
             if (Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_HARDWARE") == "1") viewModel.SelectedItem = viewModel.Hardware;
 
+            if (Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_SETTINGS") == "1")
+            {
+                _ = window.ShowSettingsAsync();
+                await Task.Delay(500);
+            }
+
+            if (Enum.TryParse<ElementTheme>(Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_OVERRIDE"), true, out var theme)) viewModel.Settings.Theme = theme;
+
             if (Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_NONE") == "1") viewModel.SelectedItem = null;
 
             if (int.TryParse(Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_SETUP"), out var setupStep) && setupStep is >= 1 and <= 2)
@@ -129,8 +141,14 @@ internal static class DebugSnapshot
                 }
             }
 
+            // After the edit, as from the Settings dialog over it.
+            if (Enum.TryParse<TemperatureUnit>(Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_UNIT"), true, out var unit))
+            {
+                viewModel.Settings.TemperatureUnit = unit;
+            }
+
             // Mica isn't part of the XAML tree, so stand in for it with the matching solid fill.
-            root.Background = (Brush)Application.Current.Resources["SolidBackgroundFillColorBaseBrush"];
+            root.Background = ThemeResources.Brush(root, "SolidBackgroundFillColorBaseBrush");
             await Task.Delay(1000);
 
 #if DEBUG
@@ -145,37 +163,29 @@ internal static class DebugSnapshot
             UIElement target = root;
             if (Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_TRAY") == "1")
             {
-                // The real flyout opens from the notification area. A presenter outside a popup never sizes, so frame
-                // the same view the way the presenter does: its fill, stroke, corners and the tray style's padding.
-                var resources = Application.Current.Resources;
-                var presenter = new Border
-                {
-                    Child = new TrayFlyoutView(viewModel),
-                    Padding = new Thickness(16),
-                    Background = (Brush)resources["FlyoutPresenterBackground"],
-                    BorderBrush = (Brush)resources["FlyoutBorderThemeBrush"],
-                    BorderThickness = (Thickness)resources["FlyoutBorderThemeThickness"],
-                    CornerRadius = (CornerRadius)resources["OverlayCornerRadius"],
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center,
-                };
-                Grid.SetRowSpan(presenter, 3);
-                root.Children.Add(presenter);
+                // The real flyout opens from the notification area.
+                target = ShowAsFlyout(root, new TrayFlyoutView(viewModel));
                 await Task.Delay(1000);
-                target = presenter;
+            }
+
+            if (Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_FEEDBACK") == "1" && FindDescendant<FeedbackButton>(root) is { } feedback)
+            {
+                target = ShowAsFlyout(root, feedback.DebugTakeFlyout());
+                await Task.Delay(1000);
             }
 
             if (int.TryParse(Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_WIZARD"), out var step) && step is >= 1 and <= 3)
             {
-                // A dialog opens in a popup outside the window's tree; render the popup's content.
-                var dialog = new NewCurveDialog(viewModel) { XamlRoot = root.XamlRoot };
+                var dialog = new NewCurveDialog(viewModel) { XamlRoot = root.XamlRoot, RequestedTheme = root.ActualTheme };
                 _ = dialog.ShowAsync();
                 dialog.DebugShowStep(step - 1);
                 await Task.Delay(1000);
-                if (VisualTreeHelper.GetOpenPopupsForXamlRoot(root.XamlRoot) is [var popup, ..] && popup.Child is { } child)
-                {
-                    target = child;
-                }
+            }
+
+            // A dialog opens in a popup outside the window's tree; render the popup's content.
+            if (VisualTreeHelper.GetOpenPopupsForXamlRoot(root.XamlRoot) is [{ Child: ContentDialog open }, ..])
+            {
+                target = open;
             }
 
             var bitmap = new RenderTargetBitmap();
@@ -204,6 +214,29 @@ internal static class DebugSnapshot
         {
             App.Instance?.ExitApplication();
         }
+    }
+
+    /// <summary>
+    /// A flyout's presenter renders as nothing, and one outside a popup never sizes. So this frames its content the way
+    /// the presenter does: its fill, stroke, corners and padding.
+    /// </summary>
+    private static Border ShowAsFlyout(Panel root, UIElement content)
+    {
+        var resources = Application.Current.Resources;
+        var presenter = new Border
+        {
+            Child = content,
+            Padding = new Thickness(16),
+            Background = (Brush)resources["FlyoutPresenterBackground"],
+            BorderBrush = (Brush)resources["FlyoutBorderThemeBrush"],
+            BorderThickness = (Thickness)resources["FlyoutBorderThemeThickness"],
+            CornerRadius = (CornerRadius)resources["OverlayCornerRadius"],
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        Grid.SetRowSpan(presenter, 3);
+        root.Children.Add(presenter);
+        return presenter;
     }
 
     private static T? FindDescendant<T>(DependencyObject parent) where T : DependencyObject

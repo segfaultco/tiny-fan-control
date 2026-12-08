@@ -1,19 +1,29 @@
 using System;
 using System.ComponentModel;
+using System.Linq;
 using System.Threading.Tasks;
 using FanControl.WinUI3.Controls;
 using FanControl.WinUI3.Services;
 using FanControl.WinUI3.ViewModels;
 using Microsoft.UI.Dispatching;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 using WinUIEx;
+using VirtualKey = Windows.System.VirtualKey;
+using VirtualKeyModifiers = Windows.System.VirtualKeyModifiers;
 
 namespace FanControl.WinUI3;
 
-/// <summary>Curves, unassigned fans and hardware on the left; the selected curve, fan or hardware page on the right.</summary>
+/// <summary>Curves, unassigned fans and hardware on the left; the selected one's page on the right.</summary>
 public sealed partial class MainWindow : WindowEx
 {
+    /// <summary>The comma key (VK_OEM_COMMA), which <see cref="VirtualKey"/> doesn't name.</summary>
+    private const VirtualKey Comma = (VirtualKey)188;
+
     private IDisposable? _polling;
     private bool _syncingSelection;
     private bool _dialogOpen;
@@ -26,6 +36,12 @@ public sealed partial class MainWindow : WindowEx
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
         AppIcon.Attach(this);
+        ApplyTheme();
+        Root.ActualThemeChanged += (_, _) => ShowLogo();
+
+        var openSettings = new KeyboardAccelerator { Key = Comma, Modifiers = VirtualKeyModifiers.Control };
+        openSettings.Invoked += OnSettingsInvoked;
+        Root.KeyboardAccelerators.Add(openSettings);
 
         // Keep readings fresh while the window can be seen; minimizing or hiding it returns the app to tray-only idle.
         Poll(true);
@@ -36,6 +52,7 @@ public sealed partial class MainWindow : WindowEx
             if (e.DidVisibilityChange) Poll(window.IsVisible);
         };
         viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        viewModel.Settings.PropertyChanged += OnSettingsPropertyChanged;
 
         // Closing hides the window, to be shown again: WinUI never frees one, so a new one each time would leak 15 MB.
         AppWindow.Closing += (window, e) =>
@@ -50,6 +67,7 @@ public sealed partial class MainWindow : WindowEx
         {
             Poll(false);
             viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            viewModel.Settings.PropertyChanged -= OnSettingsPropertyChanged;
         };
 
         // First run: nothing is known about the machine yet, so the setup comes first.
@@ -63,15 +81,27 @@ public sealed partial class MainWindow : WindowEx
     public MainViewModel ViewModel { get; }
 
     /// <summary>Opens the new-curve wizard, with <paramref name="fan"/> already picked when given.</summary>
-    public async Task ShowNewCurveDialogAsync(FanViewModel? fan = null)
+    public Task ShowNewCurveDialogAsync(FanViewModel? fan = null) =>
+        ShowDialogAsync(() => new NewCurveDialog(ViewModel, fan) { RequestedTheme = Root.ActualTheme });
+
+    public Task ShowSettingsAsync() => ShowDialogAsync(() => new SettingsDialog(ViewModel));
+
+    private async Task ShowDialogAsync(Func<ContentDialog> create)
     {
-        // Only one dialog can be open per window.
-        if (_dialogOpen || Content?.XamlRoot is not { } root) return;
+        // Only one dialog can be open per window, and the curve page opens its own.
+        if (_dialogOpen ||
+            Content?.XamlRoot is not { } root ||
+            VisualTreeHelper.GetOpenPopupsForXamlRoot(root).Any(popup => popup.Child is ContentDialog))
+        {
+            return;
+        }
 
         _dialogOpen = true;
         try
         {
-            await new NewCurveDialog(ViewModel, fan) { XamlRoot = root }.ShowAsync();
+            var dialog = create();
+            dialog.XamlRoot = root;
+            await dialog.ShowAsync();
         }
         finally
         {
@@ -136,9 +166,44 @@ public sealed partial class MainWindow : WindowEx
         }
     }
 
+    private void OnSettingsPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SettingsViewModel.Theme)) ApplyTheme();
+    }
+
+    private void ApplyTheme()
+    {
+        var theme = ViewModel.Settings.Theme;
+        Root.RequestedTheme = theme;
+
+        // The minimize, maximize and close buttons belong to Windows, not to the content.
+        AppWindow.TitleBar.PreferredTheme = theme switch
+        {
+            ElementTheme.Light => TitleBarTheme.Light,
+            ElementTheme.Dark => TitleBarTheme.Dark,
+            _ => TitleBarTheme.UseDefaultAppMode,
+        };
+        ShowLogo();
+    }
+
+    /// <summary>The icon source isn't in the window's tree, so a theme resource would follow Windows, not the window.</summary>
+    private void ShowLogo()
+    {
+        var variant = Root.ActualTheme == ElementTheme.Dark ? "White" : "Black";
+        AppTitleBar.IconSource = new ImageIconSource { ImageSource = new BitmapImage(new Uri($"ms-appx:///Assets/FanControl.{variant}.ico")) };
+    }
+
+    private async void OnSettingsInvoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        await ShowSettingsAsync();
+    }
+
+    private async void OnSettingsClicked(object sender, RoutedEventArgs e) => await ShowSettingsAsync();
+
     private void OnMachineClicked(object sender, RoutedEventArgs e) => ViewModel.OpenSetup();
 
-    /// <summary>One selection spans all three lists: picking in one clears the others.</summary>
+    /// <summary>One selection spans all the lists: picking in one clears the others.</summary>
     private void ShowSelection()
     {
         _syncingSelection = true;

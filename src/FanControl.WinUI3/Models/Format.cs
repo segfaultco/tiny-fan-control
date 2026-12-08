@@ -5,7 +5,9 @@ public static class Format
 {
     public static string Rpm(float? rpm) => rpm is { } value ? $"{value:N0} RPM" : "—";
 
-    public static string Temperature(float? temperatureC) => temperatureC is { } value ? $"{value:0} °C" : "—";
+    /// <summary>A reading in the user's unit: "52 °C", "126 °F".</summary>
+    public static string Temperature(double? temperatureC) =>
+        temperatureC is { } value ? $"{Temperatures.ToShown(value):0} {Temperatures.Symbol}" : "—";
 
     public static string Percent(double? percentage) => percentage is { } value ? $"{value:0}%" : "—";
 

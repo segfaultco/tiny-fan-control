@@ -369,12 +369,14 @@
 
                 <!-- Points are picked and moved on the chart; these boxes give exact values for the selected one. -->
                 <StackPanel Orientation="Horizontal" Spacing="8">
+                    <!-- The range covers both units, and the curve limits the value to its own. A range that changed
+                         with the unit would clamp the old unit's value and take that for an edit. -->
                     <NumberBox
                         Width="96"
-                        AutomationProperties.Name="Selected point temperature (°C)"
-                        Header="Point °C"
+                        AutomationProperties.Name="{x:Bind Curve.PointTemperatureName, Mode=OneWay}"
+                        Header="{x:Bind Curve.PointTemperatureHeader, Mode=OneWay}"
                         IsEnabled="{x:Bind Curve.HasSelectedPoint, Mode=OneWay}"
-                        Maximum="100"
+                        Maximum="212"
                         Minimum="0"
                         SmallChange="1"
                         Style="{StaticResource CompactNumberBoxStyle}"
@@ -413,14 +415,14 @@
                     <NumberBox
                         Width="104"
                         AutomationProperties.HelpText="Ignore temperature changes smaller than this, so the fans don't keep speeding up and slowing down."
-                        Header="Hysteresis °C"
+                        Header="{x:Bind Curve.HysteresisHeader, Mode=OneWay}"
                         LargeChange="1"
-                        Maximum="20"
+                        Maximum="36"
                         Minimum="0"
                         SmallChange="0.5"
                         Style="{StaticResource CompactNumberBoxStyle}"
                         ToolTipService.ToolTip="Ignore temperature changes smaller than this, so the fans don't keep speeding up and slowing down."
-                        Value="{x:Bind Curve.HysteresisC, Mode=TwoWay}"/>
+                        Value="{x:Bind Curve.Hysteresis, Mode=TwoWay}"/>
                     <NumberBox
                         Width="112"
                         AutomationProperties.HelpText="How often the service reads the sensor for this curve."

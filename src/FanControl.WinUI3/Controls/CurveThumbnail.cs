@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using FanControl.WinUI3.Models;
+using FanControl.WinUI3.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Markup;
@@ -56,6 +57,7 @@ public sealed partial class CurveThumbnail : UserControl
 
         ApplyBrushes();
         ActualThemeChanged += (_, _) => ApplyBrushes();
+        Loaded += (_, _) => ApplyBrushes();
     }
 
     public IReadOnlyList<CurvePoint>? Points
@@ -120,5 +122,5 @@ public sealed partial class CurveThumbnail : UserControl
     private static Geometry? Parse(StringBuilder data) =>
         data.Length == 0 ? null : (Geometry)XamlBindingHelper.ConvertValue(typeof(Geometry), data.ToString());
 
-    private static Brush Brush(string key) => (Brush)Application.Current.Resources[key];
+    private Brush Brush(string key) => ThemeResources.Brush(this, key);
 }

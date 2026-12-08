@@ -43,7 +43,8 @@ public partial class App : Application
         var options = StartupOptions.FromArgs(Environment.GetCommandLineArgs());
         IDaemonClient client = options.Demo ? new DemoDaemonClient() : new PipeDaemonClient();
         var profiles = options.Demo ? MachineProfileStore.InMemory(DemoDaemonClient.Machine) : MachineProfileStore.ForCurrentUser();
-        _viewModel = new MainViewModel(new FanControlService(client), profiles);
+        var settings = options.Demo ? AppSettingsStore.InMemory() : AppSettingsStore.ForCurrentUser();
+        _viewModel = new MainViewModel(new FanControlService(client), profiles, settings);
 
         AppIcon.StartWatching(UiDispatcher!);
         CreateTrayIcon();
@@ -113,11 +114,9 @@ public partial class App : Application
         };
         view.ExitRequested += (_, _) => ExitApplication();
 
-        var flyout = new Flyout
-        {
-            Content = view,
-            FlyoutPresenterStyle = (Style)Resources["TrayFlyoutPresenterStyle"],
-        };
+        var presenter = new Style(typeof(FlyoutPresenter)) { BasedOn = (Style)Resources["TrayFlyoutPresenterStyle"] };
+        presenter.Setters.Add(ThemeSetter());
+        var flyout = new Flyout { Content = view, FlyoutPresenterStyle = presenter };
 
         // Poll the service only while the flyout is visible.
         flyout.Opened += (_, _) => _flyoutPolling ??= ViewModel.Service.BeginPolling();
@@ -138,10 +137,15 @@ public partial class App : Application
         var exit = new MenuFlyoutItem { Text = "Exit", Icon = new FontIcon { Glyph = "" } };
         exit.Click += (_, _) => ExitApplication();
 
-        var menu = new MenuFlyout();
+        var presenter = new Style(typeof(MenuFlyoutPresenter));
+        presenter.Setters.Add(ThemeSetter());
+        var menu = new MenuFlyout { MenuFlyoutPresenterStyle = presenter };
         menu.Items.Add(open);
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(exit);
         return menu;
     }
+
+    /// <summary>The theme from the settings, for what the tray icon opens: it isn't in the main window's tree.</summary>
+    private Setter ThemeSetter() => new(FrameworkElement.RequestedThemeProperty, ViewModel.Settings.Theme);
 }

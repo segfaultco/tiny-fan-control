@@ -49,6 +49,10 @@ public sealed partial class CurveChart : UserControl
     private const double CellPitch = 10;
     private const double CellGap = 2.5;
 
+    /// <summary>The temperatures named under the plot, whose ends are 32 and 212 °F.</summary>
+    private static readonly int[] CelsiusLabels = [0, 20, 40, 60, 80, 100];
+    private static readonly int[] FahrenheitLabels = [40, 80, 120, 160, 200];
+
     private const double DisabledOpacity = 0.35;
 
     /// <summary>The new-curve sweep; it waits for the wizard to finish closing.</summary>
@@ -278,7 +282,7 @@ public sealed partial class CurveChart : UserControl
         var selected = curve.SelectedPoint is { } point ? curve.Points.IndexOf(point) : -1;
         var key = new StringBuilder(96).Append(
             CultureInfo.InvariantCulture,
-            $"{_scale}|{_columns}x{_rows}|{ActualTheme}|{curve.Id}|{selected}");
+            $"{_scale}|{_columns}x{_rows}|{ActualTheme}|{Temperatures.Unit}|{curve.Id}|{selected}");
 
         foreach (var p in curve.Points)
         {
@@ -303,7 +307,7 @@ public sealed partial class CurveChart : UserControl
         // The label shows whole numbers, so finer movement of the reading changes nothing on screen.
         if (operating is { } now)
         {
-            key.Append(CultureInfo.InvariantCulture, $"|now {now.TemperatureC:0},{now.Percentage:0},{ColumnAt(now.TemperatureC)}");
+            key.Append(CultureInfo.InvariantCulture, $"|now {Temperatures.ToShown(now.TemperatureC):0},{now.Percentage:0},{ColumnAt(now.TemperatureC)}");
         }
 
         return key.ToString();
@@ -395,16 +399,18 @@ public sealed partial class CurveChart : UserControl
 
         // End labels align to the plot's edges so they stay inside the control.
         const double labelWidth = 48;
-        for (var temperature = 0; temperature <= 100; temperature += 20)
+        var temperatures = Temperatures.Unit == TemperatureUnit.Fahrenheit ? FahrenheitLabels : CelsiusLabels;
+        foreach (var temperature in temperatures)
         {
-            var x = X(temperature);
-            var (left, alignment) = temperature switch
+            var temperatureC = Temperatures.FromShown(temperature);
+            var x = X(temperatureC);
+            var (left, alignment) = temperatureC switch
             {
-                0 => (x, TextAlignment.Left),
-                100 => (x - labelWidth, TextAlignment.Right),
+                <= CurveMath.MinTemperatureC => (x, TextAlignment.Left),
+                >= CurveMath.MaxTemperatureC => (x - labelWidth, TextAlignment.Right),
                 _ => (x - (labelWidth / 2), TextAlignment.Center),
             };
-            AddLabel($"{temperature} °C", left, PlotTop + PlotHeight + 2, labelWidth, alignment, labelBrush);
+            AddLabel($"{temperature} {Temperatures.Symbol}", left, PlotTop + PlotHeight + 2, labelWidth, alignment, labelBrush);
         }
     }
 
@@ -507,7 +513,7 @@ public sealed partial class CurveChart : UserControl
         const double spacing = 6;
         var onLeft = columnLeft - spacing - labelWidth >= PlotLeft;
         AddLabel(
-            $"Now {temperatureC:0} °C → {percentage:0}%",
+            $"Now {Format.Temperature(temperatureC)} → {percentage:0}%",
             onLeft ? columnLeft - spacing - labelWidth : columnLeft + cellWidth + spacing,
             Math.Max(top - labelHeight - 2, PlotTop),
             labelWidth,
@@ -611,11 +617,8 @@ public sealed partial class CurveChart : UserControl
     private static Color WithAlpha(Color color, double opacity) =>
         Color.FromArgb((byte)Math.Min(255, Math.Round(color.A * opacity)), color.R, color.G, color.B);
 
-    private static Color ThemeColor(string key) =>
+    private Color ThemeColor(string key) =>
         ThemeBrush(key) is SolidColorBrush brush ? brush.Color : Colors.Gray;
 
-    private static Brush ThemeBrush(string key) =>
-        Application.Current.Resources.TryGetValue(key, out var value) && value is Brush brush
-            ? brush
-            : new SolidColorBrush(Colors.Gray);
+    private Brush ThemeBrush(string key) => ThemeResources.Brush(this, key);
 }

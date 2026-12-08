@@ -139,6 +139,7 @@ public sealed partial class CurveDetailView : UserControl
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
+            RequestedTheme = ActualTheme,
             Title = "Rename curve",
             Content = box,
             PrimaryButtonText = "Rename",
@@ -164,6 +165,7 @@ public sealed partial class CurveDetailView : UserControl
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
+            RequestedTheme = ActualTheme,
             Title = $"Delete “{curve.Name}”?",
             Content = new TextBlock { Text = fans, TextWrapping = TextWrapping.Wrap },
             PrimaryButtonText = "Delete",

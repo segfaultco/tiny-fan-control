@@ -1,6 +1,6 @@
 using FanControl.WinUI3.Models;
+using FanControl.WinUI3.Services;
 using FanControl.WinUI3.ViewModels;
-using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -16,6 +16,7 @@ public sealed partial class ConnectionIndicator : UserControl
     public ConnectionIndicator()
     {
         InitializeComponent();
+        ActualThemeChanged += (_, _) => Bindings.Update();
     }
 
     public MainViewModel? ViewModel
@@ -34,8 +35,6 @@ public sealed partial class ConnectionIndicator : UserControl
             _ => "SystemFillColorNeutralBrush",
         };
 
-        return Application.Current.Resources.TryGetValue(key, out var value) && value is Brush brush
-            ? brush
-            : new SolidColorBrush(Colors.Gray);
+        return ThemeResources.Brush(this, key);
     }
 }
