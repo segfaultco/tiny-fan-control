@@ -1,0 +1,85 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+
+  <!-- The upgrade code is what makes a release replace the one before it; it never changes. -->
+  <Package Name="Fan Control" Manufacturer="FanControl" Version="$(Version)" UpgradeCode="0CF8474D-1503-41B8-A6A4-B99384889AF8" Scope="perMachine">
+
+    <!-- The old version goes inside the new one's transaction, so a failed install puts it back. -->
+    <MajorUpgrade Schedule="afterInstallInitialize" DowngradeErrorMessage="A newer version of Fan Control is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="FanControl.ico" SourceFile="..\src\FanControl.WinUI3\Assets\FanControl.Black.ico" />
+    <Property Id="ARPPRODUCTICON" Value="FanControl.ico" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <!-- Data, where the service saves the curves, isn't listed: upgrades and uninstalls leave it alone. -->
+    <StandardDirectory Id="ProgramFiles6432Folder">
+      <Directory Id="INSTALLFOLDER" Name="FanControl">
+        <Directory Id="ServiceFolder" Name="Service" />
+        <Directory Id="AppFolder" Name="App" />
+        <Directory Id="CliFolder" Name="Cli" />
+      </Directory>
+    </StandardDirectory>
+
+    <Feature Id="Main">
+      <Files Directory="ServiceFolder" Include="$(Payload)Service\**">
+        <Exclude Files="$(Payload)Service\FanControl.Service.exe" />
+      </Files>
+      <Component Directory="ServiceFolder">
+        <File Source="$(Payload)Service\FanControl.Service.exe" />
+        <!-- Not in SYSTEM's own application data, which is inside the Windows folder. -->
+        <ServiceInstall
+          Name="FanControlService"
+          DisplayName="Fan Control"
+          Description="Drives this PC's fans from its temperature sensors."
+          Type="ownProcess"
+          Start="auto"
+          ErrorControl="normal"
+          Vital="yes"
+          Arguments="--FanControl:StatePath=&quot;[INSTALLFOLDER]Data\fan-control-state.json&quot;">
+          <util:ServiceConfig
+            FirstFailureActionType="restart"
+            SecondFailureActionType="restart"
+            ThirdFailureActionType="restart"
+            RestartServiceDelayInSeconds="5"
+            ResetPeriodInDays="1" />
+        </ServiceInstall>
+        <ServiceControl Id="FanControlService" Name="FanControlService" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
+      </Component>
+
+      <Files Directory="AppFolder" Include="$(Payload)App\**">
+        <Exclude Files="$(Payload)App\FanControl.WinUI3.exe" />
+      </Files>
+      <Component Directory="AppFolder">
+        <File Id="App" Source="$(Payload)App\FanControl.WinUI3.exe" KeyPath="yes">
+          <Shortcut Id="StartMenu" Name="Fan Control" Directory="ProgramMenuFolder" />
+        </File>
+        <RegistryValue Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="Fan Control" Value="&quot;[#App]&quot; --tray" />
+      </Component>
+
+      <Component Directory="CliFolder">
+        <File Source="$(Payload)Cli\fancontrol.exe" KeyPath="yes" />
+        <Environment Id="Path" Name="PATH" Action="set" Value="[CliFolder]" Part="last" System="yes" />
+      </Component>
+
+      <File Directory="INSTALLFOLDER" Source="THIRD-PARTY-NOTICES.txt" />
+    </Feature>
+
+    <!--
+      The PawnIO driver, which LibreHardwareMonitor reaches motherboard fans and CPU sensors through. Only on the first
+      install, and only where it is missing: other programs share it, and it has its own entry in Installed apps. If it
+      can't be installed, Fan Control still works with the hardware that doesn't need it.
+    -->
+    <Property Id="PAWNIO_VERSION" Secure="yes">
+      <RegistrySearch Root="HKLM" Key="SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PawnIO" Name="DisplayVersion" Type="raw" Bitness="always64" />
+    </Property>
+    <Binary Id="PawnIOSetup" SourceFile="$(Payload)PawnIO_setup.exe" />
+    <CustomAction Id="InstallPawnIO" BinaryRef="PawnIOSetup" ExeCommand="-install -silent" Execute="deferred" Impersonate="no" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="InstallPawnIO" Before="StartServices" Condition="NOT (PAWNIO_VERSION OR Installed OR WIX_UPGRADE_DETECTED)" />
+    </InstallExecuteSequence>
+    <UI>
+      <ProgressText Action="InstallPawnIO" Message="Installing the PawnIO driver" />
+    </UI>
+
+  </Package>
+</Wix>

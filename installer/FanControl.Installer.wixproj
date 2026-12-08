@@ -1,0 +1,46 @@
+<!--
+  The MSI: dotnet build installer -p:Version=1.2.3
+  Leaves installer\bin\Release\FanControl-1.2.3-x64.msi. Not in FanControl.slnx, so that everyday builds don't publish.
+-->
+<Project Sdk="WixToolset.Sdk/7.0.1">
+
+  <PropertyGroup>
+    <Configuration>Release</Configuration>
+    <!-- The WiX 7 maintenance fee agreement: free for open source and small projects. -->
+    <AcceptEula>wix7</AcceptEula>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <!--
+      ICE03: dislikes the language codes in a few Windows App SDK files, which nothing here uses.
+      ICE43, ICE57: take the Start menu shortcut for a per-user one; in a per-machine package it is for everyone.
+    -->
+    <SuppressIces>ICE03;ICE43;ICE57</SuppressIces>
+    <OutputName>FanControl-$(Version)-x64</OutputName>
+    <PayloadFolder>$(MSBuildThisFileDirectory)obj\payload\</PayloadFolder>
+    <DefineConstants>Version=$(Version);Payload=$(PayloadFolder)</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="WixToolset.Util.wixext" Version="7.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Payload Include="Service" Project="FanControl.Service" />
+    <Payload Include="App" Project="FanControl.WinUI3" Options="-p:Platform=x64" />
+    <Payload Include="Cli" Project="FanControl.CLI" />
+  </ItemGroup>
+
+  <!-- The driver's own setup. To update it, change the version and the hash, which its release page shows. -->
+  <PropertyGroup>
+    <PawnIOVersion>2.2.0</PawnIOVersion>
+    <PawnIOSha256>1F519A22E47187F70A1379A48CA604981C4FCF694F4E65B734AAA74A9FBA3032</PawnIOSha256>
+  </PropertyGroup>
+
+  <Target Name="PreparePayload" BeforeTargets="BeforeBuild">
+    <RemoveDir Directories="$(PayloadFolder)" />
+    <Exec Command="dotnet publish &quot;..\src\%(Payload.Project)&quot; -c Release -r win-x64 --self-contained -p:Version=$(Version) -p:DebugType=none %(Payload.Options) -o &quot;$(PayloadFolder)%(Payload.Identity)&quot;" />
+
+    <DownloadFile SourceUrl="https://github.com/namazso/PawnIO.Setup/releases/download/$(PawnIOVersion)/PawnIO_setup.exe" DestinationFolder="$(PayloadFolder)" />
+    <VerifyFileHash File="$(PayloadFolder)PawnIO_setup.exe" Algorithm="SHA256" Hash="$(PawnIOSha256)" />
+  </Target>
+
+</Project>

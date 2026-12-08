@@ -9,9 +9,9 @@ public static class Program
 {
     public static async Task Main(string[] args)
     {
-        using var singleInstance = new Mutex(true, @"Local\FanControlDaemon", out var createdNew);
+        using var singleInstance = new Mutex(false, @"Local\FanControlDaemon");
 
-        if (!createdNew)
+        if (!Own(singleInstance))
         {
             return;
         }
@@ -45,5 +45,21 @@ public static class Program
         var host = builder.Build();
 
         await host.RunAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Whether this is the only copy running. Waits for one that is stopping: Windows takes a service for stopped, and
+    /// starts it again, before its process has ended.
+    /// </summary>
+    private static bool Own(Mutex singleInstance)
+    {
+        try
+        {
+            return singleInstance.WaitOne(TimeSpan.FromSeconds(10));
+        }
+        catch (AbandonedMutexException)
+        {
+            return true;
+        }
     }
 }
