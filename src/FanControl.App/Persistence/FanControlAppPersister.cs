@@ -8,12 +8,6 @@ namespace FanControl.App.Persistence;
 
 public sealed class FanControlAppPersister : IFanControlPersister
 {
-    private sealed record class PersistedFanControllerMapping
-    {
-        public required string FanId { get; init; }
-        public required string ControllerId { get; init; }
-    }
-
     private sealed record class PersistedFanCurvePoint
     {
         public required float TemperatureC { get; init; }
@@ -53,8 +47,6 @@ public sealed class FanControlAppPersister : IFanControlPersister
 
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IReadOnlyCollection<PersistedLegacyFanCurve>? FanCurves { get; init; }
-
-        public IReadOnlyCollection<PersistedFanControllerMapping> FanControllerMappings { get; init; } = [];
 
         /// <summary>The fans whose mode is not the default, <see cref="FanMode.Curve"/>, by id.</summary>
         public IReadOnlyDictionary<string, FanMode> FanModes { get; init; } = new Dictionary<string, FanMode>();
@@ -108,42 +100,19 @@ public sealed class FanControlAppPersister : IFanControlPersister
 
     public async Task<FanControlState> RehydrateAsync(
         IReadOnlyCollection<FanDevice> fans,
-        IReadOnlyCollection<FanController> fanControllers,
         IReadOnlyCollection<TemperatureSensor> sensors,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(fans);
-        ArgumentNullException.ThrowIfNull(fanControllers);
         ArgumentNullException.ThrowIfNull(sensors);
 
         cancellationToken.ThrowIfCancellationRequested();
 
         var persistedState = await RehydrateStateAsync(cancellationToken).ConfigureAwait(false);
 
-        var fanControllersById = fanControllers
-                .GroupBy(controller => controller.Id, StringComparer.OrdinalIgnoreCase)
-                .ToDictionary(group => group.Key, group => group.Last(), StringComparer.OrdinalIgnoreCase);
-
-        var mappingsByFanId = (persistedState.FanControllerMappings ?? [])
-                .GroupBy(mapping => mapping.FanId, StringComparer.OrdinalIgnoreCase)
-                .ToDictionary(group => group.Key, group => group.Last().ControllerId, StringComparer.OrdinalIgnoreCase);
-
-        var configuredFans = fans
+        var fansById = fans
                 .GroupBy(fan => fan.Id, StringComparer.OrdinalIgnoreCase)
-                .Select(group => group.Last())
-                .ToArray();
-
-        // A saved pairing overrides the backend's guess.
-        foreach (var fan in configuredFans)
-        {
-            if (mappingsByFanId.TryGetValue(fan.Id, out var controllerId)
-                && fanControllersById.TryGetValue(controllerId, out var controller))
-            {
-                Attach(fan, controller, configuredFans);
-            }
-        }
-
-        var configuredFansById = configuredFans.ToDictionary(fan => fan.Id, StringComparer.OrdinalIgnoreCase);
+                .ToDictionary(group => group.Key, group => group.Last(), StringComparer.OrdinalIgnoreCase);
         var sensorsById = sensors
                 .GroupBy(sensor => sensor.Id, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(group => group.Key, group => group.Last(), StringComparer.OrdinalIgnoreCase);
@@ -158,7 +127,7 @@ public sealed class FanControlAppPersister : IFanControlPersister
         {
             foreach (var fanId in fanIds)
             {
-                if (configuredFansById.TryGetValue(fanId, out var fan) && fan.IsControllable && claimedFanIds.Add(fan.Id))
+                if (fansById.TryGetValue(fanId, out var fan) && fan.IsControllable && claimedFanIds.Add(fan.Id))
                 {
                     yield return fan;
                 }
@@ -186,7 +155,7 @@ public sealed class FanControlAppPersister : IFanControlPersister
         var missingCurves = new List<PersistedCurve>();
         var missingLegacyCurves = new List<PersistedLegacyFanCurve>();
         missingFanIds = [];
-        bool IsFanMissing(string fanId) => !configuredFansById.ContainsKey(fanId);
+        bool IsFanMissing(string fanId) => !fansById.ContainsKey(fanId);
 
         foreach (var persistedCurve in persistedState.Curves ?? [])
         {
@@ -232,17 +201,16 @@ public sealed class FanControlAppPersister : IFanControlPersister
 
         var autoFanIds = (persistedState.FanModes ?? new Dictionary<string, FanMode>())
                 .Where(entry => entry.Value is FanMode.Auto)
-                .Select(entry => configuredFansById.TryGetValue(entry.Key, out var fan) ? fan.Id : entry.Key)
+                .Select(entry => fansById.TryGetValue(entry.Key, out var fan) ? fan.Id : entry.Key)
                 .ToArray();
 
         missing = new PersistedState
         {
             Curves = missingCurves,
             FanCurves = missingLegacyCurves.Count > 0 ? missingLegacyCurves : null,
-            FanControllerMappings = (persistedState.FanControllerMappings ?? []).Where(mapping => IsFanMissing(mapping.FanId)).ToArray(),
         };
 
-        return new FanControlState(configuredFans, curves, autoFanIds, persistedState.ThermalProfileId);
+        return new FanControlState(curves, autoFanIds, persistedState.ThermalProfileId);
     }
 
     public async Task PersistAsync(FanControlState state, CancellationToken cancellationToken = default)
@@ -264,24 +232,12 @@ public sealed class FanControlAppPersister : IFanControlPersister
                 })
                 .ToArray();
 
-        var persistedMappings = state.Fans
-                .Where(fan => fan.FanController is not null)
-                .Select(fan => new PersistedFanControllerMapping
-                {
-                    FanId = fan.Id,
-                    ControllerId = fan.FanController!.Id
-                })
-                .GroupBy(mapping => mapping.FanId, StringComparer.OrdinalIgnoreCase)
-                .Select(group => group.Last())
-                .ToArray();
-
         var persistedState = new PersistedState
         {
             SchemaVersion = CurrentSchemaVersion,
             // The missing curves come last: a fan that moved to another curve meanwhile stays with it.
             Curves = [.. persistedCurves, .. missing.Curves],
             FanCurves = missing.FanCurves,
-            FanControllerMappings = [.. persistedMappings, .. missing.FanControllerMappings],
             FanModes = state.AutoFanIds.ToDictionary(fanId => fanId, _ => FanMode.Auto, StringComparer.OrdinalIgnoreCase),
             ThermalProfileId = state.ThermalProfileId,
         };
@@ -341,22 +297,6 @@ public sealed class FanControlAppPersister : IFanControlPersister
         _ => false,
     };
 
-    /// <summary>
-    /// Makes <paramref name="controller"/> drive <paramref name="fan"/> and no other fan: one that it drove loses it.
-    /// </summary>
-    private static void Attach(FanDevice fan, FanController controller, IEnumerable<FanDevice> fans)
-    {
-        foreach (var other in fans)
-        {
-            if (other != fan && other.FanController == controller)
-            {
-                other.FanController = null;
-            }
-        }
-
-        fan.FanController = controller;
-    }
-
     private static IEnumerable<(float TemperatureC, int Percentage)> ToTuples(IReadOnlyCollection<PersistedFanCurvePoint>? points) =>
         (points ?? []).Select(p => (p.TemperatureC, p.Percentage));
 
@@ -401,9 +341,6 @@ public sealed class FanControlAppPersister : IFanControlPersister
                 .ToArray(),
             FanCurves = state.FanCurves?
                 .Select(curve => curve with { SensorId = Migrate(curve.SensorId), FanId = Migrate(curve.FanId) })
-                .ToArray(),
-            FanControllerMappings = (state.FanControllerMappings ?? [])
-                .Select(mapping => mapping with { FanId = Migrate(mapping.FanId), ControllerId = Migrate(mapping.ControllerId) })
                 .ToArray(),
         };
     }

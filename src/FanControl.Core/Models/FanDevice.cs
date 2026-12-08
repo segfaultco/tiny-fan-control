@@ -29,10 +29,9 @@ public sealed class FanDevice
     public HardwareKind HardwareKind { get; init; }
 
     /// <summary>
-    /// Gets or sets what drives this fan, or <see langword="null"/> when it can only be monitored. A new
-    /// controller takes the next write.
+    /// Gets what drives this fan, as its backend found, or <see langword="null"/> when it can only be monitored.
     /// </summary>
-    public FanController? FanController { get; set; }
+    public FanController? FanController { get; init; }
 
     /// <summary>
     /// Gets a value indicating whether something can drive this fan.

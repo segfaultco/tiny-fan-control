@@ -27,7 +27,7 @@ internal sealed class PersistScenario : IScenario
             var persister = new FanControlAppPersister(statePath);
             var sensor = new TemperatureSensor("sensor");
             var fan = new FanDevice("fan") { FanController = new DutyController("control") };
-            var state = new FanControlState([fan], [new FanCurve(fan, sensor, [(30f, 20), (80f, 100)])], [], null);
+            var state = new FanControlState([new FanCurve(fan, sensor, [(30f, 20), (80f, 100)])], [], null);
             await persister.PersistAsync(state);
 
             var failures = 0;

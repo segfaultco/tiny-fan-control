@@ -259,7 +259,7 @@ curve overrides the profile.
   Curves bind by ID, so a curve can mix backends, except a `FirmwareCurveActuator` with a bound sensor. There the UI locks the sensor to the firmware's.
 - **State file v2:** add `schemaVersion: 2`. Unprefixed IDs migrate to `lhm:`. Add a per-fan `mode` (`auto` | `curve`) and the selected thermal profile. A v1 file still loads; it is only rewritten as v2.
 - **Fan ↔ controller pairing** moves out of `ConfigureHardwareUseCase` and into the backends (LHM keeps its `/fan/`→`/control/` rule internally).
-  A pairing saved in the state file still overrides the backend's; nothing sets a new one.
+  Nothing else sets a pairing, and none is saved.
 
 ### 4.5 IPC and UI
 

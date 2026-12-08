@@ -28,7 +28,7 @@ public interface IHardwareSession : IDisposable
     /// <summary>Gets the fans, each already paired with its controller when the backend can tell which one it is.</summary>
     IReadOnlyList<FanDevice> Fans { get; }
 
-    /// <summary>Gets every controller, including those no fan was paired with, so users can pair them by hand.</summary>
+    /// <summary>Gets every controller, including those no fan was paired with.</summary>
     IReadOnlyList<FanController> FanControllers { get; }
 
     IReadOnlyList<TemperatureSensor> TemperatureSensors { get; }

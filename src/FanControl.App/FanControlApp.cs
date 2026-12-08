@@ -47,7 +47,7 @@ public sealed class FanControlApp(HardwareRuntime hardware, IFanControlPersister
     /// <summary>Whether the fans are this app's to drive. Once stopped, a late request or wake must not take them back.</summary>
     private bool MayDrive => isReady && !suspended;
 
-    public IReadOnlyCollection<FanDevice> Fans { get; private set; } = Array.Empty<FanDevice>();
+    public IReadOnlyCollection<FanDevice> Fans => Hardware.Fans;
     public IReadOnlyCollection<TemperatureSensor> TemperatureSensors => Hardware.TemperatureSensors;
     public IReadOnlyCollection<ThermalProfileControl> ThermalProfiles => Hardware.ThermalProfiles;
     public IReadOnlyCollection<BackendStatus> Backends => Hardware.Backends;
@@ -156,11 +156,9 @@ public sealed class FanControlApp(HardwareRuntime hardware, IFanControlPersister
         await Hardware.OpenAsync(cancellationToken).ConfigureAwait(false);
         var state = await Persister.RehydrateAsync(
             Hardware.Fans,
-            Hardware.FanControllers,
             Hardware.TemperatureSensors,
             cancellationToken).ConfigureAwait(false);
 
-        Fans = [.. state.Fans];
         fanCurves = [.. state.FanCurves];
         autoFanIds = new HashSet<string>(state.AutoFanIds, StringComparer.OrdinalIgnoreCase);
         thermalProfileId = state.ThermalProfileId;
@@ -435,7 +433,7 @@ public sealed class FanControlApp(HardwareRuntime hardware, IFanControlPersister
         throw new InvalidOperationException($"The app must be ready before {action}.");
     }
 
-    private FanControlState CurrentState() => new(Fans, fanCurves, [.. autoFanIds], thermalProfileId);
+    private FanControlState CurrentState() => new(fanCurves, [.. autoFanIds], thermalProfileId);
 
     /// <summary>
     /// Saves right after a change. Saving only in <see cref="StopAsync"/> lost every edit made since start when the
@@ -465,7 +463,6 @@ public sealed class FanControlApp(HardwareRuntime hardware, IFanControlPersister
         gate.Dispose();
     }
 
-    /// <param name="Controller">What drove the fan when it started; the fan can be given another meanwhile.</param>
     private sealed record Identification(string FanId, FanController Controller, long Timestamp);
 
     /// <summary>The right to run one operation, until it is disposed.</summary>

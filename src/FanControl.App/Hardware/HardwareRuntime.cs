@@ -36,8 +36,6 @@ public sealed class HardwareRuntime : IDisposable
 
     public IReadOnlyCollection<FanDevice> Fans { get; private set; } = [];
 
-    public IReadOnlyCollection<FanController> FanControllers { get; private set; } = [];
-
     public IReadOnlyCollection<TemperatureSensor> TemperatureSensors { get; private set; } = [];
 
     public IReadOnlyCollection<ThermalProfileControl> ThermalProfiles { get; private set; } = [];
@@ -62,7 +60,6 @@ public sealed class HardwareRuntime : IDisposable
         }
 
         Fans = Sessions.SelectMany(session => session.Fans).ToArray();
-        FanControllers = Sessions.SelectMany(session => session.FanControllers).ToArray();
         TemperatureSensors = Sessions.SelectMany(session => session.TemperatureSensors).ToArray();
         ThermalProfiles = Sessions.SelectMany(session => session.ThermalProfiles).ToArray();
     }

@@ -27,7 +27,7 @@ internal sealed record CurvePlan(FanCurve Curve, IFanControlStrategy[] Strategie
 /// Turns what the user asked for (curves, and the fans left to their firmware) into what the tick runs: for every
 /// curve, a strategy per fan, chosen by what drives the fan.
 /// </summary>
-/// <remarks>The plan is made again whenever a curve, a pairing or a fan mode changes; the tick only runs it.</remarks>
+/// <remarks>The plan is made again whenever a curve or a fan mode changes; the tick only runs it.</remarks>
 internal sealed class ControlPlanner(TimeProvider time)
 {
     /// <param name="curves">The curves, in order.</param>

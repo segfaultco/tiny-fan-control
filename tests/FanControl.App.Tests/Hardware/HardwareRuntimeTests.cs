@@ -27,7 +27,6 @@ public sealed class HardwareRuntimeTests
 
         Assert.Null(missing.Session);
         Assert.Equal("sim:case", Assert.Single(runtime.Fans).Id);
-        Assert.Equal("sim:case", Assert.Single(runtime.FanControllers).Id);
         Assert.Equal("sim:cpu", Assert.Single(runtime.TemperatureSensors).Id);
     }
 
