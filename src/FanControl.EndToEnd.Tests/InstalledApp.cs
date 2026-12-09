@@ -29,7 +29,9 @@ internal static class InstalledApp
                 $msiexec = Start-Process msiexec -ArgumentList '/x', $_.PSChildName, '/qn' -Wait -PassThru
                 if ($msiexec.ExitCode -ne 0) { throw "Uninstalling the earlier run's install failed with $($msiexec.ExitCode)." }
             }
-        Remove-Item -Recurse -Force 'C:\Program Files\FanControl', (Join-Path $env:LOCALAPPDATA 'FanControl') -ErrorAction SilentlyContinue
+        'C:\Program Files\FanControl', (Join-Path $env:LOCALAPPDATA 'FanControl') |
+            Where-Object { Test-Path $_ } |
+            Remove-Item -Recurse -Force
         """;
 
     /// <summary>Points the installed service at the simulated machine; the sandbox has no fans of its own.</summary>
@@ -53,10 +55,15 @@ internal static class InstalledApp
         await Sandbox.WaitForAsync("UnassignedToggle");
     }
 
-    /// <summary>Runs a script, sent encoded so that no quote in it is lost on the way into the sandbox.</summary>
+    /// <summary>
+    /// Runs a script, sent encoded so that no quote in it is lost on the way into the sandbox. PowerShell fails it when
+    /// its last command fails, even one told to continue silently, so the scripts check before they act instead.
+    /// </summary>
     private static Task<string> RunPowerShellAsync(string script) => Sandbox.ExecAsync(
-        "powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand",
-        Convert.ToBase64String(Encoding.Unicode.GetBytes($"$ErrorActionPreference = 'Stop'\n{script}")));
+        // Text: errors as messages, not serialized objects.
+        "powershell", "-NoProfile", "-NonInteractive", "-OutputFormat", "Text", "-EncodedCommand",
+        Convert.ToBase64String(Encoding.Unicode.GetBytes(
+            $"$ErrorActionPreference = 'Stop'\n$ProgressPreference = 'SilentlyContinue'\n{script}")));
 
     /// <summary>The MSI that <c>FANCONTROL_E2E_MSI</c> names, or one built from this checkout.</summary>
     private static async Task<string> LocateMsiAsync()
@@ -70,7 +77,8 @@ internal static class InstalledApp
         const string version = "0.0.1";
         var installer = Path.Combine(RepositoryRoot(), "src", "FanControl.Installer");
         var build = new ProcessStartInfo("dotnet") { UseShellExecute = false };
-        foreach (var arg in new[] { "build", installer, $"-p:Version={version}", "-nologo", "-v", "q" })
+        // No build servers: MSBuild's reused nodes would outlive the tests and hold the runner's output open.
+        foreach (var arg in new[] { "build", installer, $"-p:Version={version}", "--disable-build-servers", "-nologo", "-v", "q" })
         {
             build.ArgumentList.Add(arg);
         }
