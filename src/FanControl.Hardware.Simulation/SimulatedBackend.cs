@@ -93,8 +93,14 @@ public sealed class SimulatedFan(string localId)
     /// <summary>Gets whether the fan's firmware runs it: until a session acquires it, and again once released.</summary>
     public bool IsAuto { get; internal set; } = true;
 
-    /// <summary>Gets the duty or boost last written, in percent, or <see langword="null"/> while the firmware runs the fan.</summary>
+    /// <summary>Gets the duty or boost the fan runs, in percent, or <see langword="null"/> while the firmware runs it.</summary>
     public float? Percent { get; internal set; }
+
+    /// <summary>
+    /// Gets or sets how many of the next duty writes the fan loses without saying so, as a chip whose bus another
+    /// program holds does. A lost write still counts as a write.
+    /// </summary>
+    public int LostWrites { get; set; }
 
     /// <summary>Gets the level index last written, or <see langword="null"/> while the firmware runs the fan.</summary>
     public int? Level { get; internal set; }

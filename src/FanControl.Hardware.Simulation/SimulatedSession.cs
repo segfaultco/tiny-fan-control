@@ -18,6 +18,9 @@ internal sealed class SimulatedSession : IHardwareSession
     private readonly float?[] temperatures;
     private readonly float?[] rpms;
 
+    /// <summary>The duty each fan ran at the last update, or <see langword="null"/> when that update didn't read it.</summary>
+    private readonly float?[] duties;
+
     /// <summary>The name of the thermal profile the last update read.</summary>
     private string? activeProfile;
 
@@ -28,6 +31,7 @@ internal sealed class SimulatedSession : IHardwareSession
         this.backend = backend;
         temperatures = new float?[backend.Sensors.Count];
         rpms = new float?[backend.Fans.Count];
+        duties = new float?[backend.Fans.Count];
 
         TemperatureSensors = backend.Sensors.Select((sensor, index) => new TemperatureSensor(DeviceIdOf(sensor.LocalId))
         {
@@ -41,7 +45,7 @@ internal sealed class SimulatedSession : IHardwareSession
         {
             Name = fan.LocalId,
             HardwareName = "Simulation",
-            FanController = CreateController(fan),
+            FanController = CreateController(fan, index),
             RefreshHandler = _ => ValueTask.FromResult(rpms[index]),
         }).ToArray();
 
@@ -75,10 +79,16 @@ internal sealed class SimulatedSession : IHardwareSession
 
         for (var index = 0; index < rpms.Length; index++)
         {
+            // A fan's controller has the fan's id, so a scope asking for either reads both.
             if (scope.Includes(Fans[index].Id))
             {
                 rpms[index] = backend.Fans[index].Rpm;
+                duties[index] = backend.Fans[index].Percent;
                 read = true;
+            }
+            else
+            {
+                duties[index] = null;
             }
         }
 
@@ -99,9 +109,9 @@ internal sealed class SimulatedSession : IHardwareSession
 
     public void Dispose() => disposed = true;
 
-    private FanController? CreateController(SimulatedFan fan) => fan.Control switch
+    private FanController? CreateController(SimulatedFan fan, int index) => fan.Control switch
     {
-        SimulatedControl.Duty => CreateDutyController(fan),
+        SimulatedControl.Duty => CreateDutyController(fan, index),
         SimulatedControl.Levels => CreateLevelController(fan),
         SimulatedControl.FirmwareCurve => CreateFirmwareCurveController(fan),
         SimulatedControl.Boost => CreateBoostController(fan),
@@ -109,11 +119,18 @@ internal sealed class SimulatedSession : IHardwareSession
         _ => throw new ArgumentOutOfRangeException(nameof(fan), fan.Control, "Unknown simulated control."),
     };
 
-    private DutyController CreateDutyController(SimulatedFan fan) => new(DeviceIdOf(fan.LocalId))
+    private DutyController CreateDutyController(SimulatedFan fan, int index) => new(DeviceIdOf(fan.LocalId))
     {
         AcquireHandler = Acquire(fan),
         ReleaseHandler = Release(fan),
-        SetDutyHandler = WriteHandler<float>(fan, percent => fan.Percent = percent),
+        SetDutyHandler = WriteHandler<float>(fan, percent =>
+        {
+            if (fan.LostWrites > 0)
+                fan.LostWrites--;
+            else
+                fan.Percent = percent;
+        }),
+        ReadBackHandler = _ => ValueTask.FromResult(duties[index]),
     };
 
     private LevelController CreateLevelController(SimulatedFan fan) => new(DeviceIdOf(fan.LocalId), Levels)

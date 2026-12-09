@@ -115,9 +115,16 @@ internal sealed class FakeSensor : ISensor
 }
 
 /// <summary>A fan's PWM output that counts what was written to it.</summary>
+/// <remarks>
+/// Like LibreHardwareMonitor's own, it writes to the chip when its mode changes, with the value it holds, and when its
+/// value changes; a value it already holds never reaches the chip.
+/// </remarks>
 internal sealed class FakeControl(ISensor sensor) : IControl
 {
     public int Writes { get; private set; }
+
+    /// <summary>Gets the values that reached the chip, in order.</summary>
+    public List<float> ChipWrites { get; } = [];
 
     public ControlMode ControlMode { get; private set; } = ControlMode.Default;
 
@@ -125,7 +132,7 @@ internal sealed class FakeControl(ISensor sensor) : IControl
 
     public float MaxSoftwareValue => 100;
 
-    public float MinSoftwareValue => 0;
+    public float MinSoftwareValue { get; set; }
 
     public ISensor Sensor => sensor;
 
@@ -139,8 +146,17 @@ internal sealed class FakeControl(ISensor sensor) : IControl
 
     public void SetSoftware(float value)
     {
-        ControlMode = ControlMode.Software;
-        SoftwareValue = value;
         Writes++;
+        if (ControlMode != ControlMode.Software)
+        {
+            ControlMode = ControlMode.Software;
+            ChipWrites.Add(SoftwareValue);
+        }
+
+        if (SoftwareValue != value)
+        {
+            SoftwareValue = value;
+            ChipWrites.Add(value);
+        }
     }
 }

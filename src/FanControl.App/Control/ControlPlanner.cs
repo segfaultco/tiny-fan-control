@@ -48,7 +48,7 @@ internal sealed class ControlPlanner(TimeProvider time)
 
     private IFanControlStrategy StrategyFor(FanController controller, FanCurve curve) => controller switch
     {
-        DutyController duty => HostLoopStrategy.For(duty),
+        DutyController duty => HostLoopStrategy.For(duty, time),
         BoostController boost => HostLoopStrategy.For(boost),
         LevelController levels => new QuantizedStrategy(levels, time),
         FirmwareCurveController firmware => new FirmwareCurveStrategy(firmware, firmware.Shape.Resample(curve), time),

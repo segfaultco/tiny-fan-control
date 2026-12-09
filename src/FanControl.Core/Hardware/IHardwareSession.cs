@@ -8,8 +8,10 @@ namespace FanControl.Core.Hardware;
 /// <remarks>
 /// <para>
 /// Readings are cached. Only <see cref="UpdateAsync"/> reads the hardware; a device's refresh handler returns what
-/// the last update read, and a reading the hardware didn't give stays <see langword="null"/>, never 0. Nothing is
-/// written to a fan before its controller is acquired.
+/// the last update read, and a reading the hardware didn't give stays <see langword="null"/>, never 0. A duty
+/// controller's read-back is stricter: it gives <see langword="null"/> unless the last update read it. A controller's
+/// id is a device id too, so a scope can ask for its read-back. Nothing is written to a fan before its controller is
+/// acquired.
 /// </para>
 /// <para>
 /// Releasing a controller hands its fan back even when a run that crashed drove it. The thermal profile stays as it

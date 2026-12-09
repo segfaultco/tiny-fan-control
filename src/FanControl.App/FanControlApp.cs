@@ -32,7 +32,7 @@ public sealed class FanControlApp(HardwareRuntime hardware, IFanControlPersister
     private FanCurve[] fanCurves = [];
     private CurvePlan[] plans = [];
     private readonly List<CurvePlan> dueCurves = [];
-    private readonly HashSet<string> dueSensorIds = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> dueDeviceIds = new(StringComparer.OrdinalIgnoreCase);
 
     // Replaced, never changed, like the arrays: clients read it outside the gate.
     private HashSet<string> autoFanIds = new(StringComparer.OrdinalIgnoreCase);
@@ -253,25 +253,31 @@ public sealed class FanControlApp(HardwareRuntime hardware, IFanControlPersister
     {
         CollectDueCurves(includeIdle: false);
         if (dueCurves.Count > 0)
-            await Hardware.UpdateAsync(ReadScope.Only(dueSensorIds), cancellationToken).ConfigureAwait(false);
+            await Hardware.UpdateAsync(ReadScope.Only(dueDeviceIds), cancellationToken).ConfigureAwait(false);
 
         await ApplyDueCurvesAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
-    /// Takes the curves due to probe now, once, so the curves a tick reads hardware for are the curves it applies.
+    /// Takes the curves due to probe now, once, so the curves a tick reads hardware for are the curves it applies. The
+    /// devices to read are their sensors, and the controllers whose output a strategy wants to check.
     /// </summary>
     /// <param name="includeIdle">Whether to take a curve that drives no fan too, for clients to see its target.</param>
     private void CollectDueCurves(bool includeIdle)
     {
         dueCurves.Clear();
-        dueSensorIds.Clear();
+        dueDeviceIds.Clear();
         foreach (var plan in plans)
         {
             if ((includeIdle || plan.Strategies.Length > 0) && plan.Curve.IsProbeDue)
             {
                 dueCurves.Add(plan);
-                dueSensorIds.Add(plan.Curve.Sensor.Id);
+                dueDeviceIds.Add(plan.Curve.Sensor.Id);
+                foreach (var strategy in plan.Strategies)
+                {
+                    if (strategy.NeedsReadBack)
+                        dueDeviceIds.Add(strategy.Controller.Id);
+                }
             }
         }
     }

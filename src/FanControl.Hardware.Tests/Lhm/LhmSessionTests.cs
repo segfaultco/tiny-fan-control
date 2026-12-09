@@ -9,9 +9,14 @@ namespace FanControl.Hardware.Tests.Lhm;
 [Collection<MetricsCollection>]
 public sealed class LhmSessionTests
 {
+    private const string CaseControlId = "lhm:/lpc/nct6798d/0/control/0";
+
     private readonly FakeDesktop desktop = new();
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    private static DutyController CaseController(IHardwareSession session) =>
+        session.FanControllers.OfType<DutyController>().Single(item => item.Id == CaseControlId);
 
     [Fact]
     public async Task OpenAsync_ReadsEveryChipOnceSoDevicesStartWithValues()
@@ -170,6 +175,76 @@ public sealed class LhmSessionTests
         await controller.SetDutyAsync(50, Token);
 
         Assert.Equal(updates, desktop.Chips.Select(chip => chip.Updates));
+    }
+
+    [Fact]
+    public async Task UpdateAsync_ReadsTheChipOfAControllerInScope()
+    {
+        using var session = await desktop.Backend.OpenAsync(Token);
+
+        await session.UpdateAsync(ReadScope.Only(new HashSet<string> { CaseControlId }), Token);
+
+        Assert.Equal(2, desktop.SuperIo.Updates);
+        Assert.Equal(1, desktop.Cpu.Updates);
+    }
+
+    [Fact]
+    public async Task ReadBackAsync_GivesTheControlsValueOnlyAfterAnUpdateThatReadItsChip()
+    {
+        using var session = await desktop.Backend.OpenAsync(Token);
+        var controller = CaseController(session);
+
+        Assert.Null(await controller.ReadBackAsync(Token));
+
+        await session.UpdateAsync(ReadScope.Only(new HashSet<string> { CaseControlId }), Token);
+        Assert.Equal(40f, await controller.ReadBackAsync(Token));
+
+        await session.UpdateAsync(ReadScope.Only(new HashSet<string> { "lhm:/intelcpu/0/temperature/0" }), Token);
+        Assert.Null(await controller.ReadBackAsync(Token));
+    }
+
+    [Fact]
+    public async Task ReadBackAsync_GivesNothingForAGpuThatIsOff()
+    {
+        var gpu = new FakeHardware(HardwareType.GpuNvidia, "GPU", "gpu-nvidia", "0");
+        gpu.AddSensor(SensorType.Control, "control", 0, 45f);
+        using var session = new LhmSession([gpu], () => { }, _ => true, new ManualTime());
+        var controller = (DutyController)session.FanControllers[0];
+
+        await session.UpdateAsync(ReadScope.All, Token);
+
+        Assert.Null(await controller.ReadBackAsync(Token));
+    }
+
+    [Fact]
+    public async Task SetDutyAsync_WritesADutyTheControlAlreadyHoldsToTheChipAgain()
+    {
+        using var session = await desktop.Backend.OpenAsync(Token);
+        var controller = CaseController(session);
+        var control = desktop.Controls.Single(item => item.Identifier.ToString() == "/lpc/nct6798d/0/control/0");
+        await controller.AcquireAsync(Token);
+
+        await controller.SetDutyAsync(50, Token);
+        await controller.SetDutyAsync(50, Token);
+        await controller.SetDutyAsync(50, Token);
+
+        // The takeover writes what the control held first. Each later write differs from the one before by a float
+        // step, so it reaches the chip, and it truncates to the same register value.
+        Assert.Equal(4, control.ChipWrites.Count);
+        Assert.All(control.ChipWrites.Skip(1), value => Assert.Equal((byte)(50f * 2.55f), (byte)(value * 2.55f)));
+    }
+
+    [Fact]
+    public async Task OpenAsync_TakesTheLowestDutyTheControlAccepts()
+    {
+        desktop.Controls.Single(item => item.Identifier.ToString() == "/lpc/nct6798d/0/control/0").MinSoftwareValue = 30f;
+        desktop.Controls.Single(item => item.Identifier.ToString() == "/lpc/nct6798d/0/control/2").MinSoftwareValue = float.NaN;
+        using var session = await desktop.Backend.OpenAsync(Token);
+
+        var controllers = session.FanControllers.Cast<DutyController>().ToArray();
+
+        Assert.Equal([30f, 0f], controllers.Select(controller => controller.MinPercent));
+        Assert.All(controllers, controller => Assert.Equal(100f, controller.MaxPercent));
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using System.Diagnostics.Metrics;
+using FanControl.App.Control;
 using FanControl.App.Hardware;
 using FanControl.App.Persistence;
 using FanControl.App.Tests.Control;
@@ -106,6 +107,82 @@ public sealed class FanControlAppTests : IDisposable
         await app.ApplyCurvesAsync(Token);
 
         Assert.Equal(0, machine.Reads);
+    }
+
+    [Fact]
+    public async Task ApplyCurvesAsync_ReadsAFanOnlyWhenItsDutyIsDueACheck()
+    {
+        // A simulated fan's speed is read with its duty, so it tells which ticks read the fan.
+        caseFan.Rpm = 1000f;
+        var time = new ManualTime();
+        using var app = await StartAsync(time: time);
+        await SaveCurveAsync(app, "sim:cpu", "sim:case");
+        var fan = app.Fans.Single(item => item.Id == "sim:case");
+
+        // The takeover reads only the curve's sensor, the tick after it checks the duty, and the next one doesn't.
+        await app.ApplyCurvesAsync(Token);
+        await fan.Refresh(Token);
+        Assert.Null(fan.CurrentSpeed);
+
+        await NextTickAsync(app);
+        await fan.Refresh(Token);
+        Assert.Equal(1000f, fan.CurrentSpeed);
+
+        caseFan.Rpm = 1500f;
+        await NextTickAsync(app);
+        await fan.Refresh(Token);
+        Assert.Equal(1000f, fan.CurrentSpeed);
+        Assert.Equal(3, machine.Reads);
+    }
+
+    [Fact]
+    public async Task ApplyCurvesAsync_WritesADutyAgainThatTheFanLost()
+    {
+        var time = new ManualTime();
+        using var app = await StartAsync(time: time);
+        await SaveCurveAsync(app, "sim:cpu", "sim:case");
+        await app.ApplyCurvesAsync(Token);
+        Assert.Equal(60f, caseFan.Percent);
+
+        cpu.Temperature = 60f;
+        caseFan.LostWrites = 1;
+        await NextTickAsync(app);
+        Assert.Equal(60f, caseFan.Percent);
+
+        time.Advance(DutyCheck.Interval);
+        await NextTickAsync(app);
+
+        Assert.Equal(90f, caseFan.Percent);
+    }
+
+    [Fact]
+    public async Task ApplyCurvesAsync_HandsBackToItsFirmwareAFanThatKeepsLosingItsDuty()
+    {
+        var time = new ManualTime();
+        using var app = await StartAsync(time: time);
+        await SaveCurveAsync(app, "sim:cpu", "sim:case");
+        await app.ApplyCurvesAsync(Token);
+        cpu.Temperature = 60f;
+        caseFan.LostWrites = int.MaxValue;
+        await NextTickAsync(app);
+        time.Advance(DutyCheck.Interval);
+
+        for (var check = 1; check < DutyCheck.MaxShortfalls; check++)
+        {
+            await NextTickAsync(app);
+        }
+
+        var failure = await Assert.ThrowsAsync<FanCurvesFailedException>(() => NextTickAsync(app));
+        Assert.Contains("runs at 60 %", Assert.Single(failure.InnerExceptions).Message);
+        Assert.True(caseFan.IsAuto);
+
+        await Assert.ThrowsAsync<FanCurvesFailedException>(() => NextTickAsync(app));
+        Assert.True(caseFan.IsAuto);
+
+        time.Advance(DutyCheck.GiveUpTime);
+        caseFan.LostWrites = 0;
+        await NextTickAsync(app);
+        Assert.Equal(90f, caseFan.Percent);
     }
 
     [Fact]
@@ -664,6 +741,13 @@ public sealed class FanControlAppTests : IDisposable
         var app = CreateApp(backend ?? machine, time);
         await app.InitAsync(Token);
         return app;
+    }
+
+    /// <summary>Runs the next tick once the curves' 1 ms probe interval has passed, with room for a coarse timer.</summary>
+    private static async Task NextTickAsync(FanControlApp app)
+    {
+        await Task.Delay(20, Token);
+        await app.ApplyCurvesAsync(Token);
     }
 
     private static Task<Core.Models.FanCurve> SaveCurveAsync(

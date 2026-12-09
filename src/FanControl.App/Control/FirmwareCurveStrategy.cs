@@ -32,6 +32,9 @@ internal sealed class FirmwareCurveStrategy : IFanControlStrategy
 
     public FanController Controller => controller;
 
+    /// <remarks>The firmware's table is read back right after each upload, not on a tick.</remarks>
+    public bool NeedsReadBack => false;
+
     /// <summary>Gets the curve resampled onto the firmware's temperature steps: what the fan runs.</summary>
     public FirmwareCurveTable Table { get; }
 

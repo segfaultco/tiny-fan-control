@@ -96,6 +96,9 @@ internal sealed class GuardedBackend(IHardwareBackend backend, ILogger logger) :
         foreach (var control in Session.ThermalProfiles)
             control.RefreshHandler = UnlessFailing(control.RefreshHandler);
 
+        foreach (var duty in Session.FanControllers.OfType<DutyController>())
+            duty.ReadBackHandler = UnlessFailing(duty.ReadBackHandler);
+
         await ReleaseLeftoversAsync(Session, cancellationToken).ConfigureAwait(false);
     }
 

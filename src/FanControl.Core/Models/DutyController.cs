@@ -39,12 +39,24 @@ public sealed class DutyController : FanController
     public float StepPercent { get; }
 
     /// <summary>
-    /// Gets the hardware-specific delegate that writes a duty, in percent.
+    /// Gets the hardware-specific delegate that writes a duty, in percent. Every call writes, even a duty the hardware
+    /// was already given: a write is how a duty the hardware lost is set again.
     /// </summary>
     public Func<float, CancellationToken, Task> SetDutyHandler { get; init; } = Unsupported;
 
     /// <summary>
-    /// Gets the duty last written, in percent, or <see langword="null"/> since the fan was released.
+    /// Gets or sets the delegate that gives the duty the hardware reported at the session's last update, in percent, or
+    /// <see langword="null"/> when that update didn't read it; <see langword="null"/> itself for hardware that can't
+    /// tell.
+    /// </summary>
+    /// <remarks>
+    /// Unlike other readings, an old one is never given: the reading is compared with what was written since.
+    /// </remarks>
+    public Func<CancellationToken, ValueTask<float?>>? ReadBackHandler { get; set; }
+
+    /// <summary>
+    /// Gets the duty last written, in percent, or <see langword="null"/> since the fan was released. It is what the
+    /// fan was told, not what it runs: hardware can lose a write without saying so.
     /// </summary>
     public float? Duty { get; private set; }
 
@@ -76,6 +88,14 @@ public sealed class DutyController : FanController
         await SetDutyHandler(percent, cancellationToken).ConfigureAwait(false);
         Duty = percent;
     }
+
+    /// <summary>
+    /// Gets the duty the hardware reported at the session's last update, in percent, through
+    /// <see cref="ReadBackHandler"/>.
+    /// </summary>
+    /// <returns>The duty, or <see langword="null"/> when the last update didn't read it or the hardware can't tell.</returns>
+    public ValueTask<float?> ReadBackAsync(CancellationToken cancellationToken = default) =>
+        ReadBackHandler?.Invoke(cancellationToken) ?? ValueTask.FromResult<float?>(null);
 
     private protected override Task DriveToMaximumAsync(CancellationToken cancellationToken) =>
         SetDutyHandler(MaxPercent, cancellationToken);

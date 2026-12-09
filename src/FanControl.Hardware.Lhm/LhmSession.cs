@@ -21,11 +21,14 @@ internal sealed class LhmSession : IHardwareSession
     private readonly Func<HardwareType, bool> isGpuOff;
     private readonly TimeProvider time;
 
-    /// <summary>The chip behind each fan and temperature sensor, which is what an update reads.</summary>
+    /// <summary>The chip behind each fan, fan control and temperature sensor, which is what an update reads.</summary>
     private readonly (string DeviceId, IHardware Hardware)[] owners;
 
     /// <summary>The chips the current update reads. Kept between updates so a tick allocates nothing.</summary>
     private readonly HashSet<IHardware> dueHardware = [];
+
+    /// <summary>The chips the last update did read: those due, less the GPUs that were off. A control's read-back is fresh only for these.</summary>
+    private readonly HashSet<IHardware> readHardware = [];
 
     /// <summary>When an update first found the GPUs of a type off, for those still off at the last one.</summary>
     private readonly Dictionary<HardwareType, long> gpusOffSince = [];
@@ -69,7 +72,7 @@ internal sealed class LhmSession : IHardwareSession
         TemperatureSensors = sensors.Where(IsTemperatureReading).Select(CreateTemperatureSensor).ToArray();
 
         owners = sensors
-            .Where(sensor => sensor.SensorType == SensorType.Fan || IsTemperatureReading(sensor))
+            .Where(sensor => sensor.SensorType is SensorType.Fan or SensorType.Control || IsTemperatureReading(sensor))
             .Select(sensor => (DeviceIdOf(sensor.Identifier), sensor.Hardware))
             .ToArray();
     }
@@ -94,6 +97,7 @@ internal sealed class LhmSession : IHardwareSession
 
         // First, not last: an update that threw left its hardware here.
         dueHardware.Clear();
+        readHardware.Clear();
         foreach (var (deviceId, hardware) in owners)
         {
             if (scope.Includes(deviceId))
@@ -108,6 +112,7 @@ internal sealed class LhmSession : IHardwareSession
                 continue;
 
             hardware.Update();
+            readHardware.Add(hardware);
             FanControlMetrics.RecordHardwareUpdate(hardware.Identifier.ToString());
         }
 
@@ -168,16 +173,23 @@ internal sealed class LhmSession : IHardwareSession
     }
 
     /// <remarks>
+    /// <para>
     /// Dispose closes the chip behind each control, so the handlers refuse once the session is disposed rather than
     /// write to a closed chip.
+    /// </para>
+    /// <para>
+    /// The control sensor's value is the duty the chip runs, read from its output register by the chip's update, so it
+    /// is the read-back. Only the control's minimum is taken: a GPU driver holds a floor, and a maximum below 100 %
+    /// that a driver misreports would cap the fan, where a minimum too high only makes it louder.
+    /// </para>
     /// </remarks>
-    private DutyController CreateController(ISensor sensor) => new(DeviceIdOf(sensor.Identifier))
+    private DutyController CreateController(ISensor sensor) => new(DeviceIdOf(sensor.Identifier), MinimumOf(sensor.Control))
     {
         SetDutyHandler = (speed, _) =>
         {
             ObjectDisposedException.ThrowIf(disposed, this);
             // No Update() first: writing the duty cycle needs no fresh readings.
-            sensor.Control?.SetSoftware(speed);
+            Write(sensor.Control, speed);
             return Task.CompletedTask;
         },
         ReleaseHandler = _ =>
@@ -186,7 +198,28 @@ internal sealed class LhmSession : IHardwareSession
             Release(sensor.Control);
             return Task.CompletedTask;
         },
+        ReadBackHandler = _ => ValueTask.FromResult(readHardware.Contains(sensor.Hardware) ? sensor.Value : null),
     };
+
+    /// <summary>Gets the lowest duty <paramref name="control"/> takes, or 0 when it doesn't say anything sensible.</summary>
+    private static float MinimumOf(IControl? control) =>
+        control is { MinSoftwareValue: >= 0f and < 100f and var minimum } ? minimum : 0f;
+
+    /// <summary>Writes <paramref name="speed"/> to <paramref name="control"/>, also when it already holds it.</summary>
+    /// <remarks>
+    /// LibreHardwareMonitor writes a control's value only when it changes, so writing the value it holds again would
+    /// never reach a chip that lost it. The next float up truncates to the same register value, or the next one: at
+    /// most 1/255 more.
+    /// </remarks>
+    private static void Write(IControl? control, float speed)
+    {
+        if (control is null)
+            return;
+
+        control.SetSoftware(control.ControlMode == ControlMode.Software && control.SoftwareValue == speed
+            ? MathF.BitIncrement(speed)
+            : speed);
+    }
 
     private TemperatureSensor CreateTemperatureSensor(ISensor sensor) => new(DeviceIdOf(sensor.Identifier))
     {

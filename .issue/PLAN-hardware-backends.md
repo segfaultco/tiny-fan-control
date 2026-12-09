@@ -222,7 +222,7 @@ public sealed record BoostActuator(float MaxBoostPercent) : FanActuator         
 
 | Actuator | Strategy | Behaviour |
 |---|---|---|
-| `Duty` | `HostLoopStrategy` | Today's `FanCurve.ApplyAsync`: interpolate, apply hysteresis, write the duty. |
+| `Duty` | `HostLoopStrategy` | Today's `FanCurve.ApplyAsync`: interpolate, apply hysteresis, write the duty. Where the hardware reports the duty it runs, `DutyCheck` compares it with the duty written and writes again when a write was lost: on the tick after a takeover, every 10 s, and every tick that reads the fan's chip anyway. A fan that stays slower is handed back to its firmware for a minute. |
 | `Levels` | `QuantizedStrategy` | Host loop, then map % to a level with a hysteresis band at each boundary and a minimum dwell time, so the fan doesn't flap between two levels. Dell SMM re-asserts the level each tick where the BIOS takes control back. |
 | `FirmwareCurve` | `FirmwareCurveStrategy` | Resample the user's curve onto the shape's temperature steps, enforce monotonic output and clamp to limits, then upload. The upload runs only when the curve changes, on acquire and after resume. Read-back verifies it. The tick only reads values. |
 | `Boost` | `HostLoopStrategy` over boost % | The curve output is the boost on top of firmware control. The UI labels it as boost. |
