@@ -25,8 +25,8 @@ waking a sleeping dGPU, Defender and indexer file locks, and a busy idle window.
 `fcperf` with no arguments lists every option. Examples:
 
 ```powershell
-dotnet build benchmarks\FanControl.Perf -c Release
-$fcperf = 'benchmarks\FanControl.Perf\bin\Release\net11.0-windows\fcperf.exe'
+dotnet build src\FanControl.Perf -c Release
+$fcperf = 'src\FanControl.Perf\bin\Release\net11.0-windows\fcperf.exe'
 
 & $fcperf ticks --count 50
 & $fcperf hw --ticks 20 --spacing-ms 300 --filter intelcpu
@@ -55,13 +55,13 @@ with and without `--watched`), and compares the median of every metric with the 
 service first, and leave the machine alone meanwhile.
 
 ```powershell
-.\benchmarks\Verify-Perf.ps1
+.\src\FanControl.Perf\Verify-Perf.ps1
 
 # Shorter, to see that it runs. CPU and memory only compare with a baseline measured for as long.
-.\benchmarks\Verify-Perf.ps1 -Runs 1 -WarmupSeconds 15 -WindowSeconds 10
+.\src\FanControl.Perf\Verify-Perf.ps1 -Runs 1 -WarmupSeconds 15 -WindowSeconds 10
 
 # Compare an earlier result again, without measuring.
-.\benchmarks\Verify-Perf.ps1 -Result artifacts\verify\<run>\result.json
+.\src\FanControl.Perf\Verify-Perf.ps1 -Result artifacts\verify\<run>\result.json
 ```
 
 It exits 1 when the build or a test fails, when a scenario can't measure, or when one of these metrics is worse than
@@ -83,7 +83,7 @@ To set the baseline, measure a commit and commit the file it writes. Uncommitted
 not, since accepting one is a reason to set a new baseline, but it still exits 1.
 
 ```powershell
-.\benchmarks\Verify-Perf.ps1 -Label baseline -UpdateBaseline
+.\src\FanControl.Perf\Verify-Perf.ps1 -Label baseline -UpdateBaseline
 ```
 
 Two more checks the loop leaves to you:
@@ -91,7 +91,7 @@ Two more checks the loop leaves to you:
 ```powershell
 # The tests that read this machine's real sensors. Read-only.
 $env:FANCONTROL_HARDWARE_TESTS = 1
-dotnet test --project tests\FanControl.Hardware.Tests
+dotnet test --project src\FanControl.Hardware.Tests
 
 # A live service's meter and runtime counters. An installed service needs an elevated shell.
 dnx dotnet-counters monitor -n FanControl.Service --counters FanControl,System.Runtime
@@ -109,13 +109,13 @@ checkout and run Strobe on the two executables directly.
 
 ```powershell
 # Quick sanity check: each side once directly (prints its results) and once under `strobe run --check`.
-.\benchmarks\Compare-Perf.ps1 -Base origin/v2 -Scenario 'ticks'
+.\src\FanControl.Perf\Compare-Perf.ps1 -Base origin/v2 -Scenario 'ticks'
 
 # Rigorous: Strobe's interleaved paired runs, with a verdict and confidence interval.
-.\benchmarks\Compare-Perf.ps1 -Base origin/v2 -Scenario 'idle-tick --ticks 5' -Paired
+.\src\FanControl.Perf\Compare-Perf.ps1 -Base origin/v2 -Scenario 'idle-tick --ticks 5' -Paired
 
 # GUI: {root} becomes each side's checkout; -BuildApp builds the WinUI app on both sides first.
-.\benchmarks\Compare-Perf.ps1 -Base origin/v2 -BuildApp -Scenario 'gui --exe {root}\src\FanControl.WinUI3\bin\x64\Release\net11.0-windows10.0.26100.0\win-x64\FanControl.WinUI3.exe --seconds 20 -- --demo'
+.\src\FanControl.Perf\Compare-Perf.ps1 -Base origin/v2 -BuildApp -Scenario 'gui --exe {root}\src\FanControl.WinUI3\bin\x64\Release\net11.0-windows10.0.26100.0\win-x64\FanControl.WinUI3.exe --seconds 20 -- --demo'
 ```
 
 The script runs Strobe through Bun: `bunx` when it works, otherwise `mise exec bun@latest -- bunx`. Strobe

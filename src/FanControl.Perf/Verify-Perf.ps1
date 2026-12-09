@@ -9,15 +9,15 @@
     Outputs go to artifacts/verify/ (git-ignored). Works in Windows PowerShell 5.1 and PowerShell 7.
 
 .EXAMPLE
-    .\benchmarks\Verify-Perf.ps1
+    .\src\FanControl.Perf\Verify-Perf.ps1
 
 .EXAMPLE
     # Make the current commit the baseline.
-    .\benchmarks\Verify-Perf.ps1 -Label baseline -UpdateBaseline
+    .\src\FanControl.Perf\Verify-Perf.ps1 -Label baseline -UpdateBaseline
 
 .EXAMPLE
     # Compare two earlier results, without measuring.
-    .\benchmarks\Verify-Perf.ps1 -Result after\result.json -Baseline before\result.json
+    .\src\FanControl.Perf\Verify-Perf.ps1 -Result after\result.json -Baseline before\result.json
 #>
 [CmdletBinding()]
 param(
@@ -31,7 +31,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 if (-not $Baseline) { $Baseline = Join-Path $repo '.issue\measurements\baseline.json' }
 
 # How far above the baseline a metric may go: the larger of an amount and a percentage. Other metrics never fail.
@@ -92,13 +92,13 @@ if (-not $Result) {
     $dotnetRoot = $env:DOTNET_ROOT
     Push-Location $repo # dotnet looks for global.json here.
     try {
-        foreach ($project in 'src\FanControl.Service', 'benchmarks\FanControl.Perf') {
+        foreach ($project in 'src\FanControl.Service', 'src\FanControl.Perf') {
             Write-Host "== building $project"
             Invoke-Checked "$project build" { dotnet build $project -c Release -v:quiet -nologo }
         }
 
         # The SDK that built them may not be the machine's, which is where their exes look for .NET.
-        $sdk = (dotnet msbuild benchmarks\FanControl.Perf -getProperty:NetCoreRoot -getProperty:BundledNETCoreAppPackageVersion | ConvertFrom-Json).Properties
+        $sdk = (dotnet msbuild src\FanControl.Perf -getProperty:NetCoreRoot -getProperty:BundledNETCoreAppPackageVersion | ConvertFrom-Json).Properties
         $env:DOTNET_ROOT = $sdk.NetCoreRoot
 
         $measured = [ordered]@{
@@ -118,7 +118,7 @@ if (-not $Result) {
             metrics = [ordered]@{}
         }
 
-        foreach ($project in Get-ChildItem tests -Recurse -Filter *.csproj) {
+        foreach ($project in Get-ChildItem src -Recurse -Filter *.Tests.csproj) {
             Write-Host "== testing $($project.BaseName)"
             Invoke-Checked $project.BaseName {
                 dotnet test --project $project.FullName -c Release --results-directory $run --report-xunit-trx --report-xunit-trx-filename "$($project.BaseName).trx"
@@ -133,7 +133,7 @@ if (-not $Result) {
         for ($i = 1; $i -le $Runs; $i++) {
             foreach ($scenario in $scenarios.Keys) {
                 Write-Host "== $scenario ($i/$Runs)"
-                Invoke-Checked $scenario { & benchmarks\FanControl.Perf\bin\Release\net11.0-windows\fcperf.exe $scenarios[$scenario] } | ForEach-Object {
+                Invoke-Checked $scenario { & src\FanControl.Perf\bin\Release\net11.0-windows\fcperf.exe $scenarios[$scenario] } | ForEach-Object {
                     Write-Host $_
                     $metric, $value = $_ -split '='
                     $samples["$scenario.$metric"] += @(ConvertTo-Decimal $value)

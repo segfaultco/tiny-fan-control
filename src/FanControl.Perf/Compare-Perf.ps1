@@ -3,7 +3,7 @@
     Compares one fcperf scenario between two checkouts with Strobe.
 
 .DESCRIPTION
-    Builds this checkout's benchmarks/FanControl.Perf twice, once against each side's src/, so both sides run
+    Builds this checkout's src/FanControl.Perf twice, once against each side's src/, so both sides run
     the same harness code. Base can be a git ref (checked out into a temporary worktree) or a folder.
 
     By default it is a quick sanity check: each side runs once directly (to print its key=value results) and
@@ -12,14 +12,14 @@
     Outputs go to artifacts/perf/ (git-ignored). Works in Windows PowerShell 5.1 and PowerShell 7.
 
 .EXAMPLE
-    .\benchmarks\Compare-Perf.ps1 -Base origin/v2 -Scenario 'ticks'
+    .\src\FanControl.Perf\Compare-Perf.ps1 -Base origin/v2 -Scenario 'ticks'
 
 .EXAMPLE
-    .\benchmarks\Compare-Perf.ps1 -Base origin/v2 -Scenario 'idle-tick --ticks 5' -Paired
+    .\src\FanControl.Perf\Compare-Perf.ps1 -Base origin/v2 -Scenario 'idle-tick --ticks 5' -Paired
 
 .EXAMPLE
     # {root} is replaced by each side's checkout; -BuildApp builds the WinUI app in both first.
-    .\benchmarks\Compare-Perf.ps1 -Base origin/v2 -BuildApp -Scenario 'gui --exe {root}\src\FanControl.WinUI3\bin\x64\Release\net11.0-windows10.0.26100.0\win-x64\FanControl.WinUI3.exe --seconds 20 -- --demo'
+    .\src\FanControl.Perf\Compare-Perf.ps1 -Base origin/v2 -BuildApp -Scenario 'gui --exe {root}\src\FanControl.WinUI3\bin\x64\Release\net11.0-windows10.0.26100.0\win-x64\FanControl.WinUI3.exe --seconds 20 -- --demo'
 #>
 [CmdletBinding()]
 param(
@@ -33,7 +33,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 if (-not $Head) { $Head = $repo }
 $Head = (Resolve-Path $Head).Path
 $artifacts = Join-Path $repo 'artifacts\perf'
@@ -72,7 +72,7 @@ try {
         # A private copy of the harness per side, so the two builds never share obj/ folders.
         $harness = Join-Path $artifacts "harness-$side"
         if (Test-Path $harness) { Remove-Item -Recurse -Force $harness }
-        Copy-Item -Recurse (Join-Path $repo 'benchmarks\FanControl.Perf') $harness
+        Copy-Item -Recurse (Join-Path $repo 'src\FanControl.Perf') $harness
         foreach ($leftover in 'bin', 'obj') {
             $path = Join-Path $harness $leftover
             if (Test-Path $path) { Remove-Item -Recurse -Force $path }

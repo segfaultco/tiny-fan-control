@@ -1,31 +1,27 @@
 <Solution>
-  <Folder Name="/benchmarks/">
-    <Project Path="benchmarks/FanControl.Perf/FanControl.Perf.csproj" />
-  </Folder>
   <Folder Name="/src/">
+    <Project Path="src/FanControl.App.Tests/FanControl.App.Tests.csproj" />
     <Project Path="src/FanControl.App/FanControl.App.csproj" />
+    <Project Path="src/FanControl.CLI.Tests/FanControl.CLI.Tests.csproj" />
     <Project Path="src/FanControl.CLI/FanControl.CLI.csproj" />
+    <Project Path="src/FanControl.Core.Tests/FanControl.Core.Tests.csproj" />
     <Project Path="src/FanControl.Core/FanControl.Core.csproj" />
+    <Project Path="src/FanControl.EndToEnd.Tests/FanControl.EndToEnd.Tests.csproj" />
     <Project Path="src/FanControl.Hardware.Asus/FanControl.Hardware.Asus.csproj" />
     <Project Path="src/FanControl.Hardware.Dell/FanControl.Hardware.Dell.csproj" />
     <Project Path="src/FanControl.Hardware.Lenovo/FanControl.Hardware.Lenovo.csproj" />
     <Project Path="src/FanControl.Hardware.Lhm/FanControl.Hardware.Lhm.csproj" />
     <Project Path="src/FanControl.Hardware.Platform/FanControl.Hardware.Platform.csproj" />
     <Project Path="src/FanControl.Hardware.Simulation/FanControl.Hardware.Simulation.csproj" />
+    <Project Path="src/FanControl.Hardware.Tests/FanControl.Hardware.Tests.csproj" />
+    <Project Path="src/FanControl.Ipc.Tests/FanControl.Ipc.Tests.csproj" />
     <Project Path="src/FanControl.Ipc/FanControl.Ipc.csproj" />
+    <Project Path="src/FanControl.Perf/FanControl.Perf.csproj" />
+    <Project Path="src/FanControl.Service.Tests/FanControl.Service.Tests.csproj" />
     <Project Path="src/FanControl.Service/FanControl.Service.csproj" />
     <Project Path="src/FanControl.WinUI3/FanControl.WinUI3.csproj">
       <Platform Project="x64" />
     </Project>
-  </Folder>
-  <Folder Name="/tests/">
-    <Project Path="tests/FanControl.App.Tests/FanControl.App.Tests.csproj" />
-    <Project Path="tests/FanControl.CLI.Tests/FanControl.CLI.Tests.csproj" />
-    <Project Path="tests/FanControl.Core.Tests/FanControl.Core.Tests.csproj" />
-    <Project Path="tests/FanControl.EndToEnd.Tests/FanControl.EndToEnd.Tests.csproj" />
-    <Project Path="tests/FanControl.Hardware.Tests/FanControl.Hardware.Tests.csproj" />
-    <Project Path="tests/FanControl.Ipc.Tests/FanControl.Ipc.Tests.csproj" />
-    <Project Path="tests/FanControl.Service.Tests/FanControl.Service.Tests.csproj" />
   </Folder>
 
 </Solution>

@@ -68,7 +68,7 @@ internal static class InstalledApp
 
         // Any version does: a run uninstalls the one before it.
         const string version = "0.0.1";
-        var installer = Path.Combine(RepositoryRoot(), "installer");
+        var installer = Path.Combine(RepositoryRoot(), "src", "FanControl.Installer");
         var build = new ProcessStartInfo("dotnet") { UseShellExecute = false };
         foreach (var arg in new[] { "build", installer, $"-p:Version={version}", "-nologo", "-v", "q" })
         {

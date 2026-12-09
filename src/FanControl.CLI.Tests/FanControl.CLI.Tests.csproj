@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="../FanControl.CLI/FanControl.CLI.csproj" />
+  </ItemGroup>
+
+</Project>

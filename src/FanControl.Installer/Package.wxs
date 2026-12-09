@@ -7,7 +7,7 @@
     <MajorUpgrade Schedule="afterInstallInitialize" DowngradeErrorMessage="A newer version of Fan Control is already installed." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
-    <Icon Id="FanControl.ico" SourceFile="..\src\FanControl.WinUI3\Assets\FanControl.Black.ico" />
+    <Icon Id="FanControl.ico" SourceFile="..\FanControl.WinUI3\Assets\FanControl.Black.ico" />
     <Property Id="ARPPRODUCTICON" Value="FanControl.ico" />
     <Property Id="ARPNOMODIFY" Value="1" />
 

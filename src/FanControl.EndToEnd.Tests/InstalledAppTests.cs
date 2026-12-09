@@ -10,7 +10,7 @@ namespace FanControl.EndToEnd.Tests;
 /// <remarks>
 /// Needs Windows Sandbox and the winapp CLI (<c>winget install Microsoft.WinAppCli</c>). Builds the MSI first, unless
 /// <c>FANCONTROL_E2E_MSI</c> names one:
-/// <code>dotnet test --project tests/FanControl.EndToEnd.Tests -- --explicit only</code>
+/// <code>dotnet test --project src/FanControl.EndToEnd.Tests -- --explicit only</code>
 /// </remarks>
 public sealed class InstalledAppTests : IAsyncLifetime
 {
