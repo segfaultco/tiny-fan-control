@@ -47,7 +47,7 @@ public sealed class LhmBackend : IHardwareBackend
 
     private static LhmSession OpenComputer(LhmOptions options)
     {
-        var computer = new Computer
+        var computer = new Computer(new LhmSettings())
         {
             IsMotherboardEnabled = options.Motherboard,
             IsCpuEnabled = options.Cpu,
