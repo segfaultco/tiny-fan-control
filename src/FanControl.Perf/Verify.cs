@@ -34,6 +34,11 @@ internal sealed partial class Verify : IScenario
         ["private_mb"] = (2, 5),
         ["threads"] = (2, 0),
         ["handles"] = (20, 0),
+
+        // Opening and closing the window must not grow the app: any lasting growth per cycle adds up for good.
+        ["private_mb_per_cycle"] = (0.5m, 0),
+        ["handles_per_cycle"] = (2, 0),
+        ["threads_per_cycle"] = (0.5m, 0),
     };
 
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
@@ -143,6 +148,8 @@ internal sealed partial class Verify : IScenario
             ("service-watched", [.. service, "--watched"]),
             ("tray", [.. app, "--tray"]),
             ("full-app", app),
+            ("closed", [.. app, "--closed"]),
+            ("window-cycles", ["app", "--service", serviceExe, "--exe", appExe, "--cycles", "10"]),
             ("idle-tick", ["idle-tick", .. timing]),
         };
 

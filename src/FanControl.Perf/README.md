@@ -20,7 +20,7 @@ waking a sleeping dGPU, Defender and indexer file locks, and a busy idle window.
 | `unclean-exit` | Whether an attached curve survives an exit without `StopAsync` | `curves_kept=1/1` | none |
 | `sim-tick` | Memory a warm tick allocates while driving every kind of fan, with no client or with one (`--watched`) | `alloc_bytes_per_tick=0` (256 with `--watched`), every tick synchronous | simulated |
 | `service` | CPU and wakeups per tick, memory, threads and handles of the real service, with no client or with one polling it (`--watched`) | low `cpu_mcycles_per_tick`, `wakeups_per_tick` and `private_mb` | simulated |
-| `app` | The same for the app and the service beside it, measured apart: the app in the tray (`--tray`, it doesn't poll) or with its window open (polling every 2 s and drawing). The app gets a temporary settings folder with a finished setup | low `app.` and `service.` `cpu_mcycles_per_tick` and `wakeups_per_tick` | simulated |
+| `app` | The same for the app and the service beside it, measured apart: the app in the tray (`--tray`, it doesn't poll), with its window open (polling every 2 s and drawing), or with the window opened and closed (`--closed`: closing hides it). `--cycles N` instead opens and closes the window N times as a person does, launching the app again and posting `WM_CLOSE`, and reports the app's growth per cycle. The app gets a temporary settings folder with a finished setup | low `app.` and `service.` `cpu_mcycles_per_tick` and `wakeups_per_tick`; `private_mb_per_cycle` and `handles_per_cycle` near 0 | simulated |
 | `gui` | Idle CPU (ms/s), private memory, threads and handles of the WinUI window | low `idle_cpu_ms_per_s` | none with `-- --demo` |
 
 `fcperf` with no arguments lists every option. Examples:
@@ -38,6 +38,7 @@ $fcperf = 'src\FanControl.Perf\bin\Release\net11.0-windows\fcperf.exe'
 & $fcperf sim-tick --watched
 & $fcperf service --exe src\FanControl.Service\bin\Release\net11.0\FanControl.Service.exe --watched
 & $fcperf app --service src\FanControl.Service\bin\Release\net11.0\FanControl.Service.exe --exe src\FanControl.WinUI3\bin\x64\Release\net11.0-windows10.0.26100.0\win-x64\FanControl.WinUI3.exe --tray
+& $fcperf app --service src\FanControl.Service\bin\Release\net11.0\FanControl.Service.exe --exe src\FanControl.WinUI3\bin\x64\Release\net11.0-windows10.0.26100.0\win-x64\FanControl.WinUI3.exe --cycles 20
 & $fcperf gui --exe src\FanControl.WinUI3\bin\x64\Release\net11.0-windows10.0.26100.0\win-x64\FanControl.WinUI3.exe --seconds 20 -- --demo
 ```
 
@@ -56,7 +57,7 @@ to simulated fans.
 
 `fcperf verify` builds the service and the app, tests this checkout, runs the scenarios that measure what recurs every
 tick, and compares the median of every metric with this machine's baseline in `.issue/measurements/baselines/`. What a
-run pays once, such as opening the hardware, isn't measured. With the default three runs it takes about 35 minutes.
+run pays once, such as opening the hardware, isn't measured. With the default three runs it takes about 45 minutes.
 Close the app and stop the service first, stay signed in, and leave the machine alone meanwhile: the app's window
 opens for a few minutes of it.
 
@@ -67,6 +68,8 @@ The scenarios split what each way of running costs:
 | `service` | The service alone | complete: the service drives every curve |
 | `tray` | The service, and the app in the tray: `tray.service.*` and `tray.app.*` | the same; the tray doesn't poll |
 | `full-app` | The service, and the app with its window open: `full-app.service.*` and `full-app.app.*` | the same; the window polls every 2 s |
+| `closed` | The service, and the app after its window was opened and closed: `closed.service.*` and `closed.app.*` | the same; a closed window doesn't poll |
+| `window-cycles` | The app's window opened and closed 10 times: growth per cycle, which must stay near 0 | |
 | `service-watched` | The service, polled like the app does, without the app | the same |
 | `idle-tick` | Reading this machine's real hardware, which the service pays in every row above | |
 | `sim-tick` | The tick alone, in process: allocations only | |
@@ -99,6 +102,9 @@ the baseline by more than:
 | `private_mb` | 5 % or 2 MB, whichever is larger |
 | `threads` | 2 |
 | `handles` | 20 |
+| `private_mb_per_cycle` | 0.5 MB |
+| `handles_per_cycle` | 2 |
+| `threads_per_cycle` | 0.5 |
 
 The other metrics are only shown. CPU, wakeups and memory only mean something on the machine that measured them, so
 each machine has a baseline of its own, named after its CPU, such as `amd-ryzen-5-5600-6-core-processor.json`. A
