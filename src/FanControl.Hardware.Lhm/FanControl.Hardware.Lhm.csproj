@@ -10,6 +10,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="FanControl.Hardware.Tests" />
+    <InternalsVisibleTo Include="fcperf" />
   </ItemGroup>
 
 </Project>

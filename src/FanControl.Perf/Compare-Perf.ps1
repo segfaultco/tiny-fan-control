@@ -15,7 +15,7 @@
     .\src\FanControl.Perf\Compare-Perf.ps1 -Base origin/v2 -Scenario 'ticks'
 
 .EXAMPLE
-    .\src\FanControl.Perf\Compare-Perf.ps1 -Base origin/v2 -Scenario 'idle-tick --ticks 5' -Paired
+    .\src\FanControl.Perf\Compare-Perf.ps1 -Base origin/v2 -Scenario 'idle-tick --warmup-s 30 --seconds 30' -Paired
 
 .EXAMPLE
     # {root} is replaced by each side's checkout; -BuildApp builds the WinUI app in both first.

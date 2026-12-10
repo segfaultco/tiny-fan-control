@@ -17,6 +17,14 @@
     <!-- asInvoker: scenarios must run unelevated too; an elevated shell only exposes more sensors. -->
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- As the service does: the thread pool decides how often an idle process wakes. -->
+    <UseWindowsThreadPool>true</UseWindowsThreadPool>
+    <!--
+      No tiered JIT: every method is compiled optimized on its first call. With it, a method called once a tick is
+      recompiled about a minute in, and again later with its profile, and that background work drowned the per-tick
+      numbers (24 against 2.3 Mcycles a tick for the same work).
+    -->
+    <TieredCompilation>false</TieredCompilation>
     <RepoRoot Condition="'$(RepoRoot)' == ''">$(MSBuildThisFileDirectory)..\..</RepoRoot>
   </PropertyGroup>
 

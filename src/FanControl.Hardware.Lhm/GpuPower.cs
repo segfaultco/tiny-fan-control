@@ -41,6 +41,9 @@ internal sealed class GpuPower
     /// Whether every GPU of this type is powered off: LibreHardwareMonitor doesn't reliably tell which of them is which, so
     /// one that is on makes its sleeping sibling count as on too. So does one whose state Windows doesn't give.
     /// </summary>
+    /// <summary>Whether there is a GPU of this type.</summary>
+    public bool Has(HardwareType type) => devices.ContainsKey(type);
+
     public bool IsOff(HardwareType type) => devices.TryGetValue(type, out var gpus) && Array.TrueForAll(gpus, IsDeviceOff);
 
     private static HardwareType? TypeOf(string id) =>

@@ -3,8 +3,11 @@
     The verification loop: builds, tests and measures this checkout, then compares it with a baseline.
 
 .DESCRIPTION
-    Runs every test and the fcperf scenarios that need no hardware, and keeps each metric's median over -Runs runs.
+    Runs every test and the fcperf scenarios that measure what recurs: the simulated machine's ticks, the service, and
+    idle-tick, which reads this machine's real sensors (read-only). Keeps each metric's median over -Runs runs.
     Exits 1 when the build or a test fails, when a scenario can't measure, or when a metric regressed.
+
+    Real hardware shows more when elevated, so idle-tick only compares with a baseline measured at the same elevation.
 
     Outputs go to artifacts/verify/ (git-ignored). Works in Windows PowerShell 5.1 and PowerShell 7.
 
@@ -38,18 +41,25 @@ if (-not $Baseline) { $Baseline = Join-Path $repo '.issue\measurements\baseline.
 $tolerances = @{
     alloc_bytes_per_tick = @{ Amount = 8; Percent = 0 }
     cpu_mcycles_per_tick = @{ Amount = 0; Percent = 20 }
+    wakeups_per_tick     = @{ Amount = 0.5; Percent = 20 }
+    hw_updates_per_tick  = @{ Amount = 0.1; Percent = 0 }
     private_mb           = @{ Amount = 2; Percent = 5 }
     threads              = @{ Amount = 2; Percent = 0 }
     handles              = @{ Amount = 20; Percent = 0 }
 }
 
-$service = 'service', '--exe', 'src\FanControl.Service\bin\Release\net11.0\FanControl.Service.exe', '--warmup-s', $WarmupSeconds, '--seconds', $WindowSeconds
+$window = '--warmup-s', $WarmupSeconds, '--seconds', $WindowSeconds
+$service = @('service', '--exe', 'src\FanControl.Service\bin\Release\net11.0\FanControl.Service.exe') + $window
 $scenarios = [ordered]@{
     'sim-tick'         = @('sim-tick')
     'sim-tick-watched' = 'sim-tick', '--watched'
     'service'          = $service
     'service-watched'  = $service + '--watched'
+    'idle-tick'        = @('idle-tick') + $window
 }
+
+# Metrics that depend on what this machine's hardware shows, which depends on elevation too.
+$realHardware = 'idle-tick.'
 
 # String interpolation ignores the user's culture. -f and ToString() don't.
 $invariant = [cultureinfo]::InvariantCulture
@@ -112,6 +122,7 @@ if (-not $Result) {
                 osBuild   = [Environment]::OSVersion.Version.Build
                 dotnet    = $sdk.BundledNETCoreAppPackageVersion
                 powerPlan = "$(powercfg /getactivescheme)" -replace '.*\((.*)\).*', '$1'
+                elevated  = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
             }
             runs    = [ordered]@{ count = $Runs; warmupSeconds = $WarmupSeconds; windowSeconds = $WindowSeconds }
             tests   = [ordered]@{ passed = 0; skipped = 0 }
@@ -136,7 +147,9 @@ if (-not $Result) {
                 Invoke-Checked $scenario { & src\FanControl.Perf\bin\Release\net11.0-windows\fcperf.exe $scenarios[$scenario] } | ForEach-Object {
                     Write-Host $_
                     $metric, $value = $_ -split '='
-                    $samples["$scenario.$metric"] += @(ConvertTo-Decimal $value)
+                    # Text, such as the sensor a curve follows, is only shown.
+                    $number = [decimal]0
+                    if ([decimal]::TryParse($value, [Globalization.NumberStyles]::Float, $invariant, [ref]$number)) { $samples["$scenario.$metric"] += @($number) }
                 }
             }
         }
@@ -154,12 +167,14 @@ if (-not $Result) {
 $now = Read-Json $Result
 $base = if (Test-Path $Baseline) { Read-Json $Baseline }
 $otherMachine = $base -and $base.machine.cpu -ne $now.machine.cpu
+$otherElevation = $base -and [bool]$base.machine.elevated -ne [bool]$now.machine.elevated
 
 $regressions = 0
 $rows = foreach ($metric in $now.metrics.PSObject.Properties) {
     $name = $metric.Name
     $kind = $name.Split('.')[-1]
     if ($otherMachine -and $kind -ne 'alloc_bytes_per_tick') { continue }
+    if ($otherElevation -and $name.StartsWith($realHardware)) { continue }
 
     $value = ConvertTo-Decimal $metric.Value
     if ($null -eq $base.metrics.$name) {
@@ -186,7 +201,8 @@ $note = if (-not $base) {
 } elseif ($otherMachine) {
     "The baseline is from another machine ($($base.machine.cpu)), so only allocations compare."
 } else {
-    "The baseline is $($base.label) at $($base.commit)."
+    $elevation = if ($base.machine.elevated) { 'elevated' } else { 'unelevated' }
+    "The baseline is $($base.label) at $($base.commit)." + $(if ($otherElevation) { " It was measured $elevation, so idle-tick doesn't compare." })
 }
 
 $summary = @(

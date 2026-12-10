@@ -1,10 +1,7 @@
-using System.ComponentModel;
 using System.Diagnostics;
 using System.IO.Pipes;
-using System.Runtime.InteropServices;
 using FanControl.Hardware.Simulation;
 using FanControl.Ipc;
-using Microsoft.Win32.SafeHandles;
 
 namespace FanControl.Perf.Scenarios;
 
@@ -13,7 +10,7 @@ namespace FanControl.Perf.Scenarios;
 /// samples its CPU and memory while it ticks, optionally with a client polling it like the app does. The service is
 /// killed afterwards: its fans are simulated and its state file is temporary.
 /// </summary>
-internal sealed partial class ServiceScenario : IScenario
+internal sealed class ServiceScenario : IScenario
 {
     private const string ProcessName = "FanControl.Service";
     private const string PipeName = "fancontrol-service";
@@ -109,6 +106,9 @@ internal sealed partial class ServiceScenario : IScenario
         // Last, because the last value of a key wins: never the real hardware, never the user's state.
         startInfo.ArgumentList.Add($"--FanControl:Backends:{SimulatedBackend.BackendId}:Enabled=true");
         startInfo.ArgumentList.Add($"--FanControl:StatePath={statePath}");
+
+        // As fcperf itself runs: what a tick costs, not the background recompiling of the methods it calls.
+        startInfo.Environment["DOTNET_TieredCompilation"] = "0";
         return Process.Start(startInfo) ?? throw new InvalidOperationException("The service did not start.");
     }
 
@@ -126,18 +126,21 @@ internal sealed partial class ServiceScenario : IScenario
     private static async Task MeasureAsync(Process service, TimeSpan window, TimeSpan? pollInterval, Report report)
     {
         var cpuStart = service.TotalProcessorTime;
-        var cyclesStart = CyclesOf(service);
+        var cyclesStart = ProcessActivity.Cycles(service);
+        var wakeupsStart = ProcessActivity.Wakeups(service);
         var start = Stopwatch.GetTimestamp();
 
         var requests = await RunForAsync(service, window, pollInterval);
 
         var ticks = Stopwatch.GetElapsedTime(start) / Tick;
-        var cycles = CyclesOf(service) - cyclesStart;
+        var cycles = ProcessActivity.Cycles(service) - cyclesStart;
+        var wakeups = ProcessActivity.Between(wakeupsStart, ProcessActivity.Wakeups(service));
         var cpu = service.TotalProcessorTime - cpuStart;
         service.Refresh();
         report.Add("requests", requests);
         report.Add("cpu_ms_per_tick", cpu.TotalMilliseconds / ticks, "F3");
         report.Add("cpu_mcycles_per_tick", cycles / 1e6 / ticks, "F3");
+        report.Add("wakeups_per_tick", wakeups / ticks, "F2");
         report.Add("private_mb", service.PrivateMemorySize64 / 1048576.0, "F1");
         report.Add("working_set_mb", service.WorkingSet64 / 1048576.0, "F1");
         report.Add("threads", service.Threads.Count);
@@ -177,11 +180,4 @@ internal sealed partial class ServiceScenario : IScenario
 
     private static bool IsIcu(ProcessModule module) =>
         module.ModuleName.StartsWith("icu", StringComparison.OrdinalIgnoreCase);
-
-    private static ulong CyclesOf(Process process) =>
-        QueryProcessCycleTime(process.SafeHandle, out var cycles) ? cycles : throw new Win32Exception();
-
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool QueryProcessCycleTime(SafeProcessHandle process, out ulong cycles);
 }

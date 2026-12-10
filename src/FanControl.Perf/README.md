@@ -15,11 +15,11 @@ waking a sleeping dGPU, Defender and indexer file locks, and a busy idle window.
 |---|---|---|---|
 | `ticks` | Share of daemon-style timer ticks whose curve reaches the fan when probe interval == tick period | `curve_applies_pct=100` | none |
 | `hw` | Time per tick to update and read every (or every `--filter`-matching) sensor through the LHM backend | lower `tick_ms` | real, read-only |
-| `idle-tick` | `FanControlApp` tick with no client watching, one curve bound to a real sensor (the CPU's if it gives a reading) driving a simulated fan; also memory and hardware reads per tick | low `idle_tick_ms` and `alloc_bytes_per_tick`, `hw_updates_per_tick=1` | real, read-only |
+| `idle-tick` | What recurs on real hardware with no client watching: CPU cycles, wakeups and allocations per 2 s tick of the whole process, LibreHardwareMonitor's own threads included, after a warm-up. One curve on a real sensor (the CPU's if it gives a reading, or `--sensor sim`) drives a simulated fan; `--groups` picks the LHM groups | low `cpu_mcycles_per_tick` and `wakeups_per_tick`, `hw_updates_per_tick=1`, `jit_methods=0`, `dgpu_off=1` | real, read-only |
 | `persist` | State saves while another handle holds the file like Defender or the Search indexer (read, no `FILE_SHARE_DELETE`) | `persist_failed=0` | none |
 | `unclean-exit` | Whether an attached curve survives an exit without `StopAsync` | `curves_kept=1/1` | none |
 | `sim-tick` | Memory a warm tick allocates while driving every kind of fan, with no client or with one (`--watched`) | `alloc_bytes_per_tick=0` (256 with `--watched`), every tick synchronous | simulated |
-| `service` | CPU per tick, memory, threads and handles of the real service, with no client or with one polling it (`--watched`) | low `cpu_mcycles_per_tick` and `private_mb` | simulated |
+| `service` | CPU and wakeups per tick, memory, threads and handles of the real service, with no client or with one polling it (`--watched`) | low `cpu_mcycles_per_tick`, `wakeups_per_tick` and `private_mb` | simulated |
 | `gui` | Idle CPU (ms/s), private memory, threads and handles of the WinUI window | low `idle_cpu_ms_per_s` | none with `-- --demo` |
 
 `fcperf` with no arguments lists every option. Examples:
@@ -30,7 +30,8 @@ $fcperf = 'src\FanControl.Perf\bin\Release\net11.0-windows\fcperf.exe'
 
 & $fcperf ticks --count 50
 & $fcperf hw --ticks 20 --spacing-ms 300 --filter intelcpu
-& $fcperf idle-tick --ticks 5 --spacing-ms 2000
+& $fcperf idle-tick --warmup-s 60 --seconds 60
+& $fcperf idle-tick --warmup-s 60 --seconds 60 --groups gpu --sensor sim  # the GPU group while nothing reads it
 & $fcperf persist --iterations 10 --hold-ms 300
 & $fcperf unclean-exit
 & $fcperf sim-tick --watched
@@ -49,10 +50,14 @@ Hardware scenarios only read sensors; fan speeds are written only to simulated f
 
 ## Verification loop
 
-`Verify-Perf.ps1` builds and tests this checkout, runs the scenarios that need no hardware (`sim-tick` and `service`,
-with and without `--watched`), and compares the median of every metric with the baseline in
-`.issue/measurements/baseline.json`. With the default three runs it takes about 15 minutes. Close the app and stop the
-service first, and leave the machine alone meanwhile.
+`Verify-Perf.ps1` builds and tests this checkout, runs the scenarios that measure what recurs every tick (`sim-tick`
+and `service`, with and without `--watched`, and `idle-tick` on this machine's real hardware), and compares the median
+of every metric with the baseline in `.issue/measurements/baseline.json`. What a run pays once, such as opening the
+hardware, isn't measured. With the default three runs it takes about 20 minutes. Close the app and stop the service
+first, and leave the machine alone meanwhile.
+
+Real hardware shows more sensors when elevated, and the service runs as SYSTEM: run the loop elevated to measure what
+users get. `idle-tick` only compares with a baseline measured at the same elevation.
 
 ```powershell
 .\src\FanControl.Perf\Verify-Perf.ps1
@@ -71,6 +76,8 @@ the baseline by more than:
 |---|---|
 | `alloc_bytes_per_tick` | 8 bytes |
 | `cpu_mcycles_per_tick` | 20 % |
+| `wakeups_per_tick` | 20 % or 0.5, whichever is larger |
+| `hw_updates_per_tick` | 0.1 |
 | `private_mb` | 5 % or 2 MB, whichever is larger |
 | `threads` | 2 |
 | `handles` | 20 |
@@ -112,7 +119,7 @@ checkout and run Strobe on the two executables directly.
 .\src\FanControl.Perf\Compare-Perf.ps1 -Base origin/v2 -Scenario 'ticks'
 
 # Rigorous: Strobe's interleaved paired runs, with a verdict and confidence interval.
-.\src\FanControl.Perf\Compare-Perf.ps1 -Base origin/v2 -Scenario 'idle-tick --ticks 5' -Paired
+.\src\FanControl.Perf\Compare-Perf.ps1 -Base origin/v2 -Scenario 'idle-tick --warmup-s 30 --seconds 30' -Paired
 
 # GUI: {root} becomes each side's checkout; -BuildApp builds the WinUI app on both sides first.
 .\src\FanControl.Perf\Compare-Perf.ps1 -Base origin/v2 -BuildApp -Scenario 'gui --exe {root}\src\FanControl.WinUI3\bin\x64\Release\net11.0-windows10.0.26100.0\win-x64\FanControl.WinUI3.exe --seconds 20 -- --demo'
@@ -142,9 +149,16 @@ A command with quotes or shell operators runs through `cmd.exe`. Its `conhost` c
   only exposes some sensors (CPU and GPU on a typical laptop); elevated, it adds Super I/O and MSR-based ones.
 - **Laptop dGPU:** on an Optimus/hybrid laptop the NVIDIA GPU sleeps between polls, and a query that wakes it
   costs hundreds of ms. Keep `--spacing-ms` long (2000, as in the service) when that is what you measure.
-  Unelevated, `idle-tick` may find no CPU temperature and put its curve on the GPU: see its `curve_sensor`.
-- **`service` CPU:** compare `cpu_mcycles_per_tick`, which is exact. `cpu_ms_per_tick` moves in 15.6 ms steps, about as
-  much as an idle service uses in several ticks; it only shows that the cycles make sense.
+  Unelevated, `idle-tick` may find no CPU temperature and put its curve on the GPU: see its `curve_sensor`. Opening
+  LibreHardwareMonitor wakes the dGPU, and `dgpu_off=0` means it hadn't gone back to sleep by the end: a longer
+  warm-up helps.
+- **CPU per tick:** compare `cpu_mcycles_per_tick`, which is exact. `cpu_ms_per_tick` moves in 15.6 ms steps, about as
+  much as an idle service uses in several ticks; it only shows that the cycles make sense. `fcperf` and the service it
+  starts run without tiered JIT: with it, a method called once a tick is recompiled a minute or two in, and that
+  background compiling was most of the per-tick number (24 against 2.3 Mcycles for the same work). `jit_methods` above
+  0 means the window still paid for compiling.
+- **Wakeups:** `wakeups_per_tick` counts context switches, each a thread waking to run. A thread that exits during
+  the window takes its count along, so a thread started and ended each tick is missed; its cycles are not.
 - **`service` single instance:** the scenario refuses to run while a service is running. Close the app too: it would
   poll the measured service, which then counts as watched.
 - **`gui` single instance:** the app is single-instance, so `gui` refuses to run while it's already open unless
