@@ -68,7 +68,7 @@ public sealed class HardwareBackendsTests
 
     private static IHardwareBackend[] Backends(Dictionary<string, string?> settings)
     {
-        using var services = new ServiceCollection().AddHardwareBackends(Configuration(settings)).BuildServiceProvider();
+        using var services = new ServiceCollection().AddLogging().AddHardwareBackends(Configuration(settings)).BuildServiceProvider();
         return services.GetServices<IHardwareBackend>().ToArray();
     }
 

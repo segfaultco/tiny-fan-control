@@ -2,6 +2,7 @@ using FanControl.Core.Diagnostics;
 using FanControl.Core.Hardware;
 using FanControl.Core.Models;
 using LibreHardwareMonitor.Hardware;
+using Microsoft.Extensions.Logging;
 
 namespace FanControl.Hardware.Lhm;
 
@@ -39,19 +40,16 @@ internal sealed class LhmSession : IHardwareSession
     /// <param name="close">Closes the hardware when the session is disposed.</param>
     /// <param name="isGpuOff">Whether the GPUs of a type are powered off, asked without waking them. Never for other hardware.</param>
     /// <param name="time">The clock; tests pass their own.</param>
-    public LhmSession(IEnumerable<IHardware> hardware, Action close, Func<HardwareType, bool> isGpuOff, TimeProvider time)
+    /// <param name="logger">Told about the chips left out because their first update failed.</param>
+    public LhmSession(IEnumerable<IHardware> hardware, Action close, Func<HardwareType, bool> isGpuOff, TimeProvider time, ILogger logger)
     {
         this.close = close;
         this.isGpuOff = isGpuOff;
         this.time = time;
 
-        var allHardware = Flatten(hardware).ToArray();
-
-        // Most chips create their sensors, and give them their first values, on the first update.
-        foreach (var item in allHardware)
-        {
-            item.Update();
-        }
+        // Most chips create their sensors, and give them their first values, on the first update. A chip that fails it
+        // is left out, so that it can't fail the reads of the chips that work.
+        var allHardware = Flatten(hardware).Where(item => FirstUpdate(item, logger)).ToArray();
 
         var sensors = allHardware
             .SelectMany(item => item.Sensors)
@@ -147,6 +145,21 @@ internal sealed class LhmSession : IHardwareSession
 
     private static IEnumerable<IHardware> Flatten(IEnumerable<IHardware> hardware) =>
         hardware.SelectMany(item => Flatten(item.SubHardware).Prepend(item));
+
+    /// <summary>Gives <paramref name="hardware"/> its first update, and tells whether that worked.</summary>
+    private static bool FirstUpdate(IHardware hardware, ILogger logger)
+    {
+        try
+        {
+            hardware.Update();
+            return true;
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(exception, "LibreHardwareMonitor could not read {Hardware}; its fans and sensors are left out.", hardware.Name);
+            return false;
+        }
+    }
 
     /// <summary>
     /// Whether a temperature sensor is a reading a curve should follow. "Distance to TjMax" is derived from the core

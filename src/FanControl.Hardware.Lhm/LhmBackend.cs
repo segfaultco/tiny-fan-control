@@ -1,5 +1,7 @@
 using FanControl.Core.Hardware;
 using LibreHardwareMonitor.Hardware;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FanControl.Hardware.Lhm;
 
@@ -13,15 +15,17 @@ public sealed class LhmBackend : IHardwareBackend
     private readonly Func<LhmSession> open;
 
     public LhmBackend()
-        : this(new LhmOptions())
+        : this(new LhmOptions(), NullLogger.Instance)
     {
     }
 
-    public LhmBackend(LhmOptions options)
+    /// <param name="logger">Told about the hardware groups and chips left out because LibreHardwareMonitor failed on them.</param>
+    public LhmBackend(LhmOptions options, ILogger logger)
     {
         ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(logger);
         Options = options;
-        open = () => OpenComputer(options);
+        open = () => OpenComputer(options, logger);
     }
 
     /// <param name="open">Opens the session; tests pass one over fake hardware.</param>
@@ -45,17 +49,55 @@ public sealed class LhmBackend : IHardwareBackend
         return Task.FromResult<IHardwareSession>(open());
     }
 
-    private static LhmSession OpenComputer(LhmOptions options)
+    /// <summary>
+    /// Opens each enabled group on its own, so that a group LibreHardwareMonitor fails on leaves out only its own
+    /// hardware. A group that fails partway keeps what it opened before failing.
+    /// </summary>
+    internal static void OpenGroups(IEnumerable<(string Name, bool Enabled, Action Open)> groups, ILogger logger)
     {
-        var computer = new Computer(new LhmSettings())
+        foreach (var (name, enabled, openGroup) in groups)
         {
-            IsMotherboardEnabled = options.Motherboard,
-            IsCpuEnabled = options.Cpu,
-            IsGpuEnabled = options.Gpu,
-            IsControllerEnabled = options.Controller,
-        };
+            if (!enabled)
+                continue;
 
+            try
+            {
+                openGroup();
+            }
+            catch (Exception exception)
+            {
+                logger.LogWarning(exception, "LibreHardwareMonitor could not open the {Group} hardware; the rest is used without it.", name);
+            }
+        }
+    }
+
+    /// <remarks>
+    /// <see cref="Computer.Open"/> opens the enabled groups one after the other: one that throws stops it before the
+    /// rest, and leaves those it opened open, since <see cref="Computer.Close"/> then does nothing. So the computer is
+    /// opened with no group, and each group is turned on after, which opens it there and then.
+    /// </remarks>
+    private static LhmSession OpenComputer(LhmOptions options, ILogger logger)
+    {
+        var computer = new Computer(new LhmSettings());
         computer.Open();
-        return new LhmSession(computer.Hardware, computer.Close, GpuPower.Find().IsOff, TimeProvider.System);
+
+        try
+        {
+            // In Computer.Open's order: the Intel GPU group finds its GPUs through the CPU group.
+            OpenGroups(
+            [
+                ("motherboard", options.Motherboard, () => computer.IsMotherboardEnabled = true),
+                ("CPU", options.Cpu, () => computer.IsCpuEnabled = true),
+                ("GPU", options.Gpu, () => computer.IsGpuEnabled = true),
+                ("fan controller", options.Controller, () => computer.IsControllerEnabled = true),
+            ], logger);
+
+            return new LhmSession(computer.Hardware, computer.Close, GpuPower.Find().IsOff, TimeProvider.System, logger);
+        }
+        catch
+        {
+            computer.Close();
+            throw;
+        }
     }
 }

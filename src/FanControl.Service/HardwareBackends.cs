@@ -27,7 +27,9 @@ public static class HardwareBackends
         }
         else
         {
-            services.AddSingleton<IHardwareBackend>(new LhmBackend(OptionsOf<LhmOptions>(configuration, LhmBackend.BackendId)));
+            services.AddSingleton<IHardwareBackend>(provider => new LhmBackend(
+                OptionsOf<LhmOptions>(configuration, LhmBackend.BackendId),
+                provider.GetRequiredService<ILogger<LhmBackend>>()));
             services.AddSingleton<IHardwareBackend>(new LegionGoBackend(
                 OptionsOf<ExperimentalOptions>(configuration, LegionGoBackend.BackendId),
                 DrivenMarkPath(configuration, LegionGoBackend.BackendId)));

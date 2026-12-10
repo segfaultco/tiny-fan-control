@@ -40,7 +40,10 @@ internal sealed class FakeDesktop
 
     public int Closes { get; private set; }
 
-    public LhmBackend Backend => new(() => new LhmSession([Motherboard, Cpu], () => Closes++, _ => false, TimeProvider.System));
+    /// <summary>Gets what the session logged about the chips it left out.</summary>
+    public LogRecorder Log { get; } = new();
+
+    public LhmBackend Backend => new(() => new LhmSession([Motherboard, Cpu], () => Closes++, _ => false, TimeProvider.System, Log));
 
     public IEnumerable<FakeHardware> Chips => [Motherboard, SuperIo, Cpu];
 

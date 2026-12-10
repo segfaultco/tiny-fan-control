@@ -2,6 +2,8 @@ using FanControl.Core.Hardware;
 using FanControl.Core.Models;
 using FanControl.Hardware.Lhm;
 using LibreHardwareMonitor.Hardware;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace FanControl.Hardware.Tests.Lhm;
@@ -66,6 +68,33 @@ public sealed class LhmSessionTests
     }
 
     [Fact]
+    public async Task OpenAsync_LeavesOutAChipWhoseFirstUpdateFails()
+    {
+        desktop.SuperIo.UpdateFailure = new IOException("The chip doesn't answer.");
+
+        using var session = await desktop.Backend.OpenAsync(Token);
+        await session.UpdateAsync(ReadScope.All, Token);
+
+        Assert.Empty(session.Fans);
+        Assert.Empty(session.FanControllers);
+        Assert.DoesNotContain(session.TemperatureSensors, sensor => sensor.Id.StartsWith("lhm:/lpc/", StringComparison.Ordinal));
+        Assert.Contains(session.TemperatureSensors, sensor => sensor.Id == "lhm:/intelcpu/0/temperature/0");
+        Assert.Equal(2, desktop.Cpu.Updates);
+        Assert.Equal([LogLevel.Warning], desktop.Log.Levels);
+    }
+
+    [Fact]
+    public async Task OpenAsync_KeepsTheChipsBelowOneWhoseFirstUpdateFails()
+    {
+        desktop.Motherboard.UpdateFailure = new IOException("The board doesn't answer.");
+
+        using var session = await desktop.Backend.OpenAsync(Token);
+
+        Assert.Contains(session.Fans, fan => fan.Id == "lhm:/lpc/nct6798d/0/fan/0");
+        Assert.Equal(1, desktop.SuperIo.Updates);
+    }
+
+    [Fact]
     public async Task UpdateAsync_ReadsOnlyTheChipsOfTheDevicesInScope()
     {
         using var session = await desktop.Backend.OpenAsync(Token);
@@ -101,7 +130,7 @@ public sealed class LhmSessionTests
         gpu.AddSensor(SensorType.Temperature, "temperature", 0, 45f);
         var isOff = true;
         var time = new ManualTime();
-        using var session = new LhmSession([gpu, cpu], () => { }, asked => asked == type && isOff, time);
+        using var session = new LhmSession([gpu, cpu], () => { }, asked => asked == type && isOff, time, NullLogger.Instance);
         var sensor = session.TemperatureSensors[0];
         var opening = gpu.Updates;
 
@@ -208,7 +237,7 @@ public sealed class LhmSessionTests
     {
         var gpu = new FakeHardware(HardwareType.GpuNvidia, "GPU", "gpu-nvidia", "0");
         gpu.AddSensor(SensorType.Control, "control", 0, 45f);
-        using var session = new LhmSession([gpu], () => { }, _ => true, new ManualTime());
+        using var session = new LhmSession([gpu], () => { }, _ => true, new ManualTime(), NullLogger.Instance);
         var controller = (DutyController)session.FanControllers[0];
 
         await session.UpdateAsync(ReadScope.All, Token);
