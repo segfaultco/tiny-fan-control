@@ -13,6 +13,7 @@ IScenario[] scenarios =
     new SimTickScenario(),
     new ServiceScenario(),
     new GuiScenario(),
+    new Verify(),
 ];
 
 if (args.Length == 0 || args[0] is "-h" or "--help" or "help")

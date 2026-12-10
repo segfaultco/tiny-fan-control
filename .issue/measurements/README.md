@@ -1,3 +1,3 @@
 # Measurements
 
-`baseline.json` is what `src/FanControl.Perf/Verify-Perf.ps1` compares with. Update it with `-UpdateBaseline`.
+`baseline.json` is what the verification loop compares with: `dotnet run --project src/FanControl.Perf -c Release -- verify`. Update it with `--update-baseline`; see `src/FanControl.Perf/README.md`.

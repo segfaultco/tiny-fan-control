@@ -50,7 +50,7 @@ Hardware scenarios only read sensors; fan speeds are written only to simulated f
 
 ## Verification loop
 
-`Verify-Perf.ps1` builds and tests this checkout, runs the scenarios that measure what recurs every tick (`sim-tick`
+`fcperf verify` builds the service, tests this checkout, runs the scenarios that measure what recurs every tick (`sim-tick`
 and `service`, with and without `--watched`, and `idle-tick` on this machine's real hardware), and compares the median
 of every metric with the baseline in `.issue/measurements/baseline.json`. What a run pays once, such as opening the
 hardware, isn't measured. With the default three runs it takes about 20 minutes. Close the app and stop the service
@@ -59,15 +59,18 @@ first, and leave the machine alone meanwhile.
 Real hardware shows more sensors when elevated, and the service runs as SYSTEM: run the loop elevated to measure what
 users get. `idle-tick` only compares with a baseline measured at the same elevation.
 
-```powershell
-.\src\FanControl.Perf\Verify-Perf.ps1
+```sh
+dotnet run --project src/FanControl.Perf -c Release -- verify
 
 # Shorter, to see that it runs. CPU and memory only compare with a baseline measured for as long.
-.\src\FanControl.Perf\Verify-Perf.ps1 -Runs 1 -WarmupSeconds 15 -WindowSeconds 10
+dotnet run --project src/FanControl.Perf -c Release -- verify --runs 1 --warmup-s 15 --seconds 10
 
 # Compare an earlier result again, without measuring.
-.\src\FanControl.Perf\Verify-Perf.ps1 -Result artifacts\verify\<run>\result.json
+dotnet run --project src/FanControl.Perf -c Release -- verify --result artifacts/verify/<run>/result.json
 ```
+
+It needs a Release build: a Debug one would measure Debug code, so it refuses. Each scenario runs in a process of its
+own.
 
 It exits 1 when the build or a test fails, when a scenario can't measure, or when one of these metrics is worse than
 the baseline by more than:
@@ -89,8 +92,8 @@ baseline there is nothing to fail. Each run leaves its `result.json`, `summary.m
 To set the baseline, measure a commit and commit the file it writes. Uncommitted changes are refused; a regression is
 not, since accepting one is a reason to set a new baseline, but it still exits 1.
 
-```powershell
-.\src\FanControl.Perf\Verify-Perf.ps1 -Label baseline -UpdateBaseline
+```sh
+dotnet run --project src/FanControl.Perf -c Release -- verify --label baseline --update-baseline
 ```
 
 Two more checks the loop leaves to you:
