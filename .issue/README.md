@@ -20,4 +20,4 @@ only, and copy no code or config data.
 ## Reference
 
 - [hw/](hw): the fan protocols of [Dell laptops](hw/dell.md) and [handhelds](hw/handhelds.md), which the backends cite.
-- [measurements/](measurements/README.md): the performance baseline.
+- [measurements/](measurements/README.md): the performance baselines, one per machine.

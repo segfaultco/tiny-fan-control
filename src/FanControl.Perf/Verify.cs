@@ -11,8 +11,8 @@ namespace FanControl.Perf;
 
 /// <summary>
 /// The verification loop: builds the service, runs every test project and the scenarios that measure what recurs every
-/// tick, keeps each metric's median over the runs, and compares it with the committed baseline. Each scenario runs in a
-/// process of its own, so one run's state never reaches the next.
+/// tick, keeps each metric's median over the runs, and compares it with this machine's committed baseline. Each
+/// scenario runs in a process of its own, so one run's state never reaches the next.
 /// </summary>
 /// <remarks>
 /// Real hardware shows more when elevated, so idle-tick only compares with a baseline measured at the same elevation.
@@ -63,7 +63,8 @@ internal sealed partial class Verify : IScenario
         if (!LabelPattern().IsMatch(label)) throw new UsageException("--label takes letters, digits, '.', '_' and '-'.");
 
         var repo = FindRepo();
-        var baselinePath = Path.GetFullPath(options.String("baseline") ?? Path.Combine(repo, ".issue", "measurements", "baseline.json"));
+        var givenBaseline = options.String("baseline") is { } path ? Path.GetFullPath(path) : null;
+        var baselines = Path.Combine(repo, ".issue", "measurements", "baselines");
 
         try
         {
@@ -74,7 +75,14 @@ internal sealed partial class Verify : IScenario
                 throw new UsageException("A baseline must come from a commit: this checkout, or the result, has uncommitted changes.");
 
             resultPath ??= await MeasureAsync(repo, label, dirty, runs, warmup, window);
-            var regressions = Compare(resultPath, baselinePath);
+
+            // Each machine has a baseline of its own. Until this one has, another machine's still checks allocations.
+            string cpu;
+            using (var result = Read(resultPath)) cpu = Text(result.RootElement, "machine", "cpu");
+            var baselinePath = givenBaseline ?? Path.Combine(baselines, $"{MachineKey(cpu)}.json");
+            var regressions = Compare(resultPath, givenBaseline is null && !File.Exists(baselinePath)
+                ? NewestBaseline(baselines) ?? baselinePath
+                : baselinePath);
 
             if (updateBaseline)
             {
@@ -210,7 +218,7 @@ internal sealed partial class Verify : IScenario
         {
             var name = metric.Name;
             var kind = name[(name.LastIndexOf('.') + 1)..];
-            if (otherMachine && kind != "alloc_bytes_per_tick") continue;
+            if (otherMachine && (kind != "alloc_bytes_per_tick" || name.StartsWith(RealHardware, StringComparison.Ordinal))) continue;
             if (otherElevation && name.StartsWith(RealHardware, StringComparison.Ordinal)) continue;
 
             var value = metric.Value.GetDecimal();
@@ -238,7 +246,7 @@ internal sealed partial class Verify : IScenario
         var note = baseRoot is not { } baseValue
             ? $"There is no baseline to compare with at {baselinePath}."
             : otherMachine
-                ? $"The baseline is from another machine ({Text(baseValue, "machine", "cpu")}), so only allocations compare."
+                ? $"The baseline is from another machine ({Text(baseValue, "machine", "cpu")}), so only allocations on simulated hardware compare."
                 : $"The baseline is {Text(baseValue, "label")} at {Text(baseValue, "commit")}."
                     + (otherElevation ? $" It was measured {(baseElevated ? "elevated" : "unelevated")}, so idle-tick doesn't compare." : "");
 
@@ -297,6 +305,22 @@ internal sealed partial class Verify : IScenario
         throw new UsageException("fcperf isn't inside a fan-control checkout.");
     }
 
+    /// <summary>The name of a machine's baseline: its CPU, such as amd-ryzen-5-5600-6-core-processor.</summary>
+    private static string MachineKey(string cpu) =>
+        string.Join('-', NotAlphanumeric().Split(Trademark().Replace(cpu.ToLowerInvariant(), "")).Where(part => part.Length > 0)) is { Length: > 0 } key
+            ? key
+            : "unknown-cpu";
+
+    /// <summary>The most recently measured baseline of any machine, if there is one.</summary>
+    private static string? NewestBaseline(string baselines) =>
+        Directory.Exists(baselines)
+            ? Directory.EnumerateFiles(baselines, "*.json").MaxBy(path =>
+            {
+                using var baseline = Read(path);
+                return Text(baseline.RootElement, "date");
+            }, StringComparer.Ordinal)
+            : null;
+
     private static string CpuName() =>
         (Registry.GetValue(@"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString", null) as string ?? "").Trim();
 
@@ -333,6 +357,12 @@ internal sealed partial class Verify : IScenario
 
     [GeneratedRegex(@"\((.*)\)")]
     private static partial Regex PlanName();
+
+    [GeneratedRegex(@"\((r|tm)\)")]
+    private static partial Regex Trademark();
+
+    [GeneratedRegex("[^a-z0-9]+")]
+    private static partial Regex NotAlphanumeric();
 
     private sealed class VerifyException(string message) : Exception(message);
 }

@@ -52,7 +52,7 @@ Hardware scenarios only read sensors; fan speeds are written only to simulated f
 
 `fcperf verify` builds the service, tests this checkout, runs the scenarios that measure what recurs every tick (`sim-tick`
 and `service`, with and without `--watched`, and `idle-tick` on this machine's real hardware), and compares the median
-of every metric with the baseline in `.issue/measurements/baseline.json`. What a run pays once, such as opening the
+of every metric with this machine's baseline in `.issue/measurements/baselines/`. What a run pays once, such as opening the
 hardware, isn't measured. With the default three runs it takes about 20 minutes. Close the app and stop the service
 first, and leave the machine alone meanwhile.
 
@@ -85,12 +85,16 @@ the baseline by more than:
 | `threads` | 2 |
 | `handles` | 20 |
 
-The other metrics are only shown. A baseline from another CPU compares only `alloc_bytes_per_tick`, and without a
-baseline there is nothing to fail. Each run leaves its `result.json`, `summary.md` and test reports in
-`artifacts/verify/`.
+The other metrics are only shown. CPU, wakeups and memory only mean something on the machine that measured them, so
+each machine has a baseline of its own, named after its CPU, such as `amd-ryzen-5-5600-6-core-processor.json`. A
+machine without one yet compares only the `alloc_bytes_per_tick` of the simulated scenarios, which every machine
+shares, with the most recent baseline of another machine, and
+with no baseline at all there is nothing to fail. `--baseline <json>` compares with a file of your choice instead. Each
+run leaves its `result.json`, `summary.md` and test reports in `artifacts/verify/`.
 
-To set the baseline, measure a commit and commit the file it writes. Uncommitted changes are refused; a regression is
-not, since accepting one is a reason to set a new baseline, but it still exits 1.
+To set this machine's baseline, measure a commit and commit the file it writes; other machines' baselines stay as
+they are. Uncommitted changes are refused; a regression is not, since accepting one is a reason to set a new baseline,
+but it still exits 1.
 
 ```sh
 dotnet run --project src/FanControl.Perf -c Release -- verify --label baseline --update-baseline
