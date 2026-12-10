@@ -24,9 +24,7 @@ public sealed class MachineProfileStore
     }
 
     /// <summary>The store a real launch uses.</summary>
-    public static MachineProfileStore ForCurrentUser() => new(
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FanControl", "machine.json"),
-        null);
+    public static MachineProfileStore ForCurrentUser() => new(Path.Combine(AppDataFolder.Get(), "machine.json"), null);
 
     /// <summary>For <c>--demo</c>: starts from <paramref name="profile"/> and never touches the disk.</summary>
     public static MachineProfileStore InMemory(MachineProfile? profile) => new(null, profile);

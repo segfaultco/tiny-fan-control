@@ -10,9 +10,10 @@ using Microsoft.Win32;
 namespace FanControl.Perf;
 
 /// <summary>
-/// The verification loop: builds the service, runs every test project and the scenarios that measure what recurs every
-/// tick, keeps each metric's median over the runs, and compares it with this machine's committed baseline. Each
-/// scenario runs in a process of its own, so one run's state never reaches the next.
+/// The verification loop: builds the service and the app, runs every test project and the scenarios that measure what
+/// recurs every tick (the service alone, beside the app in the tray, beside its open window, and on real hardware),
+/// keeps each metric's median over the runs, and compares it with this machine's committed baseline. Each scenario runs
+/// in a process of its own, so one run's state never reaches the next.
 /// </summary>
 /// <remarks>
 /// Real hardware shows more when elevated, so idle-tick only compares with a baseline measured at the same elevation.
@@ -110,6 +111,14 @@ internal sealed partial class Verify : IScenario
         Console.WriteLine("== building src/FanControl.Service");
         Run(Dotnet, ["build", "src/FanControl.Service", "-c", "Release", "-v:quiet", "-nologo"], repo);
 
+        // The app builds per platform, into bin/<platform>/Release/<tfm>/<rid>.
+        var (platform, rid) = RuntimeInformation.OSArchitecture == Architecture.Arm64 ? ("ARM64", "win-arm64") : ("x64", "win-x64");
+        Console.WriteLine("== building src/FanControl.WinUI3");
+        Run(Dotnet, ["build", "src/FanControl.WinUI3", "-c", "Release", $"-p:Platform={platform}", "-v:quiet", "-nologo"], repo);
+        var appExe = Directory.GetFiles(Path.Combine(repo, "src", "FanControl.WinUI3", "bin", platform, "Release"), "FanControl.WinUI3.exe", SearchOption.AllDirectories)
+            .SingleOrDefault(path => Path.GetFileName(Path.GetDirectoryName(path)) == rid)
+            ?? throw new VerifyException($"The app's build left no FanControl.WinUI3.exe for {rid}.");
+
         var tests = (Passed: 0, Skipped: 0);
         foreach (var project in Directory.GetFiles(Path.Combine(repo, "src"), "*.Tests.csproj", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
         {
@@ -123,13 +132,17 @@ internal sealed partial class Verify : IScenario
         }
 
         string[] timing = ["--warmup-s", $"{warmup}", "--seconds", $"{window}"];
-        string[] service = ["service", "--exe", Path.Combine(repo, "src", "FanControl.Service", "bin", "Release", "net11.0", "FanControl.Service.exe"), .. timing];
+        var serviceExe = Path.Combine(repo, "src", "FanControl.Service", "bin", "Release", "net11.0", "FanControl.Service.exe");
+        string[] service = ["service", "--exe", serviceExe, .. timing];
+        string[] app = ["app", "--service", serviceExe, "--exe", appExe, .. timing];
         var scenarios = new (string Name, string[] Args)[]
         {
             ("sim-tick", ["sim-tick"]),
             ("sim-tick-watched", ["sim-tick", "--watched"]),
             ("service", service),
             ("service-watched", [.. service, "--watched"]),
+            ("tray", [.. app, "--tray"]),
+            ("full-app", app),
             ("idle-tick", ["idle-tick", .. timing]),
         };
 

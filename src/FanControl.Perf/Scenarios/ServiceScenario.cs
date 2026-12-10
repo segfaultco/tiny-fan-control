@@ -12,11 +12,11 @@ namespace FanControl.Perf.Scenarios;
 /// </summary>
 internal sealed class ServiceScenario : IScenario
 {
-    private const string ProcessName = "FanControl.Service";
+    internal const string ProcessName = "FanControl.Service";
     private const string PipeName = "fancontrol-service";
 
     /// <summary>Waiting for the service to be ready counts as watching it, which its ClientActivity remembers for 10 s.</summary>
-    private const int MinWarmupSeconds = 15;
+    internal const int MinWarmupSeconds = 15;
 
     /// <summary>The daemon's fixed tick.</summary>
     private static readonly TimeSpan Tick = TimeSpan.FromSeconds(2);
@@ -37,12 +37,7 @@ internal sealed class ServiceScenario : IScenario
         var pollMs = options.Int("poll-ms", 2000);
         TimeSpan? pollInterval = options.Flag("watched") ? TimeSpan.FromMilliseconds(pollMs) : null;
 
-        if (!File.Exists(exe)) throw new UsageException($"No such file: {exe}");
-
-        // A service from before the simulated machine ignores the switch to it, and would drive the real fans.
-        var simulation = typeof(SimulatedBackend).Assembly.GetName().Name + ".dll";
-        if (!File.Exists(Path.Combine(Path.GetDirectoryName(exe)!, simulation)))
-            throw new UsageException($"{exe} can't simulate hardware: there is no {simulation} next to it.");
+        CheckCanSimulate(exe);
 
         // A bare --key would take the argument after it as its value, i.e. our switch to the simulated machine.
         if (options.PassThrough.FirstOrDefault(arg => !arg.Contains('=')) is { } bare)
@@ -58,12 +53,7 @@ internal sealed class ServiceScenario : IScenario
         var statePath = AppFactory.TempStatePath();
         try
         {
-            int curves;
-            using (var app = await AppFactory.CreateWithCurvesAsync(statePath, SimulatedBackend.CreateShowcase()))
-            {
-                curves = app.FanCurves.Count;
-            }
-
+            var curves = await WriteStateAsync(statePath);
             using var service = Start(exe, options.PassThrough, statePath);
             try
             {
@@ -96,7 +86,25 @@ internal sealed class ServiceScenario : IScenario
         }
     }
 
-    private static Process Start(string exe, string[] args, string statePath)
+    /// <summary>Throws unless <paramref name="exe"/> is a service that can run on the simulated machine.</summary>
+    internal static void CheckCanSimulate(string exe)
+    {
+        if (!File.Exists(exe)) throw new UsageException($"No such file: {exe}");
+
+        // A service from before the simulated machine ignores the switch to it, and would drive the real fans.
+        var simulation = typeof(SimulatedBackend).Assembly.GetName().Name + ".dll";
+        if (!File.Exists(Path.Combine(Path.GetDirectoryName(exe)!, simulation)))
+            throw new UsageException($"{exe} can't simulate hardware: there is no {simulation} next to it.");
+    }
+
+    /// <summary>Saves the showcase machine with one curve per fan it can drive, and gets how many curves that is.</summary>
+    internal static async Task<int> WriteStateAsync(string statePath)
+    {
+        using var app = await AppFactory.CreateWithCurvesAsync(statePath, SimulatedBackend.CreateShowcase());
+        return app.FanCurves.Count;
+    }
+
+    internal static Process Start(string exe, string[] args, string statePath)
     {
         // The service logs to its stdout; ours is for results.
         using var discard = File.OpenNullHandle();
@@ -113,7 +121,7 @@ internal sealed class ServiceScenario : IScenario
     }
 
     /// <summary>Waits until the service has opened the simulated machine and bound every curve to it.</summary>
-    private static async Task WaitUntilReadyAsync(int curves)
+    internal static async Task WaitUntilReadyAsync(int curves)
     {
         var start = Stopwatch.GetTimestamp();
         while ((await RequestSnapshotAsync()).FanCurves.Count != curves)

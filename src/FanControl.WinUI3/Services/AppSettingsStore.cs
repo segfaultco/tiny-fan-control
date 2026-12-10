@@ -21,8 +21,7 @@ public sealed class AppSettingsStore
     private AppSettingsStore(string? path) => _path = path;
 
     /// <summary>The store a real launch uses.</summary>
-    public static AppSettingsStore ForCurrentUser() => new(
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FanControl", "settings.json"));
+    public static AppSettingsStore ForCurrentUser() => new(Path.Combine(AppDataFolder.Get(), "settings.json"));
 
     /// <summary>For <c>--demo</c>: starts from the defaults and never touches the disk.</summary>
     public static AppSettingsStore InMemory() => new(null);
