@@ -32,16 +32,7 @@ public static class SaveFanCurveUseCase
         var fans = new List<FanDevice>(definition.FanIds.Count);
         foreach (var fanId in definition.FanIds.Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            var fan = input.Fans.FirstOrDefault(candidate => string.Equals(candidate.Id, fanId, StringComparison.OrdinalIgnoreCase));
-            if (fan is null)
-            {
-                throw new InvalidOperationException($"Fan '{fanId}' was not found.");
-            }
-
-            if (!fan.IsControllable)
-            {
-                throw new InvalidOperationException($"Fan '{fanId}' is not controllable.");
-            }
+            var fan = input.Fans.GetControllable(fanId);
 
             // The firmware reads its own sensor; a curve drawn against another one would not be what the fan runs.
             if (fan.FanController is FirmwareCurveController { Shape.SensorId: { } firmwareSensorId }

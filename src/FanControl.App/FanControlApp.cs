@@ -100,7 +100,7 @@ public sealed class FanControlApp(
     {
         using var turn = await TakeTurnWhenReadyAsync("setting a fan mode", cancellationToken).ConfigureAwait(false);
 
-        var fan = FindControllableFan(fanId);
+        var fan = Fans.GetControllable(fanId);
         var modes = new HashSet<string>(autoFanIds, autoFanIds.Comparer);
         var changed = mode is FanMode.Auto ? modes.Add(fan.Id) : modes.Remove(fan.Id);
         if (changed)
@@ -130,7 +130,7 @@ public sealed class FanControlApp(
     {
         using var turn = await TakeTurnWhenReadyAsync("identifying a fan", cancellationToken).ConfigureAwait(false);
 
-        var fan = fanId is null ? null : FindControllableFan(fanId);
+        var fan = fanId is null ? null : Fans.GetControllable(fanId);
         if (fan is not null && suspended)
             throw new InvalidOperationException("The machine is going to sleep.");
 
@@ -412,14 +412,6 @@ public sealed class FanControlApp(
 
         identification = value;
         plans = PlanCurves();
-    }
-
-    private FanDevice FindControllableFan(string fanId)
-    {
-        var fan = Fans.FirstOrDefault(candidate => string.Equals(candidate.Id, fanId, StringComparison.OrdinalIgnoreCase))
-            ?? throw new InvalidOperationException($"Fan '{fanId}' was not found.");
-
-        return fan.IsControllable ? fan : throw new InvalidOperationException($"Fan '{fanId}' is not controllable.");
     }
 
     /// <summary>Selects the thermal profile the user chose, if it is still there.</summary>
