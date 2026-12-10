@@ -1,14 +1,15 @@
 {
   "label": "baseline",
-  "commit": "a865be0d4de0617696c76e56a7347db5691e98a6",
+  "commit": "d01185f45b005c0875ad982937f9fff5f9c44ad3",
   "dirty": false,
-  "date": "2026-12-07T01:22:12Z",
+  "date": "2026-12-10T16:33:16Z",
   "machine": {
-    "cpu": "Intel(R) Core(TM) i7-10750H CPU @ 2.60GHz",
+    "cpu": "AMD Ryzen 5 5600 6-Core Processor",
     "cores": 12,
     "osBuild": 26340,
     "dotnet": "11.0.0",
-    "powerPlan": "Balanced"
+    "powerPlan": "Balanced",
+    "elevated": false
   },
   "runs": {
     "count": 3,
@@ -16,7 +17,7 @@
     "windowSeconds": 60
   },
   "tests": {
-    "passed": 370,
+    "passed": 509,
     "skipped": 3
   },
   "metrics": {
@@ -29,20 +30,35 @@
     "sim-tick-watched.writes_per_tick": 2.4,
     "sim-tick-watched.alloc_bytes_per_tick": 256.00,
     "service.requests": 0,
-    "service.cpu_ms_per_tick": 3.645,
-    "service.cpu_mcycles_per_tick": 9.834,
-    "service.private_mb": 12.7,
-    "service.working_set_mb": 43.4,
-    "service.threads": 13,
-    "service.handles": 316,
+    "service.cpu_ms_per_tick": 0.000,
+    "service.cpu_mcycles_per_tick": 0.254,
+    "service.wakeups_per_tick": 1.30,
+    "service.private_mb": 11.8,
+    "service.working_set_mb": 43.1,
+    "service.threads": 11,
+    "service.handles": 310,
     "service.icu_loaded": 1,
     "service-watched.requests": 30,
-    "service-watched.cpu_ms_per_tick": 6.770,
-    "service-watched.cpu_mcycles_per_tick": 26.050,
-    "service-watched.private_mb": 14.0,
-    "service-watched.working_set_mb": 46.7,
-    "service-watched.threads": 15,
-    "service-watched.handles": 318,
-    "service-watched.icu_loaded": 1
+    "service-watched.cpu_ms_per_tick": 0.521,
+    "service-watched.cpu_mcycles_per_tick": 1.934,
+    "service-watched.wakeups_per_tick": 14.40,
+    "service-watched.private_mb": 12.3,
+    "service-watched.working_set_mb": 43.7,
+    "service-watched.threads": 11,
+    "service-watched.handles": 310,
+    "service-watched.icu_loaded": 1,
+    "idle-tick.elevated": 0,
+    "idle-tick.ticks": 31,
+    "idle-tick.idle_tick_ms": 12.01,
+    "idle-tick.cpu_mcycles_per_tick": 36.344,
+    "idle-tick.wakeups_per_tick": 50.42,
+    "idle-tick.alloc_bytes_per_tick": 6280.00,
+    "idle-tick.hw_updates_per_tick": 1.00,
+    "idle-tick.jit_methods": 0,
+    "idle-tick.dgpu_off": 0,
+    "idle-tick.threads": 15,
+    "idle-tick.handles": 393,
+    "idle-tick.managed_heap_kb": 564.00,
+    "idle-tick.private_mb": 33.2
   }
 }
