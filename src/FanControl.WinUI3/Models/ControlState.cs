@@ -44,6 +44,7 @@ public sealed record CurveInfo(string Id, FanCurve Curve, float? TargetPercentag
 /// <param name="AppliedPercentage">The duty, boost or level percentage last set; null while the firmware runs the fan.</param>
 /// <param name="AppliedLevel">The index in the control's levels last set, for a level fan.</param>
 /// <param name="UploadedTable">The table the firmware runs, one output per firmware step, for a firmware-curve fan.</param>
+/// <param name="RunningPercentage">What a degraded duty fan runs instead of <paramref name="AppliedPercentage"/>; null while it runs what it was set to.</param>
 /// <param name="CurveId">The curve the service drives this fan with, or null when it leaves the fan alone.</param>
 public sealed record FanInfo(
     string Id,
@@ -56,6 +57,7 @@ public sealed record FanInfo(
     float? AppliedPercentage,
     int? AppliedLevel,
     IReadOnlyList<int>? UploadedTable,
+    float? RunningPercentage,
     string? CurveId)
 {
     /// <summary>False when nothing can drive the fan, so it can only be monitored.</summary>

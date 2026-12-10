@@ -82,6 +82,18 @@ public sealed class SnapshotsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Of_ReportsWhatADegradedFanRuns()
+    {
+        await app.SaveFanCurveAsync(new FanCurveDefinition(null, "sim:case", "sim:cpu", ["sim:case"], [(30f, 20), (70f, 90)], ProbeIntervalMs: 1), Token);
+        await app.ApplyCurvesAsync(Token);
+        Assert.Null(Snapshots.Of(app).Fans.Single(fan => fan.Id == "sim:case").RunningPercentage);
+
+        ((DutyController)ControllerOf("sim:case")).RunningDuty = 12f;
+
+        Assert.Equal(12f, Snapshots.Of(app).Fans.Single(fan => fan.Id == "sim:case").RunningPercentage);
+    }
+
+    [Fact]
     public async Task Of_ReportsAFanLeftToItsFirmware()
     {
         await app.SetFanModeAsync("sim:case", FanMode.Auto, Token);

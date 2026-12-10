@@ -49,17 +49,17 @@ public sealed class ProtocolTests
                 new CurrentSnapshotMessage.FanDeviceDto(
                     "lhm:fan-1", "NCT6798D - Fan #1", "NCT6798D", HardwareKindDto.Motherboard,
                     new FanControlDto(ControlKindDto.Duty, 100f, [], [], []),
-                    FanModeDto.Curve, 1234f, 65f, null, null),
+                    FanModeDto.Curve, 1234f, 65f, null, null, 40f),
                 new CurrentSnapshotMessage.FanDeviceDto(
                     "ec:cpu", "EC - CPU fan", "EC", HardwareKindDto.Other,
                     new FanControlDto(ControlKindDto.Levels, 100f, [new FanLevelDto("Off", 0f), new FanLevelDto("Max", 100f)], [], []),
-                    FanModeDto.Curve, 4000f, 100f, 1, null),
+                    FanModeDto.Curve, 4000f, 100f, 1, null, null),
                 new CurrentSnapshotMessage.FanDeviceDto(
                     "ec:gpu", "EC - GPU fan", "EC", HardwareKindDto.Other,
                     new FanControlDto(ControlKindDto.FirmwareCurve, 90f, [], [40f, 60f, 80f], [20, 30, 45]),
-                    FanModeDto.Auto, null, null, null, [30, 55, 90]),
+                    FanModeDto.Auto, null, null, null, [30, 55, 90], null),
                 new CurrentSnapshotMessage.FanDeviceDto(
-                    "lhm:fan-2", "RX 9070 - Fan", "RX 9070", HardwareKindDto.Gpu, null, FanModeDto.Curve, null, null, null, null),
+                    "lhm:fan-2", "RX 9070 - Fan", "RX 9070", HardwareKindDto.Gpu, null, FanModeDto.Curve, null, null, null, null, null),
             ],
             [
                 new CurrentSnapshotMessage.ThermalProfileDto("ec:profile/quiet", "Quiet", false),
@@ -90,8 +90,8 @@ public sealed class ProtocolTests
         foreach (var (sent, received) in message.Fans.Zip(typed.Fans))
         {
             Assert.Equal(
-                (sent.Id, sent.Name, sent.HardwareName, sent.HardwareKind, sent.Mode, sent.CurrentSpeed, sent.AppliedPercentage, sent.AppliedLevel),
-                (received.Id, received.Name, received.HardwareName, received.HardwareKind, received.Mode, received.CurrentSpeed, received.AppliedPercentage, received.AppliedLevel));
+                (sent.Id, sent.Name, sent.HardwareName, sent.HardwareKind, sent.Mode, sent.CurrentSpeed, sent.AppliedPercentage, sent.AppliedLevel, sent.RunningPercentage),
+                (received.Id, received.Name, received.HardwareName, received.HardwareKind, received.Mode, received.CurrentSpeed, received.AppliedPercentage, received.AppliedLevel, received.RunningPercentage));
             Assert.Equal(sent.UploadedTable, received.UploadedTable);
             Assert.Equal(sent.Control is null, received.Control is null);
             if (sent.Control is { } control)

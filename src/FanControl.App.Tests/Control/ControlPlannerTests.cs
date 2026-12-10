@@ -1,5 +1,6 @@
 using FanControl.App.Control;
 using FanControl.Core.Models;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace FanControl.App.Tests.Control;
@@ -29,7 +30,7 @@ public sealed class ControlPlannerTests
             Fan("fan-firmware", firmware),
         };
 
-        var plan = new ControlPlanner(TimeProvider.System).Plan(
+        var plan = new ControlPlanner(TimeProvider.System, NullLogger.Instance).Plan(
             [Curve("curve", new TemperatureSensor("sensor"), fans)],
             new HashSet<string>(StringComparer.OrdinalIgnoreCase));
 
@@ -37,12 +38,12 @@ public sealed class ControlPlannerTests
             Assert.Single(plan).Strategies,
             strategy =>
             {
-                Assert.IsType<HostLoopStrategy>(strategy);
+                Assert.IsType<DutyStrategy>(strategy);
                 Assert.Same(duty, strategy.Controller);
             },
             strategy =>
             {
-                Assert.IsType<HostLoopStrategy>(strategy);
+                Assert.IsType<BoostStrategy>(strategy);
                 Assert.Same(boost, strategy.Controller);
             },
             strategy =>
@@ -64,7 +65,7 @@ public sealed class ControlPlannerTests
         var driven = new DutyController("driven");
         var curve = Curve("curve", new TemperatureSensor("sensor"), Fan("FAN-1", auto), Fan("fan-2", driven));
 
-        var plan = new ControlPlanner(TimeProvider.System).Plan(
+        var plan = new ControlPlanner(TimeProvider.System, NullLogger.Instance).Plan(
             [curve],
             new HashSet<string>(["fan-1"], StringComparer.OrdinalIgnoreCase));
 
@@ -76,7 +77,7 @@ public sealed class ControlPlannerTests
     {
         var curve = Curve("curve", new TemperatureSensor("sensor"), Fan("fan-1", null));
 
-        var plan = new ControlPlanner(TimeProvider.System).Plan(
+        var plan = new ControlPlanner(TimeProvider.System, NullLogger.Instance).Plan(
             [curve],
             new HashSet<string>(StringComparer.OrdinalIgnoreCase));
 
@@ -89,7 +90,7 @@ public sealed class ControlPlannerTests
         var firmware = new FirmwareCurveController("firmware", Shape);
         var curve = Curve("curve", new TemperatureSensor("sensor"), Fan("fan-1", firmware));
 
-        var plan = new ControlPlanner(TimeProvider.System).Plan(
+        var plan = new ControlPlanner(TimeProvider.System, NullLogger.Instance).Plan(
             [curve],
             new HashSet<string>(StringComparer.OrdinalIgnoreCase));
 
@@ -103,7 +104,7 @@ public sealed class ControlPlannerTests
         var first = Curve("first", new TemperatureSensor("sensor-1"), Fan("fan-1", new DutyController("duty-1")));
         var second = Curve("second", new TemperatureSensor("sensor-2"), Fan("fan-2", new DutyController("duty-2")));
 
-        var plans = new ControlPlanner(TimeProvider.System).Plan(
+        var plans = new ControlPlanner(TimeProvider.System, NullLogger.Instance).Plan(
             [first, second],
             new HashSet<string>(StringComparer.OrdinalIgnoreCase));
 

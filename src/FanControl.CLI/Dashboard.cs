@@ -75,13 +75,14 @@ public static class Dashboard
         _ => throw new InvalidDataException($"Unknown fan control kind '{control.Kind}'."),
     };
 
-    /// <summary>Describes what a fan was last set to. "Auto" means nothing: its firmware runs it.</summary>
+    /// <summary>Describes what a fan was last set to, and what it runs when that differs. "Auto" means nothing: its firmware runs it.</summary>
     private static string OutputText(CurrentSnapshotMessage.FanDeviceDto fan) => fan switch
     {
         { Control: null } => string.Empty,
         { UploadedTable: { } table } => "table " + string.Join(" ", table),
         { AppliedLevel: { } level } => fan.Control.Levels[level].Label,
         { AppliedPercentage: { } boost, Control.Kind: ControlKindDto.Boost } => $"+{boost:F0} %",
+        { AppliedPercentage: { } duty, RunningPercentage: { } running } => $"{duty:F0} %, runs {running:F0} % (degraded)",
         { AppliedPercentage: { } duty } => $"{duty:F0} %",
         _ => "Auto",
     };

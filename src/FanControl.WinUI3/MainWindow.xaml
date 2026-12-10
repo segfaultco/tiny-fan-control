@@ -175,6 +175,11 @@
                                                 Fill="{ThemeResource SystemFillColorCautionBrush}"
                                                 ToolTipService.ToolTip="Unsaved changes"
                                                 Visibility="{x:Bind IsDirty, Mode=OneWay}"/>
+                                            <FontIcon
+                                                AutomationProperties.Name="{x:Bind DegradedSummary, Mode=OneWay}"
+                                                Style="{StaticResource DegradedGlyphStyle}"
+                                                ToolTipService.ToolTip="{x:Bind DegradedSummary, Mode=OneWay}"
+                                                Visibility="{x:Bind HasDegradedFans, Mode=OneWay}"/>
                                         </StackPanel>
                                         <TextBlock
                                             Grid.Column="2"

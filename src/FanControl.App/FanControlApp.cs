@@ -5,10 +5,16 @@ using FanControl.App.Control;
 using FanControl.App.Hardware;
 using FanControl.App.Persistence;
 using FanControl.App.UseCases;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FanControl.App;
 
-public sealed class FanControlApp(HardwareRuntime hardware, IFanControlPersister persister, TimeProvider? time = null) : IFanControlApp
+public sealed class FanControlApp(
+    HardwareRuntime hardware,
+    IFanControlPersister persister,
+    TimeProvider? time = null,
+    ILogger<FanControlApp>? logger = null) : IFanControlApp
 {
     /// <summary>The longest a fan runs at full speed to be identified, whether or not the client that asked is still there.</summary>
     internal static readonly TimeSpan IdentifyLimit = TimeSpan.FromSeconds(60);
@@ -16,7 +22,7 @@ public sealed class FanControlApp(HardwareRuntime hardware, IFanControlPersister
     private TimeProvider Time { get; } = time ?? TimeProvider.System;
     private HardwareRuntime Hardware { get; } = hardware ?? throw new ArgumentNullException(nameof(hardware));
     private IFanControlPersister Persister { get; } = persister ?? throw new ArgumentNullException(nameof(persister));
-    private ControlPlanner Planner { get; } = new(time ?? TimeProvider.System);
+    private ControlPlanner Planner { get; } = new(time ?? TimeProvider.System, logger ?? (ILogger)NullLogger.Instance);
 
     /// <summary>
     /// Every operation takes its turn here: a client's request can arrive in the middle of a tick, and the hardware

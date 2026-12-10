@@ -58,6 +58,16 @@ public sealed class FanControlCliTests
     }
 
     [Fact]
+    public async Task List_ShowsWhatADegradedFanRuns()
+    {
+        service.Snapshot = SnapshotOf(Fan("sim:case", Duty) with { AppliedPercentage = 60f, RunningPercentage = 0f });
+
+        await RunAsync("list");
+
+        Assert.Equal(["sim:case", "The sim:case", "N/A", "Duty up to 100 %", "Curve", "60 %, runs 0 % (degraded)"], RowOf("sim:case"));
+    }
+
+    [Fact]
     public async Task List_ShowsSensorsCurvesProfilesAndBackends()
     {
         service.Snapshot = new CurrentSnapshotMessage(
@@ -217,7 +227,7 @@ public sealed class FanControlCliTests
     private static CurrentSnapshotMessage SnapshotOf(params CurrentSnapshotMessage.FanDeviceDto[] fans) => new([], [], [], fans, []);
 
     private static CurrentSnapshotMessage.FanDeviceDto Fan(string id, FanControlDto? control) =>
-        new(id, $"The {id}", "Simulation", HardwareKindDto.Other, control, FanModeDto.Curve, null, null, null, null);
+        new(id, $"The {id}", "Simulation", HardwareKindDto.Other, control, FanModeDto.Curve, null, null, null, null, null);
 
     private Task<int> RunAsync(params string[] args) => RunAsync(TestContext.Current.CancellationToken, args);
 

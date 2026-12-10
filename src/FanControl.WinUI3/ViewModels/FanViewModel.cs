@@ -73,6 +73,14 @@ public sealed partial class FanViewModel : ObservableObject
 
     public bool HasModeError => ModeError is not null;
 
+    /// <summary>What a degraded fan runs against what it was set to, e.g. "Fan #1 · CPU cooler runs 20%, not 39%"; null while it runs what it was set to.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsDegraded))]
+    public partial string? DegradedTitle { get; private set; }
+
+    /// <summary>True when the fan doesn't run the duty it was set to, even after the service set it again.</summary>
+    public bool IsDegraded => DegradedTitle is not null;
+
     [ObservableProperty]
     public partial string RpmText { get; private set; } = "";
 
@@ -134,6 +142,9 @@ public sealed partial class FanViewModel : ObservableObject
         Placement = _owner.Profile?.PlacementOf(Id, _owner.Fans.Select(fan => fan.Id));
         LocationText = Placement ?? HardwareName;
         OutputText = FormatOutput();
+        DegradedTitle = _info.RunningPercentage is { } running
+            ? $"{PlacedName} runs {Format.Percent(running)}, not {Format.Percent(_info.AppliedPercentage)}"
+            : null;
     }
 
     /// <summary>Leaves the fan to its firmware (Auto), or lets its curve drive it again.</summary>
@@ -171,6 +182,7 @@ public sealed partial class FanViewModel : ObservableObject
             ControlKindDto.Levels when _info.AppliedLevel is { } level => control.Levels[level].Label,
             ControlKindDto.Boost when _info.AppliedPercentage is { } boost => $"+{boost:0}%",
             ControlKindDto.FirmwareCurve when _info.UploadedTable is [var first, .., var last] => $"Table {first}–{last}%",
+            _ when _info.RunningPercentage is { } running => $"Runs {Format.Percent(running)}, not {Format.Percent(_info.AppliedPercentage)}",
             _ when _info.AppliedPercentage is { } percentage => Format.Percent(percentage),
             _ => "Auto",
         };

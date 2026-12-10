@@ -310,7 +310,8 @@ public sealed class DemoDaemonClient : IDaemonClient
                 SpinToward(fan.Id, fan.MaxRpm * percentage / 100f),
                 applied,
                 level,
-                table);
+                table,
+                null); // the demo's fans run every duty they are set to
         }).ToArray();
 
         lock (_gate) _rpmsAt = Environment.TickCount64;

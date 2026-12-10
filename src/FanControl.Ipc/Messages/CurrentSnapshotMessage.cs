@@ -45,6 +45,10 @@ public sealed record CurrentSnapshotMessage(
     /// </param>
     /// <param name="AppliedLevel">The index in <see cref="FanControlDto.Levels"/> the fan was last set to, for a level fan.</param>
     /// <param name="UploadedTable">The table the firmware runs, one output per <see cref="FanControlDto.FirmwareTemperaturesC"/> step, for a firmware curve fan.</param>
+    /// <param name="RunningPercentage">
+    /// What a degraded duty fan runs instead of <paramref name="AppliedPercentage"/>, as its hardware reports it: it
+    /// didn't take its duty even when written again. Null while the fan runs what it was set to, or nobody can tell.
+    /// </param>
     public sealed record FanDeviceDto(
         string Id,
         string Name,
@@ -55,7 +59,8 @@ public sealed record CurrentSnapshotMessage(
         float? CurrentSpeed,
         float? AppliedPercentage,
         int? AppliedLevel,
-        IReadOnlyList<int>? UploadedTable);
+        IReadOnlyList<int>? UploadedTable,
+        float? RunningPercentage);
 
     /// <param name="IsActive">Whether the firmware runs this profile now.</param>
     public sealed record ThermalProfileDto(string Id, string Name, bool IsActive);
@@ -112,6 +117,7 @@ public sealed record CurrentSnapshotMessage(
             var appliedPercentage = WireFormat.ReadNullableSingle(reader);
             var appliedLevel = WireFormat.ReadNullableInt32(reader);
             var uploadedTable = WireFormat.ReadNullableInt32s(reader);
+            var runningPercentage = WireFormat.ReadNullableSingle(reader);
             fans[i] = new FanDeviceDto(
                 id,
                 name,
@@ -122,7 +128,8 @@ public sealed record CurrentSnapshotMessage(
                 currentSpeed,
                 appliedPercentage,
                 appliedLevel,
-                uploadedTable);
+                uploadedTable,
+                runningPercentage);
         }
 
         var profiles = new ThermalProfileDto[WireFormat.ReadCount(reader, "thermal profile")];
@@ -186,6 +193,7 @@ public sealed record CurrentSnapshotMessage(
             WireFormat.WriteNullableSingle(writer, fan.AppliedPercentage);
             WireFormat.WriteNullableInt32(writer, fan.AppliedLevel);
             WireFormat.WriteNullableInt32s(writer, fan.UploadedTable);
+            WireFormat.WriteNullableSingle(writer, fan.RunningPercentage);
         }
 
         writer.Write(Profiles.Count);

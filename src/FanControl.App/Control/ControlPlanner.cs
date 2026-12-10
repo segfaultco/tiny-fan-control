@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using FanControl.Core.Models;
+using Microsoft.Extensions.Logging;
 
 namespace FanControl.App.Control;
 
@@ -28,7 +29,7 @@ internal sealed record CurvePlan(FanCurve Curve, IFanControlStrategy[] Strategie
 /// curve, a strategy per fan, chosen by what drives the fan.
 /// </summary>
 /// <remarks>The plan is made again whenever a curve or a fan mode changes; the tick only runs it.</remarks>
-internal sealed class ControlPlanner(TimeProvider time)
+internal sealed class ControlPlanner(TimeProvider time, ILogger logger)
 {
     /// <param name="curves">The curves, in order.</param>
     /// <param name="autoFanIds">The fans the user left to their firmware, even if a curve lists them.</param>
@@ -48,8 +49,8 @@ internal sealed class ControlPlanner(TimeProvider time)
 
     private IFanControlStrategy StrategyFor(FanController controller, FanCurve curve) => controller switch
     {
-        DutyController duty => HostLoopStrategy.For(duty, time),
-        BoostController boost => HostLoopStrategy.For(boost),
+        DutyController duty => new DutyStrategy(duty, time, logger),
+        BoostController boost => new BoostStrategy(boost),
         LevelController levels => new QuantizedStrategy(levels, time),
         FirmwareCurveController firmware => new FirmwareCurveStrategy(firmware, firmware.Shape.Resample(curve), time),
         _ => throw new UnreachableException($"Unknown fan controller kind '{controller.GetType().Name}'."),

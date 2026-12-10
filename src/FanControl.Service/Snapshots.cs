@@ -48,7 +48,8 @@ public static class Snapshots
                 fan.CurrentSpeed,
                 AppliedPercentageOf(fan.FanController),
                 (fan.FanController as LevelController)?.Level,
-                (fan.FanController as FirmwareCurveController)?.UploadedTable?.Percentages))
+                (fan.FanController as FirmwareCurveController)?.UploadedTable?.Percentages,
+                (fan.FanController as DutyController)?.RunningDuty))
             .ToArray();
 
         var profiles = app.ThermalProfiles

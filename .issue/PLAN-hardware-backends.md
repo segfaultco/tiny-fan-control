@@ -38,7 +38,7 @@ Phase 2 added:
 - **Thermal profiles.** `ThermalProfileControl` is on every session. The selected profile is one per machine; it is
   selected again on start and resume, and never released.
 - **Planner and strategies.** `ControlPlanner` makes one strategy per (curve, fan):
-  - `HostLoopStrategy` for duty and boost;
+  - `DutyStrategy` and `BoostStrategy` for duty and boost;
   - `QuantizedStrategy` for levels, with a band of 20 % of each gap around the midpoint and a 10 s dwell before
     stepping down;
   - `FirmwareCurveStrategy`, which uploads `FirmwareCurveShape.Resample(curve)` only when the table differs from the
@@ -222,10 +222,10 @@ public sealed record BoostActuator(float MaxBoostPercent) : FanActuator         
 
 | Actuator | Strategy | Behaviour |
 |---|---|---|
-| `Duty` | `HostLoopStrategy` | Today's `FanCurve.ApplyAsync`: interpolate, apply hysteresis, write the duty. Where the hardware reports the duty it runs, `DutyCheck` compares it with the duty written and writes again when a write was lost: on the tick after a takeover, every 10 s, and every tick that reads the fan's chip anyway. A fan that stays slower is handed back to its firmware for a minute. |
+| `Duty` | `DutyStrategy` | Today's `FanCurve.ApplyAsync`: interpolate, apply hysteresis, write the duty. Where the hardware reports the duty it runs, it compares it with the duty written and writes again when a write was lost: on the tick after a takeover, every 10 s, and every tick that reads the fan's chip anyway. A fan that still runs another duty after it was written again is marked degraded; clients show what it runs, and the user decides (e.g. Auto). |
 | `Levels` | `QuantizedStrategy` | Host loop, then map % to a level with a hysteresis band at each boundary and a minimum dwell time, so the fan doesn't flap between two levels. Dell SMM re-asserts the level each tick where the BIOS takes control back. |
 | `FirmwareCurve` | `FirmwareCurveStrategy` | Resample the user's curve onto the shape's temperature steps, enforce monotonic output and clamp to limits, then upload. The upload runs only when the curve changes, on acquire and after resume. Read-back verifies it. The tick only reads values. |
-| `Boost` | `HostLoopStrategy` over boost % | The curve output is the boost on top of firmware control. The UI labels it as boost. |
+| `Boost` | `BoostStrategy` | The curve output is the boost on top of firmware control. The UI labels it as boost. |
 
 Fail-safe (extends 009): when a reading is `Missing`/`Stale` past a limit or a write throws, the fan is **released to Auto** if
 the actuator supports it, otherwise driven to its maximum. Each curve fails on its own; the tick loop never dies.

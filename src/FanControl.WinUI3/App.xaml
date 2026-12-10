@@ -42,6 +42,14 @@
                 <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled"/>
             </Style>
 
+            <!-- Next to a curve's name: one of its fans doesn't run the speed set. A glyph, not a dot: the dot means unsaved changes. -->
+            <Style x:Key="DegradedGlyphStyle" TargetType="FontIcon">
+                <Setter Property="VerticalAlignment" Value="Center"/>
+                <Setter Property="FontSize" Value="12"/>
+                <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCautionBrush}"/>
+                <Setter Property="Glyph" Value="&#xE7BA;"/>
+            </Style>
+
             <!-- A reading in a detail header: the value large, its label small underneath, both right-aligned. -->
             <Style x:Key="StatValueStyle" TargetType="TextBlock" BasedOn="{StaticResource SubtitleTextBlockStyle}">
                 <Setter Property="HorizontalAlignment" Value="Right"/>

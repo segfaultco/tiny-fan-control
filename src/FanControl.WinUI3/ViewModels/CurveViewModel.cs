@@ -61,6 +61,18 @@ public sealed partial class CurveViewModel : ObservableObject
     [ObservableProperty]
     public partial bool HasTarget { get; private set; }
 
+    /// <summary>The curve's fans that don't run the speed it set them to, each with a warning in the curve's view.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDegradedFans), nameof(DegradedSummary))]
+    public partial IReadOnlyList<FanViewModel> DegradedFans { get; private set; } = [];
+
+    public bool HasDegradedFans => DegradedFans.Count > 0;
+
+    /// <summary>For lists: how many of the curve's fans don't run the speed it set, e.g. "1 fan doesn't run the speed set"; empty when all do.</summary>
+    public string DegradedSummary => HasDegradedFans
+        ? $"{Format.Count(DegradedFans.Count, "fan")} {(DegradedFans.Count == 1 ? "doesn't" : "don't")} run the speed set"
+        : "";
+
     /// <summary>Second line in lists: the sensor the curve follows and how many fans it drives.</summary>
     [ObservableProperty]
     public partial string Summary { get; private set; } = "";
@@ -417,6 +429,7 @@ public sealed partial class CurveViewModel : ObservableObject
         HasTarget = _info.TargetPercentage is not null;
         TargetValue = _info.TargetPercentage ?? 0;
         UpdateCommandStates();
+        UpdateDegradedFans();
 
         // The chart's "now" marker follows the selected sensor, and its overlay follows the fans' modes and controls.
         UpdateChart();
@@ -508,6 +521,15 @@ public sealed partial class CurveViewModel : ObservableObject
     }
 
     private void UpdateSummary() => Summary = $"{SelectedSensor?.ShortName ?? "No sensor"} · {(Fans.Count == 0 ? "No fans" : Format.Count(Fans.Count, "fan"))}";
+
+    /// <summary>Takes the fans that are degraded now, after the fans refreshed. Only a change notifies.</summary>
+    private void UpdateDegradedFans()
+    {
+        var degraded = Fans.Where(fan => fan.IsDegraded).ToArray();
+        if (degraded.SequenceEqual(DegradedFans)) return;
+
+        DegradedFans = degraded;
+    }
 
     private void ResetDraft()
     {

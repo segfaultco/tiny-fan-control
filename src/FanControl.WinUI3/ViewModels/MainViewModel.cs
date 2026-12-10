@@ -304,9 +304,10 @@ public sealed partial class MainViewModel : ObservableObject
             foreach (var curve in Curves) curve.MarkStale();
         }
 
-        // Every item is synced by now, so live values (like a fan's "Follows CPU") can look each other up.
-        foreach (var curve in Curves) curve.RefreshLive();
+        // Every item is synced by now, so live values (like a fan's "Follows CPU") can look each other up. Fans go first:
+        // a curve counts the ones that don't follow it.
         foreach (var fan in Fans) fan.RefreshLive();
+        foreach (var curve in Curves) curve.RefreshLive();
 
         // A fan that gets a curve leaves the unassigned list; follow it to its curve.
         if (SelectedItem is FanViewModel { CurveId: { } curveId } && FindCurve(curveId) is { } followed)

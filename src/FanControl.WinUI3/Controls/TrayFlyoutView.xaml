@@ -84,11 +84,17 @@
                                 VerticalAlignment="Center"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 Kind="{x:Bind Icon, Mode=OneWay}"/>
-                            <TextBlock
-                                Grid.Column="1"
-                                Style="{StaticResource BodyStrongTextBlockStyle}"
-                                Text="{x:Bind Name, Mode=OneWay}"
-                                TextTrimming="CharacterEllipsis"/>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                                <TextBlock
+                                    Style="{StaticResource BodyStrongTextBlockStyle}"
+                                    Text="{x:Bind Name, Mode=OneWay}"
+                                    TextTrimming="CharacterEllipsis"/>
+                                <FontIcon
+                                    AutomationProperties.Name="{x:Bind DegradedSummary, Mode=OneWay}"
+                                    Style="{StaticResource DegradedGlyphStyle}"
+                                    ToolTipService.ToolTip="{x:Bind DegradedSummary, Mode=OneWay}"
+                                    Visibility="{x:Bind HasDegradedFans, Mode=OneWay}"/>
+                            </StackPanel>
                             <TextBlock Grid.Column="2" Text="{x:Bind SensorTemperatureText, Mode=OneWay}"/>
                             <TextBlock
                                 Grid.Row="1"

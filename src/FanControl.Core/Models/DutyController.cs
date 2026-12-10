@@ -61,6 +61,16 @@ public sealed class DutyController : FanController
     public float? Duty { get; private set; }
 
     /// <summary>
+    /// Gets or sets the duty the hardware reports running instead of <see cref="Duty"/>, in percent, while the fan is
+    /// degraded: it ran another duty even after it was written again. <see langword="null"/> while it runs its duty,
+    /// and when nobody checks it. Forgotten with <see cref="Duty"/> when the fan is released.
+    /// </summary>
+    public float? RunningDuty { get; set; }
+
+    /// <summary>Gets a value indicating whether the fan doesn't run the duty written to it; see <see cref="RunningDuty"/>.</summary>
+    public bool IsDegraded => RunningDuty is not null;
+
+    /// <summary>
     /// Gets the duty the hardware would run for <paramref name="percent"/>: rounded to <see cref="StepPercent"/>, then
     /// clamped to the limits.
     /// </summary>
@@ -100,5 +110,5 @@ public sealed class DutyController : FanController
     private protected override Task DriveToMaximumAsync(CancellationToken cancellationToken) =>
         SetDutyHandler(MaxPercent, cancellationToken);
 
-    private protected override void ForgetOutput() => Duty = null;
+    private protected override void ForgetOutput() => (Duty, RunningDuty) = (null, null);
 }

@@ -155,15 +155,36 @@
                 </StackPanel>
             </Grid>
 
-            <InfoBar
-                Grid.Row="1"
-                Margin="0,12,0,0"
-                Closed="OnErrorClosed"
-                IsOpen="{x:Bind Curve.HasError, Mode=OneWay}"
-                Message="{x:Bind Curve.ErrorMessage, Mode=OneWay}"
-                Severity="Error"
-                Title="Couldn't apply changes"
-                Visibility="{x:Bind Curve.HasError, Mode=OneWay}"/>
+            <StackPanel Grid.Row="1">
+                <InfoBar
+                    Margin="0,12,0,0"
+                    Closed="OnErrorClosed"
+                    IsOpen="{x:Bind Curve.HasError, Mode=OneWay}"
+                    Message="{x:Bind Curve.ErrorMessage, Mode=OneWay}"
+                    Severity="Error"
+                    Title="Couldn't apply changes"
+                    Visibility="{x:Bind Curve.HasError, Mode=OneWay}"/>
+
+                <!-- One per fan whose chip runs another speed than the one set. They go once the fan follows again
+                     or is left to its firmware; they can't be dismissed while the fan is still off its speed. -->
+                <ItemsRepeater ItemsSource="{x:Bind Curve.DegradedFans, Mode=OneWay}">
+                    <ItemsRepeater.ItemTemplate>
+                        <DataTemplate x:DataType="vm:FanViewModel">
+                            <InfoBar
+                                Margin="0,12,0,0"
+                                IsClosable="False"
+                                IsOpen="True"
+                                Message="A vendor or RGB tool may be setting it, or its chip ignores Fan Control. Fan Control keeps setting it every 10 s."
+                                Severity="Warning"
+                                Title="{x:Bind DegradedTitle, Mode=OneWay}">
+                                <InfoBar.ActionButton>
+                                    <Button Click="OnLeaveToFirmwareClicked" Content="Leave to firmware (Auto)" Tag="{x:Bind}"/>
+                                </InfoBar.ActionButton>
+                            </InfoBar>
+                        </DataTemplate>
+                    </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
+            </StackPanel>
 
             <!-- The whole curve's settings: the sensor, how often it is read, and how far it may move before the fans do. -->
             <Grid Grid.Row="2" Margin="0,16,0,0">

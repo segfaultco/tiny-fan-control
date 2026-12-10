@@ -39,8 +39,6 @@ internal sealed class QuantizedStrategy : IFanControlStrategy
 
     public FanController Controller => controller;
 
-    public bool NeedsReadBack => false;
-
     public async ValueTask ApplyAsync(float targetPercentage, CancellationToken cancellationToken)
     {
         var current = controller.Level;

@@ -7,14 +7,18 @@ namespace FanControl.App.Control;
 /// </summary>
 internal interface IFanControlStrategy
 {
+    /// <summary>Smallest change of output worth a write, in percent.</summary>
+    const float MinimumChangePercent = 0.2f;
+
     /// <summary>Gets the controller the strategy writes to.</summary>
     FanController Controller { get; }
 
     /// <summary>
     /// Gets whether the strategy needs its controller's output read on this tick, to check the fan runs what was
-    /// written. The tick then reads the controller's device as well as the curve's sensor.
+    /// written. The tick then reads the controller's device as well as the curve's sensor. Only a strategy that checks
+    /// on a tick says so.
     /// </summary>
-    bool NeedsReadBack { get; }
+    bool NeedsReadBack => false;
 
     /// <summary>
     /// Drives the fan toward the curve's target, taking it from its firmware first when needed. Writes only what

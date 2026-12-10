@@ -99,7 +99,7 @@ public sealed class HardwareRuntimeTests
     {
         var broken = new FakeBackend("broken");
         var healthy = new FakeBackend("healthy");
-        var logger = new CountingLogger();
+        var logger = new LogRecorder<HardwareRuntime>();
         using var runtime = new HardwareRuntime([broken, healthy], logger);
         await runtime.OpenAsync(Token);
         await runtime.UpdateAsync(ReadScope.All, Token);
@@ -128,7 +128,7 @@ public sealed class HardwareRuntimeTests
     public async Task SelectThermalProfileAsync_SurvivesAFirmwareThatRefuses()
     {
         var backend = new FakeBackend("only") { ProfileFailure = new InvalidOperationException("Refused.") };
-        var logger = new CountingLogger();
+        var logger = new LogRecorder<HardwareRuntime>();
         using var runtime = new HardwareRuntime([backend], logger);
         await runtime.OpenAsync(Token);
 
@@ -189,19 +189,4 @@ public sealed class HardwareRuntimeTests
 
     private static (float? Speed, float? Temperature, string? ProfileId) ReadingsOf(FakeSession session) =>
         (session.Fans[0].CurrentSpeed, session.TemperatureSensors[0].CurrentTemperature, session.ThermalProfiles[0].ActiveProfileId);
-
-    private sealed class CountingLogger : ILogger<HardwareRuntime>
-    {
-        public int Errors { get; private set; }
-
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-
-        public bool IsEnabled(LogLevel logLevel) => true;
-
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-        {
-            if (logLevel == LogLevel.Error)
-                Errors++;
-        }
-    }
 }

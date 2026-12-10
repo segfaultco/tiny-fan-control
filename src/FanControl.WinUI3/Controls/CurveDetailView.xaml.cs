@@ -172,6 +172,11 @@ public sealed partial class CurveDetailView : UserControl
         menu.Items.Add(remove);
     }
 
+    private void OnLeaveToFirmwareClicked(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: FanViewModel fan }) fan.SetModeCommand.Execute(FanModeDto.Auto);
+    }
+
     private void OnRemoveFanClicked(object sender, RoutedEventArgs e)
     {
         if (Curve is { } curve && sender is FrameworkElement { DataContext: FanViewModel fan }) curve.RemoveFan(fan);

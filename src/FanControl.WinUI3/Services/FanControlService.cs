@@ -192,6 +192,7 @@ public sealed class FanControlService(IDaemonClient client)
                 fan.AppliedPercentage,
                 fan.AppliedLevel,
                 fan.UploadedTable,
+                fan.RunningPercentage,
                 curveByFan.GetValueOrDefault(fan.Id)))
             .ToArray();
 

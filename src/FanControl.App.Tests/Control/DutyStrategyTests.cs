@@ -1,14 +1,17 @@
 using FanControl.App.Control;
 using FanControl.Core.Models;
+using Microsoft.Extensions.Logging;
 using Xunit;
 
 namespace FanControl.App.Tests.Control;
 
-public sealed class HostLoopStrategyTests
+public sealed class DutyStrategyTests
 {
     private static readonly TimeSpan Tick = TimeSpan.FromSeconds(2);
 
     private readonly ManualTime time = new();
+
+    private readonly LogRecorder<DutyStrategy> log = new();
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -30,7 +33,7 @@ public sealed class HostLoopStrategyTests
             },
         };
 
-        await HostLoopStrategy.For(duty, time).ApplyAsync(42.4f, Token);
+        await new DutyStrategy(duty, time, log).ApplyAsync(42.4f, Token);
 
         Assert.True(duty.IsAcquired);
         Assert.Equal(["acquire", "write 40"], events);
@@ -41,7 +44,7 @@ public sealed class HostLoopStrategyTests
     {
         var writes = new List<float>();
         var duty = new DutyController("c") { SetDutyHandler = (value, _) => { writes.Add(value); return Task.CompletedTask; } };
-        var strategy = HostLoopStrategy.For(duty, time);
+        var strategy = new DutyStrategy(duty, time, log);
 
         await strategy.ApplyAsync(50, Token);
         await strategy.ApplyAsync(50.1f, Token);
@@ -64,7 +67,7 @@ public sealed class HostLoopStrategyTests
             ReleaseHandler = _ => Task.CompletedTask,
             SetDutyHandler = (value, _) => { writes.Add(value); return Task.CompletedTask; },
         };
-        var strategy = HostLoopStrategy.For(duty, time);
+        var strategy = new DutyStrategy(duty, time, log);
 
         await strategy.ApplyAsync(50, Token);
         await duty.ReleaseAsync(Token);
@@ -81,7 +84,7 @@ public sealed class HostLoopStrategyTests
         var writes = new List<float>();
         var boost = new BoostController("b", 60) { SetBoostHandler = (value, _) => { writes.Add(value); return Task.CompletedTask; } };
 
-        await HostLoopStrategy.For(boost).ApplyAsync(90, Token);
+        await new BoostStrategy(boost).ApplyAsync(90, Token);
 
         Assert.Equal([60f], writes);
         Assert.Equal(60, boost.Boost);
@@ -91,10 +94,10 @@ public sealed class HostLoopStrategyTests
     public async Task NeedsReadBack_NeverForHardwareThatCantTell()
     {
         var duty = new DutyController("c") { SetDutyHandler = (_, _) => Task.CompletedTask };
-        var strategy = HostLoopStrategy.For(duty, time);
+        var strategy = new DutyStrategy(duty, time, log);
 
         await strategy.ApplyAsync(50, Token);
-        time.Advance(DutyCheck.Interval);
+        time.Advance(DutyStrategy.CheckInterval);
 
         Assert.False(strategy.NeedsReadBack);
     }
@@ -103,7 +106,7 @@ public sealed class HostLoopStrategyTests
     public async Task NeedsReadBack_OnTheTickAfterTheTakeoverThenAtTheInterval()
     {
         var fan = new Fan();
-        var strategy = HostLoopStrategy.For(fan.Controller, time);
+        var strategy = new DutyStrategy(fan.Controller, time, log);
         Assert.False(strategy.NeedsReadBack);
 
         await TickAsync(fan, strategy, 50);
@@ -112,7 +115,7 @@ public sealed class HostLoopStrategyTests
         await TickAsync(fan, strategy, 50);
         Assert.False(strategy.NeedsReadBack);
 
-        time.Advance(DutyCheck.Interval - Tick);
+        time.Advance(DutyStrategy.CheckInterval - Tick);
         Assert.True(strategy.NeedsReadBack);
         Assert.Equal([50f], fan.Writes);
     }
@@ -121,7 +124,7 @@ public sealed class HostLoopStrategyTests
     public async Task ApplyAsync_WritesATakeoverAgainThatTheHardwareLost()
     {
         var fan = new Fan { Lost = 1 };
-        var strategy = HostLoopStrategy.For(fan.Controller, time);
+        var strategy = new DutyStrategy(fan.Controller, time, log);
 
         await TickAsync(fan, strategy, 50);
         Assert.Equal(0f, fan.Runs);
@@ -138,7 +141,7 @@ public sealed class HostLoopStrategyTests
     public async Task ApplyAsync_ChecksAChangedTargetOnlyAtTheInterval()
     {
         var fan = new Fan();
-        var strategy = HostLoopStrategy.For(fan.Controller, time);
+        var strategy = new DutyStrategy(fan.Controller, time, log);
         await TickAsync(fan, strategy, 50);
         await TickAsync(fan, strategy, 50);
         fan.Lost = 1;
@@ -147,7 +150,7 @@ public sealed class HostLoopStrategyTests
         Assert.False(strategy.NeedsReadBack);
         Assert.Equal(50f, fan.Runs);
 
-        time.Advance(DutyCheck.Interval);
+        time.Advance(DutyStrategy.CheckInterval);
         await TickAsync(fan, strategy, 60);
 
         Assert.Equal(60f, fan.Runs);
@@ -158,7 +161,7 @@ public sealed class HostLoopStrategyTests
     public async Task ApplyAsync_ChecksEveryTickWhoseUpdateReadTheFanAnyway()
     {
         var fan = new Fan { AlwaysRead = true };
-        var strategy = HostLoopStrategy.For(fan.Controller, time);
+        var strategy = new DutyStrategy(fan.Controller, time, log);
         await TickAsync(fan, strategy, 50);
         fan.Lost = 1;
 
@@ -174,7 +177,7 @@ public sealed class HostLoopStrategyTests
     {
         // LibreHardwareMonitor truncates 42.7 % to 108/255 of a Nuvoton chip's range, which it reads back as 42.35 %.
         var fan = new Fan { Report = written => MathF.Truncate(written * 2.55f) / 2.55f };
-        var strategy = HostLoopStrategy.For(fan.Controller, time);
+        var strategy = new DutyStrategy(fan.Controller, time, log);
 
         await TickAsync(fan, strategy, 42.7f);
         await TickAsync(fan, strategy, 42.7f);
@@ -188,7 +191,7 @@ public sealed class HostLoopStrategyTests
     {
         // A GPU fan moves a fifth of the way each tick, which is still far from the duty after three ticks.
         var fan = new Fan { Runs = 30f, AlwaysRead = true, Ramp = 0.2f };
-        var strategy = HostLoopStrategy.For(fan.Controller, time);
+        var strategy = new DutyStrategy(fan.Controller, time, log);
 
         for (var tick = 0; tick < 6; tick++)
         {
@@ -199,84 +202,83 @@ public sealed class HostLoopStrategyTests
     }
 
     [Fact]
-    public async Task ApplyAsync_GivesUpAFanThatStaysSlowerThanWritten()
+    public async Task ApplyAsync_MarksDegradedAFanThatLosesItsDutyWrittenAgain()
     {
         var fan = new Fan { Lost = int.MaxValue };
-        var strategy = HostLoopStrategy.For(fan.Controller, time);
+        var strategy = new DutyStrategy(fan.Controller, time, log);
         await TickAsync(fan, strategy, 50);
 
-        for (var check = 1; check < DutyCheck.MaxShortfalls; check++)
-        {
-            await TickAsync(fan, strategy, 50);
-        }
+        // One lost write is no more than that: it is written again and checked on the next tick.
+        await TickAsync(fan, strategy, 50);
+        Assert.False(fan.Controller.IsDegraded);
+        Assert.True(strategy.NeedsReadBack);
 
-        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => TickAsync(fan, strategy, 50));
-        Assert.Contains("runs at 0 %", failure.Message);
-        Assert.Equal(DutyCheck.MaxShortfalls, fan.Writes.Count);
+        await TickAsync(fan, strategy, 50);
+        Assert.Equal(0f, fan.Controller.RunningDuty);
+        Assert.Equal([50f, 50f, 50f], fan.Writes);
+
+        await fan.Controller.ReleaseAsync(Token);
+        Assert.False(fan.Controller.IsDegraded);
     }
 
     [Fact]
-    public async Task ApplyAsync_KeepsAGivenUpFanWithItsFirmwareForAWhile()
+    public async Task ApplyAsync_ClearsTheDegradationOnceTheFanRunsItsDuty()
     {
         var fan = new Fan { Lost = int.MaxValue };
-        var strategy = HostLoopStrategy.For(fan.Controller, time);
-        await GiveUpAsync(fan, strategy);
-        await fan.Controller.ReleaseAsync(Token); // as the app does with the fans of a curve that fails
-        var writes = fan.Writes.Count;
+        var strategy = new DutyStrategy(fan.Controller, time, log);
+        await DegradeAsync(fan, strategy, 50);
+        fan.Lost = 0;
 
-        // The tick that gave up has already moved the clock on by one tick.
-        time.Advance(DutyCheck.GiveUpTime - (2 * Tick));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => TickAsync(fan, strategy, 50));
-        Assert.Equal(writes, fan.Writes.Count);
-        Assert.False(fan.Controller.IsAcquired);
-
+        time.Advance(DutyStrategy.CheckInterval);
         await TickAsync(fan, strategy, 50);
-        Assert.Equal(writes + 1, fan.Writes.Count);
-        Assert.True(fan.Controller.IsAcquired);
+        Assert.True(fan.Controller.IsDegraded);
+
+        time.Advance(DutyStrategy.CheckInterval);
+        await TickAsync(fan, strategy, 50);
+        Assert.False(fan.Controller.IsDegraded);
+        Assert.Equal(50f, fan.Runs);
+        Assert.Equal([LogLevel.Warning, LogLevel.Information], log.Levels);
     }
 
     [Fact]
-    public async Task ApplyAsync_WritesAFasterFanAgainAtTheIntervalButNeverGivesItUp()
+    public async Task ApplyAsync_WritesADegradedFanAgainOnlyAtTheInterval()
     {
         // A driver that holds a floor of 30 %.
         var fan = new Fan { Report = written => MathF.Max(written, 30f) };
-        var strategy = HostLoopStrategy.For(fan.Controller, time);
-        await TickAsync(fan, strategy, 10);
+        var strategy = new DutyStrategy(fan.Controller, time, log);
+        await DegradeAsync(fan, strategy, 10);
+        Assert.Equal(30f, fan.Controller.RunningDuty);
 
-        for (var interval = 0; interval < DutyCheck.MaxShortfalls + 2; interval++)
+        for (var interval = 0; interval < 3; interval++)
         {
-            await TickAsync(fan, strategy, 10);
             Assert.False(strategy.NeedsReadBack);
-            time.Advance(DutyCheck.Interval);
+            time.Advance(DutyStrategy.CheckInterval);
+            await TickAsync(fan, strategy, 10);
         }
 
-        Assert.Equal(DutyCheck.MaxShortfalls + 3, fan.Writes.Count);
+        Assert.Equal(6, fan.Writes.Count);
+        Assert.Equal(30f, fan.Controller.RunningDuty);
+        Assert.Equal([LogLevel.Warning], log.Levels); // once, not on every write
     }
 
     /// <summary>Runs one tick as the app does: the update reads the fan when the strategy asks, then the strategy applies.</summary>
-    private async Task TickAsync(Fan fan, HostLoopStrategy strategy, float target)
+    private async Task TickAsync(Fan fan, DutyStrategy strategy, float target)
     {
         fan.Read = fan.AlwaysRead || strategy.NeedsReadBack;
-        try
-        {
-            await strategy.ApplyAsync(target, Token);
-        }
-        finally
-        {
-            fan.Step();
-            time.Advance(Tick);
-        }
+        await strategy.ApplyAsync(target, Token);
+        fan.Step();
+        time.Advance(Tick);
     }
 
-    private async Task GiveUpAsync(Fan fan, HostLoopStrategy strategy)
+    /// <summary>Takes the fan over, then checks it twice: a fan that doesn't take its duty is degraded by then.</summary>
+    private async Task DegradeAsync(Fan fan, DutyStrategy strategy, float target)
     {
-        await TickAsync(fan, strategy, 50);
-        for (var check = 1; check < DutyCheck.MaxShortfalls; check++)
+        for (var tick = 0; tick < 3; tick++)
         {
-            await TickAsync(fan, strategy, 50);
+            await TickAsync(fan, strategy, target);
         }
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => TickAsync(fan, strategy, 50));
+        Assert.True(fan.Controller.IsDegraded);
     }
 
     /// <summary>A fan's hardware: what it runs, which writes it loses, and what it reports.</summary>

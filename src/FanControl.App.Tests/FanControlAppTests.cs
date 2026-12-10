@@ -149,40 +149,39 @@ public sealed class FanControlAppTests : IDisposable
         await NextTickAsync(app);
         Assert.Equal(60f, caseFan.Percent);
 
-        time.Advance(DutyCheck.Interval);
+        time.Advance(DutyStrategy.CheckInterval);
         await NextTickAsync(app);
 
         Assert.Equal(90f, caseFan.Percent);
     }
 
     [Fact]
-    public async Task ApplyCurvesAsync_HandsBackToItsFirmwareAFanThatKeepsLosingItsDuty()
+    public async Task ApplyCurvesAsync_KeepsDrivingAFanThatKeepsLosingItsDutyAndMarksItDegraded()
     {
         var time = new ManualTime();
         using var app = await StartAsync(time: time);
         await SaveCurveAsync(app, "sim:cpu", "sim:case");
         await app.ApplyCurvesAsync(Token);
+        var controller = (DutyController)app.Fans.Single(fan => fan.Id == "sim:case").FanController!;
         cpu.Temperature = 60f;
         caseFan.LostWrites = int.MaxValue;
         await NextTickAsync(app);
-        time.Advance(DutyCheck.Interval);
+        time.Advance(DutyStrategy.CheckInterval);
 
-        for (var check = 1; check < DutyCheck.MaxShortfalls; check++)
-        {
-            await NextTickAsync(app);
-        }
+        await NextTickAsync(app);
+        await NextTickAsync(app);
 
-        var failure = await Assert.ThrowsAsync<FanCurvesFailedException>(() => NextTickAsync(app));
-        Assert.Contains("runs at 60 %", Assert.Single(failure.InnerExceptions).Message);
-        Assert.True(caseFan.IsAuto);
+        Assert.Equal(60f, controller.RunningDuty);
+        Assert.False(caseFan.IsAuto);
 
-        await Assert.ThrowsAsync<FanCurvesFailedException>(() => NextTickAsync(app));
-        Assert.True(caseFan.IsAuto);
-
-        time.Advance(DutyCheck.GiveUpTime);
         caseFan.LostWrites = 0;
+        time.Advance(DutyStrategy.CheckInterval);
         await NextTickAsync(app);
         Assert.Equal(90f, caseFan.Percent);
+
+        time.Advance(DutyStrategy.CheckInterval);
+        await NextTickAsync(app);
+        Assert.False(controller.IsDegraded);
     }
 
     [Fact]
