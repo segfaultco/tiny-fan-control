@@ -8,6 +8,7 @@ namespace FanControl.Service;
 public sealed class BackgroundGateway(
    IFanControlApp app,
    ClientActivity clientActivity,
+   IConfiguration configuration,
    ILogger<BackgroundGateway> logger) : BackgroundService
 {
     private static readonly TimeSpan ListenRetryDelay = TimeSpan.FromSeconds(2);
@@ -24,6 +25,7 @@ public sealed class BackgroundGateway(
     private IFanControlApp App { get; } = app ?? throw new ArgumentNullException(nameof(app));
     private ILogger<BackgroundGateway> Logger { get; } = logger ?? throw new ArgumentNullException(nameof(logger));
     private ClientActivity ClientActivity { get; } = clientActivity ?? throw new ArgumentNullException(nameof(clientActivity));
+    private IConfiguration Configuration { get; } = configuration ?? throw new ArgumentNullException(nameof(configuration));
     private StreamProtocol Protocol { get; } = new();
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -68,7 +70,7 @@ public sealed class BackgroundGateway(
         await Protocol.ServeAsync(pipe, async request =>
         {
             patience.CancelAfter(Timeout.InfiniteTimeSpan); // the client waits for the service now
-            var answer = await HandleAsync(request, cancellationToken).ConfigureAwait(false);
+            var answer = await (request is RequestDiagnosticsMessage ? DiagnoseAsync(cancellationToken) : HandleAsync(request, cancellationToken)).ConfigureAwait(false);
             patience.CancelAfter(ClientPatience);
             return answer;
         }, patience.Token).ConfigureAwait(false);
@@ -114,8 +116,14 @@ public sealed class BackgroundGateway(
             return new RequestFailedMessage(ReasonOf(exception));
         }
 
+        if (message is not RequestSnapshotMessage)
+            Logger.LogDebug("Done for a client: {Request}", message);
+
         return Snapshots.Of(App);
     }
+
+    private async Task<IMessage> DiagnoseAsync(CancellationToken cancellationToken) =>
+        new DiagnosticsMessage(await ServiceReport.WriteAsync(App, Configuration, cancellationToken).ConfigureAwait(false));
 
     /// <summary>With nobody watching, the daemon reads only what the curves need; whoever looks first gets the rest read now.</summary>
     private async Task StartWatchingAsync(CancellationToken cancellationToken)

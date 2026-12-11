@@ -87,6 +87,9 @@ public sealed class HardwareRuntime : IDisposable
     public Task ReleaseAllAsync(CancellationToken cancellationToken = default) =>
         FanController.ReleaseAllAsync(Sessions.SelectMany(session => session.FanControllers), cancellationToken);
 
+    /// <summary>Describes the open hardware, for someone to diagnose a problem with. Reads the hardware again.</summary>
+    public string Describe() => string.Join('\n', backends.Select(backend => backend.Describe()));
+
     /// <summary>Closes every session. Safe to call more than once.</summary>
     public void Dispose()
     {

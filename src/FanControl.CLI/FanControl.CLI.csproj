@@ -15,6 +15,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\FanControl.Diagnostics\FanControl.Diagnostics.csproj" />
     <ProjectReference Include="..\FanControl.Ipc\FanControl.Ipc.csproj" />
   </ItemGroup>
 

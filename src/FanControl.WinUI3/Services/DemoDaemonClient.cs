@@ -113,6 +113,9 @@ public sealed class DemoDaemonClient : IDaemonClient
     public Task<CurrentSnapshotMessage> GetSnapshotAsync(CancellationToken cancellationToken) =>
         Task.FromResult(Snapshot());
 
+    public Task<string> GetDiagnosticsAsync(CancellationToken cancellationToken) =>
+        Task.FromResult("The hardware is made up, for --demo.");
+
     public async Task<CurrentSnapshotMessage> SaveCurveAsync(SaveFanCurveMessage message, CancellationToken cancellationToken)
     {
         var curveId = message.CurveId;

@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Text;
 using Xunit;
 
 namespace FanControl.EndToEnd.Tests;
@@ -34,19 +33,32 @@ internal static class InstalledApp
             Remove-Item -Recurse -Force
         """;
 
-    /// <summary>Points the installed service at the simulated machine; the sandbox has no fans of its own.</summary>
+    /// <summary>Points the installed service at the simulated machine, since the sandbox has no fans of its own, and has it log everything.</summary>
     private const string Simulate = $"""
-        Set-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\{Sandbox.ServiceName} -Name Environment -Type MultiString -Value 'FanControl__Backends__sim__Enabled=true'
-        Restart-Service {Sandbox.ServiceName}
+        {SetEnvironment}'FanControl__Backends__sim__Enabled=true', 'Logging__EventLog__LogLevel__FanControl=Debug'
+        Restart-Service {Sandbox.ServiceName} -Force
         """;
+
+    /// <summary>Takes the settings the service reads on its next start.</summary>
+    private const string SetEnvironment = $@"Set-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\{Sandbox.ServiceName} -Name Environment -Type MultiString -Value ";
+
+    /// <summary>Makes the service crash, by a setting it can't read, until Windows has kept a dump of it. Then repairs it.</summary>
+    private const string Crash = $$"""
+        {{SetEnvironment}}'FanControl__Backends__sim__Enabled=perhaps'
+        try { Restart-Service {{Sandbox.ServiceName}} } catch { }
+        for ($i = 0; $i -lt 60 -and -not (Test-Path '{{Sandbox.InstallFolder}}\Data\Dumps\FanControl.Service.exe.*.dmp'); $i++) { Start-Sleep 1 }
+        {{Simulate}}
+        """;
+
+    public static Task CrashServiceAsync() => Sandbox.PowerShellAsync(Crash);
 
     private static async Task InstallAsync()
     {
         var msi = await Sandbox.PushAsync(await LocateMsiAsync(), "fancontrol-e2e.msi");
 
-        await RunPowerShellAsync(Reset);
+        await Sandbox.PowerShellAsync(Reset);
         await Sandbox.ExecAsync("msiexec", "/i", msi, "/qn", "/l*v", $"{msi}.log");
-        await RunPowerShellAsync(Simulate);
+        await Sandbox.PowerShellAsync(Simulate);
 
         // A new install opens on the setup wizard.
         await Sandbox.LaunchAppAsync();
@@ -54,16 +66,6 @@ internal static class InstalledApp
         await Sandbox.UiAsync("invoke", "SkipButton");
         await Sandbox.WaitForAsync("UnassignedToggle");
     }
-
-    /// <summary>
-    /// Runs a script, sent encoded so that no quote in it is lost on the way into the sandbox. PowerShell fails it when
-    /// its last command fails, even one told to continue silently, so the scripts check before they act instead.
-    /// </summary>
-    private static Task<string> RunPowerShellAsync(string script) => Sandbox.ExecAsync(
-        // Text: errors as messages, not serialized objects.
-        "powershell", "-NoProfile", "-NonInteractive", "-OutputFormat", "Text", "-EncodedCommand",
-        Convert.ToBase64String(Encoding.Unicode.GetBytes(
-            $"$ErrorActionPreference = 'Stop'\n$ProgressPreference = 'SilentlyContinue'\n{script}")));
 
     /// <summary>The MSI that <c>FANCONTROL_E2E_MSI</c> names, or one built from this checkout.</summary>
     private static async Task<string> LocateMsiAsync()

@@ -142,6 +142,23 @@ public sealed class ProtocolTests
     }
 
     [Fact]
+    public async Task ReadAsync_ShouldDispatch_RequestDiagnosticsMessage()
+    {
+        Assert.IsType<RequestDiagnosticsMessage>(await RoundTripAsync(new RequestDiagnosticsMessage()));
+    }
+
+    /// <summary>However much the hardware has to say, its message is one that can be read.</summary>
+    [Fact]
+    public async Task ReadAsync_TakesTheLongestDiagnosticsMessage()
+    {
+        var report = new string('°', DiagnosticsMessage.MaxReportLength);
+
+        var typed = Assert.IsType<DiagnosticsMessage>(await RoundTripAsync(new DiagnosticsMessage(report + "more")));
+
+        Assert.Equal(report, typed.Report);
+    }
+
+    [Fact]
     public async Task ReadAsync_ShouldDispatch_RequestFailedMessage()
     {
         var typed = Assert.IsType<RequestFailedMessage>(await RoundTripAsync(new RequestFailedMessage("Fan 'x' was not found.")));

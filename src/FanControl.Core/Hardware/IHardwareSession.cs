@@ -40,4 +40,11 @@ public interface IHardwareSession : IDisposable
 
     /// <summary>Reads the hardware behind the devices in <paramref name="scope"/>, each device group once.</summary>
     ValueTask UpdateAsync(ReadScope scope, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Describes the hardware in the backend's own terms, for someone to diagnose a problem with: what chips there are,
+    /// also those nothing here can use. Never writes to a fan, and leaves out serial numbers.
+    /// </summary>
+    /// <returns>Text for people, or empty when the devices say it all.</returns>
+    string Describe() => string.Empty;
 }

@@ -7,9 +7,9 @@ public sealed class StreamProtocol
     /// <summary>
     /// Version 1 had no hello. 2: hello, snapshot with backends, control kinds, fan modes and thermal profiles.
     /// 3: identifying a fan. 4: the temperature a curve's target was set at. 5: a request that
-    /// fails is answered with the reason. 6: what a degraded duty fan runs instead.
+    /// fails is answered with the reason. 6: what a degraded duty fan runs instead. 7: diagnostics.
     /// </summary>
-    public const int Version = 6;
+    public const int Version = 7;
 
     private const string NoHandshakeMessage =
         "The Fan Control service didn't answer the handshake. It is probably older than this app; reinstall the service from the same release.";
@@ -18,7 +18,7 @@ public sealed class StreamProtocol
     private const int HeaderLength = sizeof(byte) + sizeof(int);
 
     /// <summary>Far more than any message needs; a longer one is refused rather than read into memory.</summary>
-    private const int MaxPayloadLength = 1024 * 1024;
+    internal const int MaxPayloadLength = 1024 * 1024;
 
     public async Task<IMessage> ReadAsync(Stream stream, CancellationToken cancellationToken = default)
     {
@@ -138,6 +138,8 @@ public sealed class StreamProtocol
         IMessage.IpcMessageType.SetThermalProfile => SetThermalProfileMessage.ReadPayload(reader),
         IMessage.IpcMessageType.IdentifyFan => IdentifyFanMessage.ReadPayload(reader),
         IMessage.IpcMessageType.RequestFailed => RequestFailedMessage.ReadPayload(reader),
+        IMessage.IpcMessageType.RequestDiagnostics => new RequestDiagnosticsMessage(),
+        IMessage.IpcMessageType.Diagnostics => DiagnosticsMessage.ReadPayload(reader),
         _ => throw new InvalidDataException($"Unknown message type: {identifier}."),
     };
 }

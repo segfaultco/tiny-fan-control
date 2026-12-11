@@ -91,6 +91,8 @@ internal sealed class FakeSession : IHardwareSession
         return ValueTask.CompletedTask;
     }
 
+    public string Describe() => backend.UpdateFailure is null ? $"The chip of {backend.Id}." : throw backend.UpdateFailure;
+
     public void Dispose() => Disposals++;
 
     private Task Release()

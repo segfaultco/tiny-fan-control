@@ -9,6 +9,9 @@ public sealed class PipeDaemonClient : IDaemonClient
     /// <summary>How long the service may take to answer. Setting a fan or a profile can be slow hardware work.</summary>
     private static readonly TimeSpan AnswerTimeout = TimeSpan.FromSeconds(5);
 
+    /// <summary>The same for diagnostics. The service ends itself when a tick takes longer than a minute, and they hold one up.</summary>
+    private static readonly TimeSpan DiagnosticsTimeout = TimeSpan.FromSeconds(30);
+
     private readonly StreamProtocol _protocol = new();
 
     /// <summary>The name the service listens on; tests use their own, apart from a running service's.</summary>
@@ -35,10 +38,16 @@ public sealed class PipeDaemonClient : IDaemonClient
     public Task<CurrentSnapshotMessage> IdentifyFanAsync(string? fanId, CancellationToken cancellationToken) =>
         SendAsync(new IdentifyFanMessage(fanId), cancellationToken);
 
-    private async Task<CurrentSnapshotMessage> SendAsync(IMessage message, CancellationToken cancellationToken) =>
+    public async Task<string> GetDiagnosticsAsync(CancellationToken cancellationToken) =>
+        (await AskAsync<DiagnosticsMessage>(new RequestDiagnosticsMessage(), cancellationToken).ConfigureAwait(false)).Report;
+
+    private Task<CurrentSnapshotMessage> SendAsync(IMessage message, CancellationToken cancellationToken) =>
+        AskAsync<CurrentSnapshotMessage>(message, cancellationToken);
+
+    private async Task<T> AskAsync<T>(IMessage message, CancellationToken cancellationToken) where T : IMessage =>
         await AskAsync(message, cancellationToken).ConfigureAwait(false) switch
         {
-            CurrentSnapshotMessage snapshot => snapshot,
+            T expected => expected,
             RequestFailedMessage failed => throw new DaemonException(failed.Reason),
             var answer => throw new DaemonException($"The Fan Control service gave an unexpected answer: {answer.Identifier}."),
         };
@@ -51,7 +60,7 @@ public sealed class PipeDaemonClient : IDaemonClient
             patience.CancelAfter(ConnectTimeout);
             await using var pipe = await ServicePipe.ConnectAsync(PipeName, patience.Token).ConfigureAwait(false);
 
-            patience.CancelAfter(AnswerTimeout);
+            patience.CancelAfter(message is RequestDiagnosticsMessage ? DiagnosticsTimeout : AnswerTimeout);
             return await _protocol.RequestAsync(pipe, message, patience.Token).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)

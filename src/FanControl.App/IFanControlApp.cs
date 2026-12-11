@@ -63,6 +63,12 @@ public interface IFanControlApp : IDisposable
                 string? fanId,
                 CancellationToken cancellationToken = default);
 
+        /// <summary>
+        /// Describes the hardware, for someone to diagnose a problem with. Reads every chip again, which can take seconds
+        /// and holds up the next tick meanwhile.
+        /// </summary>
+        Task<string> DescribeHardwareAsync(CancellationToken cancellationToken = default);
+
         Task InitAsync(CancellationToken cancellationToken = default);
         /// <summary>Refreshes every fan and sensor reading and applies the curves.</summary>
         /// <exception cref="FanCurvesFailedException">Thrown when a curve failed; its fans were released and the others ran.</exception>

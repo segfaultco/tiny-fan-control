@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Reflection;
+using FanControl.Diagnostics;
 using FanControl.Ipc;
 using Spectre.Console;
 using Xunit;
@@ -18,7 +19,8 @@ public sealed class FanControlCliTests
     [Fact]
     public void TheCommandLineReachesNothingButTheServicesPipe()
     {
-        Assert.Equal(["FanControl.Ipc"], OwnReferencesOf(typeof(FanControlCli).Assembly));
+        Assert.Equal(["FanControl.Diagnostics", "FanControl.Ipc"], OwnReferencesOf(typeof(FanControlCli).Assembly).Order());
+        Assert.Equal(["FanControl.Ipc"], OwnReferencesOf(typeof(DiagnosticsFile).Assembly));
         Assert.Empty(OwnReferencesOf(typeof(IDaemonClient).Assembly));
 
         static IEnumerable<string?> OwnReferencesOf(Assembly assembly) => assembly.GetReferencedAssemblies()
@@ -178,6 +180,25 @@ public sealed class FanControlCliTests
 
         Assert.Equal([new SetThermalProfileMessage("sim:profile/quiet")], service.Sent);
         Assert.Equal("Selected thermal profile Quiet [eco].", output.ToString().Trim());
+    }
+
+    [Fact]
+    public async Task Diagnostics_SavesTheFileEvenWithoutTheService()
+    {
+        service.Failure = new DaemonException("The Fan Control service isn't answering.");
+        var path = Path.Combine(Path.GetTempPath(), $"fancontrol-cli-tests-{Guid.NewGuid():N}.zip");
+        try
+        {
+            Assert.Equal(0, await RunAsync("diagnostics", "--output", path));
+
+            Assert.Contains($"Saved {path}.", output.ToString());
+            Assert.True(File.Exists(path));
+            Assert.Empty(error.ToString());
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     /// <summary>Where Windows writes one and a half as 1,5, reading 1.5 its way would make it 15.</summary>

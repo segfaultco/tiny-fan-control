@@ -33,4 +33,11 @@
     <!-- Code coverage under Microsoft.Testing.Platform (replaces coverlet.collector, a VSTest-only collector). -->
     <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.12.0" />
   </ItemGroup>
+
+  <ItemGroup>
+    <!-- Windows only, so that nothing has to say so where it uses Windows' own APIs. A -windows framework says it already. -->
+    <AssemblyAttribute Include="System.Runtime.Versioning.SupportedOSPlatformAttribute" Condition="'$(TargetPlatformIdentifier)' == ''">
+      <_Parameter1>windows</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
 </Project>

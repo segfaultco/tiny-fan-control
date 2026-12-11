@@ -1,3 +1,4 @@
+using System.Text;
 using FanControl.Core.Hardware;
 using FanControl.Core.Models;
 using Microsoft.Extensions.Logging;
@@ -56,6 +57,32 @@ internal sealed class GuardedBackend(IHardwareBackend backend, ILogger logger) :
             cancellationToken).ConfigureAwait(false);
         if (exception is not null)
             logger.LogError(exception, "Hardware backend {Backend} could not select thermal profile {Profile}.", backend.Id, profileId);
+    }
+
+    /// <summary>Describes the backend, its controllers, and what its session says about the hardware, or how that failed.</summary>
+    public string Describe()
+    {
+        var text = new StringBuilder($"== {backend.Id}: {Status?.Probe.Result}. {Status?.Probe.Reason}\n");
+        if (Session is not { } session)
+            return text.ToString();
+
+        // Clients only see the controllers that were paired with a fan.
+        foreach (var controller in session.FanControllers)
+        {
+            var fan = session.Fans.FirstOrDefault(candidate => candidate.FanController == controller);
+            text.Append($"{controller.GetType().Name} {controller.Id}: {(controller.IsAcquired ? "driven" : "released")}, fan {fan?.Id ?? "none"}\n");
+        }
+
+        try
+        {
+            text.Append(session.Describe());
+        }
+        catch (Exception exception)
+        {
+            text.Append(exception);
+        }
+
+        return text.ToString();
     }
 
     public void Dispose()

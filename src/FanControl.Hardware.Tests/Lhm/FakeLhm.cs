@@ -56,7 +56,10 @@ internal sealed class FakeHardware(HardwareType type, string name, params string
         Updates++;
     }
 
-    public string GetReport() => throw new NotSupportedException();
+    /// <summary>Gets or sets what the chip tells about itself. A chip without it fails to.</summary>
+    public string? Report { get; set; }
+
+    public string GetReport() => Report ?? throw new NotSupportedException("No report.");
 
     public void Accept(IVisitor visitor) => throw new NotSupportedException();
 

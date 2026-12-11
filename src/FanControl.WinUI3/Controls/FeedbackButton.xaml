@@ -53,6 +53,22 @@
                         </Border>
                     </StackPanel>
 
+                    <!-- The text below it changes to what came of it, so a screen reader is told. -->
+                    <StackPanel Spacing="4">
+                        <Button
+                            x:Name="SaveDiagnostics"
+                            HorizontalAlignment="Stretch"
+                            Click="OnSaveDiagnosticsClicked"
+                            Content="Save diagnostics"/>
+                        <TextBlock
+                            x:Name="DiagnosticsHint"
+                            AutomationProperties.LiveSetting="Polite"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Style="{StaticResource CaptionTextBlockStyle}"
+                            Text="For a problem: puts a zip with logs, settings and hardware details on your desktop, to look through and attach."
+                            TextWrapping="Wrap"/>
+                    </StackPanel>
+
                     <TextBlock
                         x:Name="Failure"
                         Foreground="{ThemeResource SystemFillColorCriticalBrush}"

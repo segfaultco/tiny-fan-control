@@ -10,6 +10,8 @@
     <Icon Id="FanControl.ico" SourceFile="..\FanControl.WinUI3\Assets\FanControl.Black.ico" />
     <Property Id="ARPPRODUCTICON" Value="FanControl.ico" />
     <Property Id="ARPNOMODIFY" Value="1" />
+    <!-- Every install leaves a log in the user's temporary folder, MSI*.LOG: one that fails can't leave the app to ask. -->
+    <Property Id="MsiLogging" Value="voicewarmup" />
 
     <!-- Data, where the service keeps its files, isn't listed: upgrades and uninstalls leave it alone. -->
     <StandardDirectory Id="ProgramFiles6432Folder">
@@ -44,6 +46,17 @@
             ResetPeriodInDays="1" />
         </ServiceInstall>
         <ServiceControl Id="FanControlService" Name="FanControlService" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
+        <!--
+          Windows keeps a dump of the last crashes, which is also how the service ends when it hangs: what hung is in the
+          dump. The flags (0x41A25) ask for the memory that .NET's debugger needs, without every loaded file: a dump is
+          tens of MB.
+        -->
+        <RegistryKey Root="HKLM" Key="SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\FanControl.Service.exe">
+          <RegistryValue Name="DumpFolder" Type="expandable" Value="[INSTALLFOLDER]Data\Dumps" />
+          <RegistryValue Name="DumpCount" Type="integer" Value="3" />
+          <RegistryValue Name="DumpType" Type="integer" Value="0" />
+          <RegistryValue Name="CustomDumpFlags" Type="integer" Value="268837" />
+        </RegistryKey>
       </Component>
 
       <Files Directory="AppFolder" Include="$(Payload)App\**">
@@ -54,6 +67,13 @@
           <Shortcut Id="StartMenu" Name="Fan Control" Directory="ProgramMenuFolder" />
         </File>
         <RegistryValue Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="Fan Control" Value="&quot;[#App]&quot; --tray" />
+        <!-- As for the service, but in the user's own folder: the app can't write here. -->
+        <RegistryKey Root="HKLM" Key="SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\FanControl.WinUI3.exe">
+          <RegistryValue Name="DumpFolder" Type="expandable" Value="%LOCALAPPDATA%\FanControl\Dumps" />
+          <RegistryValue Name="DumpCount" Type="integer" Value="3" />
+          <RegistryValue Name="DumpType" Type="integer" Value="0" />
+          <RegistryValue Name="CustomDumpFlags" Type="integer" Value="268837" />
+        </RegistryKey>
       </Component>
 
       <Component Directory="CliFolder">

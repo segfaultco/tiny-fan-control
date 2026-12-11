@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using FanControl.Diagnostics;
 using FanControl.Ipc;
 using FanControl.WinUI3.Models;
 
@@ -104,6 +105,13 @@ public sealed class FanControlService(IDaemonClient client)
     /// </summary>
     public Task IdentifyFanAsync(string? fanId) =>
         RunCommandAsync(client.IdentifyFanAsync(fanId, CancellationToken.None));
+
+    /// <summary>
+    /// Saves a zip on the desktop with what it takes to diagnose a problem, whether or not the service answers. Throws
+    /// when it can't be written.
+    /// </summary>
+    public Task<SavedDiagnostics> SaveDiagnosticsAsync() =>
+        DiagnosticsFile.SaveAsync(DiagnosticsFile.NewPath(), client, new DiagnosticsOptions(), CancellationToken.None);
 
     private async Task RunCommandAsync(Task<CurrentSnapshotMessage> command)
     {

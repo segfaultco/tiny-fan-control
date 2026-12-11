@@ -144,11 +144,9 @@ public sealed class FanControlAppPersister : IFanControlPersister
                     curves.Add(curve);
                 }
             }
-            catch (ArgumentException)
+            catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
             {
-            }
-            catch (InvalidOperationException)
-            {
+                Logger?.LogError(exception, "A saved fan curve is not valid, and is left out.");
             }
         }
 

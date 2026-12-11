@@ -5,6 +5,7 @@ using System.Security.Principal;
 using FanControl.App.Hardware;
 using FanControl.Core.Hardware;
 using FanControl.Ipc;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Xunit;
 
@@ -24,7 +25,10 @@ public sealed class BackgroundGatewayTests : IAsyncLifetime
 
     public BackgroundGatewayTests()
     {
-        gateway = new BackgroundGateway(app, new ClientActivity(), errors) { ListeningPipeName = pipeName };
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection([new("FanControl:Backends:lhm:Gpu", "false"), new("Elsewhere:Password", "secret")])
+            .Build();
+        gateway = new BackgroundGateway(app, new ClientActivity(), configuration, errors) { ListeningPipeName = pipeName };
     }
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -132,6 +136,28 @@ public sealed class BackgroundGatewayTests : IAsyncLifetime
 
         Assert.Equal(1, errors.Count);
         await AssertAnswersAsync();
+    }
+
+    [Fact]
+    public async Task ReportsOnItselfAndTheHardware()
+    {
+        var report = Assert.IsType<DiagnosticsMessage>(await RequestAsync(new RequestDiagnosticsMessage())).Report;
+
+        Assert.Contains("FanControl:Backends:lhm:Gpu = false", report);
+        Assert.DoesNotContain("secret", report);
+        Assert.Contains("A fake chip.", report);
+        Assert.Equal(0, app.RefreshCallCount);
+    }
+
+    [Fact]
+    public async Task ReportsOnItselfAlthoughTheHardwareFails()
+    {
+        app.DescribeFailure = new IOException("The driver is gone.");
+
+        var report = Assert.IsType<DiagnosticsMessage>(await RequestAsync(new RequestDiagnosticsMessage())).Report;
+
+        Assert.Contains("FanControl:Backends:lhm:Gpu = false", report);
+        Assert.Contains("The driver is gone.", report);
     }
 
     [Fact]

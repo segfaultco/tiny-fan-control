@@ -31,6 +31,9 @@ internal sealed class FakeDaemonClient : IDaemonClient
 
     public Task<CurrentSnapshotMessage> IdentifyFanAsync(string? fanId, CancellationToken cancellationToken) => AnswerAsync(new IdentifyFanMessage(fanId));
 
+    public Task<string> GetDiagnosticsAsync(CancellationToken cancellationToken) =>
+        Failure is null ? Task.FromResult("What the service says.") : Task.FromException<string>(Failure);
+
     private Task<CurrentSnapshotMessage> AnswerAsync(IMessage request)
     {
         Sent.Add(request);

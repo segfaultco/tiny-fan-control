@@ -82,7 +82,7 @@ internal static class Feedback
     private static Uri DraftIssue(FeedbackKind kind, string[] details)
     {
         var (label, body) = kind == FeedbackKind.Problem
-            ? ("bug", "### What happened\n\n\n\n### What you expected\n\n\n")
+            ? ("bug", "### What happened\n\n\n\n### What you expected\n\n\n\n### Diagnostics file\n\nDrop here the zip that Save diagnostics puts on your desktop.\n")
             : ("enhancement", "### What would you like to do?\n\n\n");
 
         if (details.Length > 0) body += $"\n### System details\n\n```\n{string.Join('\n', details)}\n```\n";

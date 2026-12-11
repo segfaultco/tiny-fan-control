@@ -37,7 +37,11 @@
 
   <Target Name="PreparePayload" BeforeTargets="BeforeBuild">
     <RemoveDir Directories="$(PayloadFolder)" />
-    <Exec Command="dotnet publish &quot;..\%(Payload.Project)&quot; -c Release -r win-x64 --self-contained -p:Version=$(Version) -p:DebugType=none %(Payload.Options) -o &quot;$(PayloadFolder)%(Payload.Identity)&quot;" />
+    <!--
+      With symbols, in files that are only read when something fails: a crash then says which line, and a dump can be
+      debugged. ContinuousIntegrationBuild keeps the paths of the machine that built it out of them.
+    -->
+    <Exec Command="dotnet publish &quot;..\%(Payload.Project)&quot; -c Release -r win-x64 --self-contained -p:Version=$(Version) -p:DebugType=portable -p:ContinuousIntegrationBuild=true %(Payload.Options) -o &quot;$(PayloadFolder)%(Payload.Identity)&quot;" />
 
     <DownloadFile SourceUrl="https://github.com/namazso/PawnIO.Setup/releases/download/$(PawnIOVersion)/PawnIO_setup.exe" DestinationFolder="$(PayloadFolder)" />
     <VerifyFileHash File="$(PayloadFolder)PawnIO_setup.exe" Algorithm="SHA256" Hash="$(PawnIOSha256)" />

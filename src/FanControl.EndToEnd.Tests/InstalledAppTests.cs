@@ -44,4 +44,28 @@ public sealed class InstalledAppTests : IAsyncLifetime
 
         await Sandbox.WaitForAsync("ProfilePicker", profileName);
     }
+
+    /// <summary>The whole way from a crash to what a tester sends: Windows keeps the dump, and the command line finds it all.</summary>
+    [Fact(Explicit = true)]
+    public async Task DiagnosticsHaveTheCrashOfTheService()
+    {
+        await InstalledApp.CrashServiceAsync();
+        await Sandbox.WaitForAsync("Connected");
+
+        const string zip = $@"{Sandbox.WorkFolder}\diagnostics.zip";
+        await Sandbox.ExecAsync(Sandbox.Cli, "diagnostics", "--output", zip, "--dumps");
+        var diagnostics = await Sandbox.PowerShellAsync($"""
+            Expand-Archive '{zip}' '{Sandbox.WorkFolder}\diagnostics' -Force
+            Set-Location '{Sandbox.WorkFolder}\diagnostics'
+            Get-ChildItem -Recurse -File | ForEach-Object Name
+            Get-Content service.txt, machine.txt, events-application.txt, events-system.txt
+            """);
+
+        Assert.Contains("== sim: Supported.", diagnostics); // the service's own report
+        Assert.Contains("FanControl.Service.exe.", diagnostics); // the dump
+        Assert.Contains("Failed to convert configuration value", diagnostics); // the exception
+        Assert.Contains("Program.cs:line", diagnostics); // where, thanks to the symbols
+        Assert.Contains("Service Control Manager 7000", diagnostics); // and that the service failed to start
+        Assert.Contains("Fan control service starting", diagnostics); // the log of everything, switched on
+    }
 }

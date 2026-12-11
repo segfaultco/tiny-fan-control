@@ -84,6 +84,9 @@ public sealed class BackgroundDaemon(
         try
         {
             await (readEverything ? App.RefreshAsync(cancellationToken) : App.ApplyCurvesAsync(cancellationToken)).ConfigureAwait(false);
+            if (curvesFailing)
+                Logger.LogInformation("Every fan curve works again.");
+
             curvesFailing = false;
         }
         catch (FanCurvesFailedException exception)

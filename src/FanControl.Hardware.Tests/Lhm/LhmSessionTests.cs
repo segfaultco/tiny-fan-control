@@ -29,6 +29,40 @@ public sealed class LhmSessionTests
     }
 
     [Fact]
+    public async Task Describe_HasWhatEachChipTellsButNoSerialNumbers()
+    {
+        desktop.Motherboard.Report = "Motherboard\r\n\r\nMotherboard Serial: 123456\r\n\r\nLpcIO\r\n\r\nChip ID: Unknown ITE with ID 0x8696";
+        desktop.SuperIo.Report = "LPC Nuvoton NCT6798D";
+        using var session = await desktop.Backend.OpenAsync(Token);
+
+        var description = session.Describe();
+
+        Assert.Contains("Chip ID: Unknown ITE with ID 0x8696", description);
+        Assert.Contains("LPC Nuvoton NCT6798D", description);
+        Assert.Contains("No report.", description); // the CPU's failure, which doesn't take the others' along
+        Assert.DoesNotContain("Serial", description);
+        Assert.All(desktop.Controls, control => Assert.Equal(0, control.Writes));
+    }
+
+    [Fact]
+    public async Task Describe_SaysNothingOfAMotherboardWithoutAnUnknownChip()
+    {
+        desktop.Motherboard.Report = "Motherboard\r\n\r\nMotherboard Serial: 123456\r\n";
+        using var session = await desktop.Backend.OpenAsync(Token);
+
+        Assert.DoesNotContain("Serial", session.Describe());
+    }
+
+    [Fact]
+    public void Describe_DoesNotWakeAGpuThatIsOff()
+    {
+        var gpu = new FakeHardware(HardwareType.GpuNvidia, "GeForce", "gpu-nvidia", "0") { Report = "Nvidia GPU" };
+        using var session = new LhmSession([gpu], () => { }, _ => true, new ManualTime(), NullLogger.Instance);
+
+        Assert.DoesNotContain("Nvidia GPU", session.Describe());
+    }
+
+    [Fact]
     public async Task OpenAsync_PairsEachFanWithTheControlOfTheSameNumber()
     {
         using var session = await desktop.Backend.OpenAsync(Token);

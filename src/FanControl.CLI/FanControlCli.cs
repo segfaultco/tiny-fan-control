@@ -31,6 +31,7 @@ public static class FanControlCli
             new AttachFanCurveCommand(client, console),
             new SetFanModeCommand(client, console),
             new SetThermalProfileCommand(client, console),
+            new DiagnosticsCommand(client, console),
         }.Parse(args);
 
         // The help is for choosing a command; what is wrong with one is a sentence.

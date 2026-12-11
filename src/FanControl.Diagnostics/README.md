@@ -1,0 +1,53 @@
+# Diagnosing a tester's problem
+
+Ask the tester for a diagnostics file: **Send feedback → Save diagnostics** in the app, or on the command line:
+
+```powershell
+fancontrol diagnostics                # a zip on the desktop; works without the service too
+fancontrol diagnostics --record 120   # for fans that surge, stick or lag: records for two minutes
+fancontrol diagnostics --dumps        # after a crash or a hang
+```
+
+| In the zip | Tells |
+|---|---|
+| `service.txt` | The service's version, memory and configuration; every backend, and every fan controller, also one no fan was paired with; what LibreHardwareMonitor says about the chips, also a Super I/O chip it doesn't know |
+| `snapshot.json` | What the app showed: fans, temperatures, curves and their targets |
+| `recording.jsonl` | The same every 2 seconds, with `--record` |
+| `events-application.txt` | The service's warnings and errors: curves that failed, fans that don't run their duty, settings that couldn't be saved or restored. The exceptions of crashes. Installs |
+| `events-system.txt` | Sleep and wake, and the service's restarts |
+| `machine.txt` | Windows, the PawnIO driver, the service's state, other fan programs that run, and which dumps there are |
+| `service-data/`, `app-data/` | The saved curves and settings |
+| `dumps/` | Crash dumps, with `--dumps` |
+
+A file that couldn't be made has the error instead. User and computer names are taken out of everything but the dumps.
+
+## A problem that comes and goes
+
+When the warnings don't tell enough, let the service log everything: when it started, what users changed, sleep and wake,
+and when a failed curve or fan worked again. It is off by default, because the event log costs the service half a megabyte.
+As an administrator:
+
+```powershell
+$service = 'HKLM:\SYSTEM\CurrentControlSet\Services\FanControlService'
+Set-ItemProperty $service -Name Environment -Type MultiString -Value 'Logging__EventLog__LogLevel__FanControl=Debug'
+Restart-Service FanControlService
+
+Remove-ItemProperty $service -Name Environment   # off again, once the diagnostics file is saved
+Restart-Service FanControlService
+```
+
+## Not in the zip
+
+- **An install that fails** leaves `%TEMP%\MSI*.LOG`.
+- **The app hangs:** Task Manager → Details → `FanControl.WinUI3.exe` → Create memory dump. A service that hangs for a
+  minute ends itself, which leaves a dump.
+
+## Reading a dump
+
+`dotnet-dump analyze <dmp>`, then `clrthreads`, `clrstack -all` and `pe`. The symbols are the `.pdb` files that the MSI of
+the tester's version installs.
+
+## What it costs
+
+Nothing until it is used: Windows keeps the events and the dumps. Keep it so: log what goes wrong as
+a warning and the rest below that, since the first event the service writes loads all it takes to write one.

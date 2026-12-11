@@ -6,6 +6,8 @@
     <Project Path="src/FanControl.CLI/FanControl.CLI.csproj" />
     <Project Path="src/FanControl.Core.Tests/FanControl.Core.Tests.csproj" />
     <Project Path="src/FanControl.Core/FanControl.Core.csproj" />
+    <Project Path="src/FanControl.Diagnostics.Tests/FanControl.Diagnostics.Tests.csproj" />
+    <Project Path="src/FanControl.Diagnostics/FanControl.Diagnostics.csproj" />
     <Project Path="src/FanControl.EndToEnd.Tests/FanControl.EndToEnd.Tests.csproj" />
     <Project Path="src/FanControl.Hardware.Asus/FanControl.Hardware.Asus.csproj" />
     <Project Path="src/FanControl.Hardware.Dell/FanControl.Hardware.Dell.csproj" />

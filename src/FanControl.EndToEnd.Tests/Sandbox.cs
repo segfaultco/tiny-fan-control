@@ -1,3 +1,4 @@
+using System.Text;
 using Xunit;
 
 namespace FanControl.EndToEnd.Tests;
@@ -14,7 +15,7 @@ internal static class Sandbox
     public const string ServiceName = "FanControlService";
 
     /// <summary>Where <see cref="PushAsync"/> puts files: winapp's work area in the sandbox.</summary>
-    private const string WorkFolder = @"C:\WinApp\work";
+    public const string WorkFolder = @"C:\WinApp\work";
 
     private const string AppProcess = "FanControl.WinUI3";
 
@@ -28,6 +29,16 @@ internal static class Sandbox
     /// <summary>Runs a command in the sandbox, as its user, who is an administrator.</summary>
     public static Task<string> ExecAsync(params string[] command) =>
         Winapp.RunAsync(["target", "exec", "sandbox", "--", .. command]);
+
+    /// <summary>
+    /// Runs a script, sent encoded so that no quote in it is lost on the way into the sandbox. PowerShell fails it when
+    /// its last command fails, even one told to continue silently, so the scripts check before they act instead.
+    /// </summary>
+    public static Task<string> PowerShellAsync(string script) => ExecAsync(
+        // Text: errors as messages, not serialized objects.
+        "powershell", "-NoProfile", "-NonInteractive", "-OutputFormat", "Text", "-EncodedCommand",
+        Convert.ToBase64String(Encoding.Unicode.GetBytes(
+            $"$ErrorActionPreference = 'Stop'\n$ProgressPreference = 'SilentlyContinue'\n{script}")));
 
     /// <summary>
     /// Starts the app through Explorer. A process that <c>target exec</c> starts itself ends with that command.

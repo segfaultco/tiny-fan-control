@@ -14,6 +14,9 @@ internal sealed class FakeFanControlApp : IFanControlApp
 
     public Exception RequestFailure { get; set; } = new NotSupportedException();
 
+    /// <summary>How describing the hardware fails, if it does.</summary>
+    public Exception? DescribeFailure { get; set; }
+
     /// <summary>Gets what each tick waits for, if anything.</summary>
     public Task? Tick { get; init; }
 
@@ -51,6 +54,9 @@ internal sealed class FakeFanControlApp : IFanControlApp
         IdentifiedFanId = fanId;
         return Task.CompletedTask;
     }
+
+    public Task<string> DescribeHardwareAsync(CancellationToken cancellationToken = default) =>
+        DescribeFailure is null ? Task.FromResult("A fake chip.") : Task.FromException<string>(DescribeFailure);
 
     public Task InitAsync(CancellationToken cancellationToken = default)
     {

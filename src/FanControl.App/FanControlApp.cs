@@ -22,6 +22,7 @@ public sealed class FanControlApp(
     private TimeProvider Time { get; } = time ?? TimeProvider.System;
     private HardwareRuntime Hardware { get; } = hardware ?? throw new ArgumentNullException(nameof(hardware));
     private IFanControlPersister Persister { get; } = persister ?? throw new ArgumentNullException(nameof(persister));
+    private ILogger Logger { get; } = logger ?? (ILogger)NullLogger.Instance;
     private ControlPlanner Planner { get; } = new(time ?? TimeProvider.System, logger ?? (ILogger)NullLogger.Instance);
 
     /// <summary>
@@ -150,6 +151,13 @@ public sealed class FanControlApp(
             await EndIdentificationAsync(CancellationToken.None).ConfigureAwait(false);
             throw;
         }
+    }
+
+    public async Task<string> DescribeHardwareAsync(CancellationToken cancellationToken = default)
+    {
+        using var turn = await TakeTurnWhenReadyAsync("describing the hardware", cancellationToken).ConfigureAwait(false);
+
+        return Hardware.Describe();
     }
 
     public async Task InitAsync(CancellationToken cancellationToken = default)
@@ -453,11 +461,9 @@ public sealed class FanControlApp(
         {
             await Persister.PersistAsync(CurrentState(), cancellationToken).ConfigureAwait(false);
         }
-        catch (IOException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-        }
-        catch (UnauthorizedAccessException)
-        {
+            Logger.LogError(exception, "A change could not be saved. It is in effect, but is lost if the service doesn't stop normally.");
         }
     }
 

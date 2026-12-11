@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="../FanControl.Diagnostics/FanControl.Diagnostics.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="../FanControl.CLI.Tests/FakeDaemonClient.cs" />
+  </ItemGroup>
+
+</Project>

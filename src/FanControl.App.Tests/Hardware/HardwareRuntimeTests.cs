@@ -43,6 +43,24 @@ public sealed class HardwareRuntimeTests
         Assert.Equal(1, second.Session!.Releases);
     }
 
+    [Fact]
+    public async Task Describe_TellsHowEachBackendIsDoing()
+    {
+        var missing = new FakeBackend("missing", ProbeResult.Unsupported);
+        var broken = new FakeBackend("broken");
+        var healthy = new FakeBackend("healthy");
+        using var runtime = new HardwareRuntime([missing, broken, healthy]);
+        await runtime.OpenAsync(Token);
+        broken.UpdateFailure = new IOException("The driver is gone.");
+
+        var description = runtime.Describe();
+
+        Assert.Contains("== missing: Unsupported. Fake.", description);
+        Assert.Contains("The driver is gone.", description);
+        Assert.Contains("DutyController healthy:fan: released, fan healthy:fan", description);
+        Assert.Contains("The chip of healthy.", description);
+    }
+
     public static TheoryData<Exception?, Exception?> StartFailures => new()
     {
         { new IOException("No driver."), null },

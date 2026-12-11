@@ -1,3 +1,4 @@
+using System.Text;
 using FanControl.Core.Diagnostics;
 using FanControl.Core.Hardware;
 using FanControl.Core.Models;
@@ -17,6 +18,9 @@ internal sealed class LhmSession : IHardwareSession
     /// so a GPU that goes off and on again doesn't take its curve's fans along.
     /// </summary>
     private static readonly TimeSpan AsleepAfter = TimeSpan.FromSeconds(10);
+
+    /// <summary>The top-level hardware, including chips that nothing here can use.</summary>
+    private readonly IEnumerable<IHardware> hardware;
 
     private readonly Action close;
     private readonly Func<HardwareType, bool> isGpuOff;
@@ -43,6 +47,7 @@ internal sealed class LhmSession : IHardwareSession
     /// <param name="logger">Told about the chips left out because their first update failed.</param>
     public LhmSession(IEnumerable<IHardware> hardware, Action close, Func<HardwareType, bool> isGpuOff, TimeProvider time, ILogger logger)
     {
+        this.hardware = hardware;
         this.close = close;
         this.isGpuOff = isGpuOff;
         this.time = time;
@@ -115,6 +120,38 @@ internal sealed class LhmSession : IHardwareSession
         }
 
         return ValueTask.CompletedTask;
+    }
+
+    /// <remarks>
+    /// Only what LibreHardwareMonitor says about the kinds of hardware that have fans: registers, and which Super I/O chip it
+    /// found but doesn't know, which is why a board shows no fans. What it says of the motherboard starts with the serial
+    /// numbers in the firmware's tables, so only the part after those is taken. A GPU that is off isn't woken.
+    /// </remarks>
+    public string Describe()
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+
+        var text = new StringBuilder($"LibreHardwareMonitor {typeof(Computer).Assembly.GetName().Version}\n");
+        foreach (var item in Flatten(hardware))
+        {
+            text.Append($"\n-- {item.HardwareType} {item.Name} ({item.Identifier})\n");
+            try
+            {
+                text.Append(item.HardwareType switch
+                {
+                    HardwareType.Motherboard => LpcReportOf(item.GetReport()),
+                    HardwareType.SuperIO or HardwareType.EmbeddedController or HardwareType.Cpu => item.GetReport(),
+                    HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel => isGpuOff(item.HardwareType) ? "Off, and left so." : item.GetReport(),
+                    _ => null,
+                });
+            }
+            catch (Exception exception)
+            {
+                text.Append(exception);
+            }
+        }
+
+        return text.ToString();
     }
 
     public void Dispose()
@@ -256,6 +293,10 @@ internal sealed class LhmSession : IHardwareSession
             control.SetDefault();
         }
     }
+
+    /// <summary>The part of a motherboard's report about its Super I/O chips, or empty when it has none.</summary>
+    private static string LpcReportOf(string? report) =>
+        report?.IndexOf("\nLpcIO", StringComparison.Ordinal) is { } start and >= 0 ? report[(start + 1)..] : string.Empty;
 
     private static string DeviceIdOf(Identifier identifier) => DeviceIdOf(identifier.ToString());
 
