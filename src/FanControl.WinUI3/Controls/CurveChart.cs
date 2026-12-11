@@ -101,6 +101,7 @@ public sealed partial class CurveChart : UserControl
 
     /// <summary>Everything the last drawing showed; a redraw with the same inputs does nothing.</summary>
     private string? _drawnKey;
+    private readonly DispatcherQueueHandler _queuedRedraw;
     private bool _redrawQueued;
 
     /// <summary>The point being dragged; with none, a drag is of one of the band's edges.</summary>
@@ -114,6 +115,11 @@ public sealed partial class CurveChart : UserControl
 
     public CurveChart()
     {
+        _queuedRedraw = Crash.Guard(() =>
+        {
+            _redrawQueued = false;
+            Redraw();
+        });
         Content = _canvas;
         _canvas.SizeChanged += (_, _) => Redraw();
         _canvas.PointerPressed += OnCanvasPressed;
@@ -189,11 +195,7 @@ public sealed partial class CurveChart : UserControl
     private void OnCurveChanged(object? sender, EventArgs e)
     {
         if (_redrawQueued) return;
-        _redrawQueued = DispatcherQueue.TryEnqueue(() =>
-        {
-            _redrawQueued = false;
-            Redraw();
-        });
+        _redrawQueued = DispatcherQueue.TryEnqueue(_queuedRedraw);
 
         if (!_redrawQueued) Redraw();
     }
@@ -824,10 +826,10 @@ public sealed partial class CurveChart : UserControl
         // Takes the focus just for this: the chart isn't a stop for the keyboard.
         IsTabStop = true;
         Focus(FocusState.Pointer);
-        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, Crash.Guard(() =>
         {
             if (ReferenceEquals(curve.SelectedPoint, point)) curve.SelectedPoint = null;
-        });
+        }));
     }
 
     private void OnPointerMoved(object sender, PointerRoutedEventArgs e)

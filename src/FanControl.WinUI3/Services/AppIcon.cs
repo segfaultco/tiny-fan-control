@@ -75,12 +75,12 @@ internal static partial class AppIcon
             if (light == lastSeen) continue;
             lastSeen = light;
 
-            dispatcher.TryEnqueue(() =>
+            dispatcher.TryEnqueue(Crash.Guard(() =>
             {
                 if (_lightTaskbar == light) return;
                 _lightTaskbar = light;
                 Changed?.Invoke(null, EventArgs.Empty);
-            });
+            }));
         }
     }
 

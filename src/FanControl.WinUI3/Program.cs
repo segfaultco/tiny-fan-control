@@ -34,8 +34,7 @@ public static partial class Program
 
         Application.Start(static callbackParams =>
         {
-            var context = new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread());
-            SynchronizationContext.SetSynchronizationContext(context);
+            SynchronizationContext.SetSynchronizationContext(new Crash.ReportingContext(DispatcherQueue.GetForCurrentThread()));
             _ = new App();
         });
     }
@@ -55,7 +54,7 @@ public static partial class Program
     {
         var commandLine = args.Data is ILaunchActivatedEventArgs launch ? launch.Arguments : null;
         var options = StartupOptions.FromCommandLine(commandLine);
-        App.UiDispatcher?.TryEnqueue(() => App.Instance?.Activate(options));
+        App.UiDispatcher?.TryEnqueue(Crash.Guard(() => App.Instance?.Activate(options)));
     }
 
     [LibraryImport("user32.dll")]

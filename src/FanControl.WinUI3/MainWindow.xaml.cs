@@ -161,11 +161,11 @@ public sealed partial class MainWindow : WindowEx
 
             // The button that had focus went with the setup. After a first run, start at the curves; otherwise go back
             // to the button that opened it. Queued behind the layout: a list never shown before has no rows to focus.
-            DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+            DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, Crash.Guard(() =>
             {
                 if (ViewModel.Setup is not null) return;
                 if (!firstRun || !CurveList.Focus(FocusState.Programmatic)) MachineButton.Focus(FocusState.Programmatic);
-            });
+            }));
         }
     }
 

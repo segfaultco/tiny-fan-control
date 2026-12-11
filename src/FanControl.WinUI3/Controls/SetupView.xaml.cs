@@ -202,8 +202,8 @@ public sealed partial class SetupView : UserControl
         ViewModel.SelectNext();
 
         // After the list gave the focus back to the fan just placed.
-        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
-            (FanList.ContainerFromItem(ViewModel.SelectedFan) as Control)?.Focus(FocusState.Programmatic));
+        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, Crash.Guard(() =>
+            (FanList.ContainerFromItem(ViewModel.SelectedFan) as Control)?.Focus(FocusState.Programmatic)));
     }
 
     private void OnModelSlotHovered(object? sender, FanPosition position) => ViewModel.HoverSlot(position);

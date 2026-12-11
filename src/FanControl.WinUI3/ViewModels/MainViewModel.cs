@@ -21,8 +21,6 @@ namespace FanControl.WinUI3.ViewModels;
 /// </remarks>
 public sealed partial class MainViewModel : ObservableObject
 {
-    private readonly DispatcherQueue _dispatcher;
-
     /// <remarks>Must be created on the UI thread.</remarks>
     public MainViewModel(FanControlService service, MachineProfileStore profiles, AppSettingsStore settings)
     {
@@ -34,8 +32,9 @@ public sealed partial class MainViewModel : ObservableObject
         };
         _profiles = profiles;
         Profile = profiles.Load();
-        _dispatcher = DispatcherQueue.GetForCurrentThread();
-        service.Changed += () => _dispatcher.TryEnqueue(Sync);
+        var dispatcher = DispatcherQueue.GetForCurrentThread();
+        var sync = Crash.Guard(Sync);
+        service.Changed += () => dispatcher.TryEnqueue(sync);
         Sync();
     }
 

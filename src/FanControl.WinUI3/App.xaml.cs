@@ -27,6 +27,9 @@ public partial class App : Application
     public App()
     {
         InitializeComponent();
+
+        UnhandledException += static (_, e) => Crash.With(e.Exception);
+
         DebugSnapshot.ApplyTheme(this);
         DispatcherShutdownMode = DispatcherShutdownMode.OnExplicitShutdown;
         Instance = this;
