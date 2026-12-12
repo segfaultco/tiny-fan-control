@@ -97,6 +97,9 @@ public sealed partial class MachineModel : UserControl
     private const double LidLength = 215;
     private const double LidTiltDegrees = 14;
 
+    /// <summary>The radius of the deck's opening over each fan: its throat, and a little of the frame round it.</summary>
+    private const double LaptopOpening = 23.5;
+
     // Handheld body, lying flat with its top edge away from the viewer.
     private const double HandheldDepth = 118;
     private const double HandheldWidth = 290;
@@ -299,6 +302,26 @@ public sealed partial class MachineModel : UserControl
             Holes(flat, margin + holes, ventEnd - holes, margin + holes, w - margin - holes);
             var button = Raised(new Plane(new(w / 2, d - (margin * 1.25), top), new(0, 1, 0), new(1, 0, 0)), CircleOutline(new P2(0, 0), margin * 0.375, 32), 2.5, p.Button, p.PartLight, p.PartDark);
             button.Children.Add(Shape(Circle(0, 0, margin * 0.135), Brush(p.Accent), null, 0));
+
+            // The front ports either side of it: two USB-A with their tongues, a USB-C and an audio jack.
+            var (row, k) = (d - (margin * 1.25), margin / Tower.Margin);
+            var ports = new StringBuilder();
+            var tongues = new StringBuilder();
+            foreach (var x in new[] { (w / 2) + (22 * k), (w / 2) + (42 * k) })
+            {
+                ports.Append(Rect(row - (2.6 * k), x, row + (2.6 * k), x + (13 * k), 0.8));
+                tongues.Append(Rect(row - (0.4 * k), x + (1.6 * k), row + (1.4 * k), x + (11.4 * k)));
+            }
+
+            ports.Append(Rect(row - (1.6 * k), (w / 2) - (32 * k), row + (1.6 * k), (w / 2) - (23 * k), 1.6 * k));
+            ports.Append(Circle(row, (w / 2) - (44 * k), 1.8 * k));
+            var panel = OnPlane(flat, 1);
+            var lips = Shape(ports.ToString(), null, p.Highlight, 1);
+            lips.Opacity = 0.5;
+            Place(lips, new P2(0.5, -0.5));
+            panel.Children.Add(lips);
+            panel.Children.Add(Shape(ports.ToString(), p.Mesh, null, 0));
+            panel.Children.Add(Shape(tongues.ToString(), p.PartShade, null, 0));
         }
 
         FansAt(shown, FanPosition.Top);
@@ -321,6 +344,12 @@ public sealed partial class MachineModel : UserControl
             }
 
             Face(p.Board, p.BoardEdge, new(1, 12, z0 + 148), new(1, 256, z0 + 148), new(1, 256, z0 + 453), new(1, 12, z0 + 453));
+            BoardParts(
+                top: (new(1, 40, z0 + 414), new(13, 150, z0 + 430)),
+                rear: (new(1, 22, z0 + 290), new(13, 36, z0 + 430)),
+                ssd: (new(1, 44, z0 + 226), new(5, 150, z0 + 236)),
+                power: (new(1, 232, z0 + 286), new(10, 246, z0 + 380)));
+            Grommets(268, 282, [(180, 250), (272, 342), (364, 434)]);
         }
 
         void Parts()
@@ -350,6 +379,12 @@ public sealed partial class MachineModel : UserControl
         {
             BackPanel(ioZ0: 106, ports: 4, slotZ0: 12, slots: 3);
             Face(p.Board, p.BoardEdge, new(1, 10, z0 + 98), new(1, 180, z0 + 98), new(1, 180, z0 + 274), new(1, 10, z0 + 274));
+            BoardParts(
+                top: (new(1, 26, z0 + 236), new(11, 104, z0 + 248)),
+                rear: (new(1, 14, z0 + 146), new(11, 25, z0 + 248)),
+                ssd: null,
+                power: (new(1, 160, z0 + 150), new(9, 172, z0 + 222)));
+            Grommets(192, 204, [(112, 162), (186, 236)]);
         }
 
         void Parts()
@@ -379,6 +414,62 @@ public sealed partial class MachineModel : UserControl
         var covers = new StringBuilder();
         for (var slot = 0; slot < slots; slot++) covers.Append(Rect(8, slotZ0 + (slot * 21), 122, slotZ0 + 12 + (slot * 21), 2));
         back.Children.Add(Shape(covers.ToString(), p.Board, p.BoardEdge, 0.8));
+    }
+
+    /// <summary>
+    /// What stands on the board round the socket: the power stage's heatsinks along its top and rear edges, an SSD's
+    /// heatsink between the cooler and the graphics card, and the main power connector at the board's front edge.
+    /// </summary>
+    private void BoardParts((V3 Min, V3 Max) top, (V3 Min, V3 Max) rear, (V3 Min, V3 Max)? ssd, (V3 Min, V3 Max) power)
+    {
+        var p = _palette;
+        Heatsink(rear.Min, rear.Max);
+        Heatsink(top.Min, top.Max);
+        if (ssd is { } drive)
+        {
+            Box(drive.Min, drive.Max, p.HeatsinkSide, p.HeatsinkSide, p.HeatsinkFront);
+            var label = new V3(drive.Max.X, drive.Min.Y + 8, drive.Min.Z + 2.5);
+            Stroke(Line(label, label + new V3(0, 30, 0)), p.Fin, 1.4);
+        }
+
+        // The plug in its socket, its wires leaving through the tray toward the grommets.
+        Box(power.Min, power.Max, p.KeyCap, p.KeySide, p.KeySide);
+        var pins = new StringBuilder();
+        for (var z = power.Min.Z + 6; z < power.Max.Z - 3; z += 6) pins.Append(Line(new(power.Max.X, power.Min.Y + 3, z), new(power.Max.X, power.Max.Y - 3, z)));
+        Stroke(pins.ToString(), p.BoardEdge, 1);
+    }
+
+    /// <summary>A finned block on the board, its grooves across its length on the side that faces the glass.</summary>
+    private void Heatsink(V3 min, V3 max)
+    {
+        var p = _palette;
+        Box(min, max, p.Heatsink, p.HeatsinkSide, p.HeatsinkFront);
+        var grooves = new StringBuilder();
+        if (max.Y - min.Y > max.Z - min.Z)
+        {
+            for (var y = min.Y + 6; y < max.Y - 3; y += 6) grooves.Append(Line(new(max.X, y, min.Z + 2), new(max.X, y, max.Z - 2)));
+        }
+        else
+        {
+            for (var z = min.Z + 6; z < max.Z - 3; z += 6) grooves.Append(Line(new(max.X, min.Y + 2, z), new(max.X, max.Y - 2, z)));
+        }
+
+        Stroke(grooves.ToString(), p.Fin, 1.3);
+    }
+
+    /// <summary>
+    /// Cable grommets in the tray just in front of the board, from <paramref name="y0"/> to <paramref name="y1"/>: rubber
+    /// lips round dark holes, each from its own <c>Z0</c> to <c>Z1</c> above the floor.
+    /// </summary>
+    private void Grommets(double y0, double y1, (double Z0, double Z1)[] holes)
+    {
+        var p = _palette;
+        var tray = OnPlane(new Plane(new(0.5, 0, Feet), new(0, 1, 0), new(0, 0, 1)), 1);
+        foreach (var (z0, z1) in holes)
+        {
+            tray.Children.Add(Shape(RoundedRectPath(y0, z0, y1, z1, (y1 - y0) / 2), p.KeyCap, null, 0));
+            tray.Children.Add(Shape(RoundedRectPath(y0 + 2.5, z0 + 3, y1 - 2.5, z1 - 3, (y1 - y0 - 5) / 2), p.Throat, null, 0));
+        }
     }
 
     /// <summary>Two sticks of memory standing out of the board, from <paramref name="y0"/> and <paramref name="y1"/> on.</summary>
@@ -453,54 +544,99 @@ public sealed partial class MachineModel : UserControl
         Sides(panel, lid, 1, RoundedOutline(0, 0, w, below, 12, 6), Recede(lid, 1) * thick, p.LidLight, p.LidDark);
         panel.Children.Add(Shape(RoundedRectPath(0, 0, w, below, 12), p.Right, p.Edge, 1));
 
-        // The display inside its bezel, with a soft sheen across the glass.
+        // The display inside its bezel, with a soft sheen across the glass, and the camera above it.
         panel.Children.Add(Shape(RoundedRectPath(9, 9, w - 9, LidLength - 14, 6), p.Screen, p.KeySide, 1.4));
         panel.Children.Add(Shape(RoundedRectPath(9.8, 9.8, w - 9.8, LidLength - 14.8, 5.2), Reflection(), null, 0));
+        if (!IsCompact)
+        {
+            panel.Children.Add(Shape(Circle(w / 2, 4.6, 1.7), p.KeySide, null, 0));
+            panel.Children.Add(Shape(Circle((w / 2) - 0.5, 4.1, 0.5), p.Highlight, null, 0));
+        }
 
-        // Base, and the hinge barrel the lid turns on.
+        // Base, its sides first. The deck goes on over the fans, which turn under a grille near the hinge.
         var deck = new Plane(new(0, 0, h), new(1, 0, 0), new(0, 1, 0));
         var body = OnPlane(deck, 1);
         var outline = RoundedOutline(0, 0, w, d, 18, 8);
         Sides(body, deck, 1, outline, Recede(deck, 1) * h, p.ShellLight, p.ShellDark);
         Seam(body, outline, Recede(deck, 1) * (h * 0.62));
-        body.Children.Add(Shape(RoundedRectPath(0, 0, w, d, 18), p.Top, p.Highlight, 1.2));
-        RaisedRect(deck, 28, hinge - 3, w - 28, hinge + 5, 4, 4, p.Left, p.PartLight, p.PartDark);
 
-        if (!IsCompact)
+        // A round opening over each fan's bay, the same size as a fan's throat, dark down to the floor of the base.
+        var openings = string.Concat(Machines.Positions(MachineKind.Laptop).Select(position =>
         {
-            // Exhaust slits on the left side.
-            var side = new Plane(new(w, 0, h), new(0, 1, 0), new(0, 0, -1));
-            var slits = new StringBuilder();
-            for (var y = 24.0; y < 110; y += 9) slits.Append(Rect(y, 4, y + 5, 9, 1));
-            OnPlane(side, 1).Children.Add(Shape(slits.ToString(), p.Mesh, null, 0));
+            var center = Mount(position, 0)!.Value.Surface.Origin;
+            return Circle(center.X, center.Y, LaptopOpening);
+        }));
+        if (!IsCompact) body.Children.Add(Shape(openings, p.KeySide, null, 0));
 
-            // Keys standing in a shallow well, in the chart's dot rhythm, and the touchpad.
-            OnPlane(deck, 1).Children.Add(Shape(Rect(32, 80, 303, 180, 5), p.KeyWell, null, 0));
-            var keys = new StringBuilder();
-            for (var row = 0; row < 5; row++)
+        FansUnder(
+            shown,
+            () =>
             {
-                for (var column = 0; column < 14; column++)
+                // Path markup fills even-odd, so the openings are cut out of the deck and the fans show through them.
+                var top = OnPlane(deck, 1);
+                top.Children.Add(Shape(RoundedRectPath(0, 0, w, d, 18) + (IsCompact ? "" : openings), p.Top, null, 0));
+                top.Children.Add(Shape(RoundedRectPath(0, 0, w, d, 18), null, p.Highlight, 1.2));
+                if (!IsCompact)
                 {
-                    // The space bar takes the middle of the near row.
-                    if (row == 4 && column is > 4 and < 10) continue;
-                    var x = 38 + (column * 18.5);
-                    var y = 84 + (row * 18.5);
-                    keys.Append(Rect(x, y, x + 15, y + 15, 2.5));
+                    // Each opening's near lip is lit; its far one falls into shadow.
+                    var lip = Shape(openings, null, p.Highlight, 1.2);
+                    lip.Opacity = 0.6;
+                    Place(lip, new P2(0.5, 0.6));
+                    top.Children.Add(lip);
+                    top.Children.Add(Shape(openings, null, new SolidColorBrush(p.Occlusion) { Opacity = 0.5 }, 0.8));
                 }
+
+                RaisedRect(deck, 28, hinge - 3, w - 28, hinge + 5, 4, 4, p.Left, p.PartLight, p.PartDark);
+                if (!IsCompact) DrawKeyboard(deck);
+            },
+            FanPosition.Left,
+            FanPosition.Center,
+            FanPosition.Right);
+
+        if (IsCompact) return;
+
+        // Exhaust slits on the left side, and the ports in front of them: USB-C, USB-A and the audio jack.
+        var side = OnPlane(new Plane(new(w, 0, h), new(0, 1, 0), new(0, 0, -1)), 1);
+        var slits = new StringBuilder();
+        for (var y = 24.0; y < 110; y += 9) slits.Append(Rect(y, 4, y + 5, 9, 1));
+        side.Children.Add(Shape(slits.ToString(), p.Mesh, null, 0));
+        side.Children.Add(Shape(Rect(128, 5.4, 137, 8.6, 1.6) + Rect(146, 4.4, 160, 9.6, 0.6) + Circle(172, 7, 1.9), p.Mesh, null, 0));
+        side.Children.Add(Shape(Rect(147.5, 5.6, 158.5, 7.2), p.PartShade, null, 0));
+    }
+
+    /// <summary>Keys standing in a shallow well on the deck, in the chart's dot rhythm, and the touchpad set into it.</summary>
+    private void DrawKeyboard(Plane deck)
+    {
+        var p = _palette;
+        OnPlane(deck, 1).Children.Add(Shape(Rect(32, 80, 303, 180, 5), p.KeyWell, null, 0));
+        var keys = new StringBuilder();
+        for (var row = 0; row < 5; row++)
+        {
+            for (var column = 0; column < 14; column++)
+            {
+                // The space bar takes the middle of the near row.
+                if (row == 4 && column is > 4 and < 10) continue;
+                var x = 38 + (column * 18.5);
+                var y = 84 + (row * 18.5);
+                keys.Append(Rect(x, y, x + 15, y + 15, 2.5));
             }
-
-            keys.Append(Rect(38 + (5 * 18.5), 84 + (4 * 18.5), 38 + (9 * 18.5) + 15, 84 + (4 * 18.5) + 15, 2.5));
-
-            var keyTops = deck with { Origin = deck.Origin + new V3(0, 0, 1.6) };
-            var keyboard = OnPlane(keyTops, 1);
-            var sides = Shape(keys.ToString(), p.KeySide, null, 0);
-            Place(sides, Recede(keyTops, 1) * 1.6);
-            keyboard.Children.Add(sides);
-            keyboard.Children.Add(Shape(keys.ToString(), p.KeyCap, null, 0));
-            OnPlane(deck, 1).Children.Add(Shape(Rect(115, 186, 215, 222, 6), p.Key, p.Highlight, 0.8));
         }
 
-        FansAt(shown, FanPosition.Left, FanPosition.Center, FanPosition.Right);
+        keys.Append(Rect(38 + (5 * 18.5), 84 + (4 * 18.5), 38 + (9 * 18.5) + 15, 84 + (4 * 18.5) + 15, 2.5));
+
+        var keyTops = deck with { Origin = deck.Origin + new V3(0, 0, 1.6) };
+        var keyboard = OnPlane(keyTops, 1);
+        var sides = Shape(keys.ToString(), p.KeySide, null, 0);
+        Place(sides, Recede(keyTops, 1) * 1.6);
+        keyboard.Children.Add(sides);
+        keyboard.Children.Add(Shape(keys.ToString(), p.KeyCap, null, 0));
+
+        // Each key catches the light along its far edge.
+        var glints = Shape(keys.ToString(), null, p.Highlight, 0.7);
+        glints.Opacity = 0.35;
+        Place(glints, new P2(0, -0.4));
+        keyboard.Children.Add(glints);
+        Inset(deck, 115, 188, 215, 222, 5);
     }
 
     private void DrawHandheld(HashSet<string> shown)
@@ -510,6 +646,13 @@ public sealed partial class MachineModel : UserControl
 
         FloorShadow(0, 0, depth, width, 30);
 
+        // The shoulder buttons, on the far edge behind the sticks: only their backs show past the body.
+        var shoulder = new Plane(new(0, 0, t * 0.42), new(1, 0, 0), new(0, 1, 0));
+        foreach (var (y0, y1) in new[] { (30.0, 80.0), (210.0, 260.0) })
+        {
+            RaisedRect(shoulder, -4.5, y0, 20, y1, 4, t * 0.46, p.Key, p.PartLight, p.PartDark);
+        }
+
         // A rounded slab of two halves, the seam between them running round its side.
         var top = new Plane(new(0, 0, t), new(1, 0, 0), new(0, 1, 0));
         var outline = RoundedOutline(0, 0, depth, width, 48, 14);
@@ -517,8 +660,23 @@ public sealed partial class MachineModel : UserControl
         var face = OnPlane(top, 1);
         Seam(face, outline, Recede(top, 1) * (t * 0.55));
         face.Children.Add(Shape(RoundedRectPath(0, 0, depth, width, 48), p.Top, p.Highlight, 1.4));
+
+        // A soft chamfer just inside the edge, catching the light.
+        var chamfer = Shape(RoundedRectPath(3.5, 3.5, depth - 3.5, width - 3.5, 44.5), null, p.Highlight, 0.9);
+        chamfer.Opacity = 0.45;
+        face.Children.Add(chamfer);
+
         face.Children.Add(Shape(RoundedRectPath(7, 60, 111, 230, 9), p.Right, p.Edge, 1));
         face.Children.Add(Shape(RoundedRectPath(12, 66, 106, 224, 5), p.Screen, p.KeySide, 1.2));
+
+        if (!IsCompact)
+        {
+            // The view and menu buttons, by the screen's ends.
+            foreach (var y in new[] { 52.0, 238.0 })
+            {
+                Raised(top, RoundedOutline(53, y - 2, 63, y + 2, 2, 4), 1.2, p.Button, p.PartLight, p.PartDark);
+            }
+        }
 
         // Sticks, d-pad and face buttons, standing off the face: kept even in a thumbnail, they are what makes it
         // read as a handheld.
@@ -602,9 +760,9 @@ public sealed partial class MachineModel : UserControl
             (MachineKind.SmallFormFactor, FanPosition.Bottom) => (new(92, 238, z0), flat, 118, caseFan, caseFan),
             (MachineKind.SmallFormFactor, FanPosition.CpuCooler) => (new(56, 104, z0 + 184), front, 84, 15, 15),
             (MachineKind.SmallFormFactor, FanPosition.GraphicsCard) => (new(63, 43 + (slot * 72), z0 + 78), flat, 66, 6, 6),
-            (MachineKind.Laptop, FanPosition.Left) => (new(250, 48, LaptopBase), flat, 56, 5, 5),
-            (MachineKind.Laptop, FanPosition.Center) => (new(165, 48, LaptopBase), flat, 56, 5, 5),
-            (MachineKind.Laptop, FanPosition.Right) => (new(80, 48, LaptopBase), flat, 56, 5, 5),
+            (MachineKind.Laptop, FanPosition.Left) => (new(237, 48, LaptopBase), flat, 50, 5, 0),
+            (MachineKind.Laptop, FanPosition.Center) => (new(165, 48, LaptopBase), flat, 50, 5, 0),
+            (MachineKind.Laptop, FanPosition.Right) => (new(93, 48, LaptopBase), flat, 50, 5, 0),
             (MachineKind.Handheld, FanPosition.Left) => (new(36, 92, HandheldThickness - 2), flat, 40, 2, 0),
             (MachineKind.Handheld, FanPosition.Center) => (new(36, 145, HandheldThickness - 2), flat, 40, 2, 0),
             (MachineKind.Handheld, FanPosition.Right) => (new(36, 198, HandheldThickness - 2), flat, 40, 2, 0),
@@ -662,7 +820,7 @@ public sealed partial class MachineModel : UserControl
     /// shade of the accent reads there.
     /// </summary>
     private bool IsInside(FanPosition position) =>
-        Kind == MachineKind.Handheld
+        Kind is MachineKind.Handheld or MachineKind.Laptop
         || position is FanPosition.Rear or FanPosition.Bottom or FanPosition.Side or FanPosition.CpuCooler or FanPosition.GraphicsCard;
 
     /// <summary>
@@ -835,6 +993,14 @@ public sealed partial class MachineModel : UserControl
         var arm = size * 0.1;
         return () =>
         {
+            // A laptop's deck hides the slot's square; its round opening takes the dashed edge instead.
+            if (Kind == MachineKind.Laptop)
+            {
+                var rim = Shape(Circle(0, 0, LaptopOpening - 1.2), null, Brush(accent), 1.8);
+                rim.StrokeDashArray = [3, 2];
+                OnPlane(plane, 1).Children.Add(rim);
+            }
+
             var plus = AddShape(
                 $"M{N(center.X - arm)},{N(center.Y)} H{N(center.X + arm)} M{N(center.X)},{N(center.Y - arm)} V{N(center.Y + arm)}",
                 null,
