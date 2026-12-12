@@ -85,12 +85,36 @@ public sealed partial class MainWindow : WindowEx
     public Task ShowNewCurveDialogAsync(FanViewModel? fan = null) =>
         ShowDialogAsync(() => new NewCurveDialog(ViewModel, fan) { RequestedTheme = Root.ActualTheme });
 
-    public Task ShowSettingsAsync() => ShowDialogAsync(() => new SettingsDialog(ViewModel));
+    public async Task ShowSettingsAsync()
+    {
+        SettingsDialog? settings = null;
+        await ShowDialogAsync(() => settings = new SettingsDialog(ViewModel));
+
+        // Its Install button closed it: the question about installing needs the window to itself.
+        if (settings is { InstallRequested: true }) await InstallUpdateAsync();
+    }
 
     /// <summary>Asks whether to install the update, saying what that does, and starts to if the user agrees.</summary>
-    public async Task InstallUpdateAsync()
+    public Task InstallUpdateAsync() => InstallUpdateAsync(from: null);
+
+    /// <param name="from">The button that asked, which goes away once the install starts.</param>
+    private async Task InstallUpdateAsync(Control? from)
     {
-        if (await ShowDialogAsync(CreateInstallDialog) == ContentDialogResult.Primary) await ViewModel.Updates.InstallAsync();
+        if (await ShowDialogAsync(CreateInstallDialog) != ContentDialogResult.Primary) return;
+
+        // Focus would move on to the next control in line: the thermal profile picker, where an arrow key changes the
+        // firmware's fan profile.
+        if (from is { FocusState: not FocusState.Unfocused }) FocusSelection();
+        await ViewModel.Updates.InstallAsync();
+    }
+
+    /// <summary>Focuses what is selected in the sidebar, or else the Settings button.</summary>
+    private void FocusSelection()
+    {
+        if (Workspace.Visibility != Visibility.Visible) return;
+
+        var list = ViewModel.SelectedFan is not null ? UnassignedList : ViewModel.SelectedHardware is not null ? HardwareList : CurveList;
+        if (!list.Focus(FocusState.Programmatic)) SettingsButton.Focus(FocusState.Programmatic);
     }
 
     private ContentDialog CreateInstallDialog()
@@ -233,7 +257,7 @@ public sealed partial class MainWindow : WindowEx
 
     private async void OnSettingsClicked(object sender, RoutedEventArgs e) => await ShowSettingsAsync();
 
-    private async void OnInstallUpdateClicked(object sender, RoutedEventArgs e) => await InstallUpdateAsync();
+    private async void OnInstallUpdateClicked(object sender, RoutedEventArgs e) => await InstallUpdateAsync((Control)sender);
 
     private void OnUpdateNoticeClosed(InfoBar sender, object args) => ViewModel.Updates.Dismiss();
 

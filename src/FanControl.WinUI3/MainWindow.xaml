@@ -430,6 +430,7 @@
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <Button
+                            x:Name="SettingsButton"
                             Padding="12,8"
                             HorizontalAlignment="Stretch"
                             HorizontalContentAlignment="Stretch"

@@ -29,6 +29,7 @@ namespace FanControl.WinUI3.Services;
 /// <item><c>FANCONTROL_SNAPSHOT_FAN</c>: index of the unassigned fan to select.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_HARDWARE</c>: 1 to select the Hardware page.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_SETTINGS</c>: 1 to render the Settings dialog instead, open before OVERRIDE and UNIT change.</item>
+/// <item><c>FANCONTROL_SNAPSHOT_SCROLL</c>: how far down to scroll an open dialog, in DIPs, or End.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_FEEDBACK</c>: 1 to render the feedback flyout instead.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_OVERRIDE</c>: Light or Dark, as picked in Settings against THEME, which is Windows'.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_UNIT</c>: Celsius or Fahrenheit.</item>
@@ -251,6 +252,13 @@ internal static class DebugSnapshot
             if (VisualTreeHelper.GetOpenPopupsForXamlRoot(root.XamlRoot) is [{ Child: ContentDialog open }, ..])
             {
                 target = open;
+                if (Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_SCROLL") is { Length: > 0 } scroll)
+                {
+                    var viewer = FindScrollable(open) ?? throw new InvalidOperationException("Nothing in the dialog scrolls.");
+                    var offset = double.TryParse(scroll, CultureInfo.InvariantCulture, out var dips) ? dips : viewer.ScrollableHeight;
+                    viewer.ChangeView(null, offset, null, disableAnimation: true);
+                    await Task.Delay(500);
+                }
             }
 
             var bitmap = new RenderTargetBitmap();
@@ -302,6 +310,18 @@ internal static class DebugSnapshot
         Grid.SetRowSpan(presenter, 3);
         root.Children.Add(presenter);
         return presenter;
+    }
+
+    private static ScrollViewer? FindScrollable(DependencyObject parent)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is ScrollViewer { ScrollableHeight: > 0 } viewer) return viewer;
+            if (FindScrollable(child) is { } nested) return nested;
+        }
+
+        return null;
     }
 
     private static T? FindDescendant<T>(DependencyObject parent) where T : DependencyObject
