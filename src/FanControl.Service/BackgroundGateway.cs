@@ -1,6 +1,7 @@
 using System.IO.Pipes;
 using FanControl.App;
 using FanControl.Ipc;
+using FanControl.Service.Updates;
 
 namespace FanControl.Service;
 
@@ -9,7 +10,8 @@ public sealed class BackgroundGateway(
    IFanControlApp app,
    ClientActivity clientActivity,
    IConfiguration configuration,
-   ILogger<BackgroundGateway> logger) : BackgroundService
+   ILogger<BackgroundGateway> logger,
+   UpdateWorker? updates = null) : BackgroundService
 {
     private static readonly TimeSpan ListenRetryDelay = TimeSpan.FromSeconds(2);
 
@@ -27,6 +29,9 @@ public sealed class BackgroundGateway(
     private ClientActivity ClientActivity { get; } = clientActivity ?? throw new ArgumentNullException(nameof(clientActivity));
     private IConfiguration Configuration { get; } = configuration ?? throw new ArgumentNullException(nameof(configuration));
     private StreamProtocol Protocol { get; } = new();
+
+    /// <summary>The updater, which most builds don't have; see <see cref="UpdateServices"/>.</summary>
+    private UpdateWorker? Updates { get; } = updates;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -107,6 +112,7 @@ public sealed class BackgroundGateway(
                 SetFanModeMessage set => App.SetFanModeAsync(set.FanId, (FanMode)set.Mode, cancellationToken),
                 SetThermalProfileMessage set => App.SetThermalProfileAsync(set.ProfileId, cancellationToken),
                 IdentifyFanMessage identify => App.IdentifyFanAsync(identify.FanId, cancellationToken),
+                CheckForUpdatesMessage or InstallUpdateMessage or SetUpdateChecksMessage => UpdateAsync(message),
                 _ => throw new InvalidDataException($"Unsupported IPC message type: {message.Identifier}."),
             }).ConfigureAwait(false);
         }
@@ -119,7 +125,16 @@ public sealed class BackgroundGateway(
         if (message is not RequestSnapshotMessage)
             Logger.LogDebug("Done for a client: {Request}", message);
 
-        return Snapshots.Of(App);
+        return Snapshots.Of(App, Updates?.Status);
+    }
+
+    private Task UpdateAsync(IMessage request)
+    {
+        if (Updates is null)
+            throw new InvalidOperationException("This version of Fan Control doesn't update itself.");
+
+        Updates.Handle(request);
+        return Task.CompletedTask;
     }
 
     private async Task<IMessage> DiagnoseAsync(CancellationToken cancellationToken) =>

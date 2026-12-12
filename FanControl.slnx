@@ -21,6 +21,8 @@
     <Project Path="src/FanControl.Perf/FanControl.Perf.csproj" />
     <Project Path="src/FanControl.Service.Tests/FanControl.Service.Tests.csproj" />
     <Project Path="src/FanControl.Service/FanControl.Service.csproj" />
+    <Project Path="src/FanControl.Update.Tests/FanControl.Update.Tests.csproj" />
+    <Project Path="src/FanControl.Update/FanControl.Update.csproj" />
     <Project Path="src/FanControl.WinUI3/FanControl.WinUI3.csproj">
       <Platform Project="x64" />
     </Project>

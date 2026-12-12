@@ -65,7 +65,17 @@ public sealed class ProtocolTests
                 new CurrentSnapshotMessage.ThermalProfileDto("ec:profile/quiet", "Quiet", false),
                 new CurrentSnapshotMessage.ThermalProfileDto("ec:profile/performance", "Performance", true),
             ],
-            "ec:cpu");
+            "ec:cpu",
+            new UpdateStatusDto(
+                UpdatePhaseDto.Downloading,
+                "1.2.0",
+                "1.3.0",
+                40,
+                true,
+                new DateTimeOffset(2026, 12, 11, 10, 30, 0, TimeSpan.Zero),
+                "There is no network.",
+                "Windows Installer couldn't install version 1.3.0 (error 1603).",
+                true));
 
         var typed = Assert.IsType<CurrentSnapshotMessage>(await RoundTripAsync(message));
 
@@ -105,6 +115,27 @@ public sealed class ProtocolTests
 
         Assert.Equal(message.Profiles, typed.Profiles);
         Assert.Equal("ec:cpu", typed.IdentifiedFanId);
+        Assert.Equal(message.Update, typed.Update);
+    }
+
+    [Fact]
+    public async Task ReadAsync_CurrentSnapshotMessage_MayHaveNothingOnUpdates()
+    {
+        var typed = Assert.IsType<CurrentSnapshotMessage>(await RoundTripAsync(new CurrentSnapshotMessage([], [], [], [], [])));
+        Assert.Null(typed.Update);
+
+        var status = new UpdateStatusDto(UpdatePhaseDto.Idle, "1.2.0", null, 0, false, null, null, null, false);
+        typed = Assert.IsType<CurrentSnapshotMessage>(await RoundTripAsync(new CurrentSnapshotMessage([], [], [], [], [], Update: status)));
+        Assert.Equal(status, typed.Update);
+    }
+
+    [Fact]
+    public async Task ReadAsync_ShouldDispatch_UpdateMessages()
+    {
+        Assert.IsType<CheckForUpdatesMessage>(await RoundTripAsync(new CheckForUpdatesMessage()));
+        Assert.IsType<InstallUpdateMessage>(await RoundTripAsync(new InstallUpdateMessage()));
+        Assert.Equal(new SetUpdateChecksMessage(true), await RoundTripAsync(new SetUpdateChecksMessage(true)));
+        Assert.Equal(new SetUpdateChecksMessage(false), await RoundTripAsync(new SetUpdateChecksMessage(false)));
     }
 
     [Fact]

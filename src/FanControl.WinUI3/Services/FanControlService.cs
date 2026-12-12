@@ -106,6 +106,24 @@ public sealed class FanControlService(IDaemonClient client)
     public Task IdentifyFanAsync(string? fanId) =>
         RunCommandAsync(client.IdentifyFanAsync(fanId, CancellationToken.None));
 
+    /// <summary>Looks for a newer version. Throws when the service doesn't update itself or doesn't answer.</summary>
+    public Task CheckForUpdatesAsync() =>
+        RunCommandAsync(client.CheckForUpdatesAsync(CancellationToken.None));
+
+    /// <summary>
+    /// Starts to download and install the latest version, for which the app has to close in the end. Throws when the service
+    /// doesn't update itself or doesn't answer.
+    /// </summary>
+    public Task InstallUpdateAsync() =>
+        RunCommandAsync(client.InstallUpdateAsync(CancellationToken.None));
+
+    /// <summary>
+    /// Turns the checks for updates that nobody asked for on or off. Throws when the service doesn't update itself or
+    /// doesn't answer.
+    /// </summary>
+    public Task SetUpdateChecksAsync(bool automatic) =>
+        RunCommandAsync(client.SetUpdateChecksAsync(automatic, CancellationToken.None));
+
     /// <summary>
     /// Saves a zip on the desktop with what it takes to diagnose a problem, whether or not the service answers. Throws
     /// when it can't be written.
@@ -204,7 +222,7 @@ public sealed class FanControlService(IDaemonClient client)
                 curveByFan.GetValueOrDefault(fan.Id)))
             .ToArray();
 
-        return new ControlState(curves, fans, sensors, snapshot.Backends, snapshot.Profiles, ConnectionStatus.Connected, null, snapshot.IdentifiedFanId);
+        return new ControlState(curves, fans, sensors, snapshot.Backends, snapshot.Profiles, ConnectionStatus.Connected, null, snapshot.IdentifiedFanId, snapshot.Update);
     }
 
     private sealed class PollingLease(FanControlService owner) : IDisposable

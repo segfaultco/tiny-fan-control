@@ -1,13 +1,15 @@
 namespace FanControl.Ipc;
 
 /// <param name="IdentifiedFanId">The fan running at full speed to be identified, or null.</param>
+/// <param name="Update">How the service keeps itself up to date, or null when it doesn't.</param>
 public sealed record CurrentSnapshotMessage(
     IReadOnlyList<CurrentSnapshotMessage.BackendDto> Backends,
     IReadOnlyList<CurrentSnapshotMessage.TemperatureSensorDto> Sensors,
     IReadOnlyList<CurrentSnapshotMessage.FanCurveDto> FanCurves,
     IReadOnlyList<CurrentSnapshotMessage.FanDeviceDto> Fans,
     IReadOnlyList<CurrentSnapshotMessage.ThermalProfileDto> Profiles,
-    string? IdentifiedFanId = null) : IMessage
+    string? IdentifiedFanId = null,
+    UpdateStatusDto? Update = null) : IMessage
 {
     /// <param name="Id">The backend's id, e.g. <c>lhm</c>; every device id it reports starts with it and a colon.</param>
     /// <param name="Probe">Whether this machine has the backend's hardware; a supported backend is open.</param>
@@ -142,8 +144,9 @@ public sealed record CurrentSnapshotMessage(
         }
 
         var identifiedFanId = WireFormat.ReadNullableString(reader);
+        var update = WireFormat.ReadNullableUpdateStatus(reader);
 
-        return new CurrentSnapshotMessage(backends, sensors, fanCurves, fans, profiles, identifiedFanId);
+        return new CurrentSnapshotMessage(backends, sensors, fanCurves, fans, profiles, identifiedFanId, update);
     }
 
     public void WritePayload(BinaryWriter writer)
@@ -205,5 +208,6 @@ public sealed record CurrentSnapshotMessage(
         }
 
         WireFormat.WriteNullableString(writer, IdentifiedFanId);
+        WireFormat.WriteNullableUpdateStatus(writer, Update);
     }
 }

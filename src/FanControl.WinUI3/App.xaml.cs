@@ -13,7 +13,7 @@ namespace FanControl.WinUI3;
 
 /// <summary>
 /// Tray-resident application. The tray icon lives for the whole process; the main window is created on demand
-/// and hidden when closed. Exit only happens explicitly (tray menu or flyout).
+/// and hidden when closed. Exit only happens explicitly (tray menu or flyout), or when an update replaces the app.
 /// </summary>
 public partial class App : Application
 {
@@ -49,6 +49,9 @@ public partial class App : Application
         var profiles = options.Demo ? MachineProfileStore.InMemory(DemoDaemonClient.Machine) : MachineProfileStore.ForCurrentUser();
         var settings = options.Demo ? AppSettingsStore.InMemory() : AppSettingsStore.ForCurrentUser();
         _viewModel = new MainViewModel(new FanControlService(client), profiles, settings);
+
+        // Queued, so that what noticed it is done with the windows before they close.
+        _viewModel.Updates.Installing += static () => UiDispatcher!.TryEnqueue(Crash.Guard(() => Instance!.ExitApplication()));
 
         AppIcon.StartWatching(UiDispatcher!);
         CreateTrayIcon();

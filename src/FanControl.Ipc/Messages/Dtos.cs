@@ -40,6 +40,20 @@ public enum ProbeResultDto : byte
     Failed = 3,
 }
 
+/// <summary>What the service does about updates now. Values match <c>FanControl.Update.UpdatePhase</c>.</summary>
+public enum UpdatePhaseDto : byte
+{
+    Idle = 0,
+    Checking = 1,
+    Downloading = 2,
+
+    /// <summary>About to replace every file: the app closes itself, and is opened again afterwards.</summary>
+    Installing = 3,
+
+    /// <summary>The service was started by an install, or after one, and waits to see how it went. The app can stay open.</summary>
+    Finishing = 4,
+}
+
 /// <summary>One of a level fan's discrete speeds.</summary>
 public sealed record FanLevelDto(string Label, float Percent);
 
@@ -54,3 +68,23 @@ public sealed record FanControlDto(
     IReadOnlyList<FanLevelDto> Levels,
     IReadOnlyList<float> FirmwareTemperaturesC,
     IReadOnlyList<int> FirmwareMinPercents);
+
+/// <summary>How the service keeps itself, the app and the command line up to date. A version is three numbers, e.g. 1.3.0.</summary>
+/// <param name="CurrentVersion">The version that runs.</param>
+/// <param name="AvailableVersion">The newer version that the last check found, or null.</param>
+/// <param name="Percent">How much of it is downloaded, while <see cref="UpdatePhaseDto.Downloading"/>.</param>
+/// <param name="AutomaticChecks">Whether the service looks for updates without being asked.</param>
+/// <param name="LastChecked">When the last check that didn't fail was. Null when there was none since the service started.</param>
+/// <param name="CheckError">Why the last check failed, for the user, or null when it didn't. Also one that nobody asked for, e.g. while offline.</param>
+/// <param name="InstallError">Why the last install failed, or what it still needs, for the user. Null when there is nothing to say.</param>
+/// <param name="JustUpdated">Whether the service has been updated to the version that runs, and hasn't been restarted since.</param>
+public sealed record UpdateStatusDto(
+    UpdatePhaseDto Phase,
+    string CurrentVersion,
+    string? AvailableVersion,
+    int Percent,
+    bool AutomaticChecks,
+    DateTimeOffset? LastChecked,
+    string? CheckError,
+    string? InstallError,
+    bool JustUpdated);

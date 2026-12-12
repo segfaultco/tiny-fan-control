@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Linq;
 using System.Threading.Tasks;
 using FanControl.WinUI3.Controls;
+using FanControl.WinUI3.Models;
 using FanControl.WinUI3.Services;
 using FanControl.WinUI3.ViewModels;
 using Microsoft.UI.Dispatching;
@@ -86,14 +87,42 @@ public sealed partial class MainWindow : WindowEx
 
     public Task ShowSettingsAsync() => ShowDialogAsync(() => new SettingsDialog(ViewModel));
 
-    private async Task ShowDialogAsync(Func<ContentDialog> create)
+    /// <summary>Asks whether to install the update, saying what that does, and starts to if the user agrees.</summary>
+    public async Task InstallUpdateAsync()
+    {
+        if (await ShowDialogAsync(CreateInstallDialog) == ContentDialogResult.Primary) await ViewModel.Updates.InstallAsync();
+    }
+
+    private ContentDialog CreateInstallDialog()
+    {
+        var text = "Fan Control downloads the latest available version, closes and reopens in the tray. Your firmware controls the fans during installation.";
+        var unsaved = ViewModel.Curves.Where(curve => curve.IsDirty).ToArray();
+        if (unsaved.Length > 0)
+        {
+            var curves = unsaved.Length == 1 ? $"“{unsaved[0].Name}”" : Format.Count(unsaved.Length, "curve");
+            text += $"\n\nUnapplied changes to {curves} will be lost.";
+        }
+
+        return new ContentDialog
+        {
+            RequestedTheme = Root.ActualTheme,
+            Title = "Install the latest update?",
+            Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap },
+            PrimaryButtonText = "Install",
+            CloseButtonText = "Cancel",
+            DefaultButton = unsaved.Length > 0 ? ContentDialogButton.Close : ContentDialogButton.Primary,
+        };
+    }
+
+    /// <returns>What the user chose; None when the dialog couldn't open.</returns>
+    private async Task<ContentDialogResult> ShowDialogAsync(Func<ContentDialog> create)
     {
         // Only one dialog can be open per window, and the curve page opens its own.
         if (_dialogOpen ||
             Content?.XamlRoot is not { } root ||
             VisualTreeHelper.GetOpenPopupsForXamlRoot(root).Any(popup => popup.Child is ContentDialog))
         {
-            return;
+            return ContentDialogResult.None;
         }
 
         _dialogOpen = true;
@@ -101,7 +130,7 @@ public sealed partial class MainWindow : WindowEx
         {
             var dialog = create();
             dialog.XamlRoot = root;
-            await dialog.ShowAsync();
+            return await dialog.ShowAsync();
         }
         finally
         {
@@ -203,6 +232,10 @@ public sealed partial class MainWindow : WindowEx
     }
 
     private async void OnSettingsClicked(object sender, RoutedEventArgs e) => await ShowSettingsAsync();
+
+    private async void OnInstallUpdateClicked(object sender, RoutedEventArgs e) => await InstallUpdateAsync();
+
+    private void OnUpdateNoticeClosed(InfoBar sender, object args) => ViewModel.Updates.Dismiss();
 
     private void OnMachineClicked(object sender, RoutedEventArgs e) => ViewModel.OpenSetup();
 

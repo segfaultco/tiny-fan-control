@@ -138,12 +138,21 @@
                 TextAlignment="Center"
                 TextWrapping="Wrap"
                 Visibility="{x:Bind ViewModel.HasNoCurves, Mode=OneWay}"/>
-            <TextBlock
-                Grid.Row="2"
-                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Style="{StaticResource CaptionTextBlockStyle}"
-                Text="{x:Bind ViewModel.UnassignedSummary, Mode=OneWay}"
-                Visibility="{x:Bind ViewModel.HasUnassignedFans, Mode=OneWay}"/>
+            <StackPanel Grid.Row="2" Spacing="8">
+                <TextBlock
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Text="{x:Bind ViewModel.UnassignedSummary, Mode=OneWay}"
+                    Visibility="{x:Bind ViewModel.HasUnassignedFans, Mode=OneWay}"/>
+                <!-- Its padding and border bleed out to the left, so that its text lines up with the line above. -->
+                <HyperlinkButton
+                    Margin="-9,-4,0,-4"
+                    Padding="8,4"
+                    Click="OnUpdateClicked"
+                    Content="{x:Bind ViewModel.Updates.AvailableText, Mode=OneWay}"
+                    FontSize="12"
+                    Visibility="{x:Bind ViewModel.Updates.HasAvailable, Mode=OneWay}"/>
+            </StackPanel>
         </Grid>
 
         <Grid Grid.Row="2" ColumnSpacing="8">

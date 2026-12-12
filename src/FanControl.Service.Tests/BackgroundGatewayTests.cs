@@ -5,6 +5,8 @@ using System.Security.Principal;
 using FanControl.App.Hardware;
 using FanControl.Core.Hardware;
 using FanControl.Ipc;
+using FanControl.Service.Updates;
+using FanControl.Update.Tests;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Xunit;
@@ -21,11 +23,12 @@ public sealed class BackgroundGatewayTests : IAsyncLifetime
     private readonly StreamProtocol protocol = new();
     private readonly ErrorCounter errors = new();
     private readonly FakeFanControlApp app = new() { Backends = [new BackendStatus("fake", BackendProbe.Supported("Found."))] };
-    private readonly BackgroundGateway gateway;
+    private readonly IConfiguration configuration;
+    private BackgroundGateway gateway;
 
     public BackgroundGatewayTests()
     {
-        var configuration = new ConfigurationBuilder()
+        configuration = new ConfigurationBuilder()
             .AddInMemoryCollection([new("FanControl:Backends:lhm:Gpu", "false"), new("Elsewhere:Password", "secret")])
             .Build();
         gateway = new BackgroundGateway(app, new ClientActivity(), configuration, errors) { ListeningPipeName = pipeName };
@@ -136,6 +139,39 @@ public sealed class BackgroundGatewayTests : IAsyncLifetime
 
         Assert.Equal(1, errors.Count);
         await AssertAnswersAsync();
+    }
+
+    public static TheoryData<IMessage> UpdateRequests => [new CheckForUpdatesMessage(), new InstallUpdateMessage(), new SetUpdateChecksMessage(false)];
+
+    [Theory]
+    [MemberData(nameof(UpdateRequests), DisableDiscoveryEnumeration = true)]
+    public async Task SaysSoWhenItDoesNotUpdateItself(IMessage request)
+    {
+        Assert.Equal(new RequestFailedMessage("This version of Fan Control doesn't update itself."), await RequestAsync(request));
+
+        Assert.Null(Assert.IsType<CurrentSnapshotMessage>(await RequestAsync(new RequestSnapshotMessage())).Update);
+    }
+
+    /// <summary>The engine isn't running here, so it stays at whatever it is asked first.</summary>
+    [Theory]
+    [MemberData(nameof(UpdateRequests), DisableDiscoveryEnumeration = true)]
+    public async Task HandsTheUpdaterWhatAClientAsksForAndTellsHowItGoes(IMessage request)
+    {
+        using var updater = new UpdateWorker(new FakeUpdates().CreateEngine("1.2.0"));
+        await DisposeAsync();
+        gateway = new BackgroundGateway(app, new ClientActivity(), configuration, errors, updater) { ListeningPipeName = pipeName };
+        await gateway.StartAsync(Token);
+
+        var update = Assert.IsType<CurrentSnapshotMessage>(await RequestAsync(request)).Update!;
+
+        var (phase, automaticChecks) = request switch
+        {
+            CheckForUpdatesMessage => (UpdatePhaseDto.Checking, true),
+            InstallUpdateMessage => (UpdatePhaseDto.Downloading, true),
+            _ => (UpdatePhaseDto.Idle, false),
+        };
+        Assert.Equal(new UpdateStatusDto(phase, "1.2.0", null, 0, automaticChecks, null, null, null, false), update);
+        Assert.Equal(0, app.RefreshCallCount);
     }
 
     [Fact]

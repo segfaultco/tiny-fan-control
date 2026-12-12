@@ -8,11 +8,18 @@ public sealed class StreamProtocol
     /// Version 1 had no hello. 2: hello, snapshot with backends, control kinds, fan modes and thermal profiles.
     /// 3: identifying a fan. 4: the temperature a curve's target was set at. 5: a request that
     /// fails is answered with the reason. 6: what a degraded duty fan runs instead. 7: diagnostics.
+    /// 8: updates.
     /// </summary>
-    public const int Version = 7;
+    public const int Version = 8;
+
+    // They are installed together, so they only differ when one still runs from before an update.
+
+    private const string OlderServiceAdvice = "Restart Windows to finish an update, or reinstall Fan Control.";
+
+    private const string NewerServiceAdvice = "Exit Fan Control from its tray icon and open it again.";
 
     private const string NoHandshakeMessage =
-        "The Fan Control service didn't answer the handshake. It is probably older than this app; reinstall the service from the same release.";
+        $"The Fan Control service didn't answer the handshake. It is probably older than this app. {OlderServiceAdvice}";
 
     /// <summary>A message is its type (a byte), its payload's length (an int), and the payload.</summary>
     private const int HeaderLength = sizeof(byte) + sizeof(int);
@@ -92,8 +99,9 @@ public sealed class StreamProtocol
 
         if (hello.ProtocolVersion != Version)
         {
+            var (difference, advice) = hello.ProtocolVersion < Version ? ("older", OlderServiceAdvice) : ("newer", NewerServiceAdvice);
             throw new ProtocolMismatchException(
-                $"The Fan Control service speaks protocol version {hello.ProtocolVersion}, but this app needs version {Version}. Reinstall the service from the same release.");
+                $"The Fan Control service is {difference} than this app (protocol version {hello.ProtocolVersion}, not {Version}). {advice}");
         }
 
         return await ReadAsync(answers, cancellationToken);
@@ -140,6 +148,9 @@ public sealed class StreamProtocol
         IMessage.IpcMessageType.RequestFailed => RequestFailedMessage.ReadPayload(reader),
         IMessage.IpcMessageType.RequestDiagnostics => new RequestDiagnosticsMessage(),
         IMessage.IpcMessageType.Diagnostics => DiagnosticsMessage.ReadPayload(reader),
+        IMessage.IpcMessageType.CheckForUpdates => new CheckForUpdatesMessage(),
+        IMessage.IpcMessageType.InstallUpdate => new InstallUpdateMessage(),
+        IMessage.IpcMessageType.SetUpdateChecks => SetUpdateChecksMessage.ReadPayload(reader),
         _ => throw new InvalidDataException($"Unknown message type: {identifier}."),
     };
 }

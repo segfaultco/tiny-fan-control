@@ -25,6 +25,7 @@ public sealed partial class MainViewModel : ObservableObject
     public MainViewModel(FanControlService service, MachineProfileStore profiles, AppSettingsStore settings)
     {
         Service = service;
+        Updates = new UpdateViewModel(service);
         Settings = new SettingsViewModel(settings);
         Settings.PropertyChanged += (_, e) =>
         {
@@ -144,6 +145,9 @@ public sealed partial class MainViewModel : ObservableObject
 
     /// <summary>The app's own settings, changed in the Settings dialog.</summary>
     public SettingsViewModel Settings { get; }
+
+    /// <summary>The service's updater, for the notice in the window and the tray.</summary>
+    public UpdateViewModel Updates { get; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsConnected), nameof(IsDisconnected), nameof(ConnectionText))]
@@ -279,7 +283,10 @@ public sealed partial class MainViewModel : ObservableObject
     public void Sync()
     {
         var state = Service.State;
-        Connection = state.Connection;
+        Updates.Sync(state);
+
+        // An update the user started takes the service away for a moment, which is no reason to say that it can't be reached.
+        Connection = state.Connection == ConnectionStatus.Disconnected && Updates.IsInstalling ? ConnectionStatus.Connecting : state.Connection;
         ConnectionError = state.Error;
 
         if (state.Connection == ConnectionStatus.Connected)

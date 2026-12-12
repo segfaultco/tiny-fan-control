@@ -103,6 +103,9 @@ public sealed class DemoDaemonClient : IDaemonClient
     private string? _identifiedFanId;
     private long _identifiedAt;
 
+    /// <summary>The updater, which the demo has only to show what updating looks like.</summary>
+    private UpdateStatusDto? _update = DebugSnapshot.Update;
+
     /// <summary>Each fan's speed in the last snapshot: a fan takes a while to reach a new one.</summary>
     private readonly Dictionary<string, double> _rpms = [];
     private long _rpmsAt;
@@ -214,6 +217,27 @@ public sealed class DemoDaemonClient : IDaemonClient
         return Snapshot();
     }
 
+    public Task<CurrentSnapshotMessage> CheckForUpdatesAsync(CancellationToken cancellationToken) =>
+        UpdateAsync(status => status with { LastChecked = DateTimeOffset.Now, CheckError = null }, cancellationToken);
+
+    /// <summary>Downloads a bit more with each snapshot, and in the end closes the app, which nothing opens again.</summary>
+    public Task<CurrentSnapshotMessage> InstallUpdateAsync(CancellationToken cancellationToken) =>
+        UpdateAsync(status => status with { Phase = UpdatePhaseDto.Downloading, Percent = 0, InstallError = null, JustUpdated = false }, cancellationToken);
+
+    public Task<CurrentSnapshotMessage> SetUpdateChecksAsync(bool automatic, CancellationToken cancellationToken) =>
+        UpdateAsync(status => status with { AutomaticChecks = automatic }, cancellationToken);
+
+    private async Task<CurrentSnapshotMessage> UpdateAsync(Func<UpdateStatusDto, UpdateStatusDto> change, CancellationToken cancellationToken)
+    {
+        await Task.Delay(300, cancellationToken).ConfigureAwait(false);
+        lock (_gate)
+        {
+            _update = change(_update ?? throw new DaemonException("This version of Fan Control doesn't update itself."));
+        }
+
+        return Snapshot();
+    }
+
     /// <summary>The temperature the curve's speed is set at after a reading, held within its hysteresis as in the service.</summary>
     private float HoldUnderGate(string curveId, FanCurve curve, float temperatureC)
     {
@@ -317,13 +341,24 @@ public sealed class DemoDaemonClient : IDaemonClient
                 null); // the demo's fans run every duty they are set to
         }).ToArray();
 
-        lock (_gate) _rpmsAt = Environment.TickCount64;
+        UpdateStatusDto? update;
+        lock (_gate)
+        {
+            _rpmsAt = Environment.TickCount64;
+
+            if (_update is { Phase: UpdatePhaseDto.Downloading, Percent: var percent })
+            {
+                _update = percent < 100 ? _update with { Percent = percent + 10 } : _update with { Phase = UpdatePhaseDto.Installing };
+            }
+
+            update = _update;
+        }
 
         var profiles = Profiles
             .Select(profile => new CurrentSnapshotMessage.ThermalProfileDto(profile.Id, profile.Name, profile.Id == activeProfileId))
             .ToArray();
 
-        return new CurrentSnapshotMessage(Backends, sensors, curves, fans, profiles, identifiedFanId);
+        return new CurrentSnapshotMessage(Backends, sensors, curves, fans, profiles, identifiedFanId, update);
     }
 
     /// <summary>The fan's speed now, some of the way from the last snapshot's to <paramref name="rpm"/>.</summary>

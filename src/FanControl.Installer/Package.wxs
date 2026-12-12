@@ -3,8 +3,9 @@
   <!-- The upgrade code is what makes a release replace the one before it; it never changes. -->
   <Package Name="Fan Control" Manufacturer="FanControl" Version="$(Version)" UpgradeCode="0CF8474D-1503-41B8-A6A4-B99384889AF8" Scope="perMachine">
 
-    <!-- The old version goes inside the new one's transaction, so a failed install puts it back. -->
-    <MajorUpgrade Schedule="afterInstallInitialize" DowngradeErrorMessage="A newer version of Fan Control is already installed." />
+    <!-- Keep the service registered through the upgrade so rollback preserves its recovery policy.
+         Shared components must keep their identities across versions. -->
+    <MajorUpgrade Schedule="afterInstallExecute" DowngradeErrorMessage="A newer version of Fan Control is already installed." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
     <Icon Id="FanControl.ico" SourceFile="..\FanControl.WinUI3\Assets\FanControl.Black.ico" />

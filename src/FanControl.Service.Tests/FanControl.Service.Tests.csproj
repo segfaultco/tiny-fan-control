@@ -4,4 +4,10 @@
     <ProjectReference Include="../FanControl.Service/FanControl.Service.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="../FanControl.Update.Tests/FakeUpdates.cs" Link="Updates/FakeUpdates.cs" />
+    <Compile Include="../FanControl.Update.Tests/ManualTime.cs" Link="Updates/ManualTime.cs" />
+    <Compile Include="../FanControl.Update.Tests/SigningKey.cs" Link="Updates/SigningKey.cs" />
+  </ItemGroup>
+
 </Project>

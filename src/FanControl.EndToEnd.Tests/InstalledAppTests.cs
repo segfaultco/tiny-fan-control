@@ -12,6 +12,7 @@ namespace FanControl.EndToEnd.Tests;
 /// <c>FANCONTROL_E2E_MSI</c> names one:
 /// <code>dotnet test --project src/FanControl.EndToEnd.Tests -- --explicit only</code>
 /// </remarks>
+[Collection(nameof(Sandbox))] // with UpdateTests, which install other versions: never at the same time
 public sealed class InstalledAppTests : IAsyncLifetime
 {
     /// <summary>Runs before each test that runs, and only then.</summary>

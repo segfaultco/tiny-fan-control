@@ -110,6 +110,18 @@ internal static class WireFormat
         }
     }
 
+    public static DateTimeOffset? ReadNullableTime(BinaryReader reader) =>
+        reader.ReadBoolean() ? DateTimeOffset.FromUnixTimeMilliseconds(reader.ReadInt64()) : null;
+
+    public static void WriteNullableTime(BinaryWriter writer, DateTimeOffset? value)
+    {
+        writer.Write(value.HasValue);
+        if (value is { } present)
+        {
+            writer.Write(present.ToUnixTimeMilliseconds());
+        }
+    }
+
     // A nullable list is a presence flag, then the list when present.
 
     public static int[]? ReadNullableInt32s(BinaryReader reader) => reader.ReadBoolean() ? ReadInt32s(reader) : null;
@@ -196,6 +208,44 @@ internal static class WireFormat
             WriteLevels(writer, present.Levels);
             WriteSingles(writer, present.FirmwareTemperaturesC);
             WriteInt32s(writer, present.FirmwareMinPercents);
+        }
+    }
+
+    // The update status is nullable: a service that doesn't update itself has none.
+
+    public static UpdateStatusDto? ReadNullableUpdateStatus(BinaryReader reader)
+    {
+        if (!reader.ReadBoolean())
+        {
+            return null;
+        }
+
+        var phase = (UpdatePhaseDto)reader.ReadByte();
+        var currentVersion = reader.ReadString();
+        var availableVersion = ReadNullableString(reader);
+        var percent = reader.ReadInt32();
+        var automaticChecks = reader.ReadBoolean();
+        var lastChecked = ReadNullableTime(reader);
+        var checkError = ReadNullableString(reader);
+        var installError = ReadNullableString(reader);
+        var justUpdated = reader.ReadBoolean();
+        return new UpdateStatusDto(phase, currentVersion, availableVersion, percent, automaticChecks, lastChecked, checkError, installError, justUpdated);
+    }
+
+    public static void WriteNullableUpdateStatus(BinaryWriter writer, UpdateStatusDto? status)
+    {
+        writer.Write(status is not null);
+        if (status is { } present)
+        {
+            writer.Write((byte)present.Phase);
+            writer.Write(present.CurrentVersion);
+            WriteNullableString(writer, present.AvailableVersion);
+            writer.Write(present.Percent);
+            writer.Write(present.AutomaticChecks);
+            WriteNullableTime(writer, present.LastChecked);
+            WriteNullableString(writer, present.CheckError);
+            WriteNullableString(writer, present.InstallError);
+            writer.Write(present.JustUpdated);
         }
     }
 }

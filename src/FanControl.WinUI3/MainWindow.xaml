@@ -33,19 +33,44 @@
             IsHitTestVisible="False"
             ViewModel="{x:Bind ViewModel}"/>
 
-        <InfoBar
-            Grid.Row="1"
-            Margin="8,0,8,8"
-            IsClosable="False"
-            IsOpen="{x:Bind ViewModel.IsDisconnected, Mode=OneWay}"
-            Visibility="{x:Bind ViewModel.IsDisconnected, Mode=OneWay}"
-            Message="{x:Bind ViewModel.ConnectionError, Mode=OneWay}"
-            Severity="Error"
-            Title="Can't reach the Fan Control service">
-            <InfoBar.ActionButton>
-                <Button Command="{x:Bind ViewModel.RetryCommand}" Content="Retry"/>
-            </InfoBar.ActionButton>
-        </InfoBar>
+        <StackPanel Grid.Row="1">
+            <InfoBar
+                Margin="8,0,8,8"
+                IsClosable="False"
+                IsOpen="{x:Bind ViewModel.IsDisconnected, Mode=OneWay}"
+                Visibility="{x:Bind ViewModel.IsDisconnected, Mode=OneWay}"
+                Message="{x:Bind ViewModel.ConnectionError, Mode=OneWay}"
+                Severity="Error"
+                Title="Can't reach the Fan Control service">
+                <InfoBar.ActionButton>
+                    <Button Command="{x:Bind ViewModel.RetryCommand}" Content="Retry"/>
+                </InfoBar.ActionButton>
+            </InfoBar>
+
+            <InfoBar
+                Margin="8,0,8,8"
+                CloseButtonClick="OnUpdateNoticeClosed"
+                IsClosable="{x:Bind ViewModel.Updates.Notice.IsClosable, Mode=OneWay}"
+                IsOpen="{x:Bind ViewModel.Updates.HasNotice, Mode=OneWay}"
+                Visibility="{x:Bind ViewModel.Updates.HasNotice, Mode=OneWay}"
+                Message="{x:Bind ViewModel.Updates.Notice.Message, Mode=OneWay}"
+                Severity="{x:Bind ViewModel.Updates.Notice.Severity, Mode=OneWay}"
+                Title="{x:Bind ViewModel.Updates.Notice.Title, Mode=OneWay}">
+                <InfoBar.ActionButton>
+                    <Button
+                        Click="OnInstallUpdateClicked"
+                        Content="{x:Bind ViewModel.Updates.Notice.Action, Mode=OneWay}"
+                        IsEnabled="{x:Bind ViewModel.Updates.IsReady, Mode=OneWay}"
+                        Visibility="{x:Bind ViewModel.Updates.Notice.HasAction, Mode=OneWay}"/>
+                </InfoBar.ActionButton>
+                <ProgressBar
+                    Margin="0,0,16,16"
+                    AutomationProperties.Name="{x:Bind ViewModel.Updates.Notice.Title, Mode=OneWay}"
+                    IsIndeterminate="{x:Bind ViewModel.Updates.Notice.IsIndeterminate, Mode=OneWay}"
+                    Value="{x:Bind ViewModel.Updates.Notice.Progress, Mode=OneWay}"
+                    Visibility="{x:Bind ViewModel.Updates.Notice.HasProgress, Mode=OneWay}"/>
+            </InfoBar>
+        </StackPanel>
 
         <!-- Machine setup: first run, or reopened from the sidebar. Takes the place of the workspace below. -->
         <ContentControl

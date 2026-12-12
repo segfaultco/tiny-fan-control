@@ -16,6 +16,9 @@ public interface IMessage
         RequestFailed = 10,
         RequestDiagnostics = 11,
         Diagnostics = 12,
+        CheckForUpdates = 13,
+        InstallUpdate = 14,
+        SetUpdateChecks = 15,
     }
 
     IpcMessageType Identifier { get; }

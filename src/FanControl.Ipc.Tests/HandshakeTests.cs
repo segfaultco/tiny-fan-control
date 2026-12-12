@@ -28,15 +28,19 @@ public sealed class HandshakeTests
         Assert.Equal(new DeleteFanCurveMessage("answer"), response);
     }
 
-    [Fact]
-    public async Task RequestAsync_RefusesAServiceOnAnotherVersion()
+    [Theory]
+    [InlineData(1, "newer than this app", "open it again")]
+    [InlineData(-1, "older than this app", "Restart Windows")]
+    public async Task RequestAsync_RefusesAServiceOnAnotherVersion(int difference, string reason, string advice)
     {
-        var connection = new Connection(await BytesOf(new HelloMessage(StreamProtocol.Version + 1)));
+        var connection = new Connection(await BytesOf(new HelloMessage(StreamProtocol.Version + difference)));
 
         var exception = await Assert.ThrowsAsync<ProtocolMismatchException>(
             () => Protocol.RequestAsync(connection, new RequestSnapshotMessage(), Token));
 
-        Assert.Contains($"version {StreamProtocol.Version + 1}", exception.Message);
+        Assert.Contains($"version {StreamProtocol.Version + difference}", exception.Message);
+        Assert.Contains(reason, exception.Message);
+        Assert.Contains(advice, exception.Message);
     }
 
     [Fact]

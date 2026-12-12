@@ -38,6 +38,15 @@ public sealed class PipeDaemonClient : IDaemonClient
     public Task<CurrentSnapshotMessage> IdentifyFanAsync(string? fanId, CancellationToken cancellationToken) =>
         SendAsync(new IdentifyFanMessage(fanId), cancellationToken);
 
+    public Task<CurrentSnapshotMessage> CheckForUpdatesAsync(CancellationToken cancellationToken) =>
+        SendAsync(new CheckForUpdatesMessage(), cancellationToken);
+
+    public Task<CurrentSnapshotMessage> InstallUpdateAsync(CancellationToken cancellationToken) =>
+        SendAsync(new InstallUpdateMessage(), cancellationToken);
+
+    public Task<CurrentSnapshotMessage> SetUpdateChecksAsync(bool automatic, CancellationToken cancellationToken) =>
+        SendAsync(new SetUpdateChecksMessage(automatic), cancellationToken);
+
     public async Task<string> GetDiagnosticsAsync(CancellationToken cancellationToken) =>
         (await AskAsync<DiagnosticsMessage>(new RequestDiagnosticsMessage(), cancellationToken).ConfigureAwait(false)).Report;
 

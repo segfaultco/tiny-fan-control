@@ -38,7 +38,7 @@ Restart-Service FanControlService
 
 ## Not in the zip
 
-- **An install that fails** leaves `%TEMP%\MSI*.LOG`.
+- **An install that fails** leaves `%TEMP%\MSI*.LOG`, and an update `update.log` in the service's folder.
 - **The app hangs:** Task Manager → Details → `FanControl.WinUI3.exe` → Create memory dump. A service that hangs for a
   minute ends itself, which leaves a dump.
 

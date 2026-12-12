@@ -54,29 +54,38 @@ internal static class InstalledApp
 
     private static async Task InstallAsync()
     {
-        var msi = await Sandbox.PushAsync(await LocateMsiAsync(), "fancontrol-e2e.msi");
+        await ReinstallAsync(await Sandbox.PushAsync(await LocateMsiAsync(), "fancontrol-e2e.msi"));
+        await Sandbox.PowerShellAsync(Simulate);
+        await OpenFirstTimeAsync();
+    }
 
+    /// <summary>The MSI that <c>FANCONTROL_E2E_MSI</c> names, or one built from this checkout.</summary>
+    private static async Task<string> LocateMsiAsync() =>
+        Environment.GetEnvironmentVariable("FANCONTROL_E2E_MSI") is { Length: > 0 } given
+            ? File.Exists(given) ? Path.GetFullPath(given) : throw new FileNotFoundException("FANCONTROL_E2E_MSI names no file.", given)
+            // Any version does: a run uninstalls the one before it.
+            : await BuildMsiAsync("0.0.1");
+
+    /// <summary>Takes away whatever an earlier run installed, and installs the MSI that was pushed to <paramref name="msi"/>.</summary>
+    public static async Task ReinstallAsync(string msi)
+    {
         await Sandbox.PowerShellAsync(Reset);
         await Sandbox.ExecAsync("msiexec", "/i", msi, "/qn", "/l*v", $"{msi}.log");
-        await Sandbox.PowerShellAsync(Simulate);
+    }
 
-        // A new install opens on the setup wizard.
+    /// <summary>Opens the app for the first time, which is on the setup wizard, and skips it.</summary>
+    public static async Task OpenFirstTimeAsync()
+    {
         await Sandbox.LaunchAppAsync();
         await Sandbox.WaitForAsync("SkipButton", timeoutMs: 60_000);
         await Sandbox.UiAsync("invoke", "SkipButton");
         await Sandbox.WaitForAsync("UnassignedToggle");
     }
 
-    /// <summary>The MSI that <c>FANCONTROL_E2E_MSI</c> names, or one built from this checkout.</summary>
-    private static async Task<string> LocateMsiAsync()
+    /// <summary>Builds the MSI of <paramref name="version"/> from this checkout, and returns where it is.</summary>
+    /// <remarks>Building another version deletes it, so copy it to keep it.</remarks>
+    public static async Task<string> BuildMsiAsync(string version)
     {
-        if (Environment.GetEnvironmentVariable("FANCONTROL_E2E_MSI") is { Length: > 0 } given)
-        {
-            return File.Exists(given) ? Path.GetFullPath(given) : throw new FileNotFoundException("FANCONTROL_E2E_MSI names no file.", given);
-        }
-
-        // Any version does: a run uninstalls the one before it.
-        const string version = "0.0.1";
         var installer = Path.Combine(RepositoryRoot(), "src", "FanControl.Installer");
         var build = new ProcessStartInfo("dotnet") { UseShellExecute = false };
         // No build servers: MSBuild's reused nodes would outlive the tests and hold the runner's output open.

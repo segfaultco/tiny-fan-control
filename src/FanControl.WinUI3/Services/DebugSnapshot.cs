@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using FanControl.Ipc;
 using FanControl.WinUI3.Controls;
 using FanControl.WinUI3.Models;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -45,6 +46,7 @@ namespace FanControl.WinUI3.Services;
 /// <item><c>FANCONTROL_SNAPSHOT_FIRSTRUN</c>: 1, with SETUP, to start as if nothing were saved yet.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_PLACED</c>: with SETUP, how many fans to place before the picture, or where to place them in turn, e.g. Top,Front 3.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_FIND</c>: with SETUP at 2, how many seconds to spin up the fan being placed before the picture.</item>
+/// <item><c>FANCONTROL_SNAPSHOT_UPDATE</c>: UpToDate, CheckError, Available, Confirm, Downloading, Error or Updated, for a demo with an updater; Confirm is the question before the install. Without a snapshot, for a demo to click through.</item>
 /// </list>
 /// </summary>
 internal static class DebugSnapshot
@@ -57,6 +59,30 @@ internal static class DebugSnapshot
 #else
     public static bool IsRequested => false;
 #endif
+
+    /// <summary>The updater for <c>FANCONTROL_SNAPSHOT_UPDATE</c>, or null for none, as with every service without one.</summary>
+    public static UpdateStatusDto? Update
+    {
+        get
+        {
+#if DEBUG
+            var idle = new UpdateStatusDto(UpdatePhaseDto.Idle, "1.2.0", null, 0, true, DateTimeOffset.Now, null, null, false);
+            var available = idle with { AvailableVersion = "1.3.0" };
+            return Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_UPDATE")?.ToLowerInvariant() switch
+            {
+                "uptodate" => idle,
+                "checkerror" => idle with { LastChecked = null, CheckError = "No such host is known. (github.com:443)" },
+                "available" or "confirm" => available,
+                "downloading" => available with { Phase = UpdatePhaseDto.Downloading, Percent = 10 },
+                "error" => available with { InstallError = "Windows Installer couldn't install version 1.3.0 (error 1603)." },
+                "updated" => idle with { CurrentVersion = "1.3.0", JustUpdated = true },
+                _ => null,
+            };
+#else
+            return null;
+#endif
+        }
+    }
 
     /// <summary>Must run in the App constructor: the app theme can't change later.</summary>
     [Conditional("DEBUG")]
@@ -169,6 +195,13 @@ internal static class DebugSnapshot
             {
                 heldCurve.HysteresisC = hysteresis;
                 if (Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_APPLIED") == "1") await heldCurve.ApplyCommand.ExecuteAsync(null);
+            }
+
+            // After the edit, which an install would lose.
+            if (string.Equals(Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_UPDATE"), "Confirm", StringComparison.OrdinalIgnoreCase))
+            {
+                _ = window.InstallUpdateAsync();
+                await Task.Delay(500);
             }
 
             // After the edit, as from the Settings dialog over it.

@@ -7,7 +7,8 @@ namespace FanControl.Service;
 /// <summary>What the service tells its clients about the app, as one snapshot.</summary>
 public static class Snapshots
 {
-    public static CurrentSnapshotMessage Of(IFanControlApp app)
+    /// <param name="update">What the updater tells, if there is one.</param>
+    public static CurrentSnapshotMessage Of(IFanControlApp app, UpdateStatusDto? update = null)
     {
         ArgumentNullException.ThrowIfNull(app);
 
@@ -59,7 +60,7 @@ public static class Snapshots
                 string.Equals(profile.Id, control.ActiveProfileId, StringComparison.OrdinalIgnoreCase))))
             .ToArray();
 
-        return new CurrentSnapshotMessage(backends, sensors, fanCurves, fans, profiles, app.IdentifiedFanId);
+        return new CurrentSnapshotMessage(backends, sensors, fanCurves, fans, profiles, app.IdentifiedFanId, update);
     }
 
     private static FanControlDto? ControlOf(FanController? controller) => controller switch

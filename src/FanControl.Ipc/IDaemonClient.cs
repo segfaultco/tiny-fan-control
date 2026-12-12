@@ -23,6 +23,21 @@ public interface IDaemonClient
     Task<CurrentSnapshotMessage> IdentifyFanAsync(string? fanId, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Looks for a newer version, which the snapshots' <see cref="CurrentSnapshotMessage.Update"/> then tells about. Ignored
+    /// while the service is at an update already. This and the next two throw when that is null.
+    /// </summary>
+    Task<CurrentSnapshotMessage> CheckForUpdatesAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Downloads and installs the latest version, if it is newer. The service closes the app for it, and opens it again
+    /// afterwards. Ignored while the service is at an update already.
+    /// </summary>
+    Task<CurrentSnapshotMessage> InstallUpdateAsync(CancellationToken cancellationToken);
+
+    /// <summary>Turns the checks for updates that nobody asked for on or off, for everyone on this PC.</summary>
+    Task<CurrentSnapshotMessage> SetUpdateChecksAsync(bool automatic, CancellationToken cancellationToken);
+
+    /// <summary>
     /// What the service tells about itself and the hardware, as text for someone to diagnose a problem with. It reads all
     /// the hardware for this, which can take seconds. The one call that doesn't answer with a snapshot.
     /// </summary>

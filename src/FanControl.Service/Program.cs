@@ -1,5 +1,6 @@
 using FanControl.App;
 using FanControl.App.Persistence;
+using FanControl.Service.Updates;
 using Microsoft.Extensions.Hosting.WindowsServices;
 
 namespace FanControl.Service;
@@ -23,9 +24,14 @@ public static class Program
             options.ServiceName = "FanControlService";
         });
 
-        // Replaces the lifetime AddWindowsService registered, to hear about sleep and wake.
         if (WindowsServiceHelpers.IsWindowsService())
+        {
+            // Replaces the lifetime AddWindowsService registered, to hear about sleep and wake.
             builder.Services.AddSingleton<IHostLifetime, PowerAwareServiceLifetime>();
+
+            // Not when a developer or a benchmark runs it: there is no install to update.
+            builder.Services.AddUpdates(builder.Configuration);
+        }
 
         builder.Services.AddHardwareBackends(builder.Configuration);
         // A simulated machine keeps its own state, so trying it never touches the curves of the real one.
@@ -43,6 +49,10 @@ public static class Program
         builder.Services.AddHostedService<BackgroundGateway>();
 
         var host = builder.Build();
+
+        // Now, because the host only does so after it told Windows that the service runs. An update that can't even load must
+        // fail to start instead: Windows Installer then puts the old version back.
+        _ = host.Services.GetServices<IHostedService>();
 
         await host.RunAsync().ConfigureAwait(false);
     }

@@ -23,6 +23,7 @@
     <ProjectReference Include="..\FanControl.Hardware.Platform\FanControl.Hardware.Platform.csproj" />
     <ProjectReference Include="..\FanControl.Hardware.Simulation\FanControl.Hardware.Simulation.csproj" />
     <ProjectReference Include="..\FanControl.Ipc\FanControl.Ipc.csproj" />
+    <ProjectReference Include="..\FanControl.Update\FanControl.Update.csproj" />
   </ItemGroup>
 
   <ItemGroup>

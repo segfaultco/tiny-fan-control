@@ -26,6 +26,13 @@ public sealed partial class TrayFlyoutView : UserControl
         if (e.ClickedItem is CurveViewModel curve) OpenRequested?.Invoke(this, curve.Id);
     }
 
+    private void OnUpdateClicked(object sender, RoutedEventArgs e)
+    {
+        // The window's notice has what it takes to install it, and may have been closed.
+        ViewModel.Updates.Recall();
+        OpenRequested?.Invoke(this, null);
+    }
+
     private void OnOpenClicked(object sender, RoutedEventArgs e) => OpenRequested?.Invoke(this, null);
 
     private void OnExitClicked(object sender, RoutedEventArgs e) => ExitRequested?.Invoke(this, EventArgs.Empty);
