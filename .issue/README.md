@@ -22,13 +22,27 @@ Finished plans are deleted the same way: the code and its docs say what was buil
   and tested on fakes only, so they ship `Experimental`.
 - **Legion laptops.** Not started: needs a spike on a device first, written up as `hw/lenovo.md`.
 - **Alienware and G series** (`dell-awcc`). Not started: needs a device.
-- **Driver-backed backends** (Dell SMM, ThinkPad EC, EC handhelds). Wait for a PawnIO spike: EC and SMI access, licence,
-  module signing.
+- **ThinkPad EC validation.** `ec` reaches the embedded controller through the PawnIO module LibreHardwareMonitor ships,
+  so it needs no new driver, signing or licence. On the X1 Carbon Gen 8 the whole discovery workflow ran with writes
+  (2026-12-13): the reads under load found the fan's speed and temperatures, the guarded test drove each level and handed
+  the fan back, and the device-private profile it saved drove the fan from curves at once, without a restart
+  ([hw/thinkpad.md](hw/thinkpad.md), [hw/ec-discovery.md](hw/ec-discovery.md)). Still open: the built-in `thinkpad`
+  profile has no `EcValidation` for this BIOS, so other ThinkPad owners still go through discovery, and the questions
+  in [hw/thinkpad.md](hw/thinkpad.md#still-open). The "Find fan controls" setup step is seen only against the demo
+  (`--demo-laptop`).
+- **Framework laptops on a device.** `framework-ec` drives their ChromeOS EC through Framework's CrosEC driver, from
+  published sources ([hw/framework.md](hw/framework.md)), tested on fakes only, so it ships `Experimental`. That file
+  lists what a Framework has to answer.
+- **Other driver-backed backends** (Dell SMM, EC handhelds). SMI access still waits for a PawnIO spike; EC access can
+  build on `ec`.
 
-Open-source fan tools (LLT, HandheldCompanion, G-Helper, NBFC) are GPL-family: use them as protocol documentation
-only, and copy no code or config data.
+Open-source fan tools (LLT, HandheldCompanion, G-Helper, NBFC) are GPL-family. The project is to be licensed under the
+GPL (decided December 2026, licence file not added yet): once it is, their GPL-3-compatible code and data, such as NBFC's
+configs, may be used with attribution. Until then, and for the GPL-2.0-only Linux drivers always, they are protocol
+documentation only.
 
 ## Reference
 
-- [hw/](hw): the fan protocols of [Dell laptops](hw/dell.md) and [handhelds](hw/handhelds.md), which the backends cite.
+- [hw/](hw): the fan protocols of [Dell laptops](hw/dell.md), [ThinkPads](hw/thinkpad.md), [Framework laptops](hw/framework.md) and [handhelds](hw/handhelds.md),
+  which the backends cite, and how [a fan is found in an unknown EC](hw/ec-discovery.md).
 - [measurements/](measurements/README.md): the performance baselines, one per machine.

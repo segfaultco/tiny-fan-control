@@ -1,10 +1,15 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using FanControl.WinUI3.Models;
 using FanControl.WinUI3.ViewModels;
+using Microsoft.UI.Xaml.Controls;
 
 namespace FanControl.WinUI3.Services;
 
@@ -88,5 +93,31 @@ internal static class Feedback
         if (details.Length > 0) body += $"\n### System details\n\n```\n{string.Join('\n', details)}\n```\n";
 
         return new Uri($"{Repository}/issues/new?labels={label}&body={Uri.EscapeDataString(body)}");
+    }
+
+    /// <summary>
+    /// Saves the diagnostics file on the desktop and shows it in Explorer, with <paramref name="button"/> off while it
+    /// takes its seconds.
+    /// </summary>
+    /// <returns>Whether it was saved, and what to tell the user: where it is, or why it isn't there.</returns>
+    public static async Task<(bool Saved, string Note)> SaveDiagnosticsAsync(FanControlService service, Button button)
+    {
+        button.IsEnabled = false;
+        button.Content = "Saving diagnostics…";
+        try
+        {
+            var saved = await service.SaveDiagnosticsAsync();
+            Process.StartAndForget(new ProcessStartInfo("explorer.exe", $"/select,\"{saved.Path}\""));
+            return (true, $"Saved {Path.GetFileName(saved.Path)} on your desktop. It is text: look through it, then attach it to your report.");
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or Win32Exception)
+        {
+            return (false, $"Couldn't save the diagnostics: {exception.Message}");
+        }
+        finally
+        {
+            button.Content = "Save diagnostics";
+            button.IsEnabled = true;
+        }
     }
 }

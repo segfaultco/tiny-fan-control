@@ -23,6 +23,9 @@ internal sealed class GuardedBackend(IHardwareBackend backend, ILogger logger) :
     /// <summary>Whether the fans a crashed run may have driven were handed back.</summary>
     private bool leftoversReleased;
 
+    /// <summary>Gets the backend's id.</summary>
+    public string Id => backend.Id;
+
     /// <summary>Gets the open session, or <see langword="null"/> when the machine lacks the hardware or it failed to open.</summary>
     public IHardwareSession? Session { get; private set; }
 
@@ -32,6 +35,25 @@ internal sealed class GuardedBackend(IHardwareBackend backend, ILogger logger) :
     /// <summary>Opens the backend if its probe finds its hardware, then releases its fans.</summary>
     public async ValueTask OpenAsync(CancellationToken cancellationToken) =>
         SetFailure(await CatchAsync(this, static (self, token) => self.OpenSessionAsync(token), cancellationToken).ConfigureAwait(false));
+
+    /// <summary>
+    /// Hands the session's fans back to their firmware, closes it, and opens the backend again as if for the first time:
+    /// after what it opens with changed, such as a profile the user accepted.
+    /// </summary>
+    /// <exception cref="AggregateException">Thrown when a fan could not be handed back; the session stays open.</exception>
+    public async ValueTask ReopenAsync(CancellationToken cancellationToken)
+    {
+        if (Session is { } session)
+            await FanController.ReleaseAllAsync(session.FanControllers, cancellationToken).ConfigureAwait(false);
+
+        Dispose();
+        probe = null;
+        failure = null;
+        leftoversReleased = false;
+        await OpenAsync(cancellationToken).ConfigureAwait(false);
+        if (Session is null || failure is not null)
+            throw new InvalidOperationException($"Could not reopen '{Id}'. {Status?.Probe.Reason}");
+    }
 
     /// <summary>Reads the hardware behind the devices in <paramref name="scope"/>.</summary>
     public async ValueTask UpdateAsync(ReadScope scope, CancellationToken cancellationToken)

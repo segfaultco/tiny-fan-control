@@ -45,8 +45,12 @@ public partial class App : Application
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         var options = StartupOptions.FromArgs(Environment.GetCommandLineArgs());
-        IDaemonClient client = options.Demo ? new DemoDaemonClient() : new PipeDaemonClient();
-        var profiles = options.Demo ? MachineProfileStore.InMemory(DemoDaemonClient.Machine) : MachineProfileStore.ForCurrentUser();
+        IDaemonClient client = options.Demo ? new DemoDaemonClient(options.DemoLaptop) : new PipeDaemonClient();
+
+        // The demo laptop starts as on a first run, so that the setup opens and offers to look for its fan's control.
+        var profiles = options.Demo
+            ? MachineProfileStore.InMemory(options.DemoLaptop ? null : DemoDaemonClient.Machine)
+            : MachineProfileStore.ForCurrentUser();
         var settings = options.Demo ? AppSettingsStore.InMemory() : AppSettingsStore.ForCurrentUser();
         _viewModel = new MainViewModel(new FanControlService(client), profiles, settings);
 

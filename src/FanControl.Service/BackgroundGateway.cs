@@ -113,6 +113,10 @@ public sealed class BackgroundGateway(
                 SetThermalProfileMessage set => App.SetThermalProfileAsync(set.ProfileId, cancellationToken),
                 IdentifyFanMessage identify => App.IdentifyFanAsync(identify.FanId, cancellationToken),
                 CheckForUpdatesMessage or InstallUpdateMessage or SetUpdateChecksMessage => UpdateAsync(message),
+                StartDiscoveryMessage => App.StartDiscoveryAsync(cancellationToken),
+                TestDiscoveryCandidateMessage test => App.TestDiscoveryCandidateAsync(test.Candidate, cancellationToken),
+                AcceptDiscoveryCandidateMessage accept => App.AcceptDiscoveryCandidateAsync(accept.Candidate, cancellationToken),
+                CancelDiscoveryMessage => App.CancelDiscoveryAsync(cancellationToken),
                 _ => throw new InvalidDataException($"Unsupported IPC message type: {message.Identifier}."),
             }).ConfigureAwait(false);
         }

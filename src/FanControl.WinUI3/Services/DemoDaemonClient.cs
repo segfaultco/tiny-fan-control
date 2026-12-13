@@ -13,8 +13,11 @@ namespace FanControl.WinUI3.Services;
 /// In-memory stand-in for the service, used with <c>--demo</c> to work on the UI without the service or fan
 /// hardware. It has every kind of fan control and three thermal profiles. Never used as a fallback: real launches
 /// show the service as unavailable instead of fake fans.
+/// With <c>--demo-laptop</c> it is a laptop whose fan nothing controls yet instead, where the service can look for the
+/// fan's control: the search, the test and the outcomes are made up, in partial class <c>DemoDaemonClient</c>'s
+/// discovery file.
 /// </summary>
-public sealed class DemoDaemonClient : IDaemonClient
+public sealed partial class DemoDaemonClient : IDaemonClient
 {
     private const float UnmanagedPercentage = 40f;
     private const double SpinUpSeconds = 1.5;
@@ -42,7 +45,7 @@ public sealed class DemoDaemonClient : IDaemonClient
         (float[])[30f, 40f, 50f, 60f, 70f, 80f, 90f],
         (int[])[20, 20, 20, 20, 20, 20, 20]);
 
-    private static readonly (string Id, string Hardware, HardwareKindDto Kind, string Name, FanControlDto? Control, float MaxRpm)[] Fans =
+    private static readonly (string Id, string Hardware, HardwareKindDto Kind, string Name, FanControlDto? Control, float MaxRpm)[] TowerFans =
     [
         ("demo:fan-1", Board, HardwareKindDto.Motherboard, "Fan #1", Duty, 2200f),
         ("demo:fan-2", Board, HardwareKindDto.Motherboard, "Fan #2", Duty, 1600f),
@@ -52,7 +55,7 @@ public sealed class DemoDaemonClient : IDaemonClient
         ("demo:fan-gpu", Gpu, HardwareKindDto.Gpu, "Fan", FirmwareCurve, 3000f),
     ];
 
-    private static readonly (string Id, string Hardware, HardwareKindDto Kind, string Name, float BaseTemperatureC)[] Sensors =
+    private static readonly (string Id, string Hardware, HardwareKindDto Kind, string Name, float BaseTemperatureC)[] TowerSensors =
     [
         ("demo:temp-cpu", Cpu, HardwareKindDto.Cpu, "Core (Tctl/Tdie)", 52f),
         ("demo:temp-gpu", Gpu, HardwareKindDto.Gpu, "GPU Core", 58f),
@@ -73,7 +76,7 @@ public sealed class DemoDaemonClient : IDaemonClient
             ["demo:fan-gpu"] = new(FanPosition.GraphicsCard, 0),
         });
 
-    private static readonly CurrentSnapshotMessage.BackendDto[] Backends =
+    private static readonly CurrentSnapshotMessage.BackendDto[] TowerBackends =
     [
         new("demo", ProbeResultDto.Supported, "Made-up hardware for --demo, with every kind of fan control."),
         new("lhm", ProbeResultDto.Unsupported, "LibreHardwareMonitor isn't opened in demo mode."),
@@ -97,6 +100,30 @@ public sealed class DemoDaemonClient : IDaemonClient
     ];
 
     private readonly HashSet<string> _autoFanIds = ["demo:fan-2"];
+
+    /// <summary>The fans reported, under the gate: a laptop's fan shows up once its control is accepted.</summary>
+    private readonly List<(string Id, string Hardware, HardwareKindDto Kind, string Name, FanControlDto? Control, float MaxRpm)> _fans;
+
+    private readonly (string Id, string Hardware, HardwareKindDto Kind, string Name, float BaseTemperatureC)[] _sensors;
+
+    private CurrentSnapshotMessage.BackendDto[] _backends;
+
+    /// <param name="laptop">A laptop whose fan nothing controls yet, in place of the tower with every kind of control.</param>
+    public DemoDaemonClient(bool laptop = false)
+    {
+        IsLaptop = laptop;
+        _fans = laptop ? [] : [.. TowerFans];
+        _sensors = laptop ? LaptopSensors : TowerSensors;
+        _backends = laptop ? LaptopBackends : TowerBackends;
+        if (laptop)
+        {
+            _curves.Clear();
+            _autoFanIds.Clear();
+        }
+    }
+
+    /// <summary>True for the laptop, whose snapshots say what looking for its fan's control is doing.</summary>
+    public bool IsLaptop { get; }
 
     private string _activeProfileId = "demo:profile/balanced";
 
@@ -131,7 +158,7 @@ public sealed class DemoDaemonClient : IDaemonClient
             message.ProbeIntervalMs);
 
         await Task.Delay(300, cancellationToken).ConfigureAwait(false);
-        if (curve.FanIds.FirstOrDefault(id => !Fans.Any(fan => fan.Id == id && fan.Control is not null)) is { } stuck)
+        if (curve.FanIds.FirstOrDefault(id => !FansNow().Any(fan => fan.Id == id && fan.Control is not null)) is { } stuck)
         {
             throw new DaemonException($"Fan '{stuck}' does not support speed updates.");
         }
@@ -174,7 +201,7 @@ public sealed class DemoDaemonClient : IDaemonClient
     public async Task<CurrentSnapshotMessage> SetFanModeAsync(string fanId, FanModeDto mode, CancellationToken cancellationToken)
     {
         await Task.Delay(300, cancellationToken).ConfigureAwait(false);
-        if (!Fans.Any(fan => fan.Id == fanId && fan.Control is not null))
+        if (!FansNow().Any(fan => fan.Id == fanId && fan.Control is not null))
         {
             throw new DaemonException($"Fan '{fanId}' can only be monitored.");
         }
@@ -203,7 +230,7 @@ public sealed class DemoDaemonClient : IDaemonClient
     public async Task<CurrentSnapshotMessage> IdentifyFanAsync(string? fanId, CancellationToken cancellationToken)
     {
         await Task.Delay(100, cancellationToken).ConfigureAwait(false);
-        if (fanId is not null && !Fans.Any(fan => fan.Id == fanId && fan.Control is not null))
+        if (fanId is not null && !FansNow().Any(fan => fan.Id == fanId && fan.Control is not null))
         {
             throw new DaemonException($"Fan '{fanId}' can only be monitored.");
         }
@@ -253,11 +280,11 @@ public sealed class DemoDaemonClient : IDaemonClient
     {
         // Temperatures drift slowly so the live marker on the chart visibly moves.
         var seconds = Environment.TickCount64 / 1000.0;
-        var temperatures = Sensors
+        var temperatures = _sensors
             .Select((sensor, i) => sensor.BaseTemperatureC + (float)(6 * Math.Sin((seconds / 8) + (i * 2))))
             .ToArray();
 
-        var sensors = Sensors
+        var sensors = _sensors
             .Select((sensor, i) => new CurrentSnapshotMessage.TemperatureSensorDto(
                 sensor.Id, $"{sensor.Hardware} - {sensor.Name}", sensor.Hardware, sensor.Kind, temperatures[i]))
             .ToArray();
@@ -272,7 +299,7 @@ public sealed class DemoDaemonClient : IDaemonClient
         {
             foreach (var (id, curve) in _curves)
             {
-                var sensorIndex = Array.FindIndex(Sensors, sensor => sensor.Id == curve.SensorId);
+                var sensorIndex = Array.FindIndex(_sensors, sensor => sensor.Id == curve.SensorId);
                 float? heldAt = sensorIndex >= 0 ? HoldUnderGate(id, curve, temperatures[sensorIndex]) : null;
                 var percentage = heldAt is { } held ? (float)CurveMath.Evaluate(curve.Points, held) : UnmanagedPercentage;
                 foreach (var fanId in curve.FanIds) curveByFan[fanId] = (curve, percentage);
@@ -296,7 +323,7 @@ public sealed class DemoDaemonClient : IDaemonClient
             identifiedFanId = _identifiedFanId;
         }
 
-        var fans = Fans.Select(fan =>
+        var fans = FansNow().Select(fan =>
         {
             var driven = fan.Control is not null && !autoFanIds.Contains(fan.Id) && curveByFan.ContainsKey(fan.Id);
             var (curve, percentage) = driven ? curveByFan[fan.Id] : ((FanCurve?)null, UnmanagedPercentage);
@@ -342,6 +369,8 @@ public sealed class DemoDaemonClient : IDaemonClient
         }).ToArray();
 
         UpdateStatusDto? update;
+        DiscoveryDto? discovery;
+        CurrentSnapshotMessage.BackendDto[] backends;
         lock (_gate)
         {
             _rpmsAt = Environment.TickCount64;
@@ -352,13 +381,21 @@ public sealed class DemoDaemonClient : IDaemonClient
             }
 
             update = _update;
+            discovery = DiscoveryUnderGate();
+            backends = _backends;
         }
 
         var profiles = Profiles
             .Select(profile => new CurrentSnapshotMessage.ThermalProfileDto(profile.Id, profile.Name, profile.Id == activeProfileId))
             .ToArray();
 
-        return new CurrentSnapshotMessage(Backends, sensors, curves, fans, profiles, identifiedFanId, update);
+
+        return new CurrentSnapshotMessage(backends, sensors, curves, fans, profiles, identifiedFanId, update, discovery);
+    }
+
+    private (string Id, string Hardware, HardwareKindDto Kind, string Name, FanControlDto? Control, float MaxRpm)[] FansNow()
+    {
+        lock (_gate) return [.. _fans];
     }
 
     /// <summary>The fan's speed now, some of the way from the last snapshot's to <paramref name="rpm"/>.</summary>

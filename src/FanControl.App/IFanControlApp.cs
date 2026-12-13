@@ -64,6 +64,51 @@ public interface IFanControlApp : IDisposable
                 CancellationToken cancellationToken = default);
 
         /// <summary>
+        /// Gets what finding the machine's fan controls is doing, or <see langword="null"/> when this app can't look for
+        /// them.
+        /// </summary>
+        DiscoveryStatus? Discovery { get; }
+
+        /// <summary>
+        /// Starts looking for the machine's fan controls, in the background: <see cref="Discovery"/> tells how it goes. It
+        /// only reads, and puts the CPU to work for about a minute. Forgets what an earlier search found.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">
+        /// Thrown when this app can't look for fan controls, a search or a test is running, or the machine is going to sleep.
+        /// </exception>
+        Task StartDiscoveryAsync(CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Pauses curves and starts a background test of a candidate's control. The test requests full speed, then
+        /// each level, with a one-minute limit. Its outcome reports whether firmware control was restored.
+        /// </summary>
+        /// <param name="candidate">The candidate's index, as <see cref="Discovery"/> lists it.</param>
+        /// <param name="cancellationToken">A token used to cancel the request; <see cref="CancelDiscoveryAsync"/> stops the test.</param>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when there is no such candidate.</exception>
+        /// <exception cref="InvalidOperationException">
+        /// Thrown when nothing was found yet, the candidate has nothing to test, a search or a test is running, or the
+        /// machine is going to sleep.
+        /// </exception>
+        Task TestDiscoveryCandidateAsync(int candidate, CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Saves a candidate, a control only once its test passed, and opens its backend again so that the fan it found
+        /// appears and the curves that name it drive it.
+        /// </summary>
+        /// <param name="candidate">The candidate's index, as <see cref="Discovery"/> lists it.</param>
+        /// <param name="cancellationToken">A token used to cancel the operation.</param>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when there is no such candidate.</exception>
+        /// <exception cref="InvalidOperationException">
+        /// Thrown when nothing was found yet, the candidate's control hasn't passed a test, or a search or a test is running.
+        /// </exception>
+        Task AcceptDiscoveryCandidateAsync(int candidate, CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Stops a search or test and waits for cleanup, including any attempt to restore firmware control.
+        /// </summary>
+        Task CancelDiscoveryAsync(CancellationToken cancellationToken = default);
+
+        /// <summary>
         /// Describes the hardware, for someone to diagnose a problem with. Reads every chip again, which can take seconds
         /// and holds up the next tick meanwhile.
         /// </summary>

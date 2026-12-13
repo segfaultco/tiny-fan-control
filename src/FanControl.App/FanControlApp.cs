@@ -10,11 +10,17 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FanControl.App;
 
-public sealed class FanControlApp(
+/// <param name="hardware">The hardware it drives.</param>
+/// <param name="persister">Saves and restores what the user chose.</param>
+/// <param name="time">The clock; tests pass one they move.</param>
+/// <param name="logger">Where it logs.</param>
+/// <param name="discovery">Finds the fan controls of hardware no backend knows, or <see langword="null"/> where it can't.</param>
+public sealed partial class FanControlApp(
     HardwareRuntime hardware,
     IFanControlPersister persister,
     TimeProvider? time = null,
-    ILogger<FanControlApp>? logger = null) : IFanControlApp
+    ILogger<FanControlApp>? logger = null,
+    IFanDiscovery? discovery = null) : IFanControlApp
 {
     /// <summary>The longest a fan runs at full speed to be identified, whether or not the client that asked is still there.</summary>
     internal static readonly TimeSpan IdentifyLimit = TimeSpan.FromSeconds(60);
@@ -51,8 +57,19 @@ public sealed class FanControlApp(
     /// <summary>Between <see cref="SuspendAsync"/> and <see cref="ResumeAsync"/>: the fans are released and stay so.</summary>
     private bool suspended;
 
-    /// <summary>Whether the fans are this app's to drive. Once stopped, a late request or wake must not take them back.</summary>
-    private bool MayDrive => isReady && !suspended;
+    /// <summary>While a discovery test runs: the fans are released and stay so, because nothing else may drive its fan.</summary>
+    private bool discoveryHoldsFans;
+
+    /// <summary>
+    /// Whether the curves may drive the fans now. Who drives a fan, in one place: the curves while this holds; its firmware
+    /// while the app isn't ready, the machine sleeps or a discovery test holds the fans, each handed back through
+    /// <see cref="ReleaseAllFansAsync"/>; meanwhile an identification takes its one fan out of the plan. Once stopped, a
+    /// late request or wake must not take them back.
+    /// </summary>
+    private bool MayDrive => IsAwake && !discoveryHoldsFans;
+
+    /// <summary>Whether the hardware may be read: the app is ready, and the machine isn't going to sleep.</summary>
+    private bool IsAwake => isReady && !suspended;
 
     public IReadOnlyCollection<FanDevice> Fans => Hardware.Fans;
     public IReadOnlyCollection<TemperatureSensor> TemperatureSensors => Hardware.TemperatureSensors;
@@ -134,6 +151,8 @@ public sealed class FanControlApp(
         var fan = fanId is null ? null : Fans.GetControllable(fanId);
         if (fan is not null && suspended)
             throw new InvalidOperationException("The machine is going to sleep.");
+        if (fan is not null && discoveryHoldsFans)
+            throw new InvalidOperationException("A fan control is being tested; nothing else may drive a fan meanwhile.");
 
         // One at a time: two fans at full speed tell nobody which is which.
         await EndIdentificationAsync(cancellationToken).ConfigureAwait(false);
@@ -186,7 +205,8 @@ public sealed class FanControlApp(
     {
         using var turn = await TakeTurnAsync(cancellationToken).ConfigureAwait(false);
 
-        if (!MayDrive)
+        // A discovery test only stops the curves: the readings still show what its fan does.
+        if (!IsAwake)
             return;
 
         await Hardware.UpdateAsync(ReadScope.All, cancellationToken).ConfigureAwait(false);
@@ -206,6 +226,9 @@ public sealed class FanControlApp(
             await control.Refresh(cancellationToken).ConfigureAwait(false);
         }
 
+        if (!MayDrive)
+            return;
+
         CollectDueCurves(includeIdle: true);
         await ApplyDueCurvesAsync(cancellationToken).ConfigureAwait(false);
     }
@@ -220,16 +243,11 @@ public sealed class FanControlApp(
 
     public async Task SuspendAsync(CancellationToken cancellationToken = default)
     {
-        using var turn = await TakeTurnAsync(cancellationToken).ConfigureAwait(false);
+        // A test must not drive its fan while the machine sleeps; a search must not load the CPU on the way down.
+        using var turn = await TakeTurnAfterDiscoveryAsync(cancellationToken).ConfigureAwait(false);
 
         suspended = true;
-        SetIdentification(null);
-        foreach (var curve in fanCurves)
-        {
-            curve.Reset();
-        }
-
-        await Hardware.ReleaseAllAsync(cancellationToken).ConfigureAwait(false);
+        await ReleaseAllFansAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public async Task ResumeAsync(CancellationToken cancellationToken = default)
@@ -247,7 +265,7 @@ public sealed class FanControlApp(
     /// <summary>Hands every fan back to its firmware, then saves. An app that never became ready has nothing to save.</summary>
     public async Task StopAsync(CancellationToken cancellationToken = default)
     {
-        using var turn = await TakeTurnAsync(cancellationToken).ConfigureAwait(false);
+        using var turn = await TakeTurnAfterDiscoveryAsync(cancellationToken).ConfigureAwait(false);
 
         var wasReady = isReady;
         isReady = false;
@@ -261,6 +279,18 @@ public sealed class FanControlApp(
             if (wasReady)
                 await Persister.PersistAsync(CurrentState(), cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>Stops identifying a fan and the curves, and hands every fan back to its firmware.</summary>
+    private async Task ReleaseAllFansAsync(CancellationToken cancellationToken)
+    {
+        SetIdentification(null);
+        foreach (var curve in fanCurves)
+        {
+            curve.Reset();
+        }
+
+        await Hardware.ReleaseAllAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private async Task ApplyCurvesUnderGateAsync(CancellationToken cancellationToken)
@@ -469,6 +499,8 @@ public sealed class FanControlApp(
 
     public void Dispose()
     {
+        // StopAsync waited for it; a test that still runs hands its fan back when it sees the cancel.
+        Volatile.Read(ref discoveryRun)?.Cancel();
         Hardware.Dispose();
         gate.Dispose();
     }

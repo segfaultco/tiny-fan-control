@@ -55,6 +55,34 @@ public sealed class DiagnosticsFileTests : IDisposable
     }
 
     [Fact]
+    public async Task HasWhatDiscoveryFoundAndTheProfileTheUserAccepted()
+    {
+        Write("Data/ec-profile.json", "{ \"name\": \"Accepted\" }");
+        Write("Data/ec-test.driven", "{ \"register\": 47, \"autoValue\": 128 }");
+        service.Snapshot = service.Snapshot with
+        {
+            Discovery = new DiscoveryDto(
+                DiscoveryStateDto.Ready,
+                null,
+                [new DiscoveryCandidateDto(0, "Fan control at 0x2F.", "Validated for this model", "Test it.", ["The firmware writes 0x80 to it."], ["Runs the fan."], "Restart if it stays loud.", "The fan responded.", true)],
+                ["No second fan."],
+                new DiscoveryTestDto(0, true, "The fan followed.", [new DiscoveryLevelSpeedDto("full", 5200f)], true),
+                0,
+                null),
+        };
+
+        await SaveAsync(new());
+
+        var entries = await ReadAsync();
+        Assert.Equal("{ \"name\": \"Accepted\" }", entries["service-data/ec-profile.json"]);
+        Assert.Contains("autoValue", entries["service-data/ec-test.driven"]);
+        var discovery = JsonDocument.Parse(entries["snapshot.json"]).RootElement.GetProperty("discovery");
+        Assert.Equal("ready", discovery.GetProperty("state").GetString(), ignoreCase: true);
+        Assert.Equal("Fan control at 0x2F.", discovery.GetProperty("candidates")[0].GetProperty("summary").GetString());
+        Assert.True(discovery.GetProperty("lastTest").GetProperty("passed").GetBoolean());
+    }
+
+    [Fact]
     public async Task SaysWhyTheServiceDidNotAnswer()
     {
         service.Failure = new DaemonException("The Fan Control service isn't answering.");

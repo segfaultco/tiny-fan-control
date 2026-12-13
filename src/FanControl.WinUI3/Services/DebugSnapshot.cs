@@ -20,7 +20,7 @@ namespace FanControl.WinUI3.Services;
 /// <summary>
 /// Debug builds only (calls compile away elsewhere): renders the main window to a PNG and exits, for UI review
 /// without a visible desktop.
-/// Combine with <c>--demo</c>. Environment variables:
+/// Combine with <c>--demo</c>, or <c>--demo-laptop</c> for the step that finds fan controls. Environment variables:
 /// <list type="bullet">
 /// <item><c>FANCONTROL_SNAPSHOT</c>: output path (required).</item>
 /// <item><c>FANCONTROL_SNAPSHOT_THEME</c>: Light or Dark.</item>
@@ -42,12 +42,16 @@ namespace FanControl.WinUI3.Services;
 /// <item><c>FANCONTROL_SNAPSHOT_TRAY</c>: 1 to render the tray flyout instead.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_NONE</c>: 1 to clear the selection, as on a first run.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_WIZARD</c>: 1, 2 or 3 to render the new-curve wizard at that step instead.</item>
-/// <item><c>FANCONTROL_SNAPSHOT_SETUP</c>: 1 or 2 to open the machine setup at that step.</item>
+/// <item><c>FANCONTROL_SNAPSHOT_SETUP</c>: 1 to 3 to open the machine setup at that step of the machine's: the demo laptop has three.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_MACHINE</c>: Tower, SmallFormFactor, Laptop or Handheld, the machine the setup starts on.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_FIRSTRUN</c>: 1, with SETUP, to start as if nothing were saved yet.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_PLACED</c>: with SETUP, how many fans to place before the picture, or where to place them in turn, e.g. Top,Front 3.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_FIND</c>: with SETUP at 2, how many seconds to spin up the fan being placed before the picture.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_UPDATE</c>: UpToDate, CheckError, Available, Confirm, Downloading, Error or Updated, for a demo with an updater; Confirm is the question before the install. Without a snapshot, for a demo to click through.</item>
+/// <item><c>FANCONTROL_SNAPSHOT_DISCOVERY</c>: with <c>--demo-laptop</c> and SETUP, the state to show the step that finds fan controls in:
+/// idle, discovering, ready, empty, testing, passed, failed, handedback, error; consent for ready with the test's dialog open;
+/// accepted to accept the passed control, which moves on to the fans.</item>
+/// <item><c>FANCONTROL_SNAPSHOT_EVIDENCE</c>: 1, with DISCOVERY, to open the first candidate's evidence.</item>
 /// </list>
 /// </summary>
 internal static class DebugSnapshot
@@ -139,15 +143,22 @@ internal static class DebugSnapshot
 
             if (Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_NONE") == "1") viewModel.SelectedItem = null;
 
-            if (int.TryParse(Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_SETUP"), out var setupStep) && setupStep is >= 1 and <= 2)
+            if (int.TryParse(Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_SETUP"), out var setupStep) && setupStep is >= 1 and <= 3)
             {
+                var discovery = Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_DISCOVERY")?.ToLowerInvariant();
+                if (discovery is { Length: > 0 } && viewModel.Service.Client is DemoDaemonClient demo)
+                {
+                    demo.DebugSetDiscovery(discovery);
+                    await viewModel.Service.RefreshAsync();
+                }
+
                 var kind = Machines.ParseKind(Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_MACHINE"));
                 var firstRun = Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_FIRSTRUN") == "1";
                 viewModel.DebugOpenSetup(firstRun, kind);
                 await Task.Delay(300);
                 if (viewModel.Setup is { } setup)
                 {
-                    setup.Step = setupStep - 1;
+                    setup.Page = setup.Pages[Math.Min(setupStep, setup.Pages.Count) - 1];
                     if (Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_PLACED") is { Length: > 0 } places)
                     {
                         // Place the first fans the way someone working down the list would.
@@ -167,6 +178,21 @@ internal static class DebugSnapshot
                     {
                         if (setup.SelectedFan is { } fan) setup.ToggleSpinUp(fan);
                         await Task.Delay(TimeSpan.FromSeconds(seconds));
+                    }
+
+                    await Task.Delay(300);
+                    if (discovery == "accepted" && setup.Discovery.PassedCandidate is { } passed) await setup.Discovery.AcceptAsync(passed);
+
+                    if (Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_EVIDENCE") == "1" &&
+                        setup.Discovery.Candidates.FirstOrDefault() is { } candidate)
+                    {
+                        candidate.ShowsEvidence = true;
+                    }
+
+                    if (discovery == "consent" && FindDescendant<SetupView>(root) is { } setupView)
+                    {
+                        _ = setupView.DebugShowTestDialogAsync();
+                        await Task.Delay(1000);
                     }
                 }
             }

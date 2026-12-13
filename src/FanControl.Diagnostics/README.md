@@ -11,12 +11,12 @@ fancontrol diagnostics --dumps        # after a crash or a hang
 | In the zip | Tells |
 |---|---|
 | `service.txt` | The service's version, memory and configuration; every backend, and every fan controller, also one no fan was paired with; what LibreHardwareMonitor says about the chips, also a Super I/O chip it doesn't know |
-| `snapshot.json` | What the app showed: fans, temperatures, curves and their targets |
+| `snapshot.json` | What the app showed: fans, temperatures, curves and their targets, and what finding fan controls is doing (`discovery`) |
 | `recording.jsonl` | The same every 2 seconds, with `--record` |
 | `events-application.txt` | The service's warnings and errors: curves that failed, fans that don't run their duty, settings that couldn't be saved or restored. The exceptions of crashes. Installs |
 | `events-system.txt` | Sleep and wake, and the service's restarts |
 | `machine.txt` | Windows, the PawnIO driver, the service's state, other fan programs that run, and which dumps there are |
-| `service-data/`, `app-data/` | The saved curves and settings |
+| `service-data/`, `app-data/` | The saved curves and settings. `ec-profile.json` is the embedded controller profile the user accepted; `ec-device-profile.json` is the fan profile a test made for this machine (its registers, model, firmware version and the evidence); `ec-test.driven` is there when a fan control test was cut short, until the next start hands the fan back |
 | `dumps/` | Crash dumps, with `--dumps` |
 
 A file that couldn't be made has the error instead. User and computer names are taken out of everything but the dumps.

@@ -5,12 +5,10 @@ namespace FanControl.Ipc;
 public sealed class StreamProtocol
 {
     /// <summary>
-    /// Version 1 had no hello. 2: hello, snapshot with backends, control kinds, fan modes and thermal profiles.
-    /// 3: identifying a fan. 4: the temperature a curve's target was set at. 5: a request that
-    /// fails is answered with the reason. 6: what a degraded duty fan runs instead. 7: diagnostics.
-    /// 8: updates.
+    /// The wire format's version, which the hello carries. It stays 1 until Fan Control is released; from then on, every
+    /// change to the format bumps it.
     /// </summary>
-    public const int Version = 8;
+    public const int Version = 1;
 
     // They are installed together, so they only differ when one still runs from before an update.
 
@@ -151,6 +149,10 @@ public sealed class StreamProtocol
         IMessage.IpcMessageType.CheckForUpdates => new CheckForUpdatesMessage(),
         IMessage.IpcMessageType.InstallUpdate => new InstallUpdateMessage(),
         IMessage.IpcMessageType.SetUpdateChecks => SetUpdateChecksMessage.ReadPayload(reader),
+        IMessage.IpcMessageType.StartDiscovery => new StartDiscoveryMessage(),
+        IMessage.IpcMessageType.TestDiscoveryCandidate => TestDiscoveryCandidateMessage.ReadPayload(reader),
+        IMessage.IpcMessageType.AcceptDiscoveryCandidate => AcceptDiscoveryCandidateMessage.ReadPayload(reader),
+        IMessage.IpcMessageType.CancelDiscovery => new CancelDiscoveryMessage(),
         _ => throw new InvalidDataException($"Unknown message type: {identifier}."),
     };
 }

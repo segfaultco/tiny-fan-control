@@ -26,6 +26,9 @@ public sealed class FanControlService(IDaemonClient client)
 
     public event Action? Changed;
 
+    /// <summary>Debug snapshots only: the client the state comes from, e.g. the demo's.</summary>
+    internal IDaemonClient Client => client;
+
     public ControlState State
     {
         get { lock (_gate) return _state; }
@@ -125,6 +128,28 @@ public sealed class FanControlService(IDaemonClient client)
         RunCommandAsync(client.SetUpdateChecksAsync(automatic, CancellationToken.None));
 
     /// <summary>
+    /// Starts looking for the machine's fan controls: it reads the firmware's tables and writes nothing. The snapshots that follow
+    /// show how far it is. Throws when the service can't look, or is already looking or testing.
+    /// </summary>
+    public Task StartDiscoveryAsync() =>
+        RunCommandAsync(client.StartDiscoveryAsync(CancellationToken.None));
+
+    /// <summary>
+    /// Tests the control of a candidate the last search found: it writes to the hardware, after the user agreed to.
+    /// The service limits the test, as the candidate's steps say, and reports whether it restored firmware control.
+    /// </summary>
+    public Task TestDiscoveryCandidateAsync(int candidate) =>
+        RunCommandAsync(client.TestDiscoveryCandidateAsync(candidate, CancellationToken.None));
+
+    /// <summary>Uses a candidate from now on: its fan then shows up among the fans the service reports.</summary>
+    public Task AcceptDiscoveryCandidateAsync(int candidate) =>
+        RunCommandAsync(client.AcceptDiscoveryCandidateAsync(candidate, CancellationToken.None));
+
+    /// <summary>Stops a search or a test, handing the fan back to its firmware.</summary>
+    public Task CancelDiscoveryAsync() =>
+        RunCommandAsync(client.CancelDiscoveryAsync(CancellationToken.None));
+
+    /// <summary>
     /// Saves a zip on the desktop with what it takes to diagnose a problem, whether or not the service answers. Throws
     /// when it can't be written.
     /// </summary>
@@ -222,7 +247,7 @@ public sealed class FanControlService(IDaemonClient client)
                 curveByFan.GetValueOrDefault(fan.Id)))
             .ToArray();
 
-        return new ControlState(curves, fans, sensors, snapshot.Backends, snapshot.Profiles, ConnectionStatus.Connected, null, snapshot.IdentifiedFanId, snapshot.Update);
+        return new ControlState(curves, fans, sensors, snapshot.Backends, snapshot.Profiles, ConnectionStatus.Connected, null, snapshot.IdentifiedFanId, snapshot.Update, snapshot.Discovery);
     }
 
     private sealed class PollingLease(FanControlService owner) : IDisposable

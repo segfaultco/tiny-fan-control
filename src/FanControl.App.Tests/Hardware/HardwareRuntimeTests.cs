@@ -44,6 +44,43 @@ public sealed class HardwareRuntimeTests
     }
 
     [Fact]
+    public async Task ReopenAsync_HandsTheFanBackAndOpensTheBackendAgainWithNewDevices()
+    {
+        var vendor = new FakeBackend("vendor") { OpenFailure = new IOException("No profile.") };
+        var other = new FakeBackend("other");
+        using var runtime = new HardwareRuntime([vendor, other]);
+        await runtime.OpenAsync(Token);
+        Assert.Equal(ProbeResult.Failed, runtime.Backends.Single(status => status.Id == "vendor").Probe.Result);
+        var otherFan = runtime.Fans.Single();
+
+        vendor.OpenFailure = null;
+        await runtime.ReopenAsync("VENDOR", Token);
+
+        Assert.Equal(ProbeResult.Supported, runtime.Backends.Single(status => status.Id == "vendor").Probe.Result);
+        Assert.Contains(runtime.Fans, fan => fan.Id == "vendor:fan");
+        Assert.Contains(otherFan, runtime.Fans);
+        Assert.Equal(1, vendor.Session!.Releases);
+
+        var opened = vendor.Session;
+        await opened.FanControllers[0].AcquireAsync(Token);
+        await runtime.ReopenAsync("vendor", Token);
+
+        Assert.Equal(2, opened.Releases);
+        Assert.Equal(1, opened.Disposals);
+        Assert.NotSame(opened, vendor.Session);
+        Assert.Equal(1, other.Session!.Releases);
+    }
+
+    [Fact]
+    public async Task ReopenAsync_ThrowsForABackendThatIsNotRegistered()
+    {
+        using var runtime = new HardwareRuntime([new FakeBackend("vendor")]);
+        await runtime.OpenAsync(Token);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => runtime.ReopenAsync("ec", Token));
+    }
+
+    [Fact]
     public async Task Describe_TellsHowEachBackendIsDoing()
     {
         var missing = new FakeBackend("missing", ProbeResult.Unsupported);

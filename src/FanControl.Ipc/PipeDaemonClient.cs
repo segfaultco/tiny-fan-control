@@ -9,8 +9,12 @@ public sealed class PipeDaemonClient : IDaemonClient
     /// <summary>How long the service may take to answer. Setting a fan or a profile can be slow hardware work.</summary>
     private static readonly TimeSpan AnswerTimeout = TimeSpan.FromSeconds(5);
 
-    /// <summary>The same for diagnostics. The service ends itself when a tick takes longer than a minute, and they hold one up.</summary>
-    private static readonly TimeSpan DiagnosticsTimeout = TimeSpan.FromSeconds(30);
+    /// <summary>
+    /// The same for diagnostics, accepting a fan control, which opens its backend again, and cancelling a test, which
+    /// waits for its fan to be handed back. The service ends itself when a tick takes longer than a minute, and they hold
+    /// one up.
+    /// </summary>
+    private static readonly TimeSpan SlowAnswerTimeout = TimeSpan.FromSeconds(30);
 
     private readonly StreamProtocol _protocol = new();
 
@@ -47,6 +51,18 @@ public sealed class PipeDaemonClient : IDaemonClient
     public Task<CurrentSnapshotMessage> SetUpdateChecksAsync(bool automatic, CancellationToken cancellationToken) =>
         SendAsync(new SetUpdateChecksMessage(automatic), cancellationToken);
 
+    public Task<CurrentSnapshotMessage> StartDiscoveryAsync(CancellationToken cancellationToken) =>
+        SendAsync(new StartDiscoveryMessage(), cancellationToken);
+
+    public Task<CurrentSnapshotMessage> TestDiscoveryCandidateAsync(int candidate, CancellationToken cancellationToken) =>
+        SendAsync(new TestDiscoveryCandidateMessage(candidate), cancellationToken);
+
+    public Task<CurrentSnapshotMessage> AcceptDiscoveryCandidateAsync(int candidate, CancellationToken cancellationToken) =>
+        SendAsync(new AcceptDiscoveryCandidateMessage(candidate), cancellationToken);
+
+    public Task<CurrentSnapshotMessage> CancelDiscoveryAsync(CancellationToken cancellationToken) =>
+        SendAsync(new CancelDiscoveryMessage(), cancellationToken);
+
     public async Task<string> GetDiagnosticsAsync(CancellationToken cancellationToken) =>
         (await AskAsync<DiagnosticsMessage>(new RequestDiagnosticsMessage(), cancellationToken).ConfigureAwait(false)).Report;
 
@@ -69,7 +85,9 @@ public sealed class PipeDaemonClient : IDaemonClient
             patience.CancelAfter(ConnectTimeout);
             await using var pipe = await ServicePipe.ConnectAsync(PipeName, patience.Token).ConfigureAwait(false);
 
-            patience.CancelAfter(message is RequestDiagnosticsMessage ? DiagnosticsTimeout : AnswerTimeout);
+            patience.CancelAfter(message is RequestDiagnosticsMessage or AcceptDiscoveryCandidateMessage or CancelDiscoveryMessage
+                ? SlowAnswerTimeout
+                : AnswerTimeout);
             return await _protocol.RequestAsync(pipe, message, patience.Token).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)

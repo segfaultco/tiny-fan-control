@@ -2,6 +2,7 @@ using System;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using FanControl.WinUI3.Models;
 using FanControl.WinUI3.Services;
 using FanControl.WinUI3.ViewModels;
@@ -11,17 +12,20 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
 
 namespace FanControl.WinUI3.Controls;
 
 /// <summary>
 /// The machine setup, shown in place of the curves and fans until it finishes or is skipped: the kind of machine,
-/// then where each fan sits. Every answer redraws the machine on the right.
+/// then where each fan sits. Every answer redraws the machine on the right. A machine whose fans the service can't
+/// control, but where it can look for their controls, gets a step for that in between.
 /// </summary>
 public sealed partial class SetupView : UserControl
 {
     private readonly MainViewModel _owner;
-    private int _shownStep = -1;
+    private SetupPage? _shownPage;
+    private int _shownStepCount;
 
     /// <summary>A fan's place when its list of positions was opened.</summary>
     private FanPosition _openedOn;
@@ -41,10 +45,12 @@ public sealed partial class SetupView : UserControl
 
         viewModel.PropertyChanged += OnViewModelPropertyChanged;
         viewModel.Finder.PropertyChanged += OnFinderPropertyChanged;
+        viewModel.Discovery.PropertyChanged += OnDiscoveryPropertyChanged;
         Unloaded += (_, _) =>
         {
             viewModel.PropertyChanged -= OnViewModelPropertyChanged;
             viewModel.Finder.PropertyChanged -= OnFinderPropertyChanged;
+            viewModel.Discovery.PropertyChanged -= OnDiscoveryPropertyChanged;
         };
 
         ShowStep();
@@ -67,7 +73,8 @@ public sealed partial class SetupView : UserControl
     {
         switch (e.PropertyName)
         {
-            case nameof(SetupViewModel.Step):
+            case nameof(SetupViewModel.Page):
+            case nameof(SetupViewModel.Pages):
             case nameof(SetupViewModel.Kind):
                 ShowStep();
                 break;
@@ -85,7 +92,7 @@ public sealed partial class SetupView : UserControl
     {
         switch (e.PropertyName)
         {
-            case nameof(FanFinderViewModel.Status) when ViewModel.Step == 1:
+            case nameof(FanFinderViewModel.Status) when ViewModel.Page == SetupPage.Fans:
                 ShowHelp();
 
                 // This is how a screen reader hears that a fan sped up.
@@ -97,45 +104,141 @@ public sealed partial class SetupView : UserControl
         }
     }
 
+    private void OnDiscoveryPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(FanDiscoveryViewModel.View):
+                ShowFindFooter();
+                ShowHelp();
+                if (ViewModel.Page == SetupPage.FindControls)
+                {
+                    FindStep.ChangeView(null, 0, null, disableAnimation: true);
+                    Motion.RiseIn(FindStep);
+                }
+                break;
+            case nameof(FanDiscoveryViewModel.IsBusy):
+            case nameof(FanDiscoveryViewModel.IsAccepted):
+                ShowFindFooter();
+                ShowHelp();
+                break;
+            case nameof(FanDiscoveryViewModel.ProgressText):
+                // A screen reader hears each phase as it starts, not every second's progress.
+                FrameworkElementAutomationPeer.FromElement(DiscoveryPhase)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+                break;
+        }
+    }
+
     private void ShowStep()
     {
-        var step = ViewModel.Step;
-        var previous = _shownStep < 0 ? step : _shownStep;
-        _shownStep = step;
+        var page = ViewModel.Page;
+        var index = ViewModel.StepIndex;
+        var count = ViewModel.StepCount;
+        var previous = _shownPage ?? page;
+        var previousIndex = ViewModel.IndexOf(previous);
+        var countChanged = count != _shownStepCount;
+        _shownPage = page;
+        _shownStepCount = count;
 
-        StepCount.Text = $"{step + 1} of {SetupViewModel.StepCount}";
-        StepTitle.Text = step == 0 ? "Which machine is this?" : "Where does each fan sit?";
+        StepCount.Text = $"{index + 1} of {count}";
+        StepTitle.Text = page switch
+        {
+            SetupPage.Machine => "Which machine is this?",
+            SetupPage.FindControls => "Find fan controls",
+            _ => "Where does each fan sit?",
+        };
         ShowHelp();
+        if (countChanged) ShowStepBars();
 
         Motion.FillBar(StepFill1, true, animate: false);
-        Motion.FillBar(StepFill2, step >= 1, animate: step != previous);
+        var findIndex = ViewModel.IndexOf(SetupPage.FindControls);
+        if (findIndex >= 0) Motion.FillBar(FindFill, index >= findIndex, animate: !countChanged && (index >= findIndex) != (previousIndex >= findIndex));
+        var fansIndex = count - 1;
+        Motion.FillBar(FansFill, index >= fansIndex, animate: !countChanged && page != previous && (index >= fansIndex) != (previousIndex >= fansIndex));
 
-        KindList.Visibility = step == 0 ? Visibility.Visible : Visibility.Collapsed;
-        FansStep.Visibility = step == 1 ? Visibility.Visible : Visibility.Collapsed;
+        KindList.Visibility = page == SetupPage.Machine ? Visibility.Visible : Visibility.Collapsed;
+        FindStep.Visibility = page == SetupPage.FindControls ? Visibility.Visible : Visibility.Collapsed;
+        FansStep.Visibility = page == SetupPage.Fans ? Visibility.Visible : Visibility.Collapsed;
 
         // Only going from step to step moves the list alone; opening the setup moves the whole page.
-        if (step != previous) Motion.RiseIn(step == 0 ? KindList : FansStep);
+        if (page != previous)
+        {
+            Motion.RiseIn(page switch
+            {
+                SetupPage.Machine => KindList,
+                SetupPage.FindControls => FindStep,
+                _ => FansStep,
+            });
+        }
 
-        PlacementHint.Visibility = step == 1 ? Visibility.Visible : Visibility.Collapsed;
-        BackButton.Visibility = step == 0 ? Visibility.Collapsed : Visibility.Visible;
-        NextButton.Content = step == 0 ? "Next" : "Finish";
-        AutomationProperties.SetName(NextButton, step == 0 ? "Next: fan positions" : "Finish setup");
+        PlacementHint.Visibility = page == SetupPage.Machine ? Visibility.Collapsed : Visibility.Visible;
+        BackButton.Visibility = page == SetupPage.Machine ? Visibility.Collapsed : Visibility.Visible;
+        ShowFindFooter();
         ErrorBar.IsOpen = false;
         UpdateNoFans();
     }
 
+    /// <summary>One bar per step: the step to find fan controls takes the middle when this machine gets it.</summary>
+    private void ShowStepBars()
+    {
+        var three = ViewModel.StepCount == 3;
+        while (StepBars.ColumnDefinitions.Count < ViewModel.StepCount) StepBars.ColumnDefinitions.Add(new ColumnDefinition());
+        while (StepBars.ColumnDefinitions.Count > ViewModel.StepCount) StepBars.ColumnDefinitions.RemoveAt(StepBars.ColumnDefinitions.Count - 1);
+
+        FindTrack.Visibility = FindFill.Visibility = three ? Visibility.Visible : Visibility.Collapsed;
+        Grid.SetColumn(FansTrack, ViewModel.StepCount - 1);
+        Grid.SetColumn(FansFill, ViewModel.StepCount - 1);
+    }
+
+    /// <summary>
+    /// The footer's way on. On the step to find fan controls it skips the step, unless a control was found, so it
+    /// doesn't compete with the step's own action.
+    /// </summary>
+    private void ShowFindFooter()
+    {
+        var page = ViewModel.Page;
+        var skipping = page == SetupPage.FindControls && !ViewModel.Discovery.IsAccepted;
+        NextButton.Content = page switch
+        {
+            SetupPage.Fans => "Finish",
+            _ when skipping => "Skip this step",
+            _ => "Next",
+        };
+        // While it looks or tests, Cancel on the step is the way out: the fan may be at a level the test wrote.
+        var running = page == SetupPage.FindControls && ViewModel.Discovery.IsRunning;
+        NextButton.IsEnabled = BackButton.IsEnabled = !running && !ViewModel.Discovery.IsBusy;
+        NextButton.Style = skipping ? (Style)Application.Current.Resources["DefaultButtonStyle"] : (Style)Application.Current.Resources["AccentButtonStyle"];
+        AutomationProperties.SetName(NextButton, page switch
+        {
+            SetupPage.Fans => "Finish setup",
+            _ when skipping => "Skip finding fan controls",
+            _ when ViewModel.NextPage == SetupPage.FindControls => "Next: find fan controls",
+            _ => "Next: fan positions",
+        });
+    }
+
     private void ShowHelp()
     {
-        var step = ViewModel.Step;
-        StepHelp.Text = step == 0
-            ? "It decides where fans can go in the next step. You can change it later from the sidebar."
-            : FansHelp();
+        var page = ViewModel.Page;
+        // Results and progress describe themselves. Keep the introduction on the idle screen only.
+        StepHelp.Visibility = page == SetupPage.FindControls && !ViewModel.Discovery.IsIdle
+            ? Visibility.Collapsed : Visibility.Visible;
+        StepHelp.Text = page switch
+        {
+            SetupPage.Machine => ViewModel.StepCount > 2
+                ? "It decides where fans can go in the last step. You can change it later from the sidebar."
+                : "It decides where fans can go in the next step. You can change it later from the sidebar.",
+            SetupPage.FindControls => "No controllable fans have been detected. You can look for one in this machine's firmware or skip this step.",
+            _ => FansHelp(),
+        };
 
         var finder = ViewModel.Finder;
-        FinderHelp.Visibility = step == 1 && finder.IsAvailable ? Visibility.Visible : Visibility.Collapsed;
+        FinderHelp.Visibility = page == SetupPage.Fans && finder.IsAvailable ? Visibility.Visible : Visibility.Collapsed;
         FinderHelp.Text = finder.Status.Length > 0
             ? finder.Status
-            : "To find a fan, press its icon: it runs at full speed for up to a minute. Place it, and the next one spins up.";
+            : ViewModel.Fans.Count == 1
+                ? "Press the fan icon to run it at full speed for up to a minute. Press it again to stop the test."
+                : "To find a fan, press its icon. It runs at full speed for up to a minute. Place it, and the next one spins up.";
     }
 
     private string FansHelp()
@@ -212,25 +315,46 @@ public sealed partial class SetupView : UserControl
 
     private void OnModelFanClicked(object? sender, string fanId)
     {
-        if (ViewModel.Step == 1) ViewModel.SelectFan(fanId);
+        if (ViewModel.Page == SetupPage.Fans) ViewModel.SelectFan(fanId);
     }
 
     private void OnBackClicked(object sender, RoutedEventArgs e)
     {
-        ViewModel.Step = 0;
-        KindList.Focus(FocusState.Programmatic);
+        ViewModel.Page = ViewModel.PreviousPage;
+        FocusPage();
     }
 
     private void OnNextClicked(object sender, RoutedEventArgs e)
     {
-        if (ViewModel.Step == 0)
+        if (ViewModel.IsLastPage)
         {
-            ViewModel.Step = 1;
-            FanList.Focus(FocusState.Programmatic);
+            Close(save: true);
             return;
         }
 
-        Close(save: true);
+        ViewModel.Page = ViewModel.NextPage;
+        FocusPage();
+    }
+
+    private void FocusPage()
+    {
+        switch (ViewModel.Page)
+        {
+            case SetupPage.Machine:
+                KindList.Focus(FocusState.Programmatic);
+                break;
+            case SetupPage.FindControls:
+                // The step's first action, once the layout has it.
+                DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, Crash.Guard(() =>
+                {
+                    var first = FocusManager.FindFirstFocusableElement(FindStep) as Control ?? NextButton;
+                    first.Focus(FocusState.Programmatic);
+                }));
+                break;
+            default:
+                FanList.Focus(FocusState.Programmatic);
+                break;
+        }
     }
 
     /// <summary>On a first run, skipping keeps what was picked so far, so the setup doesn't come back on every launch.</summary>
@@ -249,9 +373,102 @@ public sealed partial class SetupView : UserControl
         }
     }
 
-    /// <summary>Debug snapshots only: shows a step with the first unplaced fan picked.</summary>
-    internal void DebugShowStep(int step)
+    private async void OnStartDiscoveryClicked(object sender, RoutedEventArgs e) => await ViewModel.Discovery.StartAsync();
+
+    private async void OnCancelDiscoveryClicked(object sender, RoutedEventArgs e) => await ViewModel.Discovery.CancelAsync();
+
+    // The service ranks the most likely match first. Only that action gets the accent.
+    public static Style CandidateButtonStyle(bool first) =>
+        (Style)Application.Current.Resources[first ? "AccentButtonStyle" : "DefaultButtonStyle"];
+
+    private async void OnCandidateClicked(object sender, RoutedEventArgs e)
     {
-        ViewModel.Step = step;
+        if ((sender as FrameworkElement)?.DataContext is not DiscoveryCandidateItem candidate) return;
+        var discovery = ViewModel.Discovery;
+        if (!candidate.CanTest)
+        {
+            await discovery.AcceptAsync(candidate);
+            return;
+        }
+
+        // A new search can replace the candidates while the dialog is open.
+        if (await CreateTestDialog(candidate).ShowAsync() == ContentDialogResult.Primary &&
+            discovery.IsReady && discovery.Candidates.Any(item => ReferenceEquals(item, candidate)))
+            await discovery.TestAsync(candidate);
     }
+
+    private async void OnUseTestedClicked(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.Discovery.PassedCandidate is { } candidate) await ViewModel.Discovery.AcceptAsync(candidate);
+    }
+
+    private void OnBackToCandidatesClicked(object sender, RoutedEventArgs e) => ViewModel.Discovery.ShowCandidates();
+
+    private async void OnSaveDiagnosticsClicked(object sender, RoutedEventArgs e)
+    {
+        (_, DiagnosticsNote.Text) = await Feedback.SaveDiagnosticsAsync(_owner.Service, SaveDiagnosticsButton);
+        DiagnosticsNote.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>What the test does, step by step, with a button that names the action rather than a bare OK.</summary>
+    private ContentDialog CreateTestDialog(DiscoveryCandidateItem candidate)
+    {
+        var steps = new StackPanel { Spacing = 8 };
+        var lines = candidate.TestSteps;
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var row = new Grid { ColumnSpacing = 12 };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
+            row.ColumnDefinitions.Add(new ColumnDefinition());
+            row.Children.Add(new TextBlock
+            {
+                Text = $"{i + 1}",
+                Foreground = ThemeResources.Brush(this, "TextFillColorSecondaryBrush"),
+            });
+            var text = new TextBlock { Text = lines[i], TextWrapping = TextWrapping.Wrap };
+            Grid.SetColumn(text, 1);
+            row.Children.Add(text);
+            steps.Children.Add(row);
+        }
+
+        var content = new StackPanel { Spacing = 16, MaxWidth = 440 };
+        var control = new StackPanel { Spacing = 2 };
+        control.Children.Add(new TextBlock { Text = "The test writes to the embedded controller.", TextWrapping = TextWrapping.Wrap });
+        control.Children.Add(new TextBlock
+        {
+            Text = candidate.Summary,
+            Foreground = ThemeResources.Brush(this, "TextFillColorSecondaryBrush"),
+            Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
+            TextWrapping = TextWrapping.Wrap,
+        });
+        content.Children.Add(control);
+        content.Children.Add(steps);
+        content.Children.Add(new TextBlock
+        {
+            Text = candidate.Caution,
+            Foreground = ThemeResources.Brush(this, "TextFillColorSecondaryBrush"),
+            TextWrapping = TextWrapping.Wrap,
+        });
+
+        return new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            RequestedTheme = ActualTheme,
+            Title = "Test this fan control?",
+            Content = content,
+            PrimaryButtonText = "Run the test",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close,
+        };
+    }
+
+    /// <summary>Debug snapshots only: shows the step at <paramref name="step"/>, counted from 1 among this machine's.</summary>
+    internal void DebugShowStep(int step) =>
+        ViewModel.Page = ViewModel.Pages[Math.Clamp(step - 1, 0, ViewModel.Pages.Count - 1)];
+
+    /// <summary>Debug snapshots only: opens the test's dialog for the first candidate that can be tested.</summary>
+    internal Task DebugShowTestDialogAsync() =>
+        ViewModel.Discovery.Candidates.FirstOrDefault(candidate => candidate.CanTest) is { } candidate
+            ? CreateTestDialog(candidate).ShowAsync().AsTask()
+            : Task.CompletedTask;
 }

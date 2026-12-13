@@ -10,15 +10,21 @@ namespace FanControl.WinUI3;
 /// Show built-in sample hardware instead of connecting to the service. Only the first launch's value counts;
 /// later launches are redirected to the running instance.
 /// </param>
-public sealed record StartupOptions(bool TrayOnly, bool Demo)
+/// <param name="DemoLaptop">
+/// With <paramref name="Demo"/>: a laptop whose fan nothing controls yet, where the machine setup offers to look for its
+/// control, in place of the tower with every kind of fan control.
+/// </param>
+public sealed record StartupOptions(bool TrayOnly, bool Demo, bool DemoLaptop = false)
 {
     public const string TrayArgument = "--tray";
     public const string DemoArgument = "--demo";
+    public const string DemoLaptopArgument = "--demo-laptop";
 
     public static StartupOptions FromArgs(IEnumerable<string> args)
     {
         var switches = args.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return new(switches.Contains(TrayArgument), switches.Contains(DemoArgument));
+        var laptop = switches.Contains(DemoLaptopArgument);
+        return new(switches.Contains(TrayArgument), laptop || switches.Contains(DemoArgument), laptop);
     }
 
     /// <summary>Parses the raw argument string a redirected launch carries.</summary>

@@ -79,7 +79,6 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (Setup is not { } setup) return;
 
-        setup.Finder.Stop();
         if (save)
         {
             var profile = setup.ToProfile();
@@ -87,6 +86,7 @@ public sealed partial class MainViewModel : ObservableObject
             Profile = profile;
         }
 
+        setup.Leave();
         Setup = null;
         Sync();
     }

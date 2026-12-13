@@ -31,6 +31,8 @@ public sealed class BackgroundDaemon(
     private ILogger<BackgroundDaemon> Logger { get; } = logger ?? throw new ArgumentNullException(nameof(logger));
     private ClientActivity ClientActivity { get; } = clientActivity ?? throw new ArgumentNullException(nameof(clientActivity));
 
+    private bool IsDiscovering => App.Discovery?.State is DiscoveryState.Discovering or DiscoveryState.Testing;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         try
@@ -63,8 +65,8 @@ public sealed class BackgroundDaemon(
 
                 // Fan RPMs and unbound sensors are only shown to clients. Reading them anyway wakes hardware every
                 // tick, e.g. a sleeping laptop dGPU for each GPU temperature query. With nobody watching, read only
-                // the sensors the curves need.
-                await TickAsync(readEverything: ClientActivity.IsWatched, stoppingToken).ConfigureAwait(false);
+                // the sensors the curves need. Discovery reads the CPU's temperatures as they are, so they are read for it.
+                await TickAsync(readEverything: ClientActivity.IsWatched || IsDiscovering, stoppingToken).ConfigureAwait(false);
             }
         }
         finally

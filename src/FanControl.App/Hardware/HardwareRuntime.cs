@@ -59,6 +59,32 @@ public sealed class HardwareRuntime : IDisposable
             await backend.OpenAsync(cancellationToken).ConfigureAwait(false);
         }
 
+        CollectDevices();
+    }
+
+    /// <summary>
+    /// Hands the fans of the backend with <paramref name="backendId"/> back to their firmware, closes its session, and
+    /// opens it again, e.g. once a profile it opens with was saved. Its devices are new objects afterwards.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Thrown when no backend has that id or it could not open again.</exception>
+    /// <exception cref="AggregateException">Thrown when a fan could not be handed back; the session stays open.</exception>
+    public async Task ReopenAsync(string backendId, CancellationToken cancellationToken = default)
+    {
+        var backend = backends.FirstOrDefault(candidate => string.Equals(candidate.Id, backendId, StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidOperationException($"No hardware backend is called '{backendId}'.");
+
+        try
+        {
+            await backend.ReopenAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            CollectDevices();
+        }
+    }
+
+    private void CollectDevices()
+    {
         Fans = Sessions.SelectMany(session => session.Fans).ToArray();
         TemperatureSensors = Sessions.SelectMany(session => session.TemperatureSensors).ToArray();
         ThermalProfiles = Sessions.SelectMany(session => session.ThermalProfiles).ToArray();

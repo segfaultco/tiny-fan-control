@@ -55,6 +55,20 @@ internal sealed class FakeFanControlApp : IFanControlApp
         return Task.CompletedTask;
     }
 
+    /// <summary>Gets or sets what discovery shows; null where the service can't look.</summary>
+    public DiscoveryStatus? Discovery { get; set; }
+
+    /// <summary>Gets the discovery calls, e.g. <c>start</c>, <c>test 2</c>, <c>accept 1</c> or <c>cancel</c>.</summary>
+    public List<string> DiscoveryCalls { get; } = [];
+
+    public Task StartDiscoveryAsync(CancellationToken cancellationToken = default) => Discovered("start");
+
+    public Task TestDiscoveryCandidateAsync(int candidate, CancellationToken cancellationToken = default) => Discovered($"test {candidate}");
+
+    public Task AcceptDiscoveryCandidateAsync(int candidate, CancellationToken cancellationToken = default) => Discovered($"accept {candidate}");
+
+    public Task CancelDiscoveryAsync(CancellationToken cancellationToken = default) => Discovered("cancel");
+
     public Task<string> DescribeHardwareAsync(CancellationToken cancellationToken = default) =>
         DescribeFailure is null ? Task.FromResult("A fake chip.") : Task.FromException<string>(DescribeFailure);
 
@@ -99,6 +113,16 @@ internal sealed class FakeFanControlApp : IFanControlApp
 
     public void Dispose()
     {
+    }
+
+    /// <summary>Records a discovery call; with no discovery, it fails as the real app does.</summary>
+    private Task Discovered(string call)
+    {
+        if (Discovery is null)
+            return Task.FromException(new InvalidOperationException("This service can't look for fan controls on this machine."));
+
+        DiscoveryCalls.Add(call);
+        return Task.CompletedTask;
     }
 
     private Task ApplyCurves() => Tick ?? (

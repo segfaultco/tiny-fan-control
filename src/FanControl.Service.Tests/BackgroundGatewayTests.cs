@@ -197,6 +197,41 @@ public sealed class BackgroundGatewayTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task PassesEachDiscoveryRequestOnAndAnswersWithWhatDiscoveryShows()
+    {
+        var candidate = new Core.Hardware.DiscoveryCandidate(
+            0, "Fan control at 0x2F.", "Validated for this model", "Test it.", ["The firmware writes 0x80 to it."], ["Runs the fan."], "Restart if it stays loud.", "The fan responded.");
+        app.Discovery = App.DiscoveryStatus.Initial with { State = App.DiscoveryState.Ready, Candidates = [candidate] };
+
+        var answers = new[]
+        {
+            await RequestAsync(new StartDiscoveryMessage()),
+            await RequestAsync(new TestDiscoveryCandidateMessage(0)),
+            await RequestAsync(new AcceptDiscoveryCandidateMessage(0)),
+            await RequestAsync(new CancelDiscoveryMessage()),
+        };
+
+        Assert.Equal(["start", "test 0", "accept 0", "cancel"], app.DiscoveryCalls);
+        foreach (var answer in answers)
+        {
+            AssertComplete(answer);
+            var discovery = ((CurrentSnapshotMessage)answer).Discovery!;
+            Assert.Equal(DiscoveryStateDto.Ready, discovery.State);
+            Assert.Equal("Fan control at 0x2F.", Assert.Single(discovery.Candidates).Summary);
+        }
+    }
+
+    [Fact]
+    public async Task TellsAClientWhereNoDiscoveryCanRun()
+    {
+        Assert.Null(Assert.IsType<CurrentSnapshotMessage>(await RequestAsync(new RequestSnapshotMessage())).Discovery);
+
+        var answer = await RequestAsync(new StartDiscoveryMessage());
+
+        Assert.Equal(new RequestFailedMessage("This service can't look for fan controls on this machine."), answer);
+    }
+
+    [Fact]
     public async Task ReadsEverythingForTheFirstClientAfterNobodyWatched()
     {
         await AssertAnswersAsync();

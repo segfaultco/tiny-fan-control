@@ -19,6 +19,10 @@ public interface IMessage
         CheckForUpdates = 13,
         InstallUpdate = 14,
         SetUpdateChecks = 15,
+        StartDiscovery = 16,
+        TestDiscoveryCandidate = 17,
+        AcceptDiscoveryCandidate = 18,
+        CancelDiscovery = 19,
     }
 
     IpcMessageType Identifier { get; }

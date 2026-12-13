@@ -56,7 +56,7 @@ public static class Dashboard
             table.AddRow(
                 new Text(fan.Id),
                 new Text(fan.Name),
-                new Text(fan.CurrentSpeed is { } speed ? $"{speed:F0} rpm" : "N/A"),
+                new Text(RpmText(fan.CurrentSpeed)),
                 fan.Control is { } control ? new Text(ControlText(control)) : new Text("Monitor only", Muted),
                 new Text(fan.Control is null ? string.Empty : fan.Mode.ToString()),
                 new Text(OutputText(fan)));
@@ -193,6 +193,8 @@ public static class Dashboard
     }
 
     private static string NameAndId(string? name, string id) => name is null ? id : $"{name} ({id})";
+
+    internal static string RpmText(float? rpm) => rpm is { } value ? $"{value:F0} rpm" : "N/A";
 
     private static string TemperatureText(float? temperatureC) => temperatureC is { } value ? $"{value:F1} °C" : "N/A";
 }

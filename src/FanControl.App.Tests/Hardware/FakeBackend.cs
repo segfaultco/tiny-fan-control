@@ -22,6 +22,15 @@ internal sealed class FakeBackend(string id, ProbeResult probe = ProbeResult.Sup
 
     public Exception? ProfileFailure { get; set; }
 
+    /// <summary>Gets or sets the kind of hardware its sensor belongs to.</summary>
+    public HardwareKind SensorKind { get; set; }
+
+    /// <summary>Gets or sets what its sensor reads.</summary>
+    public float SensorTemperature { get; set; } = 40f;
+
+    /// <summary>Gets how many times it was opened.</summary>
+    public int Openings { get; private set; }
+
     public string Id => id;
 
     public BackendProbe Probe() => ProbeFailure is null ? new(probe, "Fake.") : throw ProbeFailure;
@@ -33,6 +42,7 @@ internal sealed class FakeBackend(string id, ProbeResult probe = ProbeResult.Sup
         if (OpenFailure is not null)
             throw OpenFailure;
 
+        Openings++;
         Session = new FakeSession(this);
         return Task.FromResult<IHardwareSession>(Session);
     }
@@ -54,7 +64,7 @@ internal sealed class FakeSession : IHardwareSession
             },
         ];
         Fans = [new FanDevice($"{backend.Id}:fan") { FanController = FanControllers[0], RefreshHandler = _ => ValueTask.FromResult<float?>(1000f) }];
-        TemperatureSensors = [new TemperatureSensor($"{backend.Id}:sensor") { RefreshHandler = _ => ValueTask.FromResult<float?>(40f) }];
+        TemperatureSensors = [new TemperatureSensor($"{backend.Id}:sensor") { HardwareKind = backend.SensorKind, RefreshHandler = _ => ValueTask.FromResult<float?>(backend.SensorTemperature) }];
         ThermalProfiles =
         [
             new ThermalProfileControl($"{backend.Id}:profiles", [new ThermalProfile($"{backend.Id}:profile/quiet", "Quiet")])

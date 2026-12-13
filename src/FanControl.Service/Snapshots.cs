@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using FanControl.App;
 using FanControl.Core.Models;
 using FanControl.Ipc;
@@ -7,6 +8,12 @@ namespace FanControl.Service;
 /// <summary>What the service tells its clients about the app, as one snapshot.</summary>
 public static class Snapshots
 {
+    /// <summary>
+    /// Each discovery status's DTO. A status is replaced, never changed, and clients ask for a snapshot every second or
+    /// two while it stays the same for minutes, so it is mapped once; the DTO goes with the status.
+    /// </summary>
+    private static readonly ConditionalWeakTable<DiscoveryStatus, DiscoveryDto> Discoveries = new();
+
     /// <param name="update">What the updater tells, if there is one.</param>
     public static CurrentSnapshotMessage Of(IFanControlApp app, UpdateStatusDto? update = null)
     {
@@ -60,8 +67,38 @@ public static class Snapshots
                 string.Equals(profile.Id, control.ActiveProfileId, StringComparison.OrdinalIgnoreCase))))
             .ToArray();
 
-        return new CurrentSnapshotMessage(backends, sensors, fanCurves, fans, profiles, app.IdentifiedFanId, update);
+        return new CurrentSnapshotMessage(backends, sensors, fanCurves, fans, profiles, app.IdentifiedFanId, update, DiscoveryOf(app.Discovery));
     }
+
+    private static DiscoveryDto? DiscoveryOf(DiscoveryStatus? status) => status is null ? null : Discoveries.GetValue(status, Map);
+
+    private static DiscoveryDto Map(DiscoveryStatus status) =>
+        new(
+            (DiscoveryStateDto)status.State,
+            status.Progress is { } progress ? new DiscoveryProgressDto(progress.Phase, progress.Fraction, progress.Text, progress.Writing) : null,
+            status.Candidates
+                .Select(candidate => new DiscoveryCandidateDto(
+                    candidate.Index,
+                    candidate.Summary,
+                    candidate.Kind,
+                    candidate.Explanation,
+                    candidate.Evidence,
+                    candidate.TestSteps,
+                    candidate.Caution,
+                    candidate.OnAccept,
+                    candidate.TestPassed))
+                .ToArray(),
+            status.Notes,
+            status.LastTest is { } test
+                ? new DiscoveryTestDto(
+                    test.Candidate,
+                    test.Passed,
+                    test.Summary,
+                    test.Levels.Select(level => new DiscoveryLevelSpeedDto(level.Label, level.Rpm)).ToArray(),
+                    test.HandedBack)
+                : null,
+            status.AcceptedCandidate,
+            status.Error);
 
     private static FanControlDto? ControlOf(FanController? controller) => controller switch
     {

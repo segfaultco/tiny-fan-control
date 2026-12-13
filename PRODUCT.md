@@ -30,6 +30,8 @@ Curve-first: a curve reads one sensor and drives a set of fans, and fans that no
 - Fans can be controllable or monitor-only. Graphics-card fans report as GPU hardware.
 - The first-boot machine setup (device kind and fan positions) is stored by the WinUI app in its local settings, not in the service; the CLI does not know the layout (decided 2026-12-06).
 - The service can run one fan at full speed so the user can find it; it hands the fan back when told to, or after 60 seconds. Some firmware (Dell) speeds up all of its fans at once, and monitor-only fans can't be sped up, so live RPM still matters.
+- When the service reports no controllable fan, setup offers an optional "Find fan controls" step. The search reads only the firmware's tables. Testing a control the firmware points to first watches the embedded controller under CPU load for about a minute, writing nothing, and writes only once that found the fan. Users explicitly test a proposed control before accepting it; the confirmation dialog defaults to Cancel. A passed, accepted test saves a profile private to this device, which drives the fan at once. Any signed-in user may test and accept, including through `fancontrol discover` (decided 2026-12-12).
+- Tests pause curves for up to three minutes and attempt to restore firmware control on every exit. The service reports an unconfirmed return and retries recovery on startup after an interrupted test.
 - Unpackaged, self-contained WinUI 3 app (Windows App SDK 2.7, .NET 11), Debug snapshot harness via `FANCONTROL_SNAPSHOT` + `--demo`.
 
 ## Brand Commitments
@@ -40,7 +42,7 @@ Curve-first: a curve reads one sensor and drives a set of fans, and fans that no
 
 ## Evidence on Hand
 
-- Demo hardware in `src/FanControl.WinUI3/Services/DemoDaemonClient.cs` (synthetic: Ryzen 7 7700X, RX 9070 XT, Nuvoton board, six fans).
+- Demo hardware in `src/FanControl.WinUI3/Services/DemoDaemonClient.cs` (synthetic: Ryzen 7 7700X, RX 9070 XT, Nuvoton board, six fans); with `--demo-laptop`, a ThinkPad-like laptop with no fan it can control, whose search, test and outcomes are made up in `DemoDaemonClient.Discovery.cs`.
 - No testimonials, benchmarks or user research exist; do not invent them.
 
 ## Product Principles

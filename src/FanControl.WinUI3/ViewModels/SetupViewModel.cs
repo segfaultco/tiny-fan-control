@@ -17,6 +17,19 @@ public sealed record MachineChoice(MachineKind Kind)
     public override string ToString() => Name;
 }
 
+/// <summary>A step of the machine setup.</summary>
+public enum SetupPage
+{
+    /// <summary>What kind of computer this is.</summary>
+    Machine,
+
+    /// <summary>Looking for the fan's control, on a machine whose fans the service can't control yet.</summary>
+    FindControls,
+
+    /// <summary>Where each fan sits.</summary>
+    Fans,
+}
+
 /// <summary>Fans listed together: those that can be controlled, or those that can only be monitored.</summary>
 public sealed class FanGroup(bool isMonitorOnly, IEnumerable<FanPlacementViewModel> fans) : List<FanPlacementViewModel>(fans)
 {
@@ -33,12 +46,11 @@ public sealed class FanGroup(bool isMonitorOnly, IEnumerable<FanPlacementViewMod
 
 /// <summary>
 /// The machine setup: what kind of computer this is, then where each fan the service reports sits in it. Nothing is
-/// saved until <see cref="Finish"/>; closing the setup otherwise leaves the saved profile as it was.
+/// saved until it finishes; closing the setup otherwise leaves the saved profile as it was. A machine whose fans the
+/// service can't control, but where it can look for their controls, gets a step for that in between.
 /// </summary>
 public sealed partial class SetupViewModel : ObservableObject
 {
-    public const int StepCount = 2;
-
     private readonly MainViewModel _owner;
 
     /// <summary>Places picked so far by fan id, kept across a change of machine kind where they still fit.</summary>
@@ -53,6 +65,12 @@ public sealed partial class SetupViewModel : ObservableObject
     /// <summary>The open slot under the pointer, named in the hint before it is clicked.</summary>
     private FanPosition _hovered;
 
+    /// <summary>The fans the service reported before a found control was accepted, while its fan is awaited.</summary>
+    private HashSet<(string Id, bool Controllable)>? _fansBeforeAccept;
+
+    /// <summary>The fan the accepted control brought, until the list has it.</summary>
+    private string? _acceptedFanId;
+
     public SetupViewModel(MainViewModel owner, MachineProfile? existing, MachineKind guess)
     {
         _owner = owner;
@@ -62,6 +80,9 @@ public sealed partial class SetupViewModel : ObservableObject
             if (e.PropertyName is nameof(FanFinderViewModel.SpinningFan)) UpdateModel();
             else if (e.PropertyName is nameof(FanFinderViewModel.TimeLeftText)) RefreshSpinning();
         };
+        Discovery = new FanDiscoveryViewModel(owner);
+        Discovery.Accepting += () => _fansBeforeAccept = _owner.Service.State.Fans.Select(fan => (fan.Id, fan.IsControllable)).ToHashSet();
+        Discovery.Accepted += OnControlAccepted;
         IsFirstRun = existing is null;
         _picked = existing?.Fans.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.OrdinalIgnoreCase)
             ?? new Dictionary<string, FanPlace>(StringComparer.OrdinalIgnoreCase);
@@ -69,6 +90,7 @@ public sealed partial class SetupViewModel : ObservableObject
         Choices = Machines.All.Select(kind => new MachineChoice(kind)).ToArray();
         Kind = existing?.Kind ?? guess;
         RebuildFans();
+        UpdatePages();
     }
 
     public IReadOnlyList<MachineChoice> Choices { get; }
@@ -80,6 +102,9 @@ public sealed partial class SetupViewModel : ObservableObject
     [ObservableProperty]
     public partial IReadOnlyList<FanGroup> Groups { get; private set; } = [];
 
+    /// <summary>Looks for the fan's control, on the step that only some machines get.</summary>
+    public FanDiscoveryViewModel Discovery { get; }
+
     /// <summary>Speeds up the fan being placed, to tell which one it is.</summary>
     public FanFinderViewModel Finder { get; }
 
@@ -89,8 +114,39 @@ public sealed partial class SetupViewModel : ObservableObject
     [ObservableProperty]
     public partial MachineKind Kind { get; set; }
 
+    /// <summary>The steps this machine gets, in order.</summary>
     [ObservableProperty]
-    public partial int Step { get; set; }
+    [NotifyPropertyChangedFor(nameof(StepCount), nameof(StepIndex))]
+    public partial IReadOnlyList<SetupPage> Pages { get; private set; } = (SetupPage[])[SetupPage.Machine, SetupPage.Fans];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StepIndex), nameof(IsLastPage))]
+    public partial SetupPage Page { get; set; }
+
+    public int StepCount => Pages.Count;
+
+    /// <summary>Where <see cref="Page"/> is among <see cref="Pages"/>, from 0.</summary>
+    public int StepIndex => Math.Max(0, IndexOf(Page));
+
+    /// <summary>Where <paramref name="page"/> is among <see cref="Pages"/>, from 0, or -1 when this machine doesn't get it.</summary>
+    public int IndexOf(SetupPage page)
+    {
+        for (var index = 0; index < Pages.Count; index++)
+        {
+            if (Pages[index] == page)
+                return index;
+        }
+
+        return -1;
+    }
+
+    public bool IsLastPage => Page == SetupPage.Fans;
+
+    /// <summary>The step after this one, or the same at the last.</summary>
+    public SetupPage NextPage => Pages[Math.Min(StepIndex + 1, Pages.Count - 1)];
+
+    /// <summary>The step before this one, or the same at the first.</summary>
+    public SetupPage PreviousPage => Pages[Math.Max(StepIndex - 1, 0)];
 
     /// <summary>The fan being placed: picked out on the model, with open slots offered for it.</summary>
     [ObservableProperty]
@@ -166,11 +222,14 @@ public sealed partial class SetupViewModel : ObservableObject
     public void RefreshLive()
     {
         Finder.RefreshLive();
+        Discovery.RefreshLive();
+        UpdatePages();
 
         var reported = ReportedFans().Select(fan => (fan.Id, fan.IsControllable));
         if (!reported.SequenceEqual(Fans.Select(fan => (fan.Fan.Id, fan.IsControllable))))
         {
             RebuildFans();
+            ShowAcceptedFan();
             return;
         }
 
@@ -217,7 +276,21 @@ public sealed partial class SetupViewModel : ObservableObject
         RebuildFans();
     }
 
-    partial void OnStepChanged(int value)
+    /// <summary>Stops what the setup runs: the fan sped up to find it, and a search or test of fan controls.</summary>
+    public void Leave()
+    {
+        Finder.Stop();
+        Discovery.Leave();
+    }
+
+    /// <summary>
+    /// Whether the setup gets the step that looks for fan controls: when the service can look and reports no fan it can
+    /// control. Once offered, the step stays, also after a control was found.
+    /// </summary>
+    public static bool OffersDiscovery(ControlState state) =>
+        state.Discovery is not null && !state.Fans.Any(fan => fan.IsControllable);
+
+    partial void OnPageChanged(SetupPage value)
     {
         Finder.Stop();
         UpdateModel();
@@ -268,7 +341,7 @@ public sealed partial class SetupViewModel : ObservableObject
 
     private void UpdateModel()
     {
-        var placing = Step == 1;
+        var placing = Page == SetupPage.Fans;
         ModelFans = Fans.Select(fan => new ModelFan(fan.Fan.Id, fan.Position, fan.Slot, fan.Fan.Rpm, placing && fan == SelectedFan)).ToArray();
 
         // A new list redraws the model, so only replace it when the open places really change, not on every reading.
@@ -279,9 +352,13 @@ public sealed partial class SetupViewModel : ObservableObject
         RefreshSpinning();
 
         var placed = Fans.Count(fan => fan.Position != FanPosition.None);
-        PlacedText = Machines.PlacedSummary(placed, Fans.Count);
+        PlacedText = Page == SetupPage.FindControls && Fans.Count == 0
+            ? "No fans added yet"
+            : Machines.PlacedSummary(placed, Fans.Count);
         var hint = SelectedFan switch
         {
+            _ when Page == SetupPage.FindControls => Fans.Count == 0 && Discovery.HasCandidates && Discovery.IsReady
+                ? "Choose an option to see the fan here." : "",
             _ when Fans.Count == 0 => "Fans the service reports will show up here.",
             { } fan when placing && _hovered != FanPosition.None => $"Place {fan.Fan.ShortName} here: {Machines.Label(_hovered)}.",
             { Position: FanPosition.None } fan when Finder.SpinningFan is not null => $"Found {fan.Fan.ShortName}? Pick the + where it sits.",
@@ -290,6 +367,45 @@ public sealed partial class SetupViewModel : ObservableObject
             _ => "",
         };
         HintText = _notice.Length > 0 && placing ? $"{_notice} {hint}" : hint;
+    }
+
+    private void UpdatePages()
+    {
+        if (Pages.Contains(SetupPage.FindControls) || !OffersDiscovery(_owner.Service.State)) return;
+
+        Pages = (SetupPage[])[SetupPage.Machine, SetupPage.FindControls, SetupPage.Fans];
+    }
+
+    /// <summary>A found control was taken: its fan shows up, and the setup moves on to place it.</summary>
+    private void OnControlAccepted()
+    {
+        var before = _fansBeforeAccept ?? [];
+        var found = _owner.Service.State.Fans.Where(fan => !before.Contains((fan.Id, fan.IsControllable))).OrderBy(fan => fan.IsControllable ? 0 : 1).FirstOrDefault();
+        _fansBeforeAccept = null;
+        _acceptedFanId = found?.Id;
+        if (!ShowAcceptedFan()) Page = SetupPage.Fans;
+    }
+
+    /// <summary>
+    /// Picks the fan a found control brought, once the list has it, and moves on to place it. A laptop's or handheld's
+    /// one fan starts in the center, which the hint says, so that it shows on the model at once.
+    /// </summary>
+    /// <returns>False while the list doesn't have it yet.</returns>
+    private bool ShowAcceptedFan()
+    {
+        if (_acceptedFanId is not { } id || Fans.FirstOrDefault(fan => string.Equals(fan.Fan.Id, id, StringComparison.OrdinalIgnoreCase)) is not { } found) return false;
+
+        _acceptedFanId = null;
+        SelectedFan = found;
+        if (found.Position == FanPosition.None && Machines.Fits(Kind, FanPosition.Center) && Fans.All(fan => fan.Position != FanPosition.Center))
+        {
+            found.MoveTo(new FanPlace(FanPosition.Center, 0));
+            _notice = found.IsControllable ? "Fan control is available." : "Monitoring fan speed.";
+        }
+
+        Page = SetupPage.Fans;
+        UpdateModel();
+        return true;
     }
 
     private void RefreshSpinning()

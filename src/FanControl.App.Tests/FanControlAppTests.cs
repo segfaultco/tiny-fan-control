@@ -679,8 +679,7 @@ public sealed class FanControlAppTests : IDisposable
         Assert.NotNull(caseFan.Percent);
 
         vendor.UpdateFailure = new IOException("The firmware stopped answering.");
-        await Task.Delay(5, Token); // both curves are due again
-        await Assert.ThrowsAsync<FanCurvesFailedException>(() => app.ApplyCurvesAsync(Token));
+        await Assert.ThrowsAsync<FanCurvesFailedException>(() => NextTickAsync(app));
 
         Assert.Null(caseFan.Percent);
         Assert.NotNull(gpuFan.Percent);

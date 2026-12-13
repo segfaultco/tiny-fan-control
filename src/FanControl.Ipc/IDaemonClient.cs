@@ -38,6 +38,24 @@ public interface IDaemonClient
     Task<CurrentSnapshotMessage> SetUpdateChecksAsync(bool automatic, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Starts looking for the machine's fan controls, in the background; the snapshot's
+    /// <see cref="CurrentSnapshotMessage.Discovery"/> tells how it goes. It reads the firmware's tables and writes nothing.
+    /// </summary>
+    Task<CurrentSnapshotMessage> StartDiscoveryAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Starts testing a candidate's control, in the background: every fan goes back to its firmware until the test ends,
+    /// within three minutes, and the candidate's fan runs at full speed, then at each of its levels.
+    /// </summary>
+    Task<CurrentSnapshotMessage> TestDiscoveryCandidateAsync(int candidate, CancellationToken cancellationToken);
+
+    /// <summary>Saves a candidate, a control only once its test passed, and opens its backend again so that its fan appears.</summary>
+    Task<CurrentSnapshotMessage> AcceptDiscoveryCandidateAsync(int candidate, CancellationToken cancellationToken);
+
+    /// <summary>Stops a search or test. Check the last test's HandedBack flag for a failed restoration.</summary>
+    Task<CurrentSnapshotMessage> CancelDiscoveryAsync(CancellationToken cancellationToken);
+
+    /// <summary>
     /// What the service tells about itself and the hardware, as text for someone to diagnose a problem with. It reads all
     /// the hardware for this, which can take seconds. The one call that doesn't answer with a snapshot.
     /// </summary>

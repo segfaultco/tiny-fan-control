@@ -139,6 +139,90 @@ public sealed class ProtocolTests
     }
 
     [Fact]
+    public async Task ReadAsync_CurrentSnapshotMessage_CarriesTheDiscovery()
+    {
+        var discovery = new DiscoveryDto(
+            DiscoveryStateDto.Ready,
+            new DiscoveryProgressDto("Test", 0.75f, "Level 3 of 7.", true),
+            [
+                new DiscoveryCandidateDto(
+                    0,
+                    "Fan control at 0x2F.",
+                    "Validated for this model",
+                    "Test it.",
+                    ["The firmware writes 0x80 to it.", "Its speed is at 0x84."],
+                    ["Runs the fan at full speed.", "Hands it back."],
+                    "Restart if it stays loud.",
+                    "The fan responded.",
+                    true),
+                new DiscoveryCandidateDto(1, "Fan control at 0x93.", "Found in the firmware", "", [], [], "", "", false),
+            ],
+            ["No second fan."],
+            new DiscoveryTestDto(0, true, "The fan followed.", [new DiscoveryLevelSpeedDto("full", 5200f), new DiscoveryLevelSpeedDto("1", null)], true),
+            1,
+            "The test was cancelled.");
+        var message = new CurrentSnapshotMessage([], [], [], [], [], "ec:fan", Discovery: discovery);
+
+        var typed = Assert.IsType<CurrentSnapshotMessage>(await RoundTripAsync(message));
+
+        // The records hold lists, which compare by reference, so they are compared field by field.
+        var received = Assert.IsType<DiscoveryDto>(typed.Discovery);
+        Assert.Equal((discovery.State, discovery.Progress, discovery.AcceptedCandidate, discovery.Error), (received.State, received.Progress, received.AcceptedCandidate, received.Error));
+        Assert.Equal(discovery.Notes, received.Notes);
+        Assert.Equal(discovery.Candidates.Count, received.Candidates.Count);
+        foreach (var (sent, got) in discovery.Candidates.Zip(received.Candidates))
+        {
+            Assert.Equal(sent with { Evidence = got.Evidence, TestSteps = got.TestSteps }, got);
+            Assert.Equal(sent.Evidence, got.Evidence);
+            Assert.Equal(sent.TestSteps, got.TestSteps);
+        }
+
+        var test = Assert.IsType<DiscoveryTestDto>(received.LastTest);
+        Assert.Equal((0, true, "The fan followed.", true), (test.Candidate, test.Passed, test.Summary, test.HandedBack));
+        Assert.Equal(discovery.LastTest!.Levels, test.Levels);
+        Assert.Equal("ec:fan", typed.IdentifiedFanId);
+    }
+
+    [Fact]
+    public async Task ReadAsync_CurrentSnapshotMessage_HasNoDiscoveryWhereTheServiceCantLook()
+    {
+        var typed = Assert.IsType<CurrentSnapshotMessage>(await RoundTripAsync(new CurrentSnapshotMessage([], [], [], [], [])));
+
+        Assert.Null(typed.Discovery);
+    }
+
+    [Fact]
+    public async Task ReadAsync_CurrentSnapshotMessage_CarriesAnIdleDiscovery()
+    {
+        var discovery = new DiscoveryDto(DiscoveryStateDto.Idle, null, [], [], null, null, null);
+
+        var typed = Assert.IsType<CurrentSnapshotMessage>(await RoundTripAsync(new CurrentSnapshotMessage([], [], [], [], [], null, Discovery: discovery)));
+
+        Assert.Equal((DiscoveryStateDto.Idle, (DiscoveryProgressDto?)null, (DiscoveryTestDto?)null, (int?)null, (string?)null),
+            (typed.Discovery!.State, typed.Discovery.Progress, typed.Discovery.LastTest, typed.Discovery.AcceptedCandidate, typed.Discovery.Error));
+        Assert.Empty(typed.Discovery.Candidates);
+        Assert.Empty(typed.Discovery.Notes);
+    }
+
+    [Fact]
+    public async Task ReadAsync_ShouldDispatch_DiscoveryMessages()
+    {
+        Assert.IsType<StartDiscoveryMessage>(await RoundTripAsync(new StartDiscoveryMessage()));
+        Assert.IsType<CancelDiscoveryMessage>(await RoundTripAsync(new CancelDiscoveryMessage()));
+        Assert.Equal(new TestDiscoveryCandidateMessage(3), await RoundTripAsync(new TestDiscoveryCandidateMessage(3)));
+        Assert.Equal(new AcceptDiscoveryCandidateMessage(2), await RoundTripAsync(new AcceptDiscoveryCandidateMessage(2)));
+    }
+
+    [Fact]
+    public void DiscoveryMessages_TakeTheNextFreeIdentifiers()
+    {
+        Assert.Equal(16, (byte)new StartDiscoveryMessage().Identifier);
+        Assert.Equal(17, (byte)new TestDiscoveryCandidateMessage(0).Identifier);
+        Assert.Equal(18, (byte)new AcceptDiscoveryCandidateMessage(0).Identifier);
+        Assert.Equal(19, (byte)new CancelDiscoveryMessage().Identifier);
+    }
+
+    [Fact]
     public async Task ReadAsync_ShouldDispatch_HelloMessage()
     {
         var typed = Assert.IsType<HelloMessage>(await RoundTripAsync(new HelloMessage(StreamProtocol.Version)));

@@ -534,6 +534,83 @@ public sealed class FanControlAppPersisterTests
         }
     }
 
+    [Fact]
+    public async Task PersistAsync_KeepsTheCurvesOfAFanThatIsOnlyMonitoredForAWhile()
+    {
+        var stateFilePath = GetTempStateFilePath();
+
+        try
+        {
+            var token = TestContext.Current.CancellationToken;
+            var cpu = new TemperatureSensor("lhm:cpu");
+            var gpu = new TemperatureSensor("lhm:gpu");
+            var lhmFan = ControllableFan("lhm:fan");
+            var ecFan = ControllableFan("ec:fan/0");
+            Directory.CreateDirectory(Path.GetDirectoryName(stateFilePath)!);
+            await File.WriteAllTextAsync(stateFilePath, $$"""
+                {
+                  "schemaVersion": 3,
+                  "curves": [
+                    { "id": "{{Guid.NewGuid()}}", "name": "CPU", "sensorId": "lhm:cpu", "fanIds": [ "lhm:fan", "ec:fan/0" ], "temperatureHysteresisC": 1, "probeIntervalMs": 2000,
+                      "points": [ { "temperatureC": 20, "percentage": 30 } ] }
+                  ],
+                  "fanCurves": [
+                    { "fanId": "ec:fan/1", "sensorId": "lhm:gpu", "temperatureHysteresisC": 1, "probeIntervalMs": 2000, "points": [ { "temperatureC": 40, "percentage": 50 } ] }
+                  ]
+                }
+                """, token);
+
+            // The embedded controller's fans are there, but only monitored: the user saves twice meanwhile.
+            var persister = new FanControlAppPersister(stateFilePath);
+            var monitored = await persister.RehydrateAsync([lhmFan, new FanDevice("ec:fan/0"), new FanDevice("ec:fan/1")], [cpu, gpu], token);
+            Assert.Equal(["lhm:fan"], Assert.Single(monitored.FanCurves).Fans.Select(fan => fan.Id));
+            await persister.PersistAsync(monitored, token);
+            await persister.PersistAsync(monitored, token);
+
+            var controlled = await new FanControlAppPersister(stateFilePath).RehydrateAsync([lhmFan, ecFan, ControllableFan("ec:fan/1")], [cpu, gpu], token);
+            Assert.Equal(["lhm:fan", "ec:fan/0"], controlled.FanCurves.First().Fans.Select(fan => fan.Id));
+            Assert.Equal(("ec:fan/1", "lhm:gpu"), (Assert.Single(controlled.FanCurves.Last().Fans).Id, controlled.FanCurves.Last().Sensor.Id));
+        }
+        finally
+        {
+            DeleteTempStateFile(stateFilePath);
+        }
+    }
+
+    [Fact]
+    public async Task PersistAsync_ForgetsWhatAMonitoredFanKeptOnceTheUserRemovesOrMovesIt()
+    {
+        var stateFilePath = GetTempStateFilePath();
+
+        try
+        {
+            var token = TestContext.Current.CancellationToken;
+            var cpu = new TemperatureSensor("lhm:cpu");
+            var lhmFan = ControllableFan("lhm:fan");
+            FanDevice[] ecFans = [ControllableFan("ec:fan/0"), ControllableFan("ec:fan/1")];
+            var moved = new FanCurve("Moved", cpu, [lhmFan, ecFans[0]], [(20f, 30)]);
+            var deleted = new FanCurve("Deleted", cpu, [ecFans[1]], [(20f, 30)]);
+            await new FanControlAppPersister(stateFilePath).PersistAsync(new FanControlState([moved, deleted], [], null), token);
+
+            // While both are only monitored, the user deletes a curve, and another curve takes the first fan.
+            var persister = new FanControlAppPersister(stateFilePath);
+            var monitored = await persister.RehydrateAsync([lhmFan, new FanDevice("ec:fan/0"), new FanDevice("ec:fan/1")], [cpu], token);
+            var taker = new FanCurve("Taker", cpu, [ecFans[0]], [(20f, 60)]);
+            await persister.PersistAsync(monitored with { FanCurves = [monitored.FanCurves.First(), taker] }, token);
+
+            var controlled = await new FanControlAppPersister(stateFilePath).RehydrateAsync([lhmFan, .. ecFans], [cpu], token);
+            Assert.Equal(["Moved", "Taker"], controlled.FanCurves.Select(curve => curve.Name));
+            Assert.Equal(["lhm:fan"], controlled.FanCurves.First().Fans.Select(fan => fan.Id));
+            Assert.Equal(["ec:fan/0"], controlled.FanCurves.Last().Fans.Select(fan => fan.Id));
+        }
+        finally
+        {
+            DeleteTempStateFile(stateFilePath);
+        }
+    }
+
+    private static FanDevice ControllableFan(string id) => new(id) { FanController = new DutyController(id) };
+
     private static string GetTempStateFilePath()
     {
         var tempDirectoryPath = Path.Combine(Path.GetTempPath(), "modern-fan-control-tests", Guid.NewGuid().ToString("N"));

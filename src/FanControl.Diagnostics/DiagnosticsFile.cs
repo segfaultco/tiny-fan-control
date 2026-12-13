@@ -27,9 +27,7 @@ public static class DiagnosticsFile
     private static readonly TimeSpan RecordingInterval = TimeSpan.FromSeconds(2);
 
     /// <summary>A new file on the desktop.</summary>
-    public static string NewPath() => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
-        $"FanControl-diagnostics-{DateTime.Now:yyyyMMdd-HHmmss}.zip");
+    public static string NewPath() => Desktop.NewFile("diagnostics", ".zip");
 
     /// <param name="path">The zip to write. One that is there is replaced.</param>
     /// <param name="client">The service.</param>

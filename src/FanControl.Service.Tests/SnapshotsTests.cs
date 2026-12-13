@@ -117,5 +117,52 @@ public sealed class SnapshotsTests : IAsyncLifetime
         Assert.Equal("Balanced", Assert.Single(snapshot.Profiles, profile => profile.IsActive).Name);
     }
 
+    [Fact]
+    public void Of_HasNoDiscoveryWhereTheServiceCantLook()
+    {
+        Assert.Null(Snapshots.Of(app).Discovery);
+    }
+
+    [Fact]
+    public void Of_TellsWhatDiscoveryFoundAndHowItsTestWent()
+    {
+        var fake = new FakeFanControlApp
+        {
+            Discovery = new DiscoveryStatus(
+                DiscoveryState.Testing,
+                new Core.Hardware.DiscoveryProgress("Test", 0.5f, "Level 3.", Writing: true),
+                [new Core.Hardware.DiscoveryCandidate(4, "Fan control at 0x2F.", "Your fan profile", "Test it again.", ["Evidence."], ["A step."], "A caution.", "On accept.", TestPassed: true)],
+                ["A note."],
+                new Core.Hardware.DiscoveryTestOutcome(4, true, "The fan followed.", [new("full", 5000f), new("0", null)], true),
+                4,
+                "An error."),
+        };
+
+        var discovery = Snapshots.Of(fake).Discovery!;
+
+        Assert.Equal(
+            (DiscoveryStateDto.Testing, new DiscoveryProgressDto("Test", 0.5f, "Level 3.", true), (int?)4, "An error."),
+            (discovery.State, discovery.Progress, discovery.AcceptedCandidate, discovery.Error));
+        var candidate = Assert.Single(discovery.Candidates);
+        Assert.Equal(
+            (4, "Fan control at 0x2F.", "Your fan profile", "Test it again.", "A caution.", "On accept.", true),
+            (candidate.Index, candidate.Summary, candidate.Kind, candidate.Explanation, candidate.Caution, candidate.OnAccept, candidate.TestPassed));
+        Assert.Equal(["Evidence."], candidate.Evidence);
+        Assert.Equal(["A step."], candidate.TestSteps);
+        Assert.Same(discovery, Snapshots.Of(fake).Discovery);
+        Assert.Equal(["A note."], discovery.Notes);
+        Assert.Equal((4, true, "The fan followed.", true), (discovery.LastTest!.Candidate, discovery.LastTest.Passed, discovery.LastTest.Summary, discovery.LastTest.HandedBack));
+        Assert.Equal([new DiscoveryLevelSpeedDto("full", 5000f), new DiscoveryLevelSpeedDto("0", null)], discovery.LastTest.Levels);
+    }
+
+    /// <summary>The app's states and the wire's are numbered alike, so the snapshot casts one to the other.</summary>
+    [Fact]
+    public void DiscoveryStates_MatchTheirWireValues()
+    {
+        Assert.Equal(
+            Enum.GetValues<DiscoveryState>().Select(state => (state.ToString(), (int)state)),
+            Enum.GetValues<DiscoveryStateDto>().Select(state => (state.ToString(), (int)state)));
+    }
+
     private FanController ControllerOf(string fanId) => app.Fans.Single(fan => fan.Id == fanId).FanController!;
 }

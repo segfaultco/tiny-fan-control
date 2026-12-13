@@ -15,6 +15,8 @@ public sealed class FanControlCliTests
     private readonly StringWriter output = new();
     private readonly StringWriter error = new();
 
+    public FanControlCliTests() => FanControlCli.DiscoveryPollInterval = TimeSpan.FromMilliseconds(1);
+
     /// <summary>The service alone drives the hardware and saves what the user chose. Others ask it to, through its pipe.</summary>
     [Fact]
     public void TheCommandLineReachesNothingButTheServicesPipe()
@@ -201,6 +203,193 @@ public sealed class FanControlCliTests
         }
     }
 
+    [Fact]
+    public async Task Discover_FollowsTheSearchAndShowsWhatItFound()
+    {
+        service.Discoveries.Enqueue(Discovery(DiscoveryStateDto.Discovering) with { Progress = new("Firmware", 0.02f, "Reading the firmware.", false) });
+        service.Discoveries.Enqueue(Discovery(DiscoveryStateDto.Discovering) with { Progress = new("Load", 0.5f, "Watching the [fan] under load.", false) });
+        service.Discoveries.Enqueue(Discovery(DiscoveryStateDto.Ready) with
+        {
+            Candidates =
+            [
+                Candidate(0, "Fan control at 0x2F.", "Validated for this model", "The firmware writes 0x80 to it.", "Its speed is at 0x84."),
+                Candidate(1, "Fan control at 0x93.", "Found in the firmware", "The firmware writes 0x00 to it.") with { TestPassed = true },
+            ],
+            Notes = ["No second fan."],
+        });
+
+        Assert.Equal(0, await RunAsync("discover"));
+
+        Assert.Equal([new StartDiscoveryMessage(), new RequestSnapshotMessage(), new RequestSnapshotMessage()], service.Sent);
+        Assert.Contains("2 % Firmware: Reading the firmware.", output.ToString());
+        Assert.Contains("50 % Load: Watching the [fan] under load.", output.ToString());
+        Assert.Equal(["0", "Validated for this model", "Fan control at 0x2F.", "The firmware writes 0x80 to it."], RowOf("0"));
+        Assert.Equal(["1", "Test passed", "Fan control at 0x93.", "The firmware writes 0x00 to it."], RowOf("1"));
+        Assert.Contains("Note: No second fan.", output.ToString());
+        Assert.Empty(error.ToString());
+    }
+
+    [Fact]
+    public async Task Discover_TellsWhyTheSearchFailed()
+    {
+        service.Discoveries.Enqueue(Discovery(DiscoveryStateDto.Failed) with { Error = "The embedded controller doesn't answer." });
+
+        Assert.Equal(1, await RunAsync("discover"));
+
+        Assert.Equal("The search failed: The embedded controller doesn't answer." + Environment.NewLine, error.ToString());
+    }
+
+    [Fact]
+    public async Task Discover_StopsTheSearchWhenInterrupted()
+    {
+        using var interrupt = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        service.Discoveries.Enqueue(Discovery(DiscoveryStateDto.Discovering));
+        service.OnRequest = count =>
+        {
+            if (count == 2) interrupt.Cancel();
+        };
+
+        Assert.Equal(130, await RunAsync(interrupt.Token, "discover"));
+
+        Assert.IsType<CancelDiscoveryMessage>(service.Sent[^1]);
+    }
+
+    [Fact]
+    public async Task DiscoverTest_RefusesToWriteToTheHardwareWithoutBeingToldTo()
+    {
+        Assert.Equal(1, await RunAsync("discover", "--test", "0"));
+
+        Assert.Contains("Add --yes", error.ToString());
+        Assert.Empty(service.Sent);
+    }
+
+    [Fact]
+    public async Task DiscoverTest_ShowsTheCandidatesStepsAndAsksFirst()
+    {
+        service.Discoveries.Enqueue(Discovery(DiscoveryStateDto.Ready) with { Candidates = [Candidate(0, "Fan control at 0x2F.", "Validated for this model")] });
+        service.Discoveries.Enqueue(Discovery(DiscoveryStateDto.Ready) with
+        {
+            LastTest = new DiscoveryTestDto(0, true, "The fan followed every level.", [new("full", 5210f)], true),
+        });
+
+        Assert.Equal(0, await RunAsync(new Keys("y"), "discover", "--test", "0"));
+
+        Assert.Equal([new RequestSnapshotMessage(), new TestDiscoveryCandidateMessage(0)], service.Sent);
+        Assert.Contains("1. Runs the fan at full speed.", output.ToString());
+        Assert.Contains("2. Hands it back.", output.ToString());
+        Assert.Contains("Restart if it stays loud.", output.ToString());
+    }
+
+    [Fact]
+    public async Task DiscoverTest_WritesNothingWhenTheUserSaysNo()
+    {
+        service.Discoveries.Enqueue(Discovery(DiscoveryStateDto.Ready) with { Candidates = [Candidate(0, "Fan control at 0x2F.", "Validated for this model")] });
+
+        Assert.Equal(1, await RunAsync(new Keys("n"), "discover", "--test", "0"));
+
+        Assert.Equal([new RequestSnapshotMessage()], service.Sent);
+    }
+
+    [Fact]
+    public async Task DiscoverTest_AsksAboutNoCandidateTheSearchDidNotFind()
+    {
+        Assert.Equal(1, await RunAsync(new Keys("y"), "discover", "--test", "3"));
+
+        Assert.Contains("The last search found no candidate 3", error.ToString());
+        Assert.Equal([new RequestSnapshotMessage()], service.Sent);
+    }
+
+    [Fact]
+    public async Task DiscoverTest_FollowsTheTestAndShowsEachLevelsSpeed()
+    {
+        service.Discoveries.Enqueue(Discovery(DiscoveryStateDto.Testing) with { Progress = new("Test", 0.1f, "Full speed.", true) });
+        service.Discoveries.Enqueue(Discovery(DiscoveryStateDto.Ready) with
+        {
+            LastTest = new DiscoveryTestDto(0, true, "The fan followed every level.", [new("full", 5210f), new("0", null)], true),
+        });
+
+        Assert.Equal(0, await RunAsync("discover", "--test", "0", "--yes"));
+
+        Assert.Equal([new TestDiscoveryCandidateMessage(0), new RequestSnapshotMessage()], service.Sent);
+        Assert.Equal(["full", "5210 rpm"], RowOf("full"));
+        Assert.Equal(["0", "N/A"], RowOf("0"));
+        Assert.Contains("Passed: The fan followed every level.", output.ToString());
+        Assert.Contains("fancontrol discover --accept 0", output.ToString());
+    }
+
+    [Fact]
+    public async Task DiscoverTest_FailsWhenTheFanDidNotFollow()
+    {
+        service.Discoveries.Enqueue(Discovery(DiscoveryStateDto.Ready) with
+        {
+            LastTest = new DiscoveryTestDto(2, false, "The speed didn't rise.", [new("full", 2000f)], false),
+        });
+
+        Assert.Equal(1, await RunAsync("discover", "--test", "2", "--yes"));
+
+        Assert.Contains("Failed: The speed didn't rise.", output.ToString());
+        Assert.Contains("wasn't seen back under its firmware's control", output.ToString());
+        Assert.DoesNotContain("--accept", output.ToString());
+    }
+
+    [Fact]
+    public async Task DiscoverAccept_SavesTheCandidate()
+    {
+        service.Discoveries.Enqueue(Discovery(DiscoveryStateDto.Ready) with
+        {
+            Candidates = [Candidate(1, "Fan control at 0x93.", "Found in the firmware") with { TestPassed = true }],
+            AcceptedCandidate = 1,
+        });
+
+        Assert.Equal(0, await RunAsync("discover", "--accept", "1"));
+
+        Assert.Equal([new AcceptDiscoveryCandidateMessage(1)], service.Sent);
+        Assert.Contains("Saved candidate 1: Fan control at 0x93.", output.ToString());
+    }
+
+    [Fact]
+    public async Task DiscoverCancel_StopsWhatRuns()
+    {
+        service.Discoveries.Enqueue(Discovery(DiscoveryStateDto.Idle));
+
+        Assert.Equal(0, await RunAsync("discover", "--cancel"));
+
+        Assert.Equal([new CancelDiscoveryMessage()], service.Sent);
+        Assert.Contains("Stopped. Discovery is Idle.", output.ToString());
+    }
+
+    [Fact]
+    public async Task DiscoverCancel_ReportsWhenTheFanCouldNotBeHandedBack()
+    {
+        service.Discoveries.Enqueue(Discovery(DiscoveryStateDto.Ready) with
+        {
+            LastTest = new DiscoveryTestDto(0, false, "Couldn't restore firmware control.", [], false),
+        });
+
+        Assert.Equal(1, await RunAsync("discover", "--cancel"));
+        Assert.Contains("Couldn't restore firmware control.", error.ToString());
+    }
+
+    [Fact]
+    public async Task Discover_TakesOneThingToDoAtATime()
+    {
+        Assert.Equal(1, await RunAsync("discover", "--test", "0", "--accept", "0"));
+
+        Assert.Contains("Use only one of --test, --accept, --cancel and --export.", error.ToString());
+        Assert.Empty(service.Sent);
+    }
+
+    [Theory]
+    [InlineData("Use only one of --test, --accept, --cancel and --export.", "discover", "--export", "--accept", "0")]
+    [InlineData("--output is where --export writes: add --export.", "discover", "--output", "profile.json")]
+    public async Task DiscoverExport_IsAThingToDoOnItsOwn(string expected, params string[] args)
+    {
+        Assert.Equal(1, await RunAsync(args));
+
+        Assert.Contains(expected, error.ToString());
+        Assert.Empty(service.Sent);
+    }
+
     /// <summary>Where Windows writes one and a half as 1,5, reading 1.5 its way would make it 15.</summary>
     [Fact]
     public async Task NumbersAreTheSameInEveryLocale()
@@ -238,12 +427,19 @@ public sealed class FanControlCliTests
     [InlineData("--id", "thermal-profile")]
     public async Task ABadOptionIsToldOnStderrWithoutAskingTheService(string expected, params string[] args)
     {
+        // System.CommandLine localizes its own error messages to the current UI culture.
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en-US");
         Assert.Equal(1, await RunAsync(args));
 
         Assert.Contains(expected, error.ToString());
         Assert.Empty(output.ToString());
         Assert.Empty(service.Sent);
     }
+
+    private static DiscoveryDto Discovery(DiscoveryStateDto state) => new(state, null, [], [], null, null, null);
+
+    private static DiscoveryCandidateDto Candidate(int index, string summary, string kind, params string[] evidence) =>
+        new(index, summary, kind, "Test it.", evidence, ["Runs the fan at full speed.", "Hands it back."], "Restart if it stays loud.", "The fan responded.", false);
 
     private static CurrentSnapshotMessage SnapshotOf(params CurrentSnapshotMessage.FanDeviceDto[] fans) => new([], [], [], fans, []);
 
@@ -252,15 +448,23 @@ public sealed class FanControlCliTests
 
     private Task<int> RunAsync(params string[] args) => RunAsync(TestContext.Current.CancellationToken, args);
 
-    private Task<int> RunAsync(CancellationToken cancellationToken, params string[] args)
+    private Task<int> RunAsync(CancellationToken cancellationToken, params string[] args) => RunAsync(null, cancellationToken, args);
+
+    /// <summary>Runs with someone at the keyboard, who types <paramref name="keys"/>.</summary>
+    private Task<int> RunAsync(Keys keys, params string[] args) => RunAsync(keys, TestContext.Current.CancellationToken, args);
+
+    private Task<int> RunAsync(Keys? keys, CancellationToken cancellationToken, params string[] args)
     {
-        var console = AnsiConsole.Create(new AnsiConsoleSettings
+        IAnsiConsole console = AnsiConsole.Create(new AnsiConsoleSettings
         {
             Ansi = AnsiSupport.No,
+            Interactive = keys is null ? InteractionSupport.No : InteractionSupport.Yes,
             ColorSystem = ColorSystemSupport.NoColors,
             Out = new AnsiConsoleOutput(output),
         });
         console.Profile.Width = 250; // no cell wraps
+        if (keys is not null)
+            console = new KeyboardConsole(console, keys);
 
         return FanControlCli.RunAsync(args, service, console, error, cancellationToken);
     }
