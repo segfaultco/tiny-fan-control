@@ -1,6 +1,7 @@
 using FanControl.Core.Hardware;
 using FanControl.Hardware.Asus;
 using FanControl.Hardware.Dell;
+using FanControl.Hardware.Framework;
 using FanControl.Hardware.Lenovo;
 using FanControl.Hardware.Lhm;
 using FanControl.Hardware.Platform;
@@ -61,6 +62,14 @@ public sealed class HardwareBackendsTests
 
         Assert.True(Backend<AllyBackend>(settings).Options.Experimental);
         Assert.False(Backend<LegionGoBackend>(settings).Options.Experimental);
+    }
+
+    /// <summary>Nobody has run it on a Framework yet, so only the user may turn it on.</summary>
+    [Fact]
+    public void AddHardwareBackends_LetsTheUserTurnOnAFramework()
+    {
+        Assert.False(Backend<FrameworkBackend>([]).Options.Experimental);
+        Assert.True(Backend<FrameworkBackend>(new() { ["FanControl:Backends:framework-ec:Experimental"] = "true" }).Options.Experimental);
     }
 
     private static T Backend<T>(Dictionary<string, string?> settings) where T : IHardwareBackend =>

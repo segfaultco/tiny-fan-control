@@ -2,6 +2,7 @@ using FanControl.App.Hardware;
 using FanControl.Core.Hardware;
 using FanControl.Hardware.Asus;
 using FanControl.Hardware.Dell;
+using FanControl.Hardware.Framework;
 using FanControl.Hardware.Lenovo;
 using FanControl.Hardware.Lhm;
 using FanControl.Hardware.Platform;
@@ -39,6 +40,9 @@ public static class HardwareBackends
             services.AddSingleton<IHardwareBackend>(new DellBackend(
                 OptionsOf<ExperimentalOptions>(configuration, DellBackend.BackendId),
                 DrivenMarkPath(configuration, DellBackend.BackendId)));
+            services.AddSingleton<IHardwareBackend>(new FrameworkBackend(
+                OptionsOf<ExperimentalOptions>(configuration, FrameworkBackend.BackendId),
+                DrivenMarkPath(configuration, FrameworkBackend.BackendId)));
         }
 
         services.AddSingleton<HardwareRuntime>();

@@ -11,6 +11,7 @@
     <Project Path="src/FanControl.EndToEnd.Tests/FanControl.EndToEnd.Tests.csproj" />
     <Project Path="src/FanControl.Hardware.Asus/FanControl.Hardware.Asus.csproj" />
     <Project Path="src/FanControl.Hardware.Dell/FanControl.Hardware.Dell.csproj" />
+    <Project Path="src/FanControl.Hardware.Framework/FanControl.Hardware.Framework.csproj" />
     <Project Path="src/FanControl.Hardware.Lenovo/FanControl.Hardware.Lenovo.csproj" />
     <Project Path="src/FanControl.Hardware.Lhm/FanControl.Hardware.Lhm.csproj" />
     <Project Path="src/FanControl.Hardware.Platform/FanControl.Hardware.Platform.csproj" />
