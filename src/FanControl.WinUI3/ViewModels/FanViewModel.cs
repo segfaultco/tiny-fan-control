@@ -101,11 +101,14 @@ public sealed partial class FanViewModel : ObservableObject
 
     /// <summary>Where the machine setup put the fan, e.g. "Front 2", or null when it isn't placed.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PlacedName))]
+    [NotifyPropertyChangedFor(nameof(PlacedName), nameof(PlaceOrName))]
     public partial string? Placement { get; private set; }
 
     /// <summary>The name with the fan's place when it has one, e.g. "Fan #2 · Front 1", for chips that have room for one line.</summary>
     public string PlacedName => Placement is { } placement ? $"{ShortName} · {placement}" : ShortName;
+
+    /// <summary>The fan's place when it has one, e.g. "Front 1", else its name: the shortest way to tell it apart.</summary>
+    public string PlaceOrName => Placement ?? ShortName;
 
     /// <summary>The line under the fan's name: its place in the machine when known, else the hardware it's on.</summary>
     [ObservableProperty]

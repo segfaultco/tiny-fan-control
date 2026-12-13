@@ -109,13 +109,14 @@ public sealed partial class DemoDaemonClient : IDaemonClient
     private CurrentSnapshotMessage.BackendDto[] _backends;
 
     /// <param name="laptop">A laptop whose fan nothing controls yet, in place of the tower with every kind of control.</param>
-    public DemoDaemonClient(bool laptop = false)
+    /// <param name="noCurves">Start with no curves, as on a first run; the laptop always does.</param>
+    public DemoDaemonClient(bool laptop = false, bool noCurves = false)
     {
         IsLaptop = laptop;
         _fans = laptop ? [] : [.. TowerFans];
         _sensors = laptop ? LaptopSensors : TowerSensors;
         _backends = laptop ? LaptopBackends : TowerBackends;
-        if (laptop)
+        if (laptop || noCurves)
         {
             _curves.Clear();
             _autoFanIds.Clear();

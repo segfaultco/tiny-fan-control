@@ -52,6 +52,7 @@ namespace FanControl.WinUI3.Services;
 /// idle, discovering, ready, empty, testing, passed, failed, handedback, error; consent for ready with the test's dialog open;
 /// accepted to accept the passed control, which moves on to the fans.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_EVIDENCE</c>: 1, with DISCOVERY, to open the first candidate's evidence.</item>
+/// <item><c>FANCONTROL_SNAPSHOT_NOCURVES</c>: 1 to start the tower demo with no curves, as on a first run. Also without a snapshot.</item>
 /// </list>
 /// </summary>
 internal static class DebugSnapshot
@@ -88,6 +89,13 @@ internal static class DebugSnapshot
 #endif
         }
     }
+
+    /// <summary>Whether the demo starts with no curves, for <c>FANCONTROL_SNAPSHOT_NOCURVES</c>.</summary>
+#if DEBUG
+    public static bool NoCurves => Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_NOCURVES") == "1";
+#else
+    public static bool NoCurves => false;
+#endif
 
     /// <summary>Must run in the App constructor: the app theme can't change later.</summary>
     [Conditional("DEBUG")]

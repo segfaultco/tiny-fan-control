@@ -29,7 +29,7 @@ public sealed partial class CurveThumbnail : UserControl
         nameof(NowTemperatureC),
         typeof(double),
         typeof(CurveThumbnail),
-        new PropertyMetadata(double.NaN, (d, _) => ((CurveThumbnail)d).Draw()));
+        new PropertyMetadata(double.NaN, (d, _) => ((CurveThumbnail)d).OnNowChanged()));
 
     private const int Columns = 20;
     private const int Rows = 8;
@@ -41,6 +41,9 @@ public sealed partial class CurveThumbnail : UserControl
     private readonly Path _cap = new();
     private readonly Path _nowBody = new() { Opacity = 0.55 };
     private readonly Path _nowCap = new();
+
+    /// <summary>The column last drawn as now, or -1 for none.</summary>
+    private int _nowColumn = -1;
 
     public CurveThumbnail()
     {
@@ -79,6 +82,17 @@ public sealed partial class CurveThumbnail : UserControl
         _nowBody.Fill = _nowCap.Fill = Brush("SystemFillColorCautionBrush");
     }
 
+    /// <summary>The column the current reading falls in, or -1 without one.</summary>
+    private int NowColumn => double.IsNaN(NowTemperatureC)
+        ? -1
+        : Math.Clamp((int)(NowTemperatureC / CurveMath.MaxTemperatureC * Columns), 0, Columns - 1);
+
+    // A live reading changes by fractions of a degree; the picture only when it moves into another column.
+    private void OnNowChanged()
+    {
+        if (NowColumn != _nowColumn) Draw();
+    }
+
     private void Draw()
     {
         var off = new StringBuilder();
@@ -88,9 +102,7 @@ public sealed partial class CurveThumbnail : UserControl
         var nowCap = new StringBuilder();
 
         var points = Points;
-        var nowColumn = double.IsNaN(NowTemperatureC)
-            ? -1
-            : Math.Clamp((int)(NowTemperatureC / CurveMath.MaxTemperatureC * Columns), 0, Columns - 1);
+        var nowColumn = _nowColumn = NowColumn;
 
         for (var column = 0; column < Columns; column++)
         {

@@ -33,6 +33,7 @@ public sealed partial class MainViewModel : ObservableObject
         };
         _profiles = profiles;
         Profile = profiles.Load();
+        FirstCurve = new FirstCurveViewModel(this);
         var dispatcher = DispatcherQueue.GetForCurrentThread();
         var sync = Crash.Guard(Sync);
         service.Changed += () => dispatcher.TryEnqueue(sync);
@@ -181,6 +182,15 @@ public sealed partial class MainViewModel : ObservableObject
 
     /// <summary>The detail pane invites creating a first curve while there is none and nothing is picked.</summary>
     public bool ShowEmptyState => HasNoCurves && SelectedItem is null;
+
+    /// <summary>What the empty detail pane shows of this machine, to invite a first curve.</summary>
+    public FirstCurveViewModel FirstCurve { get; }
+
+    // The pane is only refreshed while it shows, so it catches up when clearing the selection brings it back.
+    partial void OnSelectedItemChanged(object? value)
+    {
+        if (ShowEmptyState) FirstCurve.RefreshLive();
+    }
 
     [ObservableProperty]
     public partial bool HasNoFans { get; private set; }
@@ -349,6 +359,7 @@ public sealed partial class MainViewModel : ObservableObject
         };
 
         SyncMachine();
+        if (ShowEmptyState) FirstCurve.RefreshLive();
         Setup?.RefreshLive();
     }
 

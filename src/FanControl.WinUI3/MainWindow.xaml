@@ -475,33 +475,10 @@
                     <controls:HardwareView Hardware="{x:Bind ViewModel.SelectedHardware, Mode=OneWay}"/>
 
                     <!-- First run: nothing drives the fans yet. -->
-                    <StackPanel
-                        MaxWidth="360"
-                        HorizontalAlignment="Center"
-                        VerticalAlignment="Center"
-                        Spacing="12"
-                        Visibility="{x:Bind ViewModel.ShowEmptyState, Mode=OneWay}">
-                        <controls:DeviceIcon
-                            Width="40"
-                            Height="40"
-                            Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                            Kind="Fan"/>
-                        <TextBlock
-                            HorizontalAlignment="Center"
-                            Style="{StaticResource SubtitleTextBlockStyle}"
-                            Text="Set up your first curve"/>
-                        <TextBlock
-                            HorizontalAlignment="Center"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            Text="A curve reads one temperature and sets the speed of the fans you connect to it."
-                            TextAlignment="Center"
-                            TextWrapping="Wrap"/>
-                        <Button
-                            HorizontalAlignment="Center"
-                            Click="OnNewCurveClicked"
-                            Content="Create a curve"
-                            Style="{StaticResource AccentButtonStyle}"/>
-                    </StackPanel>
+                    <controls:FirstCurveView
+                        NewCurveRequested="OnNewCurveClicked"
+                        ViewModel="{x:Bind ViewModel.FirstCurve}"
+                        Visibility="{x:Bind ViewModel.ShowEmptyState, Mode=OneWay}"/>
                 </Grid>
             </Border>
         </Grid>
