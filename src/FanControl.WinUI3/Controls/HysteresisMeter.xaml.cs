@@ -47,13 +47,18 @@ public sealed partial class HysteresisMeter : UserControl
     private const int HeldRows = 2;
     private const int WarmerRows = 3;
 
-    /// <summary>Less than this has no room for the labels; more only adds hysteresis nobody sets.</summary>
-    private const double SmallestWidth = 176;
-    private const double LargestWidth = 328;
+    /// <summary>
+    /// Less than the first has no room for the temperatures the band ends at, and less than the second none for the speeds
+    /// beside them; more than the last only adds hysteresis nobody sets.
+    /// </summary>
+    private const double SmallestWidth = 118;
+    private const double LabelledWidth = 176;
+    private const double LargestWidth = 296;
 
     /// <summary>What the cells and grips were last drawn for.</summary>
     private (double Width, double HysteresisC, int Now) _drawn;
     private uint? _dragPointerId;
+    private bool _isOver;
 
     public HysteresisMeter()
     {
@@ -110,6 +115,7 @@ public sealed partial class HysteresisMeter : UserControl
             _drawn = drawn;
             DrawCells(hold, now);
             DrawGrips(hold);
+            CoolerSpeed.Visibility = WarmerSpeed.Visibility = ActualWidth >= LabelledWidth ? Visibility.Visible : Visibility.Collapsed;
         }
 
         Labels.Opacity = hold.IsOff ? 0 : 1;
@@ -186,12 +192,32 @@ public sealed partial class HysteresisMeter : UserControl
     {
         if (e.Pointer.PointerId != _dragPointerId) return;
 
+        // Releasing the capture raises PointerCaptureLost, which ends the drag's look.
         _dragPointerId = null;
         Strip.ReleasePointerCaptures();
         e.Handled = true;
     }
 
-    private void OnPointerCaptureLost(object sender, PointerRoutedEventArgs e) => _dragPointerId = null;
+    private void OnPointerCaptureLost(object sender, PointerRoutedEventArgs e)
+    {
+        _dragPointerId = null;
+        UpdateState();
+    }
+
+    private void OnPointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        _isOver = true;
+        UpdateState();
+    }
+
+    private void OnPointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        _isOver = false;
+        UpdateState();
+    }
+
+    private void UpdateState() =>
+        VisualStateManager.GoToState(this, _isOver || _dragPointerId is not null ? "PointerOver" : "Normal", false);
 
     private void Drag(double x) => Curve?.DragHysteresis(Math.Min(Math.Abs(x - Center) / Pitch, Half) * HoldBand.StepC);
 }

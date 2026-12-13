@@ -64,12 +64,11 @@ public sealed partial class CurveDetailView : UserControl
 
     public Visibility MeterVisibility(double width, bool usesHysteresis) => width > 0 && usesHysteresis ? Visibility.Visible : Visibility.Collapsed;
 
-    /// <summary>The meter's share of the settings row that it and the sensor box split, and the space to its left.</summary>
-    private const double MeterShare = 1 / 2.4;
-    private const double MeterGap = 12;
-
-    /// <summary>The rest of that row: the two number boxes and the page's padding.</summary>
-    private const double SettingsWidth = 268;
+    /// <summary>
+    /// What the settings row holds besides the sensor box and the meter: the two number boxes, the space left of each of
+    /// them and of the meter, and the page's padding.
+    /// </summary>
+    private const double SettingsWidth = 280;
 
     /// <summary>Narrower than this, the selected point's boxes have no room for their label.</summary>
     private const double RoomyWidth = 704;
@@ -79,7 +78,8 @@ public sealed partial class CurveDetailView : UserControl
         // At least the window's height, so the chart takes what the rest leaves.
         Root.MinHeight = e.NewSize.Height;
         HasRoom = e.NewSize.Width >= RoomyWidth;
-        MeterWidth = HysteresisMeter.FitWidth(((e.NewSize.Width - SettingsWidth) * MeterShare) - MeterGap);
+        // The meter is the only place to drag the hysteresis, so it takes its room first; the sensor box keeps its least.
+        MeterWidth = HysteresisMeter.FitWidth(e.NewSize.Width - SettingsWidth - SensorBox.MinWidth);
     }
 
     private void OnCurveChanged() => Root.Visibility = Curve is null ? Visibility.Collapsed : Visibility.Visible;

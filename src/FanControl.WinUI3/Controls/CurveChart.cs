@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Globalization;
 using System.Numerics;
 using System.Runtime.InteropServices.WindowsRuntime;
@@ -26,8 +25,8 @@ namespace FanControl.WinUI3.Controls;
 /// Interactive plot of a drafted fan curve, drawn as a dot matrix: each column of square cells is a slice of
 /// temperature, lit up to the fan speed the curve gives there. Drag a handle to move a point, double-click empty
 /// space to add one. The column at the sensor's current temperature is highlighted; around it, the columns the hysteresis
-/// holds the fan speed over are flattened to that speed, between two edges to drag. Fans that don't run the curve as
-/// drawn (levels, a firmware table, boost) are overlaid on it. Disabling the control fades it and ignores input.
+/// holds the fan speed over are flattened to that speed, quietly: the hysteresis is set beside its number box, not here.
+/// Fans that don't run the curve as drawn (levels, a firmware table, boost) are overlaid on it. Disabling the control fades it and ignores input.
 /// </summary>
 /// <remarks>
 /// The matrix can hold thousands of cells, so it is painted into one bitmap at the screen's pixel density
@@ -55,12 +54,6 @@ public sealed partial class CurveChart : UserControl
     private const double AxisTitleHeight = 16;
     private const double MarkerSize = 6;
 
-    /// <summary>The hysteresis band's edges: the line, the grip at its top, and how wide the edge is to the pointer.</summary>
-    private const double EdgeWidth = 4;
-    private const double GripWidth = 8;
-    private const double GripHeight = 20;
-    private const double EdgeHitWidth = 12;
-
     /// <summary>Distance from one cell to the next, and the empty space between them, in DIPs.</summary>
     private const double CellPitch = 10;
     private const double CellGap = 2.5;
@@ -81,8 +74,8 @@ public sealed partial class CurveChart : UserControl
     private static readonly TimeSpan RevealDuration = TimeSpan.FromMilliseconds(700);
     private static readonly TimeSpan RevealDelay = TimeSpan.FromMilliseconds(150);
 
-    /// <summary>The band sliding to a new temperature, and the color it leaves behind.</summary>
-    private static readonly TimeSpan StepSlideDuration = TimeSpan.FromMilliseconds(380);
+    /// <summary>The faint color a step of the held speed leaves behind: how strong it starts, and how long it takes to go.</summary>
+    private const float StepWashOpacity = 0.14f;
     private static readonly TimeSpan StepWashDuration = TimeSpan.FromMilliseconds(900);
 
     private readonly Canvas _canvas = new() { Background = new SolidColorBrush(Colors.Transparent) };
@@ -104,13 +97,12 @@ public sealed partial class CurveChart : UserControl
     private readonly DispatcherQueueHandler _queuedRedraw;
     private bool _redrawQueued;
 
-    /// <summary>The point being dragged; with none, a drag is of one of the band's edges.</summary>
+    /// <summary>The point being dragged.</summary>
     private CurvePointViewModel? _dragged;
     private uint? _dragPointerId;
     private InputCursor? _cursor;
 
-    /// <summary>The band's edges as last drawn, to slide into place, and the band they were drawn for.</summary>
-    private readonly List<UIElement> _edges = [];
+    /// <summary>The band last drawn, which tells a step of the held speed from any other redraw.</summary>
     private (string CurveId, HoldBand Hold)? _drawnHold;
 
     public CurveChart()
@@ -242,7 +234,6 @@ public sealed partial class CurveChart : UserControl
         if (key == _drawnKey) return;
         _drawnKey = key;
         _canvas.Children.Clear();
-        _edges.Clear();
         if (curve is null)
         {
             _drawnHold = null;
@@ -250,11 +241,9 @@ public sealed partial class CurveChart : UserControl
         }
 
         var hold = curve.Hold is { IsOff: false } band ? band : null;
-        var step = PrepareStep(curve, hold);
         DrawMatrix(curve, operating, hold);
-        if (step is not null) _canvas.Children.Add(step.Wash);
+        DrawStep(curve, hold);
         DrawOverlay(curve);
-        if (hold is not null) DrawHoldEdges(hold);
         DrawBoostAxis(curve);
         DrawAxisLabels();
 
@@ -262,7 +251,6 @@ public sealed partial class CurveChart : UserControl
 
         DrawHandles(curve);
 
-        if (step is not null) PlayStep(step);
         _drawnHold = hold is null ? null : (curve.Id, hold);
 
         if (curve.TakeReveal() && Motion.IsEnabled) PlayReveal();
@@ -384,11 +372,11 @@ public sealed partial class CurveChart : UserControl
         (uint Cap, uint Body, uint Off) normal = (Premultiply(accent), Premultiply(WithAlpha(accent, 0.55)), Premultiply(idle));
         (uint Cap, uint Body, uint Off) highlighted = (Premultiply(caution), Premultiply(WithAlpha(caution, 0.55)), Premultiply(WithAlpha(idle, 2)));
 
-        // Held columns go neutral, so the two colors at their ends are what stands out.
-        var still = ThemeColor("TextFillColorPrimaryBrush");
-        (uint Cap, uint Body, uint Off) held = (Premultiply(WithAlpha(still, 0.9)), Premultiply(WithAlpha(still, 0.42)), Premultiply(WithAlpha(idle, 1.5)));
-        var withheld = Premultiply(WithAlpha(ThemeColor(WarmerBrushKey), 0.7));
-        var kept = Premultiply(WithAlpha(ThemeColor(CoolerBrushKey), 0.9));
+        // Held columns keep the curve's color a shade quieter, so the band reads as part of the curve, not laid over it.
+        // Where holding differs from the curve, the cells take a faint cast of the side it errs to.
+        (uint Cap, uint Body, uint Off) held = (Premultiply(WithAlpha(accent, 0.8)), Premultiply(WithAlpha(accent, 0.4)), normal.Off);
+        var withheld = Premultiply(WithAlpha(ThemeColor(WarmerBrushKey), 0.3));
+        var kept = Premultiply(WithAlpha(ThemeColor(CoolerBrushKey), 0.5));
 
         // Painted in place: a copy to paint into would double the megabytes this bitmap takes.
         if (!WindowsRuntimeMarshal.TryGetDataUnsafe(_bitmap.PixelBuffer, out var data)) return;
@@ -572,88 +560,16 @@ public sealed partial class CurveChart : UserControl
     }
 
     /// <summary>
-    /// Where the hysteresis stops holding the speed: a cool edge, below which the fans slow down, and a warm one, above
-    /// which they speed up. Dragging either changes the hysteresis.
+    /// When the service just took the fans to another speed, a faint wash of the way it went, over where the band was and
+    /// now is. A draft's band moves with every reading and every edit, which is no step.
     /// </summary>
-    private void DrawHoldEdges(HoldBand hold)
+    private void DrawStep(CurveViewModel curve, HoldBand? hold)
     {
-        DrawEdge(hold, isWarmer: false);
-        DrawEdge(hold, isWarmer: true);
-    }
-
-    private void DrawEdge(HoldBand hold, bool isWarmer)
-    {
-        var temperature = isWarmer ? hold.HighC : hold.LowC;
-        if (temperature is < CurveMath.MinTemperatureC or > CurveMath.MaxTemperatureC) return;
-
-        var brush = ThemeBrush(isWarmer ? WarmerBrushKey : CoolerBrushKey);
-        var surface = ThemeBrush("SolidBackgroundFillColorBaseBrush");
-        var x = X(temperature);
-
-        // A ring in the page's color keeps the line apart from cells of any accent color.
-        var line = new Rectangle
-        {
-            Width = EdgeWidth,
-            Height = PlotHeight,
-            Fill = brush,
-            Stroke = surface,
-            StrokeThickness = 1,
-            IsHitTestVisible = false,
-        };
-        Canvas.SetLeft(line, x - (EdgeWidth / 2));
-        Canvas.SetTop(line, PlotTop);
-
-        var grip = new Rectangle
-        {
-            Width = GripWidth,
-            Height = GripHeight,
-            RadiusX = 3,
-            RadiusY = 3,
-            Fill = brush,
-            Stroke = surface,
-            StrokeThickness = 1.5,
-            IsHitTestVisible = false,
-        };
-        Canvas.SetLeft(grip, x - (GripWidth / 2));
-        Canvas.SetTop(grip, PlotTop - 4);
-
-        // Mostly outside the band, so the two edges of a narrow one don't fight over the pointer.
-        var hit = new Rectangle
-        {
-            Width = EdgeHitWidth,
-            Height = PlotHeight,
-            Fill = _transparent,
-            ManipulationMode = ManipulationModes.All,
-            Tag = hold,
-        };
-        ToolTipService.SetToolTip(hit, isWarmer
-            ? $"Holds up to {Format.PreciseTemperature(hold.HighC)}, then runs at {Format.Percent(hold.WarmerPercentage)}. Drag to change the hysteresis."
-            : $"Holds down to {Format.PreciseTemperature(hold.LowC)}, then runs at {Format.Percent(hold.CoolerPercentage)}. Drag to change the hysteresis.");
-        hit.PointerPressed += OnEdgePressed;
-        Canvas.SetLeft(hit, isWarmer ? x - 3 : x - EdgeHitWidth + 3);
-        Canvas.SetTop(hit, PlotTop);
-
-        _canvas.Children.Add(line);
-        _canvas.Children.Add(grip);
-        _canvas.Children.Add(hit);
-        _edges.Add(line);
-        _edges.Add(grip);
-    }
-
-    /// <summary>A step of the held speed: the wash over the temperatures it crossed, and how far the band moved.</summary>
-    private sealed record Step(Rectangle Wash, double Shift);
-
-    /// <summary>
-    /// When the service just took the fans to another speed, the colored wash that says which way. A draft's band moves
-    /// with every reading and every edit, which is no step.
-    /// </summary>
-    private Step? PrepareStep(CurveViewModel curve, HoldBand? hold)
-    {
-        if (hold is null || curve.IsDirty || !Motion.IsEnabled || DebugSnapshot.IsRequested) return null;
-        if (_drawnHold is not { } drawn || drawn.CurveId != curve.Id || drawn.Hold.HysteresisC != hold.HysteresisC) return null;
+        if (hold is null || curve.IsDirty || !Motion.IsEnabled || DebugSnapshot.IsRequested) return;
+        if (_drawnHold is not { } drawn || drawn.CurveId != curve.Id || drawn.Hold.HysteresisC != hold.HysteresisC) return;
 
         var change = Math.Round(hold.Percentage) - Math.Round(drawn.Hold.Percentage);
-        if (change == 0 || drawn.Hold.CenterC == hold.CenterC) return null;
+        if (change == 0 || drawn.Hold.CenterC == hold.CenterC) return;
 
         var left = X(Math.Clamp(Math.Min(hold.LowC, drawn.Hold.LowC), CurveMath.MinTemperatureC, CurveMath.MaxTemperatureC));
         var right = X(Math.Clamp(Math.Max(hold.HighC, drawn.Hold.HighC), CurveMath.MinTemperatureC, CurveMath.MaxTemperatureC));
@@ -666,31 +582,14 @@ public sealed partial class CurveChart : UserControl
         };
         Canvas.SetLeft(wash, left);
         Canvas.SetTop(wash, PlotTop);
-        return new Step(wash, X(drawn.Hold.CenterC) - X(hold.CenterC));
-    }
+        _canvas.Children.Add(wash);
 
-    /// <summary>The edges slide to where the new speed is held, and the wash fades out behind them.</summary>
-    private void PlayStep(Step step)
-    {
-        var wash = ElementCompositionPreview.GetElementVisual(step.Wash);
-        var compositor = wash.Compositor;
-        var easing = Motion.EaseOut(compositor);
-
-        var fade = compositor.CreateScalarKeyFrameAnimation();
-        fade.InsertKeyFrame(0, 0.3f);
-        fade.InsertKeyFrame(1, 0, easing);
+        var visual = ElementCompositionPreview.GetElementVisual(wash);
+        var fade = visual.Compositor.CreateScalarKeyFrameAnimation();
+        fade.InsertKeyFrame(0, StepWashOpacity);
+        fade.InsertKeyFrame(1, 0, Motion.EaseOut(visual.Compositor));
         fade.Duration = StepWashDuration;
-        wash.StartAnimation(nameof(Visual.Opacity), fade);
-
-        var slide = compositor.CreateVector3KeyFrameAnimation();
-        slide.InsertKeyFrame(0, new Vector3((float)step.Shift, 0, 0));
-        slide.InsertKeyFrame(1, Vector3.Zero, easing);
-        slide.Duration = StepSlideDuration;
-        foreach (var element in _edges)
-        {
-            ElementCompositionPreview.SetIsTranslationEnabled(element, true);
-            ElementCompositionPreview.GetElementVisual(element).StartAnimation("Translation", slide);
-        }
+        visual.StartAnimation(nameof(Visual.Opacity), fade);
     }
 
     private void DrawOperatingLabel(double temperatureC, double percentage, HoldBand? hold)
@@ -703,9 +602,9 @@ public sealed partial class CurveChart : UserControl
 
         if (hold is not null)
         {
-            // Clear of the band's edges, which run the plot's full height.
-            columnLeft = Math.Min(columnLeft, X(hold.LowC) - (EdgeWidth / 2));
-            columnRight = Math.Max(columnRight, X(hold.HighC) + (EdgeWidth / 2));
+            // Clear of the held columns, whose tinted cells can rise above the reading's.
+            columnLeft = Math.Min(columnLeft, X(hold.LowC));
+            columnRight = Math.Max(columnRight, X(hold.HighC));
         }
 
         // Curves rise with temperature, so the space up and to the left of the column is usually unlit. The label sits
@@ -796,27 +695,18 @@ public sealed partial class CurveChart : UserControl
     {
         if (sender is not FrameworkElement { Tag: CurvePointViewModel point } || Curve is not { } curve) return;
 
-        if (!TryBeginDrag(e)) return;
+        var pointer = e.GetCurrentPoint(_canvas);
+        if (pointer.PointerDeviceType == PointerDeviceType.Mouse && !pointer.Properties.IsLeftButtonPressed) return;
 
         _dragged = point;
-        curve.SelectedPoint = point;
-    }
-
-    private void OnEdgePressed(object sender, PointerRoutedEventArgs e) => TryBeginDrag(e);
-
-    private bool TryBeginDrag(PointerRoutedEventArgs e)
-    {
-        var pointer = e.GetCurrentPoint(_canvas);
-        if (pointer.PointerDeviceType == PointerDeviceType.Mouse && !pointer.Properties.IsLeftButtonPressed) return false;
-
         _dragPointerId = e.Pointer.PointerId;
         _canvas.CapturePointer(e.Pointer);
+        curve.SelectedPoint = point;
         e.Handled = true;
-        return true;
     }
 
     /// <summary>
-    /// A press that no point or edge took lets go of the selected point, once a box its value is being typed in has
+    /// A press that no point took lets go of the selected point, once a box its value is being typed in has
     /// lost the focus, which is when it commits.
     /// </summary>
     private void OnCanvasPressed(object sender, PointerRoutedEventArgs e)
@@ -835,19 +725,10 @@ public sealed partial class CurveChart : UserControl
     private void OnPointerMoved(object sender, PointerRoutedEventArgs e)
     {
         UpdateCursor(e);
-        if (Curve is not { } curve || e.Pointer.PointerId != _dragPointerId) return;
+        if (Curve is not { } curve || _dragged is null || e.Pointer.PointerId != _dragPointerId) return;
 
         var position = e.GetCurrentPoint(_canvas).Position;
-        if (_dragged is not null)
-        {
-            curve.MovePoint(_dragged, TemperatureAt(position.X), PercentageAt(position.Y));
-        }
-        else if (curve.Hold is { } hold)
-        {
-            // Never all the way to none, which would leave no edge to drag back.
-            curve.DragHysteresis(Math.Max(Math.Abs(TemperatureAt(position.X) - hold.CenterC), HoldBand.StepC));
-        }
-
+        curve.MovePoint(_dragged, TemperatureAt(position.X), PercentageAt(position.Y));
         e.Handled = true;
     }
 
@@ -866,12 +747,12 @@ public sealed partial class CurveChart : UserControl
         _dragPointerId = null;
     }
 
-    /// <summary>Asked of every move: an edge redrawn elsewhere under a still pointer raises no exit.</summary>
+    /// <summary>Asked of every move: a point redrawn elsewhere under a still pointer raises no exit.</summary>
     private void UpdateCursor(PointerRoutedEventArgs e)
     {
-        // While dragging, what is dragged: a point, or else an edge.
-        var over = _dragged ?? (_dragPointerId is null ? (e.OriginalSource as FrameworkElement)?.Tag : Curve?.Hold);
-        var cursor = over is HoldBand ? ResizeCursor : over is CurvePointViewModel ? PointCursor : null;
+        // While dragging, the point dragged, wherever the pointer has got to.
+        var over = _dragged ?? (e.OriginalSource as FrameworkElement)?.Tag;
+        var cursor = over is CurvePointViewModel ? PointCursor : null;
         if (!ReferenceEquals(_cursor, cursor)) ProtectedCursor = _cursor = cursor;
     }
 
@@ -891,8 +772,6 @@ public sealed partial class CurveChart : UserControl
 
     private static Color WithAlpha(Color color, double opacity) =>
         Color.FromArgb((byte)Math.Min(255, Math.Round(color.A * opacity)), color.R, color.G, color.B);
-
-    private static readonly InputCursor ResizeCursor = InputSystemCursor.Create(InputSystemCursorShape.SizeWestEast);
 
     private static readonly InputCursor PointCursor = InputSystemCursor.Create(InputSystemCursorShape.Hand);
 

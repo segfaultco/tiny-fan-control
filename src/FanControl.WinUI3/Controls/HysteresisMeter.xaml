@@ -19,6 +19,18 @@
 
     <!-- Where each side of the band ends, over the band itself. Lines up with the number boxes and their headers. -->
     <Grid x:Name="Root">
+        <!-- Under the pointer or being dragged, the empty cells come up a shade, so the strip reads as a track to drag along. -->
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup x:Name="CommonStates">
+                <VisualState x:Name="Normal"/>
+                <VisualState x:Name="PointerOver">
+                    <VisualState.Setters>
+                        <Setter Target="OffCells.Fill" Value="{ThemeResource ControlStrongFillColorDisabledBrush}"/>
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+
         <Grid.RowDefinitions>
             <RowDefinition Height="*"/>
             <RowDefinition Height="32"/>
@@ -56,6 +68,8 @@
             ManipulationMode="All"
             PointerCanceled="OnPointerReleased"
             PointerCaptureLost="OnPointerCaptureLost"
+            PointerEntered="OnPointerEntered"
+            PointerExited="OnPointerExited"
             PointerMoved="OnPointerMoved"
             PointerPressed="OnPointerPressed"
             PointerReleased="OnPointerReleased"

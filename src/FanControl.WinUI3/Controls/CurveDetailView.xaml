@@ -197,6 +197,7 @@
 
                 <ComboBox
                     x:Name="SensorBox"
+                    MinWidth="240"
                     HorizontalAlignment="Stretch"
                     VerticalAlignment="Bottom"
                     Header="Temperature sensor"
@@ -266,7 +267,7 @@
                     ToolTipService.ToolTip="Ignore temperature changes smaller than this, so the fans don't keep speeding up and slowing down."
                     Value="{x:Bind Curve.Hysteresis, Mode=TwoWay}"/>
 
-                <!-- The same setting as a picture to drag. -->
+                <!-- The same setting as a picture to drag; the chart below only shows it. -->
                 <controls:HysteresisMeter
                     Grid.Column="3"
                     Width="{x:Bind MeterWidth, Mode=OneWay}"
