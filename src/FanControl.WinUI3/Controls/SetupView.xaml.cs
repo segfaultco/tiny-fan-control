@@ -109,12 +109,14 @@ public sealed partial class SetupView : UserControl
         switch (e.PropertyName)
         {
             case nameof(FanDiscoveryViewModel.View):
+                DiagnosticsNote.Visibility = Visibility.Collapsed;
                 ShowFindFooter();
                 ShowHelp();
                 if (ViewModel.Page == SetupPage.FindControls)
                 {
                     FindStep.ChangeView(null, 0, null, disableAnimation: true);
                     Motion.RiseIn(FindStep);
+                    FocusPage();
                 }
                 break;
             case nameof(FanDiscoveryViewModel.IsBusy):
@@ -228,7 +230,7 @@ public sealed partial class SetupView : UserControl
             SetupPage.Machine => ViewModel.StepCount > 2
                 ? "It decides where fans can go in the last step. You can change it later from the sidebar."
                 : "It decides where fans can go in the next step. You can change it later from the sidebar.",
-            SetupPage.FindControls => "No controllable fans have been detected. You can look for one in this machine's firmware or skip this step.",
+            SetupPage.FindControls => "No controllable fans detected. You can search for a control or skip this step.",
             _ => FansHelp(),
         };
 
@@ -347,6 +349,7 @@ public sealed partial class SetupView : UserControl
                 // The step's first action, once the layout has it.
                 DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, Crash.Guard(() =>
                 {
+                    if (!IsLoaded || ViewModel.Page != SetupPage.FindControls) return;
                     var first = FocusManager.FindFirstFocusableElement(FindStep) as Control ?? NextButton;
                     first.Focus(FocusState.Programmatic);
                 }));
@@ -372,6 +375,8 @@ public sealed partial class SetupView : UserControl
             ErrorBar.IsOpen = true;
         }
     }
+
+    public static GridLength BarPart(double fraction) => new(fraction, GridUnitType.Star);
 
     private async void OnStartDiscoveryClicked(object sender, RoutedEventArgs e) => await ViewModel.Discovery.StartAsync();
 
@@ -418,7 +423,7 @@ public sealed partial class SetupView : UserControl
         for (var i = 0; i < lines.Count; i++)
         {
             var row = new Grid { ColumnSpacing = 12 };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition());
             row.Children.Add(new TextBlock
             {
@@ -432,21 +437,19 @@ public sealed partial class SetupView : UserControl
         }
 
         var content = new StackPanel { Spacing = 16, MaxWidth = 440 };
-        var control = new StackPanel { Spacing = 2 };
-        control.Children.Add(new TextBlock { Text = "The test writes to the embedded controller.", TextWrapping = TextWrapping.Wrap });
+        var control = new StackPanel { Spacing = 4 };
         control.Children.Add(new TextBlock
         {
             Text = candidate.Summary,
-            Foreground = ThemeResources.Brush(this, "TextFillColorSecondaryBrush"),
-            Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
+            Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
             TextWrapping = TextWrapping.Wrap,
         });
+        control.Children.Add(new TextBlock { Text = "The test writes to the embedded controller.", TextWrapping = TextWrapping.Wrap });
         content.Children.Add(control);
         content.Children.Add(steps);
         content.Children.Add(new TextBlock
         {
             Text = candidate.Caution,
-            Foreground = ThemeResources.Brush(this, "TextFillColorSecondaryBrush"),
             TextWrapping = TextWrapping.Wrap,
         });
 

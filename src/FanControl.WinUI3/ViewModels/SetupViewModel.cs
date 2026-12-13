@@ -357,8 +357,8 @@ public sealed partial class SetupViewModel : ObservableObject
             : Machines.PlacedSummary(placed, Fans.Count);
         var hint = SelectedFan switch
         {
-            _ when Page == SetupPage.FindControls => Fans.Count == 0 && Discovery.HasCandidates && Discovery.IsReady
-                ? "Choose an option to see the fan here." : "",
+            _ when Page == SetupPage.FindControls => Fans.Count == 0 && Discovery.IsTested && Discovery.TestPassed && Discovery.IsHandedBack
+                ? "Use this control to add the fan." : "",
             _ when Fans.Count == 0 => "Fans the service reports will show up here.",
             { } fan when placing && _hovered != FanPosition.None => $"Place {fan.Fan.ShortName} here: {Machines.Label(_hovered)}.",
             { Position: FanPosition.None } fan when Finder.SpinningFan is not null => $"Found {fan.Fan.ShortName}? Pick the + where it sits.",

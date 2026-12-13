@@ -57,6 +57,10 @@ public sealed partial class DiscoveryCandidateItem(DiscoveryCandidateDto dto, bo
     /// <summary>What testing it means, or once its test passed, what using it does.</summary>
     public string Explanation => TestPassed ? dto.OnAccept : dto.Explanation;
 
+    public bool HasExplanation => !string.IsNullOrWhiteSpace(Explanation);
+
+    public bool HasEvidence => Evidence.Count > 0;
+
     /// <summary>A control that hasn't passed a test yet; a passed one is used, not tested again.</summary>
     public bool CanTest => !TestPassed;
 
@@ -78,15 +82,15 @@ public sealed partial class DiscoveryCandidateItem(DiscoveryCandidateDto dto, bo
 }
 
 /// <summary>A level the test wrote, and the speed it gave.</summary>
-/// <param name="BarWidth">The speed as a bar, in DIPs: the fastest level's is <see cref="LongestBar"/>.</param>
-public sealed record DiscoveryLevelItem(string Label, string SpeedText, double BarWidth)
+/// <param name="Fraction">The share of the track filled relative to the fastest measured speed.</param>
+public sealed record DiscoveryLevelItem(string Label, string SpeedText, double Fraction)
 {
-    public const double LongestBar = 160;
+    public double Remainder => 1 - Fraction;
 
     public static DiscoveryLevelItem FromDto(DiscoveryLevelSpeedDto dto, float fastestRpm) => new(
         int.TryParse(dto.Label, NumberStyles.None, CultureInfo.InvariantCulture, out _) ? $"Level {dto.Label}" : dto.Label,
         dto.Rpm is null ? "Not read" : Format.Rpm(dto.Rpm),
-        dto.Rpm is > 0 and { } speed && fastestRpm > 0 ? Math.Max(2, speed / fastestRpm * LongestBar) : 0);
+        dto.Rpm is > 0 and { } speed && fastestRpm > 0 ? speed / fastestRpm : 0);
 
     public override string ToString() => $"{Label}: {SpeedText}";
 }
@@ -135,13 +139,13 @@ public sealed partial class FanDiscoveryViewModel : ObservableObject
     /// <summary>True while the service looks or tests: the fan may be loud, and leaving the setup should cancel it.</summary>
     public bool IsRunning => View is DiscoveryView.Discovering or DiscoveryView.Testing;
 
-    public string RunningTitle => IsTesting ? "Testing the control" : "Looking for fan controls";
+    public string RunningTitle => IsTesting ? "Testing the control" : "Searching the firmware";
 
     public string RunningNote => IsReading
-        ? "Fan Control reads the fan's sensors while the CPU works, until the fan speeds up: a few minutes at most. Nothing is written yet. You can cancel at any time."
+        ? "Fan Control monitors the fan under CPU load for up to a few minutes. No settings have changed yet. You can cancel at any time."
         : IsTesting
             ? "When the test ends or you cancel, Fan Control asks the firmware to take over."
-            : "Nothing is written while looking. You can cancel at any time.";
+            : "This search makes no changes. You can cancel at any time.";
 
     /// <summary>True while a test only reads, before it writes anything: a control found in the firmware reads the fan under load first.</summary>
     [ObservableProperty]
@@ -182,8 +186,8 @@ public sealed partial class FanDiscoveryViewModel : ObservableObject
     public string FoundText => Candidates.Count switch
     {
         0 => "",
-        1 => "Found one option for this fan.",
-        var count => $"Found {count} options for this fan. The closest match is first.",
+        1 => "One fan control found",
+        var count => $"{count} fan controls found. Closest match first.",
     };
 
     /// <summary>What the search saw that no candidate shows, such as why it found none.</summary>
