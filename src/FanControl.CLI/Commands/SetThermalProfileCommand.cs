@@ -13,7 +13,7 @@ public sealed class SetThermalProfileCommand : Command
     };
 
     public SetThermalProfileCommand(IDaemonClient client, IAnsiConsole console)
-        : base("profile", "Switch the firmware to a thermal profile (see list)")
+        : base("thermal-profile", "Switch the firmware to a thermal profile (see list)")
     {
         Options.Add(IdOption);
 

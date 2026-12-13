@@ -41,7 +41,7 @@ public sealed class InstalledAppTests : IAsyncLifetime
     [InlineData("sim:profile/performance", "Performance")]
     public async Task AppFollowsAProfileChosenOnTheCommandLine(string profileId, string profileName)
     {
-        await Sandbox.ExecAsync(Sandbox.Cli, "profile", "--id", profileId);
+        await Sandbox.ExecAsync(Sandbox.Cli, "thermal-profile", "--id", profileId);
 
         await Sandbox.WaitForAsync("ProfilePicker", profileName);
     }

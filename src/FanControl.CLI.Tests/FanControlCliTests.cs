@@ -172,11 +172,11 @@ public sealed class FanControlCliTests
     }
 
     [Fact]
-    public async Task Profile_SendsTheProfile()
+    public async Task ThermalProfile_SendsTheProfile()
     {
         service.Snapshot = service.Snapshot with { Profiles = [new CurrentSnapshotMessage.ThermalProfileDto("sim:profile/quiet", "Quiet [eco]", true)] };
 
-        Assert.Equal(0, await RunAsync("profile", "--id", "sim:profile/quiet"));
+        Assert.Equal(0, await RunAsync("thermal-profile", "--id", "sim:profile/quiet"));
 
         Assert.Equal([new SetThermalProfileMessage("sim:profile/quiet")], service.Sent);
         Assert.Equal("Selected thermal profile Quiet [eco].", output.ToString().Trim());
@@ -235,7 +235,7 @@ public sealed class FanControlCliTests
     [InlineData("--interval must be a whole number greater than 0.", "list", "--watch", "--interval", "0")]
     [InlineData("--interval must be a whole number greater than 0.", "list", "--watch", "--interval", "often")]
     [InlineData("Argument 'loud' not recognized.", "fan-mode", "--fan-id", "f", "--mode", "loud")]
-    [InlineData("--id", "profile")]
+    [InlineData("--id", "thermal-profile")]
     public async Task ABadOptionIsToldOnStderrWithoutAskingTheService(string expected, params string[] args)
     {
         Assert.Equal(1, await RunAsync(args));
