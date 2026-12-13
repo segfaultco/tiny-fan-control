@@ -54,6 +54,16 @@ public static class Program
         // fail to start instead: Windows Installer then puts the old version back.
         _ = host.Services.GetServices<IHostedService>();
 
+        // A discovery test that the service's end cut short may have left the fan at a fixed speed.
+        if (HardwareBackends.HandBackAfterCrashedTest(builder.Configuration) is { } handBack)
+        {
+            var logger = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(Program));
+            if (handBack.HandedBack)
+                logger.LogWarning("A fan control test was cut short: {Outcome}", handBack.Message);
+            else
+                logger.LogError("A fan control test was cut short: {Outcome}", handBack.Message);
+        }
+
         await host.RunAsync().ConfigureAwait(false);
     }
 

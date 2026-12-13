@@ -4,7 +4,9 @@ using Microsoft.Win32;
 namespace FanControl.Hardware.Platform;
 
 /// <summary>Which machine this is, as its firmware tells Windows. A value it doesn't tell is empty.</summary>
-public sealed record MachineIdentity(string Manufacturer, string Product, string Board, string BiosVersion)
+/// <param name="SystemFamily">The product line, e.g. "ThinkPad X1 Carbon Gen 8", where <paramref name="Product"/> is a
+/// machine type such as "20U9004HIX".</param>
+public sealed record MachineIdentity(string Manufacturer, string Product, string Board, string BiosVersion, string SystemFamily = "")
 {
     public static MachineIdentity Current() => OperatingSystem.IsWindows() ? FromRegistry() : new("", "", "", "");
 
@@ -16,7 +18,8 @@ public sealed record MachineIdentity(string Manufacturer, string Product, string
             ValueOf(bios, "SystemManufacturer"),
             ValueOf(bios, "SystemProductName"),
             ValueOf(bios, "BaseBoardProduct"),
-            ValueOf(bios, "BIOSVersion"));
+            ValueOf(bios, "BIOSVersion"),
+            ValueOf(bios, "SystemFamily"));
     }
 
     [SupportedOSPlatform("windows")]

@@ -1,6 +1,8 @@
 using FanControl.Core.Hardware;
 using FanControl.Hardware.Asus;
 using FanControl.Hardware.Dell;
+using FanControl.Hardware.Ec.Discovery;
+using FanControl.Hardware.Ec;
 using FanControl.Hardware.Framework;
 using FanControl.Hardware.Lenovo;
 using FanControl.Hardware.Lhm;
@@ -55,6 +57,22 @@ public sealed class HardwareBackendsTests
         Assert.True(Backend<DellBackend>(new() { ["FanControl:Backends:dell-wmi:Experimental"] = "true" }).Options.Experimental);
     }
 
+    /// <summary>Nobody has run it on a Framework yet, so only the user may turn it on.</summary>
+    [Fact]
+    public void AddHardwareBackends_LetsTheUserTurnOnAFramework()
+    {
+        Assert.False(Backend<FrameworkBackend>([]).Options.Experimental);
+        Assert.True(Backend<FrameworkBackend>(new() { ["FanControl:Backends:framework-ec:Experimental"] = "true" }).Options.Experimental);
+    }
+
+    /// <summary>No profile was tested on a device yet, so only the user may turn it on.</summary>
+    [Fact]
+    public void AddHardwareBackends_LetsTheUserTurnOnTheEmbeddedController()
+    {
+        Assert.False(Backend<EcBackend>([]).Options.Experimental);
+        Assert.True(Backend<EcBackend>(new() { ["FanControl:Backends:ec:Experimental"] = "true" }).Options.Experimental);
+    }
+
     [Fact]
     public void AddHardwareBackends_LetsTheUserTurnOnAHandheld()
     {
@@ -64,12 +82,32 @@ public sealed class HardwareBackendsTests
         Assert.False(Backend<LegionGoBackend>(settings).Options.Experimental);
     }
 
-    /// <summary>Nobody has run it on a Framework yet, so only the user may turn it on.</summary>
     [Fact]
-    public void AddHardwareBackends_LetsTheUserTurnOnAFramework()
+    public void AddHardwareBackends_LooksForFanControlsOnlyOnTheRealMachine()
     {
-        Assert.False(Backend<FrameworkBackend>([]).Options.Experimental);
-        Assert.True(Backend<FrameworkBackend>(new() { ["FanControl:Backends:framework-ec:Experimental"] = "true" }).Options.Experimental);
+        Assert.IsType<EcDiscovery>(Discovery([]));
+        Assert.Null(Discovery(new() { ["FanControl:Backends:sim:Enabled"] = "true" }));
+    }
+
+    [Fact]
+    public void HandBackAfterCrashedTest_DoesNothingOnTheSimulatedMachine()
+    {
+        Assert.Null(HardwareBackends.HandBackAfterCrashedTest(Configuration(new() { ["FanControl:Backends:sim:Enabled"] = "true" })));
+    }
+
+    [Fact]
+    public void HandBackAfterCrashedTest_DoesNothingWhenNoTestWasCutShort()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "modern-fan-control-tests", Guid.NewGuid().ToString("N"));
+
+        Assert.Null(HardwareBackends.HandBackAfterCrashedTest(Configuration(new() { ["FanControl:DataFolder"] = folder })));
+        Assert.False(Directory.Exists(folder));
+    }
+
+    private static IFanDiscovery? Discovery(Dictionary<string, string?> settings)
+    {
+        using var services = new ServiceCollection().AddLogging().AddHardwareBackends(Configuration(settings)).BuildServiceProvider();
+        return services.GetService<IFanDiscovery>();
     }
 
     private static T Backend<T>(Dictionary<string, string?> settings) where T : IHardwareBackend =>

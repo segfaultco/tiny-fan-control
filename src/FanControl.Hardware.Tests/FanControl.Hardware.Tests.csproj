@@ -4,6 +4,7 @@
     <ProjectReference Include="../FanControl.Core/FanControl.Core.csproj" />
     <ProjectReference Include="../FanControl.Hardware.Asus/FanControl.Hardware.Asus.csproj" />
     <ProjectReference Include="../FanControl.Hardware.Dell/FanControl.Hardware.Dell.csproj" />
+    <ProjectReference Include="../FanControl.Hardware.Ec/FanControl.Hardware.Ec.csproj" />
     <ProjectReference Include="../FanControl.Hardware.Framework/FanControl.Hardware.Framework.csproj" />
     <ProjectReference Include="../FanControl.Hardware.Lenovo/FanControl.Hardware.Lenovo.csproj" />
     <ProjectReference Include="../FanControl.Hardware.Lhm/FanControl.Hardware.Lhm.csproj" />

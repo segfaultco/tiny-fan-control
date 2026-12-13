@@ -6,7 +6,7 @@ namespace FanControl.Core.Models;
 public sealed class TemperatureSensor
 {
     /// <summary>Hotter than any chip gets, in °C.</summary>
-    private const float MaxTemperature = 125f;
+    public const float MaxTemperature = 125f;
 
     /// <summary>
     /// Gets the unique identifier for this temperature sensor.

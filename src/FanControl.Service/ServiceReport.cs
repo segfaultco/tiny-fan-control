@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 using FanControl.App;
+using FanControl.Hardware.Ec;
 using FanControl.Hardware.Platform;
 
 namespace FanControl.Service;
@@ -24,7 +25,7 @@ internal static class ServiceReport
         text.AppendLine($"Fan Control service {Version}, {RuntimeInformation.FrameworkDescription}, {RuntimeInformation.ProcessArchitecture}");
         text.AppendLine($"Running since {process.StartTime:yyyy-MM-dd HH:mm:ss zzz}, {(Environment.IsPrivilegedProcess ? "elevated" : "not elevated")}");
         text.AppendLine($"Private memory {process.PrivateMemorySize64 >> 20} MB, processor time {process.TotalProcessorTime}, {process.Threads.Count} threads, {process.HandleCount} handles");
-        text.AppendLine($"Machine: {machine.Manufacturer}, {machine.Product}, board {machine.Board}, BIOS {machine.BiosVersion}");
+        text.AppendLine($"Machine: {machine.Manufacturer}, {machine.Product} ({machine.SystemFamily}), board {machine.Board}, BIOS {machine.BiosVersion}");
 
         text.AppendLine().AppendLine("Configuration");
         foreach (var (key, value) in configuration.GetSection("FanControl").AsEnumerable())
