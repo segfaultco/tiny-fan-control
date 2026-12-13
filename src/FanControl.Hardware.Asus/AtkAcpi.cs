@@ -1,7 +1,6 @@
 using System.Buffers.Binary;
 using System.ComponentModel;
-using System.Runtime.InteropServices;
-using Microsoft.Win32.SafeHandles;
+using FanControl.Hardware.Platform;
 
 namespace FanControl.Hardware.Asus;
 
@@ -21,24 +20,12 @@ internal sealed class AtkAcpi : IAllyFirmware
 
     private const uint Accepted = 1;
 
-    private readonly SafeFileHandle driver;
+    private readonly DeviceDriver driver;
 
-    private AtkAcpi(SafeFileHandle driver) => this.driver = driver;
+    private AtkAcpi(DeviceDriver driver) => this.driver = driver;
 
     /// <summary>Gets the firmware, or <see langword="null"/> when the driver isn't installed.</summary>
-    public static AtkAcpi? TryOpen()
-    {
-        const uint readWrite = 0xC0000000;
-        const uint shareReadWrite = 3;
-        const uint openExisting = 3;
-
-        var driver = CreateFile(DevicePath, readWrite, shareReadWrite, 0, openExisting, 0, 0);
-        if (!driver.IsInvalid)
-            return new AtkAcpi(driver);
-
-        driver.Dispose();
-        return null;
-    }
+    public static AtkAcpi? TryOpen() => DeviceDriver.TryOpen(DevicePath) is { } driver ? new AtkAcpi(driver) : null;
 
     public int? Read(uint deviceId)
     {
@@ -78,16 +65,8 @@ internal sealed class AtkAcpi : IAllyFirmware
     private uint Send(byte[] request)
     {
         var response = new byte[ResponseSize];
-        if (!DeviceIoControl(driver, ControlCode, request, request.Length, response, response.Length, out _, 0))
-            throw new Win32Exception(Marshal.GetLastPInvokeError());
+        driver.Send(ControlCode, request, response);
 
         return BinaryPrimitives.ReadUInt32LittleEndian(response);
     }
-
-    [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
-    private static extern SafeFileHandle CreateFile(string path, uint access, uint share, nint security, uint disposition, uint flags, nint template);
-
-    [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool DeviceIoControl(SafeFileHandle driver, uint code, byte[] input, int inputSize, byte[] output, int outputSize, out int returned, nint overlapped);
 }
