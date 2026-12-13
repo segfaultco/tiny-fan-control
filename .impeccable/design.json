@@ -1,0 +1,226 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-12T17:55:14Z",
+  "title": "Design System: Fan Control",
+  "extensions": {
+    "colorMeta": {
+      "graphite": {
+        "role": "neutral",
+        "displayName": "Graphite",
+        "canonical": "#4B4B53",
+        "tonalRamp": [
+          "oklch(15% 0.0037 285.8)",
+          "oklch(26% 0.0071 285.8)",
+          "oklch(38% 0.0104 285.8)",
+          "oklch(49% 0.0132 285.8)",
+          "oklch(61% 0.0132 285.8)",
+          "oklch(72% 0.0099 285.8)",
+          "oklch(84% 0.0059 285.8)",
+          "oklch(95% 0.0021 285.8)"
+        ]
+      },
+      "aluminium": {
+        "role": "neutral",
+        "displayName": "Aluminium",
+        "canonical": "#E9E9EE",
+        "tonalRamp": [
+          "oklch(15% 0.0019 286.3)",
+          "oklch(26% 0.0036 286.3)",
+          "oklch(38% 0.0053 286.3)",
+          "oklch(49% 0.0067 286.3)",
+          "oklch(61% 0.0067 286.3)",
+          "oklch(72% 0.0050 286.3)",
+          "oklch(84% 0.0030 286.3)",
+          "oklch(95% 0.0011 286.3)"
+        ]
+      },
+      "cooler-light": {
+        "role": "secondary",
+        "displayName": "Cooler on light",
+        "canonical": "#7C3AED",
+        "tonalRamp": [
+          "oklch(15% 0.0690 293.0)",
+          "oklch(26% 0.1332 293.0)",
+          "oklch(38% 0.1948 293.0)",
+          "oklch(49% 0.2466 293.0)",
+          "oklch(61% 0.2466 293.0)",
+          "oklch(72% 0.1849 293.0)",
+          "oklch(84% 0.1110 293.0)",
+          "oklch(95% 0.0395 293.0)"
+        ]
+      },
+      "cooler-dark": {
+        "role": "secondary",
+        "displayName": "Cooler on dark",
+        "canonical": "#9D7BFF",
+        "tonalRamp": [
+          "oklch(15% 0.0528 292.5)",
+          "oklch(26% 0.1018 292.5)",
+          "oklch(38% 0.1489 292.5)",
+          "oklch(49% 0.1885 292.5)",
+          "oklch(61% 0.1885 292.5)",
+          "oklch(72% 0.1414 292.5)",
+          "oklch(84% 0.0848 292.5)",
+          "oklch(95% 0.0302 292.5)"
+        ]
+      },
+      "warmer-light": {
+        "role": "tertiary",
+        "displayName": "Warmer on light",
+        "canonical": "#D6336C",
+        "tonalRamp": [
+          "oklch(15% 0.0563 5.2)",
+          "oklch(26% 0.1085 5.2)",
+          "oklch(38% 0.1588 5.2)",
+          "oklch(49% 0.2010 5.2)",
+          "oklch(61% 0.2010 5.2)",
+          "oklch(72% 0.1508 5.2)",
+          "oklch(84% 0.0905 5.2)",
+          "oklch(95% 0.0322 5.2)"
+        ]
+      },
+      "warmer-dark": {
+        "role": "tertiary",
+        "displayName": "Warmer on dark",
+        "canonical": "#FF7096",
+        "tonalRamp": [
+          "oklch(15% 0.0495 6.0)",
+          "oklch(26% 0.0955 6.0)",
+          "oklch(38% 0.1397 6.0)",
+          "oklch(49% 0.1769 6.0)",
+          "oklch(61% 0.1769 6.0)",
+          "oklch(72% 0.1326 6.0)",
+          "oklch(84% 0.0796 6.0)",
+          "oklch(95% 0.0283 6.0)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "title": {
+        "displayName": "Title",
+        "purpose": "Current setup question"
+      },
+      "subtitle": {
+        "displayName": "Subtitle",
+        "purpose": "Model name"
+      },
+      "stat-value": {
+        "displayName": "Stat value",
+        "purpose": "Right-aligned detail reading"
+      },
+      "body-strong": {
+        "displayName": "Body strong",
+        "purpose": "Section and candidate headings"
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Controls and guidance"
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Units, evidence and secondary readings"
+      }
+    },
+    "motion": [
+      {
+        "name": "ease-out",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Shared easing for entry and step progress."
+      },
+      {
+        "name": "rise",
+        "value": "250ms",
+        "purpose": "Fade and rise together, 8 DIPs on page entry."
+      },
+      {
+        "name": "step-progress",
+        "value": "360ms",
+        "purpose": "Fill the active track from the start edge."
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Accent button",
+      "kind": "button",
+      "refersTo": "button-accent",
+      "description": "Confirm an edit.",
+      "html": "<button class=\"ds-button-accent\">Apply</button>",
+      "css": ".ds-button-accent{font:14px \"Segoe UI\",sans-serif;padding:5px 11px 6px;border:1px solid color-mix(in srgb,CanvasText 15%,transparent);border-radius:4px;color:AccentColorText;background:AccentColor}.ds-button-accent:hover{filter:brightness(.95)}.ds-button-accent:focus-visible{outline:2px solid CanvasText;outline-offset:2px;}.ds-button-accent:active{opacity:.75}.ds-button-accent:disabled{opacity:.45}"
+    },
+    {
+      "name": "Default button",
+      "kind": "button",
+      "refersTo": "button-default",
+      "description": "Restore the saved choice.",
+      "html": "<button class=\"ds-button-default\">Revert</button>",
+      "css": ".ds-button-default{font:14px \"Segoe UI\",sans-serif;padding:5px 11px 6px;border:1px solid color-mix(in srgb,CanvasText 15%,transparent);border-radius:4px;color:ButtonText;background:ButtonFace}.ds-button-default:hover{filter:brightness(.95)}.ds-button-default:focus-visible{outline:2px solid CanvasText;outline-offset:2px;}.ds-button-default:active{opacity:.75}.ds-button-default:disabled{opacity:.45}"
+    },
+    {
+      "name": "Evidence disclosure",
+      "kind": "custom",
+      "refersTo": "evidence-link",
+      "description": "Inspect a candidate without starting a test.",
+      "html": "<details class=\"ds-evidence\"><summary><span>Show evidence (1)</span><span>Hide evidence</span></summary>Fan speed rose from 2,510 to 3,980&nbsp;RPM under load.</details>",
+      "css": ".ds-evidence{font:12px \"Segoe UI\",sans-serif;color:CanvasText}.ds-evidence summary{font:14px \"Segoe UI\",sans-serif;display:block;width:fit-content;padding:5px 0;color:LinkText;cursor:pointer;margin-bottom:8px}.ds-evidence[open] span:first-child,.ds-evidence:not([open]) span:last-child{display:none}.ds-evidence summary:hover{text-decoration:underline}.ds-evidence summary:focus-visible{outline:2px solid CanvasText;outline-offset:2px;}.ds-evidence summary:active{opacity:.7}"
+    },
+    {
+      "name": "Fan position",
+      "kind": "input",
+      "refersTo": "position-list",
+      "description": "Place a fan with the keyboard.",
+      "html": "<select class=\"ds-position\" aria-label=\"Fan position\"><option>Center</option><option>Left</option><option>Right</option></select>",
+      "css": ".ds-position{font:14px \"Segoe UI\",sans-serif;width:148px;padding:5px 11px 6px;border:1px solid GrayText;border-radius:4px;background:Field;color:FieldText}.ds-position:hover{border-color:CanvasText}.ds-position:focus-visible{outline:2px solid CanvasText;outline-offset:2px;}.ds-position:active{border-color:AccentColor}"
+    },
+    {
+      "name": "Step progress",
+      "kind": "nav",
+      "refersTo": "step-bar",
+      "description": "Show the active step out of those available.",
+      "html": "<div class=\"ds-progress\" role=\"progressbar\" aria-label=\"Setup\" aria-valuenow=\"2\" aria-valuemin=\"0\" aria-valuemax=\"3\"><i></i><i></i><i></i><span>2 of 3</span></div>",
+      "css": ".ds-progress{display:grid;grid-template-columns:repeat(3,1fr) auto;align-items:center;gap:4px;color:CanvasText;font:12px \"Segoe UI\",sans-serif}.ds-progress i{height:3px;border-radius:1.5px;background:AccentColor}.ds-progress i:last-of-type{background:color-mix(in srgb,CanvasText 25%,transparent)}.ds-progress span{margin-left:8px}"
+    },
+    {
+      "name": "Measured fan speed",
+      "kind": "custom",
+      "refersTo": "speed-bar",
+      "description": "Compare the speeds from a simulated test.",
+      "html": "<div class=\"ds-levels\"><span>Level 3</span><i style=\"width:52%\"></i><span>2,690 RPM</span><span>Full</span><i></i><span>5,180 RPM</span></div>",
+      "css": ".ds-levels{font:14px \"Segoe UI\",sans-serif;display:grid;grid-template-columns:64px minmax(0,160px) 80px;gap:6px 12px;align-items:center;color:CanvasText}.ds-levels i{height:4px;border-radius:2px;background:GrayText}.ds-levels span:nth-child(3n){text-align:right}"
+    },
+    {
+      "name": "Machine stage",
+      "kind": "card",
+      "refersTo": "machine-stage",
+      "description": "A simplified preview of the laptop stage and its placement count.",
+      "html": "<section class=\"ds-stage\"><svg viewBox=\"0 0 240 136\" width=\"100%\" role=\"img\" aria-label=\"Laptop with a selected central fan\"><path fill=\"currentColor\" d=\"M22 84 9 21 117 3 133 63 213 98 99 129Z\"/><path fill=\"#101013\" d=\"M26 79 15 25 113 9 126 62Z\"/><path fill=\"currentColor\" stroke=\"GrayText\" d=\"m22 84 111-21 80 35-114 31Z\"/><path fill=\"#26262B\" d=\"m39 86 91-18 50 21-91 22Z\"/><g transform=\"translate(113 89) scale(1 .5)\" fill=\"AccentColor\"><circle r=\"23\"/><path fill=\"#26262B\" d=\"M0 0Q-26 5 -11 -15Q-14 -4 0 0Q-5 -26 15 -11Q4 -14 0 0Q26 -5 11 15Q14 4 0 0Q5 26 -15 11Q-4 14 0 0Z\"/></g></svg><strong>Laptop</strong>1 fan placed</section>",
+      "css": ".ds-stage{background:Canvas;color:CanvasText;border:1px solid color-mix(in srgb,CanvasText 12%,transparent);border-radius:8px;padding:24px 32px;font:12px \"Segoe UI\",sans-serif}.ds-stage svg{display:block;color:light-dark(#4B4B53,#E9E9EE);max-height:216px;margin-bottom:16px}.ds-stage strong{display:block;font-size:20px;font-weight:600}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The user's own machine",
+    "overview": "The machine is the setup surface. Choosing a form factor redraws the case. Placing a fan on the model changes the position in its row, and picking a position in the row changes the model. The same machine stays visible in miniature in the sidebar.\n\nThe curve editor follows the same principle. A change to a point appears on the dot matrix alongside the current reading. The model and chart carry the detail, leaving familiar Windows controls to handle selection, editing and confirmation.",
+    "keyCharacteristics": [
+      "Graphite hardware on light surfaces and pale aluminium on dark surfaces.",
+      "Live readings paired with names, units and a visible selection.",
+      "One prominent next action and room for technical evidence on demand."
+    ],
+    "rules": [
+      {
+        "name": "The Selection Rule",
+        "body": "On the machine, use the accent to distinguish the selected fan and the slots where it can go. Keep the other fans in the material palette.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Do keep fan positions available through both the model and the position list.",
+      "Do preserve keyboard focus, accessible names and text equivalents for live status.",
+      "Do check the light and dark themes with Windows animation effects turned off."
+    ],
+    "donts": [
+      "Don't copy the accent from a screenshot into a brush.",
+      "Don't display a missing speed as 0 RPM. A stopped fan and a missing reading mean different things.",
+      "Don't stack a second card around an item that already has a heading, action and disclosure."
+    ]
+  }
+}
