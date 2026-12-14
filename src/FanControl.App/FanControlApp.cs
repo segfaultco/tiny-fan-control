@@ -246,8 +246,12 @@ public sealed partial class FanControlApp(
     private void RecordReadings(FanCurve curve, IReadOnlySet<string>? fansRead)
     {
         History.Record(curve.Sensor.Id, curve.Sensor.IsAsleep ? null : curve.Sensor.CurrentTemperature);
-        foreach (var fan in curve.Fans)
+
+        // By index: a foreach over the IReadOnlyList allocates an enumerator, and this runs for every curve every tick.
+        var fans = curve.Fans;
+        for (var i = 0; i < fans.Count; i++)
         {
+            var fan = fans[i];
             History.Record(fan.Id, fansRead is null || fansRead.Contains(fan.Id) ? fan.CurrentSpeed : null);
         }
     }
@@ -340,8 +344,10 @@ public sealed partial class FanControlApp(
     {
         foreach (var plan in dueCurves)
         {
-            foreach (var fan in plan.Curve.Fans)
+            var fans = plan.Curve.Fans;
+            for (var i = 0; i < fans.Count; i++) // by index, like RecordReadings
             {
+                var fan = fans[i];
                 if (!dueDeviceIds.Contains(fan.Id)) continue;
 
                 try
@@ -377,9 +383,10 @@ public sealed partial class FanControlApp(
                 // sleeping graphics card isn't woken to tell how fast its fans don't turn.
                 if (!plan.Curve.Sensor.IsAsleep)
                 {
-                    foreach (var fan in plan.Curve.Fans)
+                    var fans = plan.Curve.Fans;
+                    for (var i = 0; i < fans.Count; i++) // by index, like RecordReadings
                     {
-                        dueDeviceIds.Add(fan.Id);
+                        dueDeviceIds.Add(fans[i].Id);
                     }
                 }
 
