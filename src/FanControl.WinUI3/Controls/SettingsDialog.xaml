@@ -105,42 +105,17 @@
                 </RadioButtons>
             </toolkit:SettingsCard>
 
-            <!-- Not the user's choice yet, so off and disabled: the installer starts the app at every sign-in, and closing
-                 the window keeps it in the tray. Each card says so, and its switch can still be tabbed to, to hear why. -->
-            <TextBlock Style="{StaticResource GroupHeaderStyle}" Text="Startup and closing"/>
+            <!-- No start-at-sign-in switch: the service always runs, and opens the app in the tray at every sign-in. -->
+            <TextBlock Style="{StaticResource GroupHeaderStyle}" Text="Closing"/>
 
-            <toolkit:SettingsCard Description="{x:Bind SignInText}" Header="Start at sign-in">
-                <toolkit:SettingsCard.HeaderIcon>
-                    <FontIcon Glyph="&#xE7B5;"/>
-                </toolkit:SettingsCard.HeaderIcon>
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Style="{StaticResource UpcomingStyle}" Text="{x:Bind Upcoming}"/>
-                    <ToggleSwitch
-                        AllowFocusWhenDisabled="True"
-                        AutomationProperties.HelpText="{x:Bind SignInText}"
-                        AutomationProperties.ItemStatus="{x:Bind Upcoming}"
-                        AutomationProperties.Name="Start at sign-in"
-                        IsEnabled="False"
-                        OffContent=""
-                        OnContent=""/>
-                </StackPanel>
-            </toolkit:SettingsCard>
-
-            <toolkit:SettingsCard Description="{x:Bind TrayText}" Header="Close to tray">
+            <toolkit:SettingsCard Description="{x:Bind TrayText(Settings.CloseToTray), Mode=OneWay}" Header="Close to tray">
                 <toolkit:SettingsCard.HeaderIcon>
                     <FontIcon Glyph="&#xE89F;"/>
                 </toolkit:SettingsCard.HeaderIcon>
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Style="{StaticResource UpcomingStyle}" Text="{x:Bind Upcoming}"/>
-                    <ToggleSwitch
-                        AllowFocusWhenDisabled="True"
-                        AutomationProperties.HelpText="{x:Bind TrayText}"
-                        AutomationProperties.ItemStatus="{x:Bind Upcoming}"
-                        AutomationProperties.Name="Close to tray"
-                        IsEnabled="False"
-                        OffContent=""
-                        OnContent=""/>
-                </StackPanel>
+                <ToggleSwitch
+                    AutomationProperties.HelpText="{x:Bind TrayText(Settings.CloseToTray), Mode=OneWay}"
+                    AutomationProperties.Name="Close to tray"
+                    IsOn="{x:Bind Settings.CloseToTray, Mode=TwoWay}"/>
             </toolkit:SettingsCard>
 
             <TextBlock Style="{StaticResource GroupHeaderStyle}" Text="Updates"/>

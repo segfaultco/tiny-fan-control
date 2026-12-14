@@ -8,10 +8,14 @@ using Microsoft.UI.Xaml;
 namespace FanControl.WinUI3.Services;
 
 /// <param name="Theme">Default follows Windows.</param>
-public sealed record AppSettings(ElementTheme Theme = ElementTheme.Default, TemperatureUnit TemperatureUnit = TemperatureUnit.Celsius);
+/// <param name="CloseToTray">Closing the window keeps the app in the tray; otherwise closing it exits the app.</param>
+public sealed record AppSettings(
+    ElementTheme Theme = ElementTheme.Default,
+    TemperatureUnit TemperatureUnit = TemperatureUnit.Celsius,
+    bool CloseToTray = true);
 
 /// <summary>
-/// Keeps how the app looks (%LocalAppData%\FanControl\settings.json). The service never sees it. A missing file means
+/// Keeps how the app looks and closes (%LocalAppData%\FanControl\settings.json). The service never sees it. A missing file means
 /// the defaults.
 /// </summary>
 public sealed class AppSettingsStore
@@ -37,7 +41,10 @@ public sealed class AppSettingsStore
 
             using var stream = File.OpenRead(_path);
             var stored = JsonSerializer.Deserialize(stream, AppSettingsJsonContext.Default.StoredSettings);
-            return new AppSettings(Parse<ElementTheme>(stored?.Theme), Parse<TemperatureUnit>(stored?.TemperatureUnit));
+            return new AppSettings(
+                Parse<ElementTheme>(stored?.Theme),
+                Parse<TemperatureUnit>(stored?.TemperatureUnit),
+                stored?.CloseToTray ?? true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -54,6 +61,7 @@ public sealed class AppSettingsStore
         {
             Theme = settings.Theme.ToString(),
             TemperatureUnit = settings.TemperatureUnit.ToString(),
+            CloseToTray = settings.CloseToTray,
         };
 
         Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
@@ -73,6 +81,8 @@ public sealed class AppSettingsStore
         public string? Theme { get; set; }
 
         public string? TemperatureUnit { get; set; }
+
+        public bool? CloseToTray { get; set; }
     }
 }
 

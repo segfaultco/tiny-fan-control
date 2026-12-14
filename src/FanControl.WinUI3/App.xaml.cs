@@ -13,7 +13,8 @@ namespace FanControl.WinUI3;
 
 /// <summary>
 /// Tray-resident application. The tray icon lives for the whole process; the main window is created on demand
-/// and hidden when closed. Exit only happens explicitly (tray menu or flyout), or when an update replaces the app.
+/// and hidden when closed. Exit only happens explicitly (tray menu or flyout, or closing the window with Close to tray
+/// off), or when an update replaces the app.
 /// </summary>
 public partial class App : Application
 {

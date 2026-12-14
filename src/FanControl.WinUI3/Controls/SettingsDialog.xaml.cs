@@ -34,13 +34,11 @@ public sealed partial class SettingsDialog : ContentDialog
 
     public string VersionText => $"Version {Feedback.Version}";
 
-    // The switches are previews. Describe what the app does today even though the switches are off.
-
     public string Upcoming => "Coming later";
 
-    public string SignInText => "Fan Control currently starts in the tray at sign-in.";
-
-    public string TrayText => "Closing the window keeps Fan Control in the tray.";
+    public string TrayText(bool closeToTray) => closeToTray
+        ? "Closing the window keeps Fan Control in the tray."
+        : "Closing the window exits Fan Control. Your fans keep their curves.";
 
     public string AutomaticChecksText(bool hasUpdater, string? error) => (hasUpdater, error) switch
     {

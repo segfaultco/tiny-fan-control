@@ -19,7 +19,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     public SettingsViewModel(AppSettingsStore store)
     {
         _store = store;
-        (Theme, TemperatureUnit) = store.Load();
+        (Theme, TemperatureUnit, CloseToTray) = store.Load();
         _loaded = true;
     }
 
@@ -30,6 +30,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TemperatureUnitIndex))]
     public partial TemperatureUnit TemperatureUnit { get; set; }
+
+    /// <summary>Closing the window keeps the app in the tray. Off, closing it exits the app; the service runs on.</summary>
+    [ObservableProperty]
+    public partial bool CloseToTray { get; set; }
 
     /// <summary>Why the last change couldn't be saved, or null. It is in effect all the same, until the app exits.</summary>
     [ObservableProperty]
@@ -66,13 +70,15 @@ public sealed partial class SettingsViewModel : ObservableObject
         Save();
     }
 
+    partial void OnCloseToTrayChanged(bool value) => Save();
+
     private void Save()
     {
         if (!_loaded) return;
 
         try
         {
-            _store.Save(new AppSettings(Theme, TemperatureUnit));
+            _store.Save(new AppSettings(Theme, TemperatureUnit, CloseToTray));
             SaveError = null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

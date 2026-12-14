@@ -58,6 +58,14 @@ public sealed partial class MainWindow : WindowEx
         AppWindow.Closing += (window, e) =>
         {
             e.Cancel = true;
+
+            // Without the tray, closing exits the app; the service keeps the curves. Queued, as Exit closes this window.
+            if (!viewModel.Settings.CloseToTray)
+            {
+                DispatcherQueue.TryEnqueue(Crash.Guard(() => App.Instance!.ExitApplication()));
+                return;
+            }
+
             window.Hide();
 
             // In the tray nothing allocates, so no collection would come along to give the memory back.
