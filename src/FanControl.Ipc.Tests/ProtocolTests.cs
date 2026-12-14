@@ -214,12 +214,11 @@ public sealed class ProtocolTests
     }
 
     [Fact]
-    public void DiscoveryMessages_TakeTheNextFreeIdentifiers()
+    public void Identifiers_RunFromZeroWithoutGaps()
     {
-        Assert.Equal(16, (byte)new StartDiscoveryMessage().Identifier);
-        Assert.Equal(17, (byte)new TestDiscoveryCandidateMessage(0).Identifier);
-        Assert.Equal(18, (byte)new AcceptDiscoveryCandidateMessage(0).Identifier);
-        Assert.Equal(19, (byte)new CancelDiscoveryMessage().Identifier);
+        var identifiers = Enum.GetValues<IMessage.IpcMessageType>().Select(identifier => (int)identifier).Order();
+
+        Assert.Equal(Enumerable.Range(0, Enum.GetValues<IMessage.IpcMessageType>().Length), identifiers);
     }
 
     [Fact]
@@ -323,11 +322,21 @@ public sealed class ProtocolTests
         Assert.Equal("curve-2", typed.CurveId);
     }
 
+    /// <summary>A hello of any version starts with the same byte, which is how each end learns the other's version.</summary>
+    [Fact]
+    public async Task WriteAsync_StartsAHelloWithZero()
+    {
+        await using var stream = new MemoryStream();
+
+        await new StreamProtocol().WriteAsync(stream, new HelloMessage(StreamProtocol.Version), TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, stream.ToArray()[0]);
+    }
+
     [Theory]
-    [InlineData(2)]
-    [InlineData(3)]
+    [InlineData(18)]
     [InlineData(99)]
-    public async Task ReadAsync_ShouldThrow_WhenIdentifierIsUnknownOrRetired(byte identifier)
+    public async Task ReadAsync_ShouldThrow_WhenIdentifierIsUnknown(byte identifier)
     {
         var protocol = new StreamProtocol();
         await using var stream = new MemoryStream([identifier, 0, 0, 0, 0]);

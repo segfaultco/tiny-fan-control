@@ -17,7 +17,7 @@ public sealed class StreamProtocol
     private const string NewerServiceAdvice = "Exit Fan Control from its tray icon and open it again.";
 
     private const string NoHandshakeMessage =
-        $"The Fan Control service didn't answer the handshake. It is probably older than this app. {OlderServiceAdvice}";
+        $"The Fan Control service closed the connection without answering the handshake. {OlderServiceAdvice}";
 
     /// <summary>A message is its type (a byte), its payload's length (an int), and the payload.</summary>
     private const int HeaderLength = sizeof(byte) + sizeof(int);
@@ -68,8 +68,7 @@ public sealed class StreamProtocol
     /// Sends one request on a fresh connection and reads the answer: hello and request out, hello and response back.
     /// </summary>
     /// <exception cref="ProtocolMismatchException">
-    /// Thrown when the service answers with another version, or closes the connection without a hello, which is what a
-    /// service from before the hello does.
+    /// Thrown when the service answers with another version, or closes the connection without a hello.
     /// </exception>
     public async Task<IMessage> RequestAsync(Stream stream, IMessage request, CancellationToken cancellationToken)
     {
@@ -118,7 +117,7 @@ public sealed class StreamProtocol
         var first = await ReadAsync(stream, cancellationToken);
         if (first is not HelloMessage hello)
         {
-            throw new ProtocolMismatchException("The client didn't start with a hello; it is older than this service.");
+            throw new ProtocolMismatchException("The client didn't start with a hello.");
         }
 
         await WriteAsync(stream, new HelloMessage(Version), cancellationToken);
@@ -135,15 +134,15 @@ public sealed class StreamProtocol
 
     private static IMessage ReadPayload(IMessage.IpcMessageType identifier, BinaryReader reader) => identifier switch
     {
-        IMessage.IpcMessageType.CurrentSnapshot => CurrentSnapshotMessage.ReadPayload(reader),
+        IMessage.IpcMessageType.Hello => HelloMessage.ReadPayload(reader),
         IMessage.IpcMessageType.RequestSnapshot => new RequestSnapshotMessage(),
+        IMessage.IpcMessageType.CurrentSnapshot => CurrentSnapshotMessage.ReadPayload(reader),
+        IMessage.IpcMessageType.RequestFailed => RequestFailedMessage.ReadPayload(reader),
         IMessage.IpcMessageType.SaveFanCurve => SaveFanCurveMessage.ReadPayload(reader),
         IMessage.IpcMessageType.DeleteFanCurve => DeleteFanCurveMessage.ReadPayload(reader),
-        IMessage.IpcMessageType.Hello => HelloMessage.ReadPayload(reader),
         IMessage.IpcMessageType.SetFanMode => SetFanModeMessage.ReadPayload(reader),
         IMessage.IpcMessageType.SetThermalProfile => SetThermalProfileMessage.ReadPayload(reader),
         IMessage.IpcMessageType.IdentifyFan => IdentifyFanMessage.ReadPayload(reader),
-        IMessage.IpcMessageType.RequestFailed => RequestFailedMessage.ReadPayload(reader),
         IMessage.IpcMessageType.RequestDiagnostics => new RequestDiagnosticsMessage(),
         IMessage.IpcMessageType.Diagnostics => DiagnosticsMessage.ReadPayload(reader),
         IMessage.IpcMessageType.CheckForUpdates => new CheckForUpdatesMessage(),

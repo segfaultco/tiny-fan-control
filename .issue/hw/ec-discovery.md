@@ -225,7 +225,7 @@ Ordered by how many machines each could cover per unit of work:
 ## In the service and the app
 
 The app runs a search or a test in the background, one at a time, and shows how it goes in the snapshot's `discovery`
-(protocol 1: messages 16 start, 17 test, 18 accept, 19 cancel). The protocol stays at 1 until Fan Control is released;
+(protocol 1: messages 14 start, 15 test, 16 accept, 17 cancel). The protocol stays at 1 until Fan Control is released;
 from then on every change to it bumps the version. A candidate carries its kind, explanation, evidence, the test's
 steps, its caution and what accepting does, so every client shows the same words, and progress says when the test
 starts writing. A test first ends an identification and hands every fan back to its firmware; the curves take

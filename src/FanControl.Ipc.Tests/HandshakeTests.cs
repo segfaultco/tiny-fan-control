@@ -46,13 +46,12 @@ public sealed class HandshakeTests
     [Fact]
     public async Task RequestAsync_RefusesAServiceThatClosesWithoutHello()
     {
-        // A service from before the hello fails to read it and drops the connection.
         var connection = new Connection([]);
 
         var exception = await Assert.ThrowsAsync<ProtocolMismatchException>(
             () => Protocol.RequestAsync(connection, new RequestSnapshotMessage(), Token));
 
-        Assert.Contains("older than this app", exception.Message);
+        Assert.Contains("without answering the handshake", exception.Message);
     }
 
     [Fact]
