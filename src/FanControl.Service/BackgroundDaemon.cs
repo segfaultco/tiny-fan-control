@@ -14,7 +14,7 @@ public sealed class BackgroundDaemon(
     ClientActivity clientActivity,
     ILogger<BackgroundDaemon> logger) : BackgroundService
 {
-    private static readonly TimeSpan TickInterval = TimeSpan.FromSeconds(2);
+    internal static readonly TimeSpan TickInterval = TimeSpan.FromSeconds(2);
 
     /// <summary>A third of how long a tick may take, or opening the hardware, which is slow while Windows starts.</summary>
     internal TimeSpan WatchdogPeriod { get; init; } = TimeSpan.FromSeconds(20);
@@ -65,7 +65,8 @@ public sealed class BackgroundDaemon(
 
                 // Fan RPMs and unbound sensors are only shown to clients. Reading them anyway wakes hardware every
                 // tick, e.g. a sleeping laptop dGPU for each GPU temperature query. With nobody watching, read only
-                // the sensors the curves need. Discovery reads the CPU's temperatures as they are, so they are read for it.
+                // the sensors the curves need, and the speeds of their fans while those sensors are awake, for the 30 s
+                // a client sees when it opens. Discovery reads the CPU's temperatures as they are, so they are read for it.
                 await TickAsync(readEverything: ClientActivity.IsWatched || IsDiscovering, stoppingToken).ConfigureAwait(false);
             }
         }

@@ -29,7 +29,8 @@ public static class Snapshots
                 sensor.Name,
                 sensor.HardwareName,
                 (HardwareKindDto)sensor.HardwareKind,
-                sensor.CurrentTemperature))
+                sensor.CurrentTemperature,
+                app.RecentReadings(sensor.Id)))
             .ToArray();
 
         var fanCurves = app.FanCurves
@@ -57,7 +58,8 @@ public static class Snapshots
                 AppliedPercentageOf(fan.FanController),
                 (fan.FanController as LevelController)?.Level,
                 (fan.FanController as FirmwareCurveController)?.UploadedTable?.Percentages,
-                (fan.FanController as DutyController)?.RunningDuty))
+                (fan.FanController as DutyController)?.RunningDuty,
+                app.RecentReadings(fan.Id)))
             .ToArray();
 
         var profiles = app.ThermalProfiles

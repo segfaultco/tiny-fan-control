@@ -88,6 +88,31 @@ internal static class WireFormat
         }
     }
 
+    /// <summary>A list in which any value may be missing.</summary>
+    public static float?[] ReadNullableSingles(BinaryReader reader)
+    {
+        // Most sensors have no history: no new array for each of them, every poll.
+        var count = ReadCount(reader, "value");
+        if (count == 0) return [];
+
+        var values = new float?[count];
+        for (var i = 0; i < values.Length; i++)
+        {
+            values[i] = ReadNullableSingle(reader);
+        }
+
+        return values;
+    }
+
+    public static void WriteNullableSingles(BinaryWriter writer, IReadOnlyList<float?> values)
+    {
+        writer.Write(values.Count);
+        foreach (var value in values)
+        {
+            WriteNullableSingle(writer, value);
+        }
+    }
+
     public static int? ReadNullableInt32(BinaryReader reader) => reader.ReadBoolean() ? reader.ReadInt32() : null;
 
     public static void WriteNullableInt32(BinaryWriter writer, int? value)

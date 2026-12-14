@@ -34,7 +34,7 @@ public sealed class ProtocolTests
                 new CurrentSnapshotMessage.BackendDto("legion", ProbeResultDto.Unsupported, "Not a Legion."),
                 new CurrentSnapshotMessage.BackendDto("ally", ProbeResultDto.Experimental, "Never tested on an Ally."),
             ],
-            [new CurrentSnapshotMessage.TemperatureSensorDto("sensor-1", "Ryzen 7 - Tctl", "Ryzen 7", HardwareKindDto.Cpu, 42.5f)],
+            [new CurrentSnapshotMessage.TemperatureSensorDto("sensor-1", "Ryzen 7 - Tctl", "Ryzen 7", HardwareKindDto.Cpu, 42.5f, [null, 41f, 42.5f])],
             [new CurrentSnapshotMessage.FanCurveDto(
                 "curve-1",
                 "Case fans",
@@ -49,7 +49,7 @@ public sealed class ProtocolTests
                 new CurrentSnapshotMessage.FanDeviceDto(
                     "lhm:fan-1", "NCT6798D - Fan #1", "NCT6798D", HardwareKindDto.Motherboard,
                     new FanControlDto(ControlKindDto.Duty, 100f, [], [], []),
-                    FanModeDto.Curve, 1234f, 65f, null, null, 40f),
+                    FanModeDto.Curve, 1234f, 65f, null, null, 40f, [1200f, null, 1234f]),
                 new CurrentSnapshotMessage.FanDeviceDto(
                     "ec:cpu", "EC - CPU fan", "EC", HardwareKindDto.Other,
                     new FanControlDto(ControlKindDto.Levels, 100f, [new FanLevelDto("Off", 0f), new FanLevelDto("Max", 100f)], [], []),
@@ -82,7 +82,8 @@ public sealed class ProtocolTests
         Assert.Equal(message.Backends, typed.Backends);
 
         var sensor = Assert.Single(typed.Sensors);
-        Assert.Equal(message.Sensors[0], sensor);
+        Assert.Equal(message.Sensors[0] with { Recent = null }, sensor with { Recent = null });
+        Assert.Equal(message.Sensors[0].Recent, sensor.Recent);
 
         var fanCurve = Assert.Single(typed.FanCurves);
         Assert.Equal("curve-1", fanCurve.Id);
@@ -103,6 +104,9 @@ public sealed class ProtocolTests
                 (sent.Id, sent.Name, sent.HardwareName, sent.HardwareKind, sent.Mode, sent.CurrentSpeed, sent.AppliedPercentage, sent.AppliedLevel, sent.RunningPercentage),
                 (received.Id, received.Name, received.HardwareName, received.HardwareKind, received.Mode, received.CurrentSpeed, received.AppliedPercentage, received.AppliedLevel, received.RunningPercentage));
             Assert.Equal(sent.UploadedTable, received.UploadedTable);
+
+            // A fan without a history arrives with an empty one.
+            Assert.Equal(sent.Recent ?? [], received.Recent);
             Assert.Equal(sent.Control is null, received.Control is null);
             if (sent.Control is { } control)
             {

@@ -30,6 +30,7 @@ public sealed partial class FanControlApp(
     private IFanControlPersister Persister { get; } = persister ?? throw new ArgumentNullException(nameof(persister));
     private ILogger Logger { get; } = logger ?? (ILogger)NullLogger.Instance;
     private ControlPlanner Planner { get; } = new(time ?? TimeProvider.System, logger ?? (ILogger)NullLogger.Instance);
+    private ReadingHistory History { get; } = new(time);
 
     /// <summary>
     /// Every operation takes its turn here: a client's request can arrive in the middle of a tick, and the hardware
@@ -226,11 +227,29 @@ public sealed partial class FanControlApp(
             await control.Refresh(cancellationToken).ConfigureAwait(false);
         }
 
+        foreach (var curve in fanCurves)
+        {
+            RecordReadings(curve, fansRead: null);
+        }
+
         if (!MayDrive)
             return;
 
         CollectDueCurves(includeIdle: true);
         await ApplyDueCurvesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public float?[] RecentReadings(string deviceId) => History.Recent(deviceId);
+
+    /// <summary>Keeps what a curve's sensor and fans read this tick; an asleep sensor read nothing.</summary>
+    /// <param name="fansRead">The fans this tick read, or null when it read every one.</param>
+    private void RecordReadings(FanCurve curve, IReadOnlySet<string>? fansRead)
+    {
+        History.Record(curve.Sensor.Id, curve.Sensor.IsAsleep ? null : curve.Sensor.CurrentTemperature);
+        foreach (var fan in curve.Fans)
+        {
+            History.Record(fan.Id, fansRead is null || fansRead.Contains(fan.Id) ? fan.CurrentSpeed : null);
+        }
     }
 
     public async Task ApplyCurvesAsync(CancellationToken cancellationToken = default)
@@ -297,9 +316,45 @@ public sealed partial class FanControlApp(
     {
         CollectDueCurves(includeIdle: false);
         if (dueCurves.Count > 0)
+        {
             await Hardware.UpdateAsync(ReadScope.Only(dueDeviceIds), cancellationToken).ConfigureAwait(false);
+            await RefreshDueFansAsync(cancellationToken).ConfigureAwait(false);
+        }
 
-        await ApplyDueCurvesAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await ApplyDueCurvesAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            // After the curves ran, which is when their sensors were read. A failed curve still shows what it read.
+            foreach (var plan in dueCurves)
+            {
+                RecordReadings(plan.Curve, dueDeviceIds);
+            }
+        }
+    }
+
+    /// <summary>Takes the speeds of the due curves' fans the tick read, for the history.</summary>
+    private async Task RefreshDueFansAsync(CancellationToken cancellationToken)
+    {
+        foreach (var plan in dueCurves)
+        {
+            foreach (var fan in plan.Curve.Fans)
+            {
+                if (!dueDeviceIds.Contains(fan.Id)) continue;
+
+                try
+                {
+                    await fan.Refresh(cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    // Only shown to clients: a speed that can't be read is a gap, not a failed tick.
+                    Logger.LogDebug(exception, "Couldn't read the speed of fan {FanId}.", fan.Id);
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -317,6 +372,17 @@ public sealed partial class FanControlApp(
             {
                 dueCurves.Add(plan);
                 dueDeviceIds.Add(plan.Curve.Sensor.Id);
+
+                // Their speeds, for the 30 s a client sees when it opens; only while the sensor is awake, so that a
+                // sleeping graphics card isn't woken to tell how fast its fans don't turn.
+                if (!plan.Curve.Sensor.IsAsleep)
+                {
+                    foreach (var fan in plan.Curve.Fans)
+                    {
+                        dueDeviceIds.Add(fan.Id);
+                    }
+                }
+
                 foreach (var strategy in plan.Strategies)
                 {
                     if (strategy.NeedsReadBack)

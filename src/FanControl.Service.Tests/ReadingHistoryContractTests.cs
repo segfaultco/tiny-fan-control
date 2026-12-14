@@ -1,0 +1,20 @@
+using FanControl.App;
+using FanControl.Ipc;
+using Xunit;
+
+namespace FanControl.Service.Tests;
+
+/// <summary>
+/// "One sample a tick, 30 s of them" is said in three places that can't reference each other: the daemon's tick, the
+/// history's slots, and the wire contract clients draw their time grid from.
+/// </summary>
+public sealed class ReadingHistoryContractTests
+{
+    [Fact]
+    public void TheHistorySlot_IsOneTick_AsTheWireContractSays()
+    {
+        Assert.Equal(BackgroundDaemon.TickInterval, TimeSpan.FromMilliseconds(ReadingHistory.SlotMs));
+        Assert.Equal(CurrentSnapshotMessage.HistoryIntervalMs, ReadingHistory.SlotMs);
+        Assert.Equal(CurrentSnapshotMessage.HistoryLength, ReadingHistory.Length);
+    }
+}

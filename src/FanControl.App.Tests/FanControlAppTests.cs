@@ -110,29 +110,41 @@ public sealed class FanControlAppTests : IDisposable
     }
 
     [Fact]
-    public async Task ApplyCurvesAsync_ReadsAFanOnlyWhenItsDutyIsDueACheck()
+    public async Task ApplyCurvesAsync_ReadsTheSpeedOfEveryFanOfADueCurve()
     {
-        // A simulated fan's speed is read with its duty, so it tells which ticks read the fan.
+        // For the 30 s a client sees when it opens: every due tick reads the curve's fans, once, with its sensor.
         caseFan.Rpm = 1000f;
         var time = new ManualTime();
         using var app = await StartAsync(time: time);
         await SaveCurveAsync(app, "sim:cpu", "sim:case");
         var fan = app.Fans.Single(item => item.Id == "sim:case");
 
-        // The takeover reads only the curve's sensor, the tick after it checks the duty, and the next one doesn't.
         await app.ApplyCurvesAsync(Token);
-        await fan.Refresh(Token);
-        Assert.Null(fan.CurrentSpeed);
-
-        await NextTickAsync(app);
-        await fan.Refresh(Token);
         Assert.Equal(1000f, fan.CurrentSpeed);
 
         caseFan.Rpm = 1500f;
         await NextTickAsync(app);
-        await fan.Refresh(Token);
-        Assert.Equal(1000f, fan.CurrentSpeed);
-        Assert.Equal(3, machine.Reads);
+        Assert.Equal(1500f, fan.CurrentSpeed);
+        Assert.Equal(2, machine.Reads);
+    }
+
+    [Fact]
+    public async Task ApplyCurvesAsync_KeepsWhatEachTickReadForTheCurve()
+    {
+        caseFan.Rpm = 1000f;
+        var time = new ManualTime();
+        using var app = await StartAsync(time: time);
+        await SaveCurveAsync(app, "sim:cpu", "sim:case");
+
+        await app.ApplyCurvesAsync(Token);
+        cpu.Temperature = 55f;
+        caseFan.Rpm = 1200f;
+        time.Advance(TimeSpan.FromMilliseconds(ReadingHistory.SlotMs));
+        await NextTickAsync(app);
+
+        Assert.Equal([40f, 55f], app.RecentReadings("sim:cpu")[^2..]);
+        Assert.Equal([1000f, 1200f], app.RecentReadings("sim:case")[^2..]);
+        Assert.Empty(app.RecentReadings("sim:gpu"));
     }
 
     [Fact]

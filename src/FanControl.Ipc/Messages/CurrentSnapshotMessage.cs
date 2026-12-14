@@ -19,12 +19,17 @@ public sealed record CurrentSnapshotMessage(
     public sealed record BackendDto(string Id, ProbeResultDto Probe, string Reason);
 
     /// <param name="Name">Full name, which usually starts with <paramref name="HardwareName"/>.</param>
+    /// <param name="Recent">
+    /// The readings of the last 30 s, oldest first, one a tick (see <see cref="HistoryIntervalMs"/>); null where a tick
+    /// had none. Kept only for the sensors curves read, empty for the others.
+    /// </param>
     public sealed record TemperatureSensorDto(
         string Id,
         string Name,
         string HardwareName,
         HardwareKindDto HardwareKind,
-        float? CurrentTemperature);
+        float? CurrentTemperature,
+        IReadOnlyList<float?>? Recent = null);
 
     /// <param name="FanIds">The fans the curve drives, in order. A fan is in at most one curve.</param>
     /// <param name="TargetPercentage">What the curve gives at its last reading, or null while its fans are released.</param>
@@ -53,6 +58,10 @@ public sealed record CurrentSnapshotMessage(
     /// What a degraded duty fan runs instead of <paramref name="AppliedPercentage"/>, as its hardware reports it: it
     /// didn't take its duty even when written again. Null while the fan runs what it was set to, or nobody can tell.
     /// </param>
+    /// <param name="Recent">
+    /// The speeds of the last 30 s in RPM, oldest first, one a tick; null where a tick had none. Kept only for the fans
+    /// curves drive, empty for the others.
+    /// </param>
     public sealed record FanDeviceDto(
         string Id,
         string Name,
@@ -64,10 +73,17 @@ public sealed record CurrentSnapshotMessage(
         float? AppliedPercentage,
         int? AppliedLevel,
         IReadOnlyList<int>? UploadedTable,
-        float? RunningPercentage);
+        float? RunningPercentage,
+        IReadOnlyList<float?>? Recent = null);
 
     /// <param name="IsActive">Whether the firmware runs this profile now.</param>
     public sealed record ThermalProfileDto(string Id, string Name, bool IsActive);
+
+    /// <summary>How far apart the samples of a <c>Recent</c> list are: one tick of the service.</summary>
+    public const int HistoryIntervalMs = 2000;
+
+    /// <summary>How many samples a <c>Recent</c> list holds at most: 30 s of ticks.</summary>
+    public const int HistoryLength = 15;
 
     public IMessage.IpcMessageType Identifier => IMessage.IpcMessageType.CurrentSnapshot;
 
@@ -90,7 +106,8 @@ public sealed record CurrentSnapshotMessage(
             var hardwareName = reader.ReadString();
             var hardwareKind = (HardwareKindDto)reader.ReadByte();
             var currentTemperature = WireFormat.ReadNullableSingle(reader);
-            sensors[i] = new TemperatureSensorDto(id, name, hardwareName, hardwareKind, currentTemperature);
+            var recent = WireFormat.ReadNullableSingles(reader);
+            sensors[i] = new TemperatureSensorDto(id, name, hardwareName, hardwareKind, currentTemperature, recent);
         }
 
         var fanCurves = new FanCurveDto[WireFormat.ReadCount(reader, "fan curve")];
@@ -122,6 +139,7 @@ public sealed record CurrentSnapshotMessage(
             var appliedLevel = WireFormat.ReadNullableInt32(reader);
             var uploadedTable = WireFormat.ReadNullableInt32s(reader);
             var runningPercentage = WireFormat.ReadNullableSingle(reader);
+            var recent = WireFormat.ReadNullableSingles(reader);
             fans[i] = new FanDeviceDto(
                 id,
                 name,
@@ -133,7 +151,8 @@ public sealed record CurrentSnapshotMessage(
                 appliedPercentage,
                 appliedLevel,
                 uploadedTable,
-                runningPercentage);
+                runningPercentage,
+                recent);
         }
 
         var profiles = new ThermalProfileDto[WireFormat.ReadCount(reader, "thermal profile")];
@@ -170,6 +189,7 @@ public sealed record CurrentSnapshotMessage(
             writer.Write(sensor.HardwareName);
             writer.Write((byte)sensor.HardwareKind);
             WireFormat.WriteNullableSingle(writer, sensor.CurrentTemperature);
+            WireFormat.WriteNullableSingles(writer, sensor.Recent ?? []);
         }
 
         writer.Write(FanCurves.Count);
@@ -200,6 +220,7 @@ public sealed record CurrentSnapshotMessage(
             WireFormat.WriteNullableInt32(writer, fan.AppliedLevel);
             WireFormat.WriteNullableInt32s(writer, fan.UploadedTable);
             WireFormat.WriteNullableSingle(writer, fan.RunningPercentage);
+            WireFormat.WriteNullableSingles(writer, fan.Recent ?? []);
         }
 
         writer.Write(Profiles.Count);
