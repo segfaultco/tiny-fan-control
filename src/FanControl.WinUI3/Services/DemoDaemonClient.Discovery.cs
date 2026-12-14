@@ -58,7 +58,7 @@ public sealed partial class DemoDaemonClient
             [
                 "Your curves pause, and every fan goes back to its firmware.",
                 "Fan Control requests full speed, then tries each level until the fan's speed settles. The fan may get loud, or stop for a while at its lowest level.",
-                "After at most 3 minutes, or when you cancel, Fan Control asks the firmware to take over and checks that it did.",
+                "After at most 12 minutes, or when you cancel, Fan Control asks the firmware to take over and checks that it did.",
             ],
             "This control is validated for this model and firmware. If the firmware doesn't take over, restart your computer: the service hands the fan back when it starts.",
             "The fan responded to this control in the test.",
@@ -217,7 +217,7 @@ public sealed partial class DemoDaemonClient
         LastTest = new(
             _testing,
             true,
-            $"The fan went from {2510:N0}\u00A0RPM to {MeasuredLevels[^1].Rpm:N0}\u00A0RPM at full speed. The test identified {MeasuredLevels.Length} distinct speeds.",
+            $"The fan went from {2510:N0}\u00A0RPM to {MeasuredLevels[^1].Rpm:N0}\u00A0RPM at full speed. The test measured each of its {MeasuredLevels.Length} levels.",
             MeasuredLevels.Select(level => new DiscoveryLevelSpeedDto(level.Label, level.Rpm)).ToArray(),
             true),
     };

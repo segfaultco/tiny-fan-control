@@ -4,21 +4,34 @@ using FanControl.Hardware.Ec.Transport;
 
 namespace FanControl.Hardware.Ec.Discovery;
 
-/// <summary>How long a test of a fan control waits. <see cref="Default"/> keeps it under three minutes.</summary>
+/// <summary>
+/// How long a test of a fan control waits. <see cref="Default"/> keeps it under twelve minutes: nine levels that each take
+/// as long as they may still fit.
+/// </summary>
 /// <param name="SampleEvery">How often the fan's speed is read while it rises or settles.</param>
 /// <param name="RiseWithin">How long the fan may take to speed up after a test runs it at full speed.</param>
+/// <param name="SettleAtLeast">
+/// How long each level a test writes runs before its speed may count as steady. A ThinkPad's controller lowers the fan in
+/// steps it holds for seconds, so a short run of reads alike can be one of those steps rather than the level.
+/// </param>
 /// <param name="SettleLimit">
 /// How long each level a test writes may take to reach a steady speed. A fan slows down for tens of seconds after full
-/// speed (a ThinkPad's controller lowers it in steps), and a level read before it settled would look faster than it is.
+/// speed, and a level read before it settled would look faster than it is.
 /// </param>
 /// <param name="TestLimit">How long a whole test may take before it gives up and hands the fan back.</param>
-internal sealed record DiscoveryTimings(TimeSpan SampleEvery, TimeSpan RiseWithin, TimeSpan SettleLimit, TimeSpan TestLimit)
+internal sealed record DiscoveryTimings(
+    TimeSpan SampleEvery,
+    TimeSpan RiseWithin,
+    TimeSpan SettleAtLeast,
+    TimeSpan SettleLimit,
+    TimeSpan TestLimit)
 {
     public static DiscoveryTimings Default { get; } = new(
         SampleEvery: TimeSpan.FromSeconds(1),
         RiseWithin: TimeSpan.FromSeconds(10),
-        SettleLimit: TimeSpan.FromSeconds(40),
-        TestLimit: TimeSpan.FromMinutes(3));
+        SettleAtLeast: TimeSpan.FromSeconds(20),
+        SettleLimit: TimeSpan.FromSeconds(60),
+        TestLimit: TimeSpan.FromMinutes(12));
 }
 
 /// <summary>
@@ -32,8 +45,11 @@ internal static class GuardedTest
     private const double MinRiseRatio = 1.2;
     private const double MinRiseRpm = 400;
 
-    /// <summary>A level is kept only if it runs the fan faster than the one before by this share of full speed.</summary>
-    private const double MinLevelStep = 0.02;
+    /// <summary>
+    /// How far above the level below it, in percent, a level sits when it measured no faster: the levels' percentages must
+    /// rise, and every level the control has is kept.
+    /// </summary>
+    private const float LevelNudge = 0.1f;
 
     private const int BaselineReads = 3;
 
@@ -41,7 +57,7 @@ internal static class GuardedTest
     /// How many reads in a row must agree for a speed to count as steady, and with as many before them: a controller that
     /// lowers the fan in steps holds each for seconds. The level's speed is the median of the last ones.
     /// </summary>
-    private const int SteadyReads = 3;
+    private const int SteadyReads = 5;
 
     /// <summary>How far steady reads may spread, in RPM or as a share of the speed, whichever is more.</summary>
     private const double SteadyRpm = 60;
@@ -91,7 +107,7 @@ internal static class GuardedTest
                 if (Speed() is { } rpm)
                     reads.Add(rpm);
             }
-            while (waited < timings.SettleLimit && !Steady(reads));
+            while (waited < timings.SettleLimit && (waited < timings.SettleAtLeast || !Steady(reads)));
 
             return reads.Count == 0 ? null : (float)Median.Of(reads.TakeLast(SteadyReads));
         }
@@ -170,8 +186,8 @@ internal static class GuardedTest
 
             tested = Measured(profile, control, measured);
             summary = tested is null
-                ? "The fan's speed rose at full speed, but its levels didn't give speeds that rise."
-                : $"{slowedFirst}The fan went from {from:N0} RPM to {risen:N0} RPM at full speed. The test identified {tested.Fan.Control!.Levels.Count} distinct speeds.";
+                ? "The fan's speed rose at full speed, but it couldn't be read at every level."
+                : $"{slowedFirst}The fan went from {from:N0} RPM to {risen:N0} RPM at full speed. The test measured each of its {tested.Fan.Control!.Levels.Count} levels.";
         }
         catch (TestLimitException)
         {
@@ -245,31 +261,34 @@ internal static class GuardedTest
     }
 
     /// <summary>
-    /// The profile with the levels that raised the speed, each at its share of the fastest one; the first level is always
-    /// kept. Gives <see langword="null"/> when fewer than two are left.
+    /// The profile with every level the control has, each at its share of the fastest speed measured. A level that measured
+    /// no faster than the one below it, as the lowest levels of a fan that stops can, sits <see cref="LevelNudge"/> above
+    /// it. Gives <see langword="null"/> when a level's speed couldn't be read.
     /// </summary>
     private static EcProfile? Measured(EcProfile profile, EcFanControl control, List<DiscoveryLevelSpeed> measured)
     {
-        var fastest = measured.Select(level => level.Rpm ?? 0).DefaultIfEmpty(0).Max();
+        if (measured.Count != control.Levels.Count || measured.Any(level => level.Rpm is null))
+            return null;
+
+        var fastest = measured.Max(level => level.Rpm!.Value);
         if (fastest <= 0)
             return null;
 
-        var kept = new List<(EcLevel Level, float Rpm)>();
-        for (var index = 0; index < control.Levels.Count; index++)
+        var percents = new float[measured.Count];
+        for (var index = 0; index < percents.Length; index++)
         {
-            if (measured[index].Rpm is not { } rpm)
-                continue;
-
-            if (kept.Count == 0 || rpm > kept[^1].Rpm + fastest * MinLevelStep)
-                kept.Add((control.Levels[index], rpm));
+            var percent = Math.Clamp(measured[index].Rpm!.Value / fastest * 100f, 0f, 100f);
+            percents[index] = index == 0 ? percent : Math.Max(percent, percents[index - 1] + LevelNudge);
         }
 
-        if (kept.Count < 2)
-            return null;
+        // Levels nudged past the fastest one come back under 100 %, still rising.
+        for (var index = percents.Length - 1; index >= 0; index--)
+            percents[index] = Math.Min(percents[index], 100f - ((percents.Length - 1 - index) * LevelNudge));
 
-        var levels = kept.Select(entry => entry.Level with { Percent = Math.Clamp(entry.Rpm / fastest * 100f, 0f, 100f) }).ToArray();
-        var fullValue = levels.Any(level => level.Value == control.FullValue) ? control.FullValue : null;
-        var testedControl = control with { Levels = levels, FullValue = fullValue };
+        var testedControl = control with
+        {
+            Levels = control.Levels.Select((level, index) => level with { Percent = percents[index] }).ToArray(),
+        };
         return testedControl.Problem() is null ? profile.WithControl(testedControl) : null;
     }
 

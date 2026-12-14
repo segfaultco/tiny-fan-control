@@ -45,7 +45,7 @@ public interface IDaemonClient
 
     /// <summary>
     /// Starts testing a candidate's control, in the background: every fan goes back to its firmware until the test ends,
-    /// within three minutes, and the candidate's fan runs at full speed, then at each of its levels.
+    /// within twelve minutes, and the candidate's fan runs at full speed, then at each of its levels.
     /// </summary>
     Task<CurrentSnapshotMessage> TestDiscoveryCandidateAsync(int candidate, CancellationToken cancellationToken);
 

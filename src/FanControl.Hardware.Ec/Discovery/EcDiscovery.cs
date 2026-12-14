@@ -145,7 +145,7 @@ public sealed class EcDiscovery : IFanDiscovery
         string? confirms = null;
         if (authority.Source is EcSource.Device && firmware() is { } current)
         {
-            // The profile keeps only the levels its last test told apart: a new test tries every level again.
+            // A profile saved before tests kept every level may lack some: a new test tries every level again.
             var control = profile.Fan.Control!;
             (var levels, confirms) = AllLevels(current, profile.Fan, current.HandsBackThrough(control.Register, control.AutoValue)?.Control ?? control);
             profile = profile.WithControl(levels);

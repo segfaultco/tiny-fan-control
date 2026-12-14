@@ -84,12 +84,15 @@ Anything short of all this gives no authority, and `open` is never called.
   - when it doesn't, as a laptop still warm from the reads under load runs its fan close to full speed already, writes
     the lowest level, waits for the fan to settle there and requests full speed again: it must then rise as much from
     there. A fan that only winds down as the laptop cools doesn't come back up, so it fails;
-  - writes each level and measures it once the fan settled there: it reads every second until the last three reads lie
-    within 60 RPM or 4 % of each other and of the three before them, for at most 40 s, and keeps their median. A fan
-    takes seconds to slow down or speed up, and the X1 Carbon's controller lowers it in steps it holds for seconds, so a
-    fixed wait, or three reads alike, measured a step on the way (level 0, which stops the fan, read 3,663 RPM). Reads above 10,000 RPM (a torn read gave 65,535) don't count;
-  - then requests firmware control and reads it back. It stops after 3 minutes.
-  The levels that raised the speed are kept, each at its share of the fastest one. Testing and accepting check the
+  - writes each level and measures it once the fan settled there: it reads every second for at least 20 s, then until
+    the last five reads lie within 60 RPM or 4 % of each other and of the five before them, for at most 60 s, and keeps
+    their median. A fan takes seconds to slow down or speed up, and the X1 Carbon's controller lowers it in steps it
+    holds for seconds, so a fixed wait, or a few reads alike, measured a step on the way (level 0, which stops the fan,
+    read 3,663 RPM, and later still 1,820 RPM after three reads alike). Reads above 10,000 RPM (a torn read gave 65,535) don't count;
+  - then requests firmware control and reads it back. It stops after 12 minutes.
+  Every level is kept, each at its share of the fastest speed; one that measured no faster than the level below sits
+  0.1 % above it, since the percentages must rise. (Keeping only the levels that raised the speed let one level read too
+  fast hide the ones above it: the X1 Carbon kept 4 of its 9.) Testing and accepting check the
   policy again first, and accepting needs a passed test; the `ec` backend then opens again with the control.
 
 ## Firmware-assisted reads

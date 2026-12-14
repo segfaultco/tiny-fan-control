@@ -173,6 +173,35 @@ public sealed class EcDiscoveryTests : IDisposable
     }
 
     [Fact]
+    public async Task AcceptOwn_SavesEveryLevelEvenWhereTwoRunTheFanAlike()
+    {
+        // The lowest levels may all leave the fan stopped, and the top ones run it alike, or slower than the level below.
+        EcDeviceProfileStore.NextTo(ProfilePath).Save(EcDeviceProfileTests.Device());
+        var discovery = await DiscoveredAsync(Discovery(dsdt: SyntheticAml.ThinkPadWithItsCode, profiles: BuiltInProfiles.All));
+        device.BeforeRead = _ => device.FixedRpm = device.Registers[FakeEc.FanControl] switch
+        {
+            1 or 2 => 0,
+            6 => 5800,
+            7 => 5700,
+            _ => null,
+        };
+
+        var outcome = await discovery.TestAsync(0, Reference, null, Token);
+        Assert.True(outcome.Passed, outcome.Summary);
+        Assert.EndsWith("The test measured each of its 9 levels.", outcome.Summary);
+        discovery.Accept(0);
+
+        var (saved, problem) = EcDeviceProfileStore.NextTo(ProfilePath).Load();
+        Assert.Null(problem);
+        var control = saved!.Profile.Fan.Control!;
+        Assert.Equal(["0", "1", "2", "3", "4", "5", "6", "7", "Full"], control.Levels.Select(level => level.Label));
+        Assert.Equal((byte?)0x40, control.FullValue);
+        Assert.Null(control.Problem());
+        Assert.Equal([0f, 0.1f, 0.2f], control.Levels.Take(3).Select(level => MathF.Round(level.Percent, 1)));
+        Assert.Equal([99.8f, 99.9f, 100f], control.Levels.TakeLast(3).Select(level => MathF.Round(level.Percent, 1)));
+    }
+
+    [Fact]
     public async Task AcceptFound_RefusesWhenTheFirmwareChangedSinceTheTest()
     {
         HeatsUnderLoad();
@@ -253,7 +282,7 @@ public sealed class EcDiscoveryTests : IDisposable
 
         var candidate = Assert.Single(report.Candidates);
         Assert.Equal((0, "Validated for this model", false), (candidate.Index, candidate.Kind, candidate.TestPassed));
-        Assert.Contains(candidate.TestSteps, line => line.Contains("After at most 3 minutes"));
+        Assert.Contains(candidate.TestSteps, line => line.Contains("After at most 12 minutes"));
         Assert.Contains("ThinkPad X1 Carbon Gen 8 fan control", candidate.Summary);
         Assert.Contains(candidate.Evidence, line => line.Contains("Validated on a ThinkPad X1 Carbon Gen 8"));
         Assert.Equal(1f, progress[^1].Fraction);

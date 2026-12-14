@@ -15,7 +15,7 @@ public sealed class DiscoverCommand : Command
 {
     private Option<int?> TestOption { get; } = new("--test")
     {
-        Description = "Test a control: its fan runs at full speed, then at each level, for up to three minutes. One found in the firmware is first read under load, for a few minutes",
+        Description = "Test a control: its fan runs at full speed, then at each level, for up to twelve minutes. One found in the firmware is first read under load, for a few minutes",
     };
 
     private Option<int?> AcceptOption { get; } = new("--accept")
