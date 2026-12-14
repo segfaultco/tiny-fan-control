@@ -102,5 +102,23 @@
       <ProgressText Action="InstallPawnIO" Message="Installing the PawnIO driver" />
     </UI>
 
+    <!--
+      An app left open keeps running the old version: Windows Installer moves its files aside rather than waiting, and the
+      new service then can't understand it. Closing its window only hides it to the tray, so it is ended, in every session.
+    -->
+    <util:CloseApplication Id="CloseApp" Target="FanControl.WinUI3.exe" CloseMessage="no" EndSessionMessage="no" TerminateProcess="0" RebootPrompt="no" />
+
+    <!--
+      Then opened for whoever installed: in the tray after an upgrade, as it was, and with its window, for the setup, after
+      the first install. Only where the installer shows its progress: an update from the app installs quietly, and the
+      service opens the app again itself.
+    -->
+    <CustomAction Id="OpenAppInTray" FileRef="App" ExeCommand="--tray" Return="asyncNoWait" />
+    <CustomAction Id="OpenApp" FileRef="App" ExeCommand="" Return="asyncNoWait" />
+    <InstallUISequence>
+      <Custom Action="OpenAppInTray" After="ExecuteAction" Condition="WIX_UPGRADE_DETECTED AND NOT (REMOVE~=&quot;ALL&quot;)" />
+      <Custom Action="OpenApp" After="OpenAppInTray" Condition="NOT WIX_UPGRADE_DETECTED AND NOT Installed AND NOT (REMOVE~=&quot;ALL&quot;)" />
+    </InstallUISequence>
+
   </Package>
 </Wix>
