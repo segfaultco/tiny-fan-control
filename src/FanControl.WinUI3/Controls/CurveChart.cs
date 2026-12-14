@@ -26,7 +26,8 @@ namespace FanControl.WinUI3.Controls;
 /// temperature, lit up to the fan speed the curve gives there. Drag a handle to move a point, double-click empty
 /// space to add one. The column at the sensor's current temperature is highlighted; around it, the columns the hysteresis
 /// holds the fan speed over are flattened to that speed, quietly: the hysteresis is set beside its number box, not here.
-/// Fans that don't run the curve as drawn (levels, a firmware table, boost) are overlaid on it. Disabling the control fades it and ignores input.
+/// A fan that runs the curve as a firmware table has that table overlaid on it, and a boost curve marks the most its fans
+/// add; a level fan gets nothing extra. Disabling the control fades it and ignores input.
 /// </summary>
 /// <remarks>
 /// The matrix can hold thousands of cells, so it is painted into one bitmap at the screen's pixel density
@@ -330,7 +331,7 @@ public sealed partial class CurveChart : UserControl
         // The fans' modes can change the overlay and boost limit without the points moving.
         if (curve.Overlay is { } overlay)
         {
-            key.Append(CultureInfo.InvariantCulture, $"|{overlay.Kind}");
+            key.Append("|overlay");
             foreach (var (temperatureC, percentage) in overlay.Points)
             {
                 key.Append(CultureInfo.InvariantCulture, $"|{temperatureC},{percentage}");
@@ -480,8 +481,8 @@ public sealed partial class CurveChart : UserControl
     }
 
     /// <summary>
-    /// How the fans that follow the curve really run, drawn over the matrix. Nothing here takes pointer input, so the
-    /// handles stay draggable.
+    /// The table a fan that runs the curve in firmware is given, drawn over the matrix as a thin line through its markers.
+    /// Nothing here takes pointer input, so the handles stay draggable.
     /// </summary>
     private void DrawOverlay(CurveViewModel curve)
     {
@@ -490,11 +491,10 @@ public sealed partial class CurveChart : UserControl
         var brush = ThemeBrush("SystemFillColorSuccessBrush");
         var surface = ThemeBrush("SolidBackgroundFillColorBaseBrush");
 
-        // A firmware table is a thin line through its markers; a level fan's staircase is drawn heavier.
         var line = new Polyline
         {
             Stroke = brush,
-            StrokeThickness = overlay.Kind == CurveOverlayKind.Levels ? 2.5 : 1.5,
+            StrokeThickness = 1.5,
             IsHitTestVisible = false,
         };
         foreach (var (temperatureC, percentage) in overlay.Points)
@@ -504,23 +504,20 @@ public sealed partial class CurveChart : UserControl
 
         _canvas.Children.Add(line);
 
-        if (overlay.Kind == CurveOverlayKind.FirmwareTable)
+        foreach (var (temperatureC, percentage) in overlay.Points)
         {
-            foreach (var (temperatureC, percentage) in overlay.Points)
+            var marker = new Ellipse
             {
-                var marker = new Ellipse
-                {
-                    Width = MarkerSize,
-                    Height = MarkerSize,
-                    Fill = brush,
-                    Stroke = surface,
-                    StrokeThickness = 1.5,
-                    IsHitTestVisible = false,
-                };
-                Canvas.SetLeft(marker, X(temperatureC) - (MarkerSize / 2));
-                Canvas.SetTop(marker, Y(percentage) - (MarkerSize / 2));
-                _canvas.Children.Add(marker);
-            }
+                Width = MarkerSize,
+                Height = MarkerSize,
+                Fill = brush,
+                Stroke = surface,
+                StrokeThickness = 1.5,
+                IsHitTestVisible = false,
+            };
+            Canvas.SetLeft(marker, X(temperatureC) - (MarkerSize / 2));
+            Canvas.SetTop(marker, Y(percentage) - (MarkerSize / 2));
+            _canvas.Children.Add(marker);
         }
     }
 

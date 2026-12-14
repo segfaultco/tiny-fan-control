@@ -109,7 +109,7 @@ public sealed partial class CurveViewModel : ObservableObject
 
     // What the chart draws for the fans that follow this curve. Recomputed with the draft and on every refresh.
 
-    /// <summary>How a fan that doesn't run the curve as drawn follows it; null when none needs one.</summary>
+    /// <summary>The table a fan that runs the curve in firmware is given; null when none does.</summary>
     public CurveOverlay? Overlay { get; private set; }
 
     /// <summary>Whether the chart draws <see cref="Overlay"/>, which then has a name in its key.</summary>
@@ -736,31 +736,24 @@ public sealed partial class CurveViewModel : ObservableObject
         BoostLimits = ComputeBoostLimits();
     }
 
-    private CurveOverlay? ComputeOverlay() => OverlaidFan() switch
-    {
-        { Control: { Kind: ControlKindDto.FirmwareCurve } control } => CurveOverlay.FirmwareTable(DraftPoints(), control),
-        { Control: { } control } fan => CurveOverlay.LevelStaircase(fan.ShortName, DraftPoints(), control.Levels),
-        _ => null,
-    };
+    private CurveOverlay? ComputeOverlay() =>
+        OverlaidFan() is { Control: { } control } ? CurveOverlay.FirmwareTable(DraftPoints(), control) : null;
 
     /// <summary>Why the chart draws <see cref="Overlay"/>, and when; null when it draws none.</summary>
     public (string Reason, string When)? ExplainOverlay()
     {
         if (OverlaidFan() is not { Control: { } control } fan) return null;
 
-        var (reason, when) = control.Kind == ControlKindDto.FirmwareCurve
-            ? CurveOverlay.ExplainFirmwareTable(fan.ShortName, control)
-            : CurveOverlay.ExplainLevels(fan.ShortName, control.Levels, OperatingPoint);
-
+        var (reason, when) = CurveOverlay.ExplainFirmwareTable(fan.ShortName, control);
         if (FollowingCount() > 1) when += $" Other fans here don't run the curve exactly as drawn either; the chart shows {fan.ShortName}.";
         return (reason, when);
     }
 
     /// <summary>
-    /// The fan the chart draws over the matrix: the first that follows the curve other than as drawn, a firmware table in
-    /// preference to levels. Null when every fan runs the curve as drawn or is left to its firmware.
+    /// The fan whose firmware table the chart draws over the matrix: the first that runs the curve in firmware. Null when
+    /// none does. Level fans get no overlay: the chart shows the curve they are asked to follow.
     /// </summary>
-    private FanViewModel? OverlaidFan() => FirstFollowing(ControlKindDto.FirmwareCurve) ?? FirstFollowing(ControlKindDto.Levels);
+    private FanViewModel? OverlaidFan() => FirstFollowing(ControlKindDto.FirmwareCurve);
 
     /// <summary>The first fan, in order, that is left to the curve and runs it with <paramref name="kind"/>.</summary>
     private FanViewModel? FirstFollowing(ControlKindDto kind)
