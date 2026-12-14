@@ -15,18 +15,19 @@ public sealed partial class SettingsDialog : ContentDialog
 {
     private static readonly TimeSpan CopiedDuration = TimeSpan.FromSeconds(2.4);
 
-    private readonly MainViewModel _owner;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _copiedTimer;
 
     public SettingsDialog(MainViewModel owner)
     {
-        _owner = owner;
+        Owner = owner;
         InitializeComponent();
     }
 
-    public SettingsViewModel Settings => _owner.Settings;
+    public MainViewModel Owner { get; }
 
-    public UpdateViewModel Updates => _owner.Updates;
+    public SettingsViewModel Settings => Owner.Settings;
+
+    public UpdateViewModel Updates => Owner.Updates;
 
     /// <summary>The user chose to install the update, which is asked about once this dialog has closed.</summary>
     public bool InstallRequested { get; private set; }
@@ -87,7 +88,7 @@ public sealed partial class SettingsDialog : ContentDialog
         try
         {
             var package = new DataPackage();
-            package.SetText(Feedback.SystemDetails(_owner));
+            package.SetText(Feedback.SystemDetails(Owner));
             Clipboard.SetContent(package);
         }
         catch (COMException)

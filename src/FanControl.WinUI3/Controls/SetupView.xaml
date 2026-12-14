@@ -4,6 +4,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:FanControl.WinUI3.Controls"
+    xmlns:services="using:FanControl.WinUI3.Services"
     xmlns:vm="using:FanControl.WinUI3.ViewModels">
 
     <UserControl.Resources>
@@ -324,7 +325,7 @@
                             <ProgressBar
                                 x:Name="DiscoveryProgress"
                                 AutomationProperties.Name="{x:Bind ViewModel.Discovery.RunningTitle, Mode=OneWay}"
-                                IsIndeterminate="{x:Bind ViewModel.Discovery.IsStarting, Mode=OneWay}"
+                                IsIndeterminate="{x:Bind services:Motion.WhileShown(ViewModel.Discovery.IsStarting, Owner.IsWindowShown), Mode=OneWay}"
                                 Maximum="100"
                                 Value="{x:Bind ViewModel.Discovery.ProgressValue, Mode=OneWay}"/>
                             <TextBlock

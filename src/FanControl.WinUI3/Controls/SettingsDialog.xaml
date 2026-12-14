@@ -3,6 +3,7 @@
     x:Class="FanControl.WinUI3.Controls.SettingsDialog"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:services="using:FanControl.WinUI3.Services"
     xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
     AutomationProperties.Name="Settings"
     RequestedTheme="{x:Bind Settings.Theme, Mode=OneWay}"
@@ -172,7 +173,7 @@
                         Width="20"
                         Height="20"
                         AutomationProperties.Name="{x:Bind Updates.StatusText, Mode=OneWay}"
-                        IsActive="{x:Bind Updates.IsBusy, Mode=OneWay}"
+                        IsActive="{x:Bind services:Motion.WhileShown(Updates.IsBusy, Owner.IsWindowShown), Mode=OneWay}"
                         Visibility="{x:Bind Updates.IsBusy, Mode=OneWay}"/>
                 </Grid>
             </toolkit:SettingsCard>

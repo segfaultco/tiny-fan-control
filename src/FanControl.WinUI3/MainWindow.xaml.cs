@@ -25,7 +25,6 @@ public sealed partial class MainWindow : WindowEx
     /// <summary>The comma key (VK_OEM_COMMA), which <see cref="VirtualKey"/> doesn't name.</summary>
     private const VirtualKey Comma = (VirtualKey)188;
 
-    private IDisposable? _polling;
     private bool _syncingSelection;
     private bool _dialogOpen;
 
@@ -45,12 +44,12 @@ public sealed partial class MainWindow : WindowEx
         Root.KeyboardAccelerators.Add(openSettings);
 
         // Keep readings fresh while the window can be seen; minimizing or hiding it returns the app to tray-only idle.
-        Poll(true);
-        VisibilityChanged += (_, e) => Poll(e.Visible);
+        viewModel.IsWindowShown = true;
+        VisibilityChanged += (_, e) => viewModel.IsWindowShown = e.Visible;
         AppWindow.Changed += (window, e) =>
         {
             // Hiding doesn't count as a visibility change of the Window, only of its AppWindow.
-            if (e.DidVisibilityChange) Poll(window.IsVisible);
+            if (e.DidVisibilityChange) viewModel.IsWindowShown = window.IsVisible;
         };
         viewModel.PropertyChanged += OnViewModelPropertyChanged;
         viewModel.Settings.PropertyChanged += OnSettingsPropertyChanged;
@@ -66,7 +65,7 @@ public sealed partial class MainWindow : WindowEx
         };
         Closed += (_, _) =>
         {
-            Poll(false);
+            viewModel.IsWindowShown = false;
             viewModel.PropertyChanged -= OnViewModelPropertyChanged;
             viewModel.Settings.PropertyChanged -= OnSettingsPropertyChanged;
         };
@@ -159,22 +158,6 @@ public sealed partial class MainWindow : WindowEx
         finally
         {
             _dialogOpen = false;
-        }
-    }
-
-    private void Poll(bool visible)
-    {
-        if (visible)
-        {
-            _polling ??= ViewModel.Service.BeginPolling();
-        }
-        else
-        {
-            _polling?.Dispose();
-            _polling = null;
-
-            // Nobody is left to see which fan it is, only to hear it.
-            ViewModel.Setup?.Finder.Stop();
         }
     }
 

@@ -99,11 +99,14 @@ public sealed record DiscoveryLevelItem(string Label, string SpeedText, double F
 /// The "Find fan controls" step: looks for the machine's fan controls in the service, tests one with the user's
 /// consent, and uses it. Shown only while the service reports no fan it can control and can look for one.
 /// </summary>
-/// <remarks>Everything it shows comes from the service's snapshots, which it keeps polling for while it looks or tests.</remarks>
+/// <remarks>
+/// Everything it shows comes from the service's snapshots. It asks for none of its own: the window polls while it shows,
+/// and only the window shows this step. A search or test goes on while the window is closed, and the step catches up
+/// when it opens again.
+/// </remarks>
 public sealed partial class FanDiscoveryViewModel : ObservableObject
 {
     private readonly MainViewModel _owner;
-    private IDisposable? _polling;
     private bool _left;
 
     /// <summary>The test whose outcome was put aside to see the candidates again, by <see cref="TestKey"/>.</summary>
@@ -341,11 +344,10 @@ public sealed partial class FanDiscoveryViewModel : ObservableObject
         RefreshLive();
     }
 
-    /// <summary>Stops polling, and a search or test still running: the setup is closing, so nobody would see it end.</summary>
+    /// <summary>Stops a search or test still running: the setup is closing, so nobody would see it end.</summary>
     public void Leave()
     {
         _left = true;
-        StopPolling();
         if (!IsRunning) return;
 
         _ = CancelInBackgroundAsync();
@@ -361,18 +363,6 @@ public sealed partial class FanDiscoveryViewModel : ObservableObject
                 // The service ends a search or a test by itself.
             }
         }
-    }
-
-    partial void OnViewChanged(DiscoveryView value)
-    {
-        if (IsRunning && !_left) _polling ??= _owner.Service.BeginPolling();
-        else StopPolling();
-    }
-
-    private void StopPolling()
-    {
-        _polling?.Dispose();
-        _polling = null;
     }
 
     /// <summary>A new search or test brings its outcome up again.</summary>

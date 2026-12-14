@@ -17,6 +17,12 @@ internal static class Motion
 
     public static bool IsEnabled => Settings.AnimationsEnabled;
 
+    /// <summary>
+    /// For x:Bind, which has no &amp;&amp;: whether a progress ring in the main window spins, or a bar there runs
+    /// indeterminate. Both redraw every frame even while the window is hidden or minimized.
+    /// </summary>
+    public static bool WhileShown(bool busy, bool windowShown) => busy && windowShown;
+
     /// <summary>Ease-out with a long tail: quick to answer, gentle to settle.</summary>
     public static CompositionEasingFunction EaseOut(Compositor compositor) =>
         compositor.CreateCubicBezierEasingFunction(new Vector2(0.16f, 1), new Vector2(0.3f, 1));

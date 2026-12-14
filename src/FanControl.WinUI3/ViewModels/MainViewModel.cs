@@ -56,6 +56,31 @@ public sealed partial class MainViewModel : ObservableObject
 
     public bool IsSetupOpen => Setup is not null;
 
+    /// <summary>Whether the main window can be seen: neither closed to the tray nor minimized. Set by the window.</summary>
+    /// <remarks>
+    /// The service is polled, and progress animates (see <see cref="Motion.WhileShown"/>), only while it can. Hidden or
+    /// minimized, nothing in it runs: a search or test it started goes on in the service, and it catches up when it shows.
+    /// </remarks>
+    [ObservableProperty]
+    public partial bool IsWindowShown { get; set; }
+
+    private IDisposable? _polling;
+
+    partial void OnIsWindowShownChanged(bool value)
+    {
+        if (value)
+        {
+            _polling = Service.BeginPolling();
+            return;
+        }
+
+        _polling?.Dispose();
+        _polling = null;
+
+        // Nobody is left to see which fan it is, only to hear it.
+        Setup?.Finder.Stop();
+    }
+
     public MachineKind MachineKind => Profile?.Kind ?? MachineKind.Tower;
 
     public string MachineName => Machines.Name(MachineKind);

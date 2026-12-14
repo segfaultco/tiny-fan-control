@@ -23,7 +23,6 @@ namespace FanControl.WinUI3.Controls;
 /// </summary>
 public sealed partial class SetupView : UserControl
 {
-    private readonly MainViewModel _owner;
     private SetupPage? _shownPage;
     private int _shownStepCount;
 
@@ -32,7 +31,7 @@ public sealed partial class SetupView : UserControl
 
     public SetupView(MainViewModel owner, SetupViewModel viewModel)
     {
-        _owner = owner;
+        Owner = owner;
         ViewModel = viewModel;
         InitializeComponent();
 
@@ -58,6 +57,8 @@ public sealed partial class SetupView : UserControl
     }
 
     public SetupViewModel ViewModel { get; }
+
+    public MainViewModel Owner { get; }
 
     /// <summary>
     /// Plays the setup's entrance. The machine doesn't take part: its parts overlap, so fading it would show the ones
@@ -367,7 +368,7 @@ public sealed partial class SetupView : UserControl
     {
         try
         {
-            _owner.CloseSetup(save);
+            Owner.CloseSetup(save);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -411,7 +412,7 @@ public sealed partial class SetupView : UserControl
 
     private async void OnSaveDiagnosticsClicked(object sender, RoutedEventArgs e)
     {
-        (_, DiagnosticsNote.Text) = await Feedback.SaveDiagnosticsAsync(_owner.Service, SaveDiagnosticsButton);
+        (_, DiagnosticsNote.Text) = await Feedback.SaveDiagnosticsAsync(Owner.Service, SaveDiagnosticsButton);
         DiagnosticsNote.Visibility = Visibility.Visible;
     }
 
