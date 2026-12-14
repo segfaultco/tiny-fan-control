@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -95,6 +96,9 @@ public sealed partial class FanViewModel : ObservableObject
     /// <summary>False while the hardware gives no speed, which <see cref="Rpm"/> shows as 0.</summary>
     internal bool HasReading => _info.Rpm is not null;
 
+    /// <summary>The measured speeds of the last 30 s, oldest first, null where none was read; empty when no curve has the fan.</summary>
+    internal IReadOnlyList<float?> Recent => _info.Recent ?? [];
+
     /// <summary>What the service does with this fan right now, in a few words.</summary>
     [ObservableProperty]
     public partial string StatusText { get; private set; } = "";
@@ -133,7 +137,7 @@ public sealed partial class FanViewModel : ObservableObject
     /// <summary>Blanks the readings once the service stops answering.</summary>
     internal void MarkStale()
     {
-        _info = _info with { Rpm = null };
+        _info = _info with { Rpm = null, Recent = null };
     }
 
     /// <summary>Re-reads values that change on every refresh, once every item is synced. Only values that differ notify.</summary>

@@ -162,13 +162,6 @@ public sealed partial class UpdateViewModel : ObservableObject
         RefreshNotice();
     }
 
-    /// <summary>Shows a closed notice again.</summary>
-    public void Recall()
-    {
-        _dismissed = default;
-        RefreshNotice();
-    }
-
     /// <summary>Pulls the service's latest state in. UI thread only.</summary>
     internal void Sync(ControlState state)
     {

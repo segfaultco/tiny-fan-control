@@ -209,7 +209,7 @@ public sealed class FanControlService(IDaemonClient client)
     private static ControlState FromSnapshot(CurrentSnapshotMessage snapshot)
     {
         var sensors = snapshot.Sensors
-            .Select(sensor => new SensorInfo(sensor.Id, sensor.Name, sensor.HardwareName, sensor.HardwareKind, sensor.CurrentTemperature))
+            .Select(sensor => new SensorInfo(sensor.Id, sensor.Name, sensor.HardwareName, sensor.HardwareKind, sensor.CurrentTemperature, sensor.Recent))
             .ToArray();
 
         var curveByFan = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -244,7 +244,8 @@ public sealed class FanControlService(IDaemonClient client)
                 fan.AppliedLevel,
                 fan.UploadedTable,
                 fan.RunningPercentage,
-                curveByFan.GetValueOrDefault(fan.Id)))
+                curveByFan.GetValueOrDefault(fan.Id),
+                fan.Recent))
             .ToArray();
 
         return new ControlState(curves, fans, sensors, snapshot.Backends, snapshot.Profiles, ConnectionStatus.Connected, null, snapshot.IdentifiedFanId, snapshot.Update, snapshot.Discovery);

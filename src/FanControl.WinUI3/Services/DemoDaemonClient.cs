@@ -279,15 +279,21 @@ public sealed partial class DemoDaemonClient : IDaemonClient
 
     private CurrentSnapshotMessage Snapshot()
     {
-        // Temperatures drift slowly so the live marker on the chart visibly moves.
         var seconds = Environment.TickCount64 / 1000.0;
-        var temperatures = _sensors
-            .Select((sensor, i) => sensor.BaseTemperatureC + (float)(6 * Math.Sin((seconds / 8) + (i * 2))))
-            .ToArray();
+        var temperatures = _sensors.Select((_, i) => TemperatureAt(i, seconds)).ToArray();
+
+        // Like the service, the last 30 s only for what the curves read.
+        HashSet<string> boundIds;
+        lock (_gate) boundIds = [.. _curves.SelectMany(entry => entry.Curve.FanIds.Append(entry.Curve.SensorId))];
 
         var sensors = _sensors
             .Select((sensor, i) => new CurrentSnapshotMessage.TemperatureSensorDto(
-                sensor.Id, $"{sensor.Hardware} - {sensor.Name}", sensor.Hardware, sensor.Kind, temperatures[i]))
+                sensor.Id,
+                $"{sensor.Hardware} - {sensor.Name}",
+                sensor.Hardware,
+                sensor.Kind,
+                temperatures[i],
+                boundIds.Contains(sensor.Id) ? Recent(seconds, at => TemperatureAt(i, at)) : []))
             .ToArray();
 
         var curves = new List<CurrentSnapshotMessage.FanCurveDto>();
@@ -341,11 +347,11 @@ public sealed partial class DemoDaemonClient : IDaemonClient
                         break;
                     case ControlKindDto.Boost:
                         applied = Math.Clamp(percentage, 0f, fan.Control.MaxPercent);
-                        percentage = Math.Min(100f, UnmanagedPercentage + applied.Value);
+                        percentage = RunningPercentage(fan.Control, percentage);
                         break;
                     case ControlKindDto.Levels:
                         level = CurveMath.LevelFor(fan.Control.Levels, percentage);
-                        applied = percentage = fan.Control.Levels[level.Value].Percent;
+                        applied = percentage = RunningPercentage(fan.Control, percentage);
                         break;
                     case ControlKindDto.FirmwareCurve:
                         table = CurveMath.Resample(curve!.Points, fan.Control);
@@ -355,6 +361,9 @@ public sealed partial class DemoDaemonClient : IDaemonClient
 
             if (fan.Id == identifiedFanId) percentage = 100f;
 
+            var rpm = SpinToward(fan.Id, fan.MaxRpm * percentage / 100f);
+            var recent = boundIds.Contains(fan.Id) ? Recent(seconds, at => RpmAt(fan, driven ? curve : null, at, seconds, rpm)) : [];
+
             return new CurrentSnapshotMessage.FanDeviceDto(
                 fan.Id,
                 $"{fan.Hardware} - {fan.Name}",
@@ -362,11 +371,12 @@ public sealed partial class DemoDaemonClient : IDaemonClient
                 fan.Kind,
                 fan.Control,
                 autoFanIds.Contains(fan.Id) ? FanModeDto.Auto : FanModeDto.Curve,
-                SpinToward(fan.Id, fan.MaxRpm * percentage / 100f),
+                rpm,
                 applied,
                 level,
                 table,
-                null); // the demo's fans run every duty they are set to
+                null, // the demo's fans run every duty they are set to
+                recent);
         }).ToArray();
 
         UpdateStatusDto? update;
@@ -392,6 +402,67 @@ public sealed partial class DemoDaemonClient : IDaemonClient
 
 
         return new CurrentSnapshotMessage(backends, sensors, curves, fans, profiles, identifiedFanId, update, discovery);
+    }
+
+    /// <summary>
+    /// A sensor's reading at a moment: a slow drift so the chart's live marker visibly moves, a quicker wobble, and
+    /// for the CPU a load that comes and goes about once a minute.
+    /// </summary>
+    private float TemperatureAt(int sensorIndex, double seconds)
+    {
+        var drift = 6 * Math.Sin((seconds / 8) + (sensorIndex * 2));
+        var wobble = 0.8 * Math.Sin((seconds * 1.3) + sensorIndex);
+        var load = _sensors[sensorIndex].Kind == HardwareKindDto.Cpu ? 14 * Math.Max(0, Math.Sin(seconds / 10)) : 0;
+        return _sensors[sensorIndex].BaseTemperatureC + (float)(drift + wobble + load);
+    }
+
+    /// <summary>
+    /// How fast a fan driven by a curve runs, in percent, given what the curve gives: a boost adds to what the
+    /// firmware runs, levels snap to the nearest one.
+    /// </summary>
+    private static float RunningPercentage(FanControlDto control, float given) => control.Kind switch
+    {
+        ControlKindDto.Boost => Math.Min(100f, UnmanagedPercentage + Math.Clamp(given, 0f, control.MaxPercent)),
+        ControlKindDto.Levels => control.Levels[CurveMath.LevelFor(control.Levels, given)].Percent,
+        _ => given,
+    };
+
+    /// <summary>The last 30 s of a reading, one sample a service tick, ending now.</summary>
+    private static float?[] Recent(double seconds, Func<double, float> at)
+    {
+        const int Length = CurrentSnapshotMessage.HistoryLength;
+        const double Interval = CurrentSnapshotMessage.HistoryIntervalMs / 1000.0;
+        var recent = new float?[Length];
+        for (var i = 0; i < Length; i++)
+        {
+            recent[i] = at(seconds - ((Length - 1 - i) * Interval));
+        }
+
+        return recent;
+    }
+
+    /// <summary>
+    /// What a fan turned at a moment: now, what it reports; before, what its curve gave at that moment's reading, with
+    /// a little of the jitter a tachometer has. Hysteresis and spin-up are left out.
+    /// </summary>
+    private float RpmAt(
+        (string Id, string Hardware, HardwareKindDto Kind, string Name, FanControlDto? Control, float MaxRpm) fan,
+        FanCurve? curve,
+        double at,
+        double now,
+        float rpmNow)
+    {
+        if (at >= now) return rpmNow;
+
+        var percentage = UnmanagedPercentage;
+        var sensorIndex = curve is null ? -1 : Array.FindIndex(_sensors, sensor => sensor.Id == curve.SensorId);
+        if (curve is not null && sensorIndex >= 0 && fan.Control is { } control)
+        {
+            percentage = RunningPercentage(control, (float)CurveMath.Evaluate(curve.Points, TemperatureAt(sensorIndex, at)));
+        }
+
+        var jitter = 1 + (0.015 * Math.Sin(at * 7.1));
+        return (float)(fan.MaxRpm * percentage / 100 * jitter);
     }
 
     private (string Id, string Hardware, HardwareKindDto Kind, string Name, FanControlDto? Control, float MaxRpm)[] FansNow()

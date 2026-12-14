@@ -5,7 +5,10 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace FanControl.WinUI3.Controls;
 
-/// <summary>Tray flyout: a read-only glance at every curve. Editing happens in the main window.</summary>
+/// <summary>
+/// Tray flyout: a read-only glance at every curve, its sensor and its fans over the last 30 s. Editing happens in the
+/// main window, which a curve opens.
+/// </summary>
 public sealed partial class TrayFlyoutView : UserControl
 {
     public TrayFlyoutView(MainViewModel viewModel)
@@ -24,13 +27,6 @@ public sealed partial class TrayFlyoutView : UserControl
     private void OnCurveClicked(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is CurveViewModel curve) OpenRequested?.Invoke(this, curve.Id);
-    }
-
-    private void OnUpdateClicked(object sender, RoutedEventArgs e)
-    {
-        // The window's notice has what it takes to install it, and may have been closed.
-        ViewModel.Updates.Recall();
-        OpenRequested?.Invoke(this, null);
     }
 
     private void OnOpenClicked(object sender, RoutedEventArgs e) => OpenRequested?.Invoke(this, null);

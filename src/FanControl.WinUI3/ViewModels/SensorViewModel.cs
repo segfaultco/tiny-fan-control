@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using CommunityToolkit.Mvvm.ComponentModel;
 using FanControl.WinUI3.Models;
 
@@ -55,5 +56,16 @@ public sealed partial class SensorViewModel : ObservableObject
         Icon = DeviceIcons.ForSensor(info.Kind);
         KindLabel = DeviceIcons.Label(info.Kind);
         TemperatureC = info.TemperatureC;
+        Recent = info.Recent ?? [];
+    }
+
+    /// <summary>The readings of the last 30 s in °C, oldest first, null where none was read; empty when no curve reads it.</summary>
+    internal IReadOnlyList<float?> Recent { get; private set; } = [];
+
+    /// <summary>Blanks the readings once the service stops answering.</summary>
+    internal void MarkStale()
+    {
+        TemperatureC = null;
+        Recent = [];
     }
 }

@@ -56,9 +56,6 @@ public sealed partial class CurveViewModel : ObservableObject
     public partial string TargetText { get; private set; } = "";
 
     [ObservableProperty]
-    public partial double TargetValue { get; private set; }
-
-    [ObservableProperty]
     public partial bool HasTarget { get; private set; }
 
     /// <summary>The curve's fans that don't run the speed it set them to, each with a warning in the curve's view.</summary>
@@ -144,6 +141,12 @@ public sealed partial class CurveViewModel : ObservableObject
     public partial bool HasNoFans { get; private set; }
 
     public ObservableCollection<CurvePointViewModel> Points { get; } = [];
+
+    /// <summary>
+    /// For the tray flyout: the sensor and the fans the service runs the curve with, as it runs it, whatever the draft
+    /// says, each with what it read over the last 30 s.
+    /// </summary>
+    public ObservableCollection<TraceLaneViewModel> Lanes { get; } = [];
 
     /// <summary>The preset the drafted points match, or "Custom" once they've been edited.</summary>
     [ObservableProperty]
@@ -427,9 +430,9 @@ public sealed partial class CurveViewModel : ObservableObject
         SensorTemperatureText = Format.Temperature(SelectedSensor?.TemperatureC);
         TargetText = Format.Percent(_info.TargetPercentage);
         HasTarget = _info.TargetPercentage is not null;
-        TargetValue = _info.TargetPercentage ?? 0;
         UpdateCommandStates();
         UpdateDegradedFans();
+        UpdateLanes();
 
         // The chart's "now" marker follows the selected sensor, and its overlay follows the fans' modes and controls.
         UpdateChart();
@@ -451,6 +454,7 @@ public sealed partial class CurveViewModel : ObservableObject
         OnPropertyChanged(nameof(TemperatureSymbol));
         OnPropertyChanged(nameof(PointTemperatureName));
         OnPropertyChanged(nameof(HysteresisHeader));
+        UpdateLanes();
         UpdateChart();
     }
 
@@ -521,6 +525,30 @@ public sealed partial class CurveViewModel : ObservableObject
     }
 
     private void UpdateSummary() => Summary = $"{SelectedSensor?.ShortName ?? "No sensor"} · {(Fans.Count == 0 ? "No fans" : Format.Count(Fans.Count, "fan"))}";
+
+    /// <summary>Follows the applied curve's sensor and fans, keeping each lane that stays, in the curve's order.</summary>
+    private void UpdateLanes()
+    {
+        var devices = new List<ObservableObject>(_info.Curve.FanIds.Count + 1);
+        if (_owner.FindSensor(_info.Curve.SensorId) is { } sensor) devices.Add(sensor);
+        foreach (var fanId in _info.Curve.FanIds)
+        {
+            if (_owner.FindFan(fanId) is { } fan) devices.Add(fan);
+        }
+
+        MainViewModel.SyncById(
+            Lanes,
+            devices,
+            lane => lane.DeviceId,
+            TraceLaneViewModel.IdOf,
+            device =>
+            {
+                var lane = new TraceLaneViewModel(TraceLaneViewModel.IdOf(device));
+                lane.Show(device);
+                return lane;
+            },
+            (lane, device) => lane.Show(device));
+    }
 
     /// <summary>Takes the fans that are degraded now, after the fans refreshed. Only a change notifies.</summary>
     private void UpdateDegradedFans()

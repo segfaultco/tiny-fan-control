@@ -226,10 +226,6 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty]
     public partial string UnassignedHeader { get; private set; } = "";
 
-    /// <summary>Unassigned fans the tray mentions in one line, e.g. "2 fans not managed".</summary>
-    [ObservableProperty]
-    public partial string UnassignedSummary { get; private set; } = "";
-
     public string ConnectionText => Connection switch
     {
         ConnectionStatus.Connected => "Connected",
@@ -340,7 +336,7 @@ public sealed partial class MainViewModel : ObservableObject
         else if (state.Connection == ConnectionStatus.Disconnected)
         {
             // Keep the curves (and any drafts) but stop showing readings that are no longer live.
-            foreach (var sensor in Sensors) sensor.TemperatureC = null;
+            foreach (var sensor in Sensors) sensor.MarkStale();
             foreach (var fan in Fans) fan.MarkStale();
             foreach (var curve in Curves) curve.MarkStale();
         }
@@ -376,12 +372,6 @@ public sealed partial class MainViewModel : ObservableObject
         HasProfiles = Profiles.Count > 0;
         HasUnassignedFans = UnassignedFans.Count > 0;
         UnassignedHeader = $"Unassigned fans · {UnassignedFans.Count}";
-        UnassignedSummary = UnassignedFans.Count switch
-        {
-            0 => "",
-            1 => "1 fan isn't following a curve",
-            var count => $"{count} fans aren't following a curve",
-        };
 
         SyncMachine();
         if (ShowEmptyState) FirstCurve.RefreshLive();
@@ -419,7 +409,7 @@ public sealed partial class MainViewModel : ObservableObject
     private Task RetryAsync() => Service.RefreshAsync();
 
     /// <summary>Updates <paramref name="target"/> in place to match <paramref name="source"/>, reusing items by id.</summary>
-    private static void SyncById<TItem, TInfo>(
+    internal static void SyncById<TItem, TInfo>(
         ObservableCollection<TItem> target,
         IReadOnlyList<TInfo> source,
         Func<TItem, string> itemId,

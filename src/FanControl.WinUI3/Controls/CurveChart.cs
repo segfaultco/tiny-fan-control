@@ -767,8 +767,7 @@ public sealed partial class CurveChart : UserControl
         e.Handled = true;
     }
 
-    private static Color WithAlpha(Color color, double opacity) =>
-        Color.FromArgb((byte)Math.Min(255, Math.Round(color.A * opacity)), color.R, color.G, color.B);
+    private static Color WithAlpha(Color color, double opacity) => DotMatrix.WithAlpha(color, opacity);
 
     private static readonly InputCursor PointCursor = InputSystemCursor.Create(InputSystemCursorShape.Hand);
 

@@ -46,6 +46,7 @@ public sealed record CurveInfo(string Id, FanCurve Curve, float? TargetPercentag
 /// <param name="UploadedTable">The table the firmware runs, one output per firmware step, for a firmware-curve fan.</param>
 /// <param name="RunningPercentage">What a degraded duty fan runs instead of <paramref name="AppliedPercentage"/>; null while it runs what it was set to.</param>
 /// <param name="CurveId">The curve the service drives this fan with, or null when it leaves the fan alone.</param>
+/// <param name="Recent">Measured speeds of the last 30 s, oldest first, null where none was read; empty when no curve has the fan.</param>
 public sealed record FanInfo(
     string Id,
     string Name,
@@ -58,14 +59,22 @@ public sealed record FanInfo(
     int? AppliedLevel,
     IReadOnlyList<int>? UploadedTable,
     float? RunningPercentage,
-    string? CurveId)
+    string? CurveId,
+    IReadOnlyList<float?>? Recent = null)
 {
     /// <summary>False when nothing can drive the fan, so it can only be monitored.</summary>
     public bool IsControllable => Control is not null;
 }
 
 /// <param name="Name">Full name; usually <paramref name="HardwareName"/> followed by the sensor's own name.</param>
-public sealed record SensorInfo(string Id, string Name, string HardwareName, HardwareKindDto Kind, float? TemperatureC);
+/// <param name="Recent">Readings of the last 30 s, oldest first, null where none was read; empty when no curve reads the sensor.</param>
+public sealed record SensorInfo(
+    string Id,
+    string Name,
+    string HardwareName,
+    HardwareKindDto Kind,
+    float? TemperatureC,
+    IReadOnlyList<float?>? Recent = null);
 
 /// <param name="Backends">Every hardware backend the service knows, and whether this machine has its hardware.</param>
 /// <param name="Profiles">The firmware's thermal profiles, with the one it runs marked active.</param>

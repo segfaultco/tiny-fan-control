@@ -5,9 +5,9 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:FanControl.WinUI3.Controls"
     xmlns:vm="using:FanControl.WinUI3.ViewModels"
-    Width="320">
+    Width="360">
 
-    <Grid MaxHeight="520" RowSpacing="12">
+    <Grid MaxHeight="600" RowSpacing="12">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
@@ -38,7 +38,6 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
-                <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
             <InfoBar
@@ -53,8 +52,10 @@
                 </InfoBar.ActionButton>
             </InfoBar>
 
-            <!-- Bleeds into the presenter's padding so row content lines up with the header and footer, while the
-                 hover plates keep a small inset from the flyout's edge. -->
+            <!-- Each curve, then a lane for its sensor and each of its fans: the reading now, and a running chart of the
+                 last 30 s on one time grid down the whole list, so a rising temperature lines up with the fans it speeds
+                 up. Bleeds into the presenter's padding so lanes line up with the header and footer, while the hover
+                 plates keep a small inset from the flyout's edge. -->
             <ListView
                 Grid.Row="1"
                 Margin="-16,0,-12,0"
@@ -65,61 +66,95 @@
                 SelectionMode="None">
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="vm:CurveViewModel">
-                        <Grid Padding="0,8" ColumnSpacing="12" RowSpacing="2">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                            </Grid.RowDefinitions>
+                        <StackPanel Padding="0,8,0,10" Spacing="8">
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
 
-                            <controls:DeviceIcon
-                                Grid.RowSpan="2"
-                                Width="20"
-                                Height="20"
-                                VerticalAlignment="Center"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Kind="{x:Bind Icon, Mode=OneWay}"/>
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock
+                                        Style="{StaticResource BodyStrongTextBlockStyle}"
+                                        Text="{x:Bind Name, Mode=OneWay}"
+                                        TextTrimming="CharacterEllipsis"/>
+                                    <FontIcon
+                                        AutomationProperties.Name="{x:Bind DegradedSummary, Mode=OneWay}"
+                                        Style="{StaticResource DegradedGlyphStyle}"
+                                        ToolTipService.ToolTip="{x:Bind DegradedSummary, Mode=OneWay}"
+                                        Visibility="{x:Bind HasDegradedFans, Mode=OneWay}"/>
+                                </StackPanel>
                                 <TextBlock
-                                    Style="{StaticResource BodyStrongTextBlockStyle}"
-                                    Text="{x:Bind Name, Mode=OneWay}"
-                                    TextTrimming="CharacterEllipsis"/>
-                                <FontIcon
-                                    AutomationProperties.Name="{x:Bind DegradedSummary, Mode=OneWay}"
-                                    Style="{StaticResource DegradedGlyphStyle}"
-                                    ToolTipService.ToolTip="{x:Bind DegradedSummary, Mode=OneWay}"
-                                    Visibility="{x:Bind HasDegradedFans, Mode=OneWay}"/>
-                            </StackPanel>
-                            <TextBlock Grid.Column="2" Text="{x:Bind SensorTemperatureText, Mode=OneWay}"/>
-                            <TextBlock
-                                Grid.Row="1"
-                                Grid.Column="1"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Style="{StaticResource CaptionTextBlockStyle}"
-                                Text="{x:Bind Summary, Mode=OneWay}"
-                                TextTrimming="CharacterEllipsis"/>
-                            <TextBlock
-                                Grid.Row="1"
-                                Grid.Column="2"
-                                HorizontalAlignment="Right"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Style="{StaticResource CaptionTextBlockStyle}"
-                                Text="{x:Bind TargetText, Mode=OneWay}"
-                                Visibility="{x:Bind HasTarget, Mode=OneWay}"/>
-                            <ProgressBar
-                                Grid.Row="2"
-                                Grid.Column="1"
-                                Grid.ColumnSpan="2"
-                                Margin="0,4,0,0"
-                                Maximum="100"
-                                Value="{x:Bind TargetValue, Mode=OneWay}"
-                                Visibility="{x:Bind HasTarget, Mode=OneWay}"/>
-                        </Grid>
+                                    Grid.Column="1"
+                                    VerticalAlignment="Bottom"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Style="{StaticResource CaptionTextBlockStyle}"
+                                    Visibility="{x:Bind HasTarget, Mode=OneWay}">
+                                    <Run Text="Target"/>
+                                    <Run Text="{x:Bind TargetText, Mode=OneWay}"/>
+                                </TextBlock>
+                            </Grid>
+
+                            <ItemsControl IsTabStop="False" ItemsSource="{x:Bind Lanes}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Spacing="6"/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:TraceLaneViewModel">
+                                        <!-- The trace speaks for the whole lane: name, reading and its 30 s range in one
+                                             sentence. The text beside it is the same, so screen readers skip it. -->
+                                        <Grid ColumnSpacing="8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="16"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="80"/>
+                                            </Grid.ColumnDefinitions>
+
+                                            <controls:DeviceIcon
+                                                Width="16"
+                                                AutomationProperties.AccessibilityView="Raw"
+                                                Height="16"
+                                                VerticalAlignment="Center"
+                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                Kind="{x:Bind Icon, Mode=OneWay}"/>
+                                            <StackPanel
+                                                Grid.Column="1"
+                                                VerticalAlignment="Center">
+                                                <TextBlock
+                                                    AutomationProperties.AccessibilityView="Raw"
+                                                    Style="{StaticResource CaptionTextBlockStyle}"
+                                                    Text="{x:Bind Title, Mode=OneWay}"
+                                                    TextTrimming="CharacterEllipsis"
+                                                    TextWrapping="NoWrap"/>
+                                                <TextBlock
+                                                    AutomationProperties.AccessibilityView="Raw"
+                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                    Style="{StaticResource CaptionTextBlockStyle}"
+                                                    Text="{x:Bind Subtitle, Mode=OneWay}"
+                                                    TextTrimming="CharacterEllipsis"
+                                                    TextWrapping="NoWrap"/>
+                                            </StackPanel>
+                                            <controls:ReadingTrace
+                                                Grid.Column="2"
+                                                AutomationProperties.Name="{x:Bind AccessibleName, Mode=OneWay}"
+                                                VerticalAlignment="Center"
+                                                Levels="{x:Bind Levels, Mode=OneWay}"/>
+                                            <TextBlock
+                                                Grid.Column="3"
+                                                HorizontalAlignment="Right"
+                                                VerticalAlignment="Center"
+                                                AutomationProperties.AccessibilityView="Raw"
+                                                MaxLines="1"
+                                                Text="{x:Bind ValueText, Mode=OneWay}"
+                                                TextTrimming="CharacterEllipsis"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
                     </DataTemplate>
                 </ListView.ItemTemplate>
             </ListView>
@@ -138,21 +173,6 @@
                 TextAlignment="Center"
                 TextWrapping="Wrap"
                 Visibility="{x:Bind ViewModel.HasNoCurves, Mode=OneWay}"/>
-            <StackPanel Grid.Row="2" Spacing="8">
-                <TextBlock
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Style="{StaticResource CaptionTextBlockStyle}"
-                    Text="{x:Bind ViewModel.UnassignedSummary, Mode=OneWay}"
-                    Visibility="{x:Bind ViewModel.HasUnassignedFans, Mode=OneWay}"/>
-                <!-- Its padding and border bleed out to the left, so that its text lines up with the line above. -->
-                <HyperlinkButton
-                    Margin="-9,-4,0,-4"
-                    Padding="8,4"
-                    Click="OnUpdateClicked"
-                    Content="{x:Bind ViewModel.Updates.AvailableText, Mode=OneWay}"
-                    FontSize="12"
-                    Visibility="{x:Bind ViewModel.Updates.HasAvailable, Mode=OneWay}"/>
-            </StackPanel>
         </Grid>
 
         <Grid Grid.Row="2" ColumnSpacing="8">
