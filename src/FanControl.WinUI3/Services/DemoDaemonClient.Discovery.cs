@@ -23,9 +23,9 @@ public sealed partial class DemoDaemonClient
 
     private static readonly (string Id, string Hardware, HardwareKindDto Kind, string Name, float BaseTemperatureC)[] LaptopSensors =
     [
-        ("demo:temp-cpu", LaptopCpu, HardwareKindDto.Cpu, "CPU Package", 52f),
-        ("demo:temp-cpu-core", LaptopCpu, HardwareKindDto.Cpu, "Core Max", 54f),
-        ("demo:temp-battery", Laptop, HardwareKindDto.Motherboard, "Battery", 31f),
+        ("lhm:temp-cpu", LaptopCpu, HardwareKindDto.Cpu, "CPU Package", 52f),
+        ("lhm:temp-cpu-core", LaptopCpu, HardwareKindDto.Cpu, "Core Max", 54f),
+        ("lhm:temp-battery", Laptop, HardwareKindDto.Motherboard, "Battery", 31f),
     ];
 
     private static readonly CurrentSnapshotMessage.BackendDto[] LaptopBackends =

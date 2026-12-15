@@ -17,7 +17,7 @@ namespace FanControl.WinUI3.ViewModels;
 /// </summary>
 /// <remarks>
 /// Curves come first: each curve reads one sensor and drives a set of fans. Fans that no curve drives are listed
-/// apart, as unassigned. Exactly one curve, one fan or the Hardware page is selected at a time.
+/// apart, as unassigned. A curve or fan can be selected.
 /// </remarks>
 public sealed partial class MainViewModel : ObservableObject
 {
@@ -166,7 +166,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     public bool HasProfileError => ProfileError is not null;
 
-    /// <summary>The backends the service knows, shown on the Hardware page.</summary>
+    /// <summary>The backends the service knows, shown in the hardware flyout.</summary>
     public HardwareViewModel Hardware { get; } = new();
 
     /// <summary>The app's own settings, changed in the Settings dialog.</summary>
@@ -182,16 +182,14 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty]
     public partial string? ConnectionError { get; set; }
 
-    /// <summary>The curve, the fan or the Hardware page shown in the detail pane.</summary>
+    /// <summary>The curve or fan shown in the detail pane.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SelectedCurve), nameof(SelectedFan), nameof(SelectedHardware), nameof(ShowEmptyState))]
+    [NotifyPropertyChangedFor(nameof(SelectedCurve), nameof(SelectedFan), nameof(ShowEmptyState))]
     public partial object? SelectedItem { get; set; }
 
     public CurveViewModel? SelectedCurve => SelectedItem as CurveViewModel;
 
     public FanViewModel? SelectedFan => SelectedItem as FanViewModel;
-
-    public HardwareViewModel? SelectedHardware => SelectedItem as HardwareViewModel;
 
     public bool IsConnected => Connection == ConnectionStatus.Connected;
 
@@ -315,6 +313,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         var state = Service.State;
         Updates.Sync(state);
+        Hardware.Sync(state);
 
         // An update the user started takes the service away for a moment, which is no reason to say that it can't be reached.
         Connection = state.Connection == ConnectionStatus.Disconnected && Updates.IsInstalling ? ConnectionStatus.Connecting : state.Connection;
@@ -326,7 +325,6 @@ public sealed partial class MainViewModel : ObservableObject
             SyncById(Sensors, state.Sensors, sensor => sensor.Id, info => info.Id, info => new SensorViewModel(info), (sensor, info) => sensor.Update(info));
             SyncById(Fans, state.Fans, fan => fan.Id, info => info.Id, info => new FanViewModel(this, info), (fan, info) => fan.Update(info));
             SyncById(Curves, state.Curves, curve => curve.Id, info => info.Id, info => new CurveViewModel(this, info), (curve, info) => curve.Update(info));
-            SyncById(Hardware.Backends, state.Backends, backend => backend.Id, info => info.Id, info => new BackendViewModel(info, state), (backend, info) => backend.Update(info, state));
             SyncById(Profiles, state.Profiles, profile => profile.Id, info => info.Id, info => new ThermalProfileViewModel(info), (profile, info) => profile.Update(info));
             ActiveProfile = Profiles.FirstOrDefault(profile => profile.IsActive);
 
@@ -356,7 +354,6 @@ public sealed partial class MainViewModel : ObservableObject
         {
             CurveViewModel curve => !Curves.Contains(curve),
             FanViewModel fan => !Fans.Contains(fan),
-            HardwareViewModel => false,
             _ => true,
         };
 

@@ -4,26 +4,20 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace FanControl.WinUI3.Controls;
 
-/// <summary>The Hardware page: the backends the service knows, and what each one found on this machine. Read-only.</summary>
 public sealed partial class HardwareView : UserControl
 {
-    public static readonly DependencyProperty HardwareProperty = DependencyProperty.Register(
-        nameof(Hardware),
-        typeof(HardwareViewModel),
-        typeof(HardwareView),
-        new PropertyMetadata(null, (d, _) => ((HardwareView)d).OnHardwareChanged()));
+    public static readonly DependencyProperty ViewModelProperty = DependencyProperty.Register(
+        nameof(ViewModel), typeof(MainViewModel), typeof(HardwareView), new PropertyMetadata(null));
 
-    public HardwareView()
+    public HardwareView() => InitializeComponent();
+
+    public MainViewModel? ViewModel
     {
-        InitializeComponent();
-        OnHardwareChanged();
+        get => (MainViewModel?)GetValue(ViewModelProperty);
+        set => SetValue(ViewModelProperty, value);
     }
 
-    public HardwareViewModel? Hardware
-    {
-        get => (HardwareViewModel?)GetValue(HardwareProperty);
-        set => SetValue(HardwareProperty, value);
-    }
+    public event RoutedEventHandler? EditRequested;
 
-    private void OnHardwareChanged() => Root.Visibility = Hardware is null ? Visibility.Collapsed : Visibility.Visible;
+    private void OnEditClicked(object sender, RoutedEventArgs e) => EditRequested?.Invoke(this, e);
 }

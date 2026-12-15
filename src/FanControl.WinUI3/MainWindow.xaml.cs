@@ -19,7 +19,7 @@ using VirtualKeyModifiers = Windows.System.VirtualKeyModifiers;
 
 namespace FanControl.WinUI3;
 
-/// <summary>Curves, unassigned fans and hardware on the left; the selected one's page on the right.</summary>
+/// <summary>Curves and unassigned fans on the left; the selected one's page on the right.</summary>
 public sealed partial class MainWindow : WindowEx
 {
     /// <summary>The comma key (VK_OEM_COMMA), which <see cref="VirtualKey"/> doesn't name.</summary>
@@ -120,7 +120,7 @@ public sealed partial class MainWindow : WindowEx
     {
         if (Workspace.Visibility != Visibility.Visible) return;
 
-        var list = ViewModel.SelectedFan is not null ? UnassignedList : ViewModel.SelectedHardware is not null ? HardwareList : CurveList;
+        var list = ViewModel.SelectedFan is not null ? UnassignedList : CurveList;
         if (!list.Focus(FocusState.Programmatic)) SettingsButton.Focus(FocusState.Programmatic);
     }
 
@@ -252,7 +252,11 @@ public sealed partial class MainWindow : WindowEx
 
     private void OnUpdateNoticeClosed(InfoBar sender, object args) => ViewModel.Updates.Dismiss();
 
-    private void OnMachineClicked(object sender, RoutedEventArgs e) => ViewModel.OpenSetup();
+    private void OnEditMachine(object sender, RoutedEventArgs e)
+    {
+        MachineFlyout.Hide();
+        ViewModel.OpenSetup();
+    }
 
     /// <summary>One selection spans all the lists: picking in one clears the others.</summary>
     private void ShowSelection()
@@ -262,7 +266,6 @@ public sealed partial class MainWindow : WindowEx
         {
             CurveList.SelectedItem = ViewModel.SelectedCurve;
             UnassignedList.SelectedItem = ViewModel.SelectedFan;
-            HardwareList.SelectedItem = ViewModel.SelectedHardware is null ? null : HardwareItem;
         }
         finally
         {
@@ -280,11 +283,6 @@ public sealed partial class MainWindow : WindowEx
     private void OnUnassignedSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!_syncingSelection && UnassignedList.SelectedItem is FanViewModel fan) ViewModel.SelectedItem = fan;
-    }
-
-    private void OnHardwareSelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (!_syncingSelection && HardwareList.SelectedItem is not null) ViewModel.SelectedItem = ViewModel.Hardware;
     }
 
     private async void OnProfileSelectionChanged(object sender, SelectionChangedEventArgs e)

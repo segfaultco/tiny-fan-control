@@ -27,7 +27,7 @@ namespace FanControl.WinUI3.Services;
 /// <item><c>FANCONTROL_SNAPSHOT_SIZE</c>: window size in DIPs, e.g. 1000x680.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_CURVE</c>: index of the curve to select.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_FAN</c>: index of the unassigned fan to select.</item>
-/// <item><c>FANCONTROL_SNAPSHOT_HARDWARE</c>: 1 to select the Hardware page.</item>
+/// <item><c>FANCONTROL_SNAPSHOT_HARDWARE</c>: 1 to render the machine flyout.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_SETTINGS</c>: 1 to render the Settings dialog instead, open before OVERRIDE and UNIT change.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_SCROLL</c>: how far down to scroll an open dialog, in DIPs, or End.</item>
 /// <item><c>FANCONTROL_SNAPSHOT_FEEDBACK</c>: 1 to render the feedback flyout instead.</item>
@@ -138,8 +138,6 @@ internal static class DebugSnapshot
             {
                 viewModel.SelectedItem = viewModel.UnassignedFans[fanIndex];
             }
-
-            if (Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_HARDWARE") == "1") viewModel.SelectedItem = viewModel.Hardware;
 
             if (Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_SETTINGS") == "1")
             {
@@ -261,6 +259,12 @@ internal static class DebugSnapshot
 #endif
 
             UIElement target = root;
+            if (Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_HARDWARE") == "1")
+            {
+                target = ShowAsFlyout(root, new HardwareView { ViewModel = viewModel });
+                await Task.Delay(1000);
+            }
+
             if (Environment.GetEnvironmentVariable("FANCONTROL_SNAPSHOT_TRAY") == "1")
             {
                 // The real flyout opens from the notification area.

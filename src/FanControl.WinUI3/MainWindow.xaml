@@ -88,7 +88,7 @@
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
-            <!-- Curves first; fans that no curve drives sit apart, below; then Hardware, a read-only page. At the foot: the machine, the settings and feedback. -->
+            <!-- Curves first; fans that no curve drives sit apart, below. At the foot: the machine, settings and feedback. -->
             <Grid x:Name="Sidebar">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*"/>
@@ -331,37 +331,6 @@
                                 </ListView.ItemTemplate>
                             </ListView>
                         </StackPanel>
-
-                        <ListView
-                            x:Name="HardwareList"
-                            Margin="0,12,0,0"
-                            AutomationProperties.Name="Hardware"
-                            ScrollViewer.VerticalScrollMode="Disabled"
-                            SelectionChanged="OnHardwareSelectionChanged">
-                            <ListView.ItemContainerTransitions>
-                                <TransitionCollection/>
-                            </ListView.ItemContainerTransitions>
-                            <ListViewItem
-                                x:Name="HardwareItem"
-                                Style="{StaticResource SidebarListItemStyle}">
-                                <Grid Padding="0,8" ColumnSpacing="12">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
-                                    <controls:DeviceIcon
-                                        Width="20"
-                                        Height="20"
-                                        VerticalAlignment="Center"
-                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                        Kind="Cpu"/>
-                                    <TextBlock
-                                        Grid.Column="1"
-                                        VerticalAlignment="Center"
-                                        Text="Hardware"/>
-                                </Grid>
-                            </ListViewItem>
-                        </ListView>
                     </StackPanel>
                 </ScrollViewer>
 
@@ -394,8 +363,14 @@
                         AutomationProperties.Name="{x:Bind ViewModel.MachineName, Mode=OneWay}"
                         Background="Transparent"
                         BorderThickness="0"
-                        Click="OnMachineClicked"
-                        ToolTipService.ToolTip="Change the machine and where its fans sit">
+                        ToolTipService.ToolTip="Machine details, hardware backends and fan placement">
+                        <Button.Flyout>
+                            <Flyout x:Name="MachineFlyout" Placement="RightEdgeAlignedBottom">
+                                <controls:HardwareView
+                                    EditRequested="OnEditMachine"
+                                    ViewModel="{x:Bind ViewModel}"/>
+                            </Flyout>
+                        </Button.Flyout>
                         <Grid ColumnSpacing="12">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto"/>
@@ -473,7 +448,6 @@
                     <controls:FanDetailView
                         Fan="{x:Bind ViewModel.SelectedFan, Mode=OneWay}"
                         NewCurveRequested="OnNewCurveForFanRequested"/>
-                    <controls:HardwareView Hardware="{x:Bind ViewModel.SelectedHardware, Mode=OneWay}"/>
 
                     <!-- First run: nothing drives the fans yet. -->
                     <controls:FirstCurveView
