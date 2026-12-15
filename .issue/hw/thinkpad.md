@@ -64,9 +64,13 @@ installer already installs PawnIO, and `THIRD-PARTY-NOTICES.txt` covers the modu
   `PawnIoEmbeddedController.TryOpen` gives nothing. With them, `LpcACPIEC` loads on any machine: only a read that completes
   proves that an EC is there, so `TryOpen` reads a register of the profile first. A call that fails later counts as an EC
   that doesn't answer.
-- **Several registers** are read in one transaction (`IEmbeddedController.TryRead`), which holds the mutex once and looks for
-  an idle EC once. It ends early, letting go of the mutex, when Windows has an event to collect (`SCI_EVT`) or an answer
-  gets lost, and the next one goes on from there: what was read stays, and only a register that keeps silent is missing.
+- **Several registers** share a transaction (`IEmbeddedController.ReadBatch`). On standard ports each new command checks
+  for busy buffers or an event for Windows (`SCI_EVT`), since Windows can start a transaction as soon as the last byte
+  is taken. Either condition or a lost answer ends the batch and releases the mutex. On the ThinkPad's own ports the
+  first idle check suffices.
+- **Temperatures** keep the values already read and resume at the next register. **16-bit fan speeds** need matching
+  high bytes on either side of the low byte in one transaction. An interruption or a mismatch restarts the whole
+  sequence. After three incomplete or inconsistent samples the speed is missing.
 
 ## The `ec` backend
 
@@ -100,6 +104,12 @@ Elevated, through the discovery workflow (`RealDiscoveryWorkflowTests`, `RealEcR
   transaction timed out.
 
 ## What a read costs
+
+With an idle EC, the protocol tests count 18 driver calls for speed and 30 for five temperatures on the standard ports,
+or 16 and 26 on the ThinkPad's own ports. Each takes one transaction. The measurements below predate the extra status
+checks on standard ports and used the previous sample's high byte for the first check of the speed.
+
+### Earlier measurements
 
 Measured on the device, elevated, one reading every 2 s with the fan at level 7 (4,690 RPM), 45 of each, 2026-12-15:
 

@@ -1,4 +1,3 @@
-
 namespace FanControl.Hardware.Ec.Transport;
 
 /// <summary>Reads the embedded controller's registers the way every reader here does: a register that doesn't answer is
@@ -18,42 +17,46 @@ internal static class EcRegisters
         }
     }
 
-    /// <summary>
-    /// Reads a 16-bit value that starts at <paramref name="register"/>. Its two bytes are separate reads, so the low byte
-    /// counts only between two reads of the high one that agree: when the value changed in between, they are read again.
-    /// </summary>
-    /// <param name="last">
-    /// What it read last time, for a value that is read over and over. Its high byte stands in for the first read, which
-    /// saves that one for as long as the byte stays the same.
-    /// </param>
-    public static int? TryReadWord(IEmbeddedController controller, byte register, bool bigEndian, int? last = null)
+    /// <summary>Independent readings survive an interruption. Only a register that doesn't answer is missing.</summary>
+    public static void TryRead(IEmbeddedController controller, ReadOnlySpan<byte> registers, Span<byte?> values)
     {
+        for (var done = 0; done < registers.Length;)
+        {
+            try
+            {
+                done += controller.ReadBatch(registers[done..], values[done..]);
+            }
+            catch (TimeoutException)
+            {
+                values[done++] = null;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Accepts the low byte only between two matching high bytes in the same transaction. The high byte may have
+    /// changed and come back since the previous sample, so every attempt reads all three bytes afresh.
+    /// </summary>
+    public static int? TryReadWord(IEmbeddedController controller, byte register, bool bigEndian)
+    {
+        const int attempts = 3;
         var next = (byte)(register + 1);
-        var (highRegister, lowRegister) = bigEndian ? (register, next) : (next, register);
+        var (high, low) = bigEndian ? (register, next) : (next, register);
+        ReadOnlySpan<byte> registers = [high, low, high];
+        Span<byte?> values = stackalloc byte?[3];
         try
         {
-            var before = last >> 8 ?? controller.Read(highRegister);
-            var (low, high) = TryReadPair(controller, lowRegister, highRegister);
-            if (high is not null && high != before)
+            for (var attempt = 0; attempt < attempts; attempt++)
             {
-                before = high.Value;
-                (low, high) = TryReadPair(controller, lowRegister, highRegister);
-                if (high != before)
-                    low = controller.Read(lowRegister);
+                if (controller.ReadBatch(registers, values) == registers.Length && values[0] == values[2])
+                    return (values[0] << 8) | values[1];
             }
 
-            return (high << 8) | low;
+            return null;
         }
         catch (TimeoutException)
         {
             return null;
         }
-    }
-
-    private static (byte? First, byte? Second) TryReadPair(IEmbeddedController controller, byte first, byte second)
-    {
-        Span<byte?> values = [null, null];
-        controller.TryRead([first, second], values);
-        return (values[0], values[1]);
     }
 }

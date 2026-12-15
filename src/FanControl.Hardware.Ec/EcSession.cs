@@ -91,7 +91,7 @@ internal sealed class EcSession : IHardwareSession
         cancellationToken.ThrowIfCancellationRequested();
 
         if (scope.Includes(Fans[0].Id))
-            fanSpeed = profile.Fan.TryReadSpeed(controller, fanSpeed);
+            fanSpeed = profile.Fan.TryReadSpeed(controller);
 
         UpdateTemperatures(scope);
         return ValueTask.CompletedTask;
@@ -168,7 +168,7 @@ internal sealed class EcSession : IHardwareSession
             registers[count++] = temperatures[index].Register;
         }
 
-        controller.TryRead(registers[..count], values[..count]);
+        EcRegisters.TryRead(controller, registers[..count], values[..count]);
         for (var read = 0; read < count; read++)
             temperatureReadings[indexes[read]] = values[read];
     }

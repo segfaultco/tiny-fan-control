@@ -108,17 +108,81 @@ public sealed class EcProtocolTests
         Assert.Equal((1, 0), (busLock.Entries, busLock.Exits));
     }
 
-    [Fact]
-    public void TryRead_GetsEveryRegisterUnderOneLock_InFivePortAccessesEachAndOneMore()
+    [Theory]
+    [InlineData(true, 30)]
+    [InlineData(false, 26)]
+    public void TryRead_ReadsFiveTemperaturesUnderOneLock(bool shared, int accesses)
     {
+        ports.AreSharedWithWindows = shared;
+        var ec = new EcProtocol(ports, busLock, TimeSpan.FromMilliseconds(5));
+        byte[] registers = [0x78, 0x79, 0x7A, 0x7B, 0x7C];
+        for (var index = 0; index < registers.Length; index++)
+            ports.Registers[registers[index]] = (byte)(48 - index);
+        var values = new byte?[registers.Length];
+
+        EcRegisters.TryRead(ec, registers, values);
+
+        Assert.Equal([48, 47, 46, 45, 44], values);
+        Assert.Equal(accesses, ports.Accesses);
+        Assert.Equal((1, 1), (busLock.Entries, busLock.Exits));
+    }
+
+    [Theory]
+    [InlineData(true, 18)]
+    [InlineData(false, 16)]
+    public void TryReadWord_ReadsHighLowHighUnderOneLock(bool shared, int accesses)
+    {
+        ports.AreSharedWithWindows = shared;
+        var ec = new EcProtocol(ports, busLock, TimeSpan.FromMilliseconds(5));
         ports.Registers[0x84] = 0x34;
         ports.Registers[0x85] = 0x12;
 
-        Assert.Equal([0x34, 0x12], TryRead(0x84, 0x85));
-
-        // The status once, then for each: the command, the status, the register, the status, the answer.
-        Assert.Equal(11, ports.Accesses);
+        Assert.Equal(0x1234, EcRegisters.TryReadWord(ec, 0x84, bigEndian: false));
+        Assert.Equal([0x85, 0x84, 0x85], ports.AskedFor);
+        Assert.Equal(accesses, ports.Accesses);
         Assert.Equal((1, 1), (busLock.Entries, busLock.Exits));
+    }
+
+    [Fact]
+    public void TryReadWord_RestartsAfterAnEvent_EvenWhenOnlyTheLowByteChanged()
+    {
+        ports.Registers[0x84] = 0x12;
+        ports.Registers[0x85] = 0x34;
+        ports.AfterRead = () =>
+        {
+            if (ports.AskedFor.Count == 2)
+            {
+                ports.Registers[0x85] = 0x56;
+                ports.EventPendingForStatusReads = 4;
+            }
+        };
+
+        Assert.Equal(0x1256, EcRegisters.TryReadWord(controller, 0x84, bigEndian: true));
+        Assert.Equal([0x84, 0x85, 0x84, 0x85, 0x84], ports.AskedFor);
+        Assert.Equal(0, ports.CommandsDuringAnEvent);
+        Assert.Equal((2, 2), (busLock.Entries, busLock.Exits));
+    }
+
+    [Fact]
+    public void TryReadWord_RestartsFromTheHighByte_WhenTheLowByteGotLost()
+    {
+        ports.Registers[0x84] = 0x34;
+        ports.Registers[0x85] = 0x12;
+        ports.AnswersToLose[0x84] = 1;
+
+        Assert.Equal(0x1234, EcRegisters.TryReadWord(controller, 0x84, bigEndian: false));
+        Assert.Equal([0x85, 0x84, 0x85, 0x84, 0x85], ports.AskedFor);
+        Assert.Equal((2, 2), (busLock.Entries, busLock.Exits));
+    }
+
+    [Fact]
+    public void TryReadWord_GivesUpAfterThreeInterruptedTransactions()
+    {
+        ports.AfterRead = () => ports.EventPendingForStatusReads = 3;
+
+        Assert.Null(EcRegisters.TryReadWord(controller, 0x84, bigEndian: false));
+        Assert.Equal([0x85, 0x85, 0x85], ports.AskedFor);
+        Assert.Equal((3, 3), (busLock.Entries, busLock.Exits));
     }
 
     [Fact]
@@ -151,6 +215,44 @@ public sealed class EcProtocolTests
 
         Assert.Equal([48, 45, 40], TryRead(0x78, 0x79, 0x7A));
         Assert.Equal(0, ports.CommandsDuringAnEvent);
+        Assert.Equal((2, 2), (busLock.Entries, busLock.Exits));
+    }
+
+    [Fact]
+    public void TryRead_LeavesAByteThatArrivesAfterReadData_ToItsOwner()
+    {
+        ports.Registers[0x78] = 48;
+        ports.Registers[0x79] = 45;
+        ports.AfterRead = () =>
+        {
+            ports.AfterRead = null;
+            ports.Output = 0x55;
+            ports.OutputTakenAfterStatusReads = 3;
+        };
+
+        Assert.Equal([48, 45], TryRead(0x78, 0x79));
+        Assert.Equal(0, ports.StaleBytesRead);
+        Assert.Equal([0x78, 0x79], ports.AskedFor);
+        Assert.Equal((2, 2), (busLock.Entries, busLock.Exits));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData((byte)0x55)]
+    public void TryRead_WaitsForAnInputByteWrittenAfterReadData_AndItsReply(byte? reply)
+    {
+        ports.Registers[0x78] = 48;
+        ports.Registers[0x79] = 45;
+        ports.AfterRead = () =>
+        {
+            ports.AfterRead = null;
+            ports.InputFullForStatusReads = 5;
+            ports.ReplyAfterInput = reply;
+            ports.OutputTakenAfterStatusReads = 3;
+        };
+
+        Assert.Equal([48, 45], TryRead(0x78, 0x79));
+        Assert.Equal(0, ports.StaleBytesRead);
         Assert.Equal((2, 2), (busLock.Entries, busLock.Exits));
     }
 
@@ -251,7 +353,7 @@ public sealed class EcProtocolTests
     private byte?[] TryRead(params byte[] registers)
     {
         var values = new byte?[registers.Length];
-        controller.TryRead(registers, values);
+        EcRegisters.TryRead(controller, registers, values);
         return values;
     }
 
@@ -288,6 +390,8 @@ public sealed class EcProtocolTests
         /// <summary>Gets or sets what happens right after the next command.</summary>
         public Action? AfterCommand { get; set; }
 
+        public Action? AfterRead { get; set; }
+
         /// <summary>Gets how many more answers each register loses to another reader.</summary>
         public Dictionary<byte, int> AnswersToLose { get; } = [];
 
@@ -310,6 +414,11 @@ public sealed class EcProtocolTests
         /// <summary>Gets or sets for how many more status reads the controller has an event for Windows to collect.</summary>
         public int EventPendingForStatusReads { get; set; }
 
+        public int InputFullForStatusReads { get; set; }
+
+        /// <summary>What the controller gives Windows when it takes the pending input byte.</summary>
+        public byte? ReplyAfterInput { get; set; }
+
         /// <summary>Gets how many commands were written while an event waited for Windows.</summary>
         public int CommandsDuringAnEvent { get; private set; }
 
@@ -324,8 +433,12 @@ public sealed class EcProtocolTests
             if (Output is not null && !isOutputAskedFor && OutputTakenAfterStatusReads is > 0 && --OutputTakenAfterStatusReads == 0)
                 Output = null;
 
+            if (InputFullForStatusReads > 0 && --InputFullForStatusReads == 0)
+                Output = ReplyAfterInput;
+
             var eventPending = EventPendingForStatusReads > 0 && EventPendingForStatusReads-- > 0;
-            return RequireLock((byte)((IsStuck ? 0x02 : 0) | (Output is null ? 0 : 0x01) | (eventPending ? 0x20 : 0)));
+            var inputFull = IsStuck || InputFullForStatusReads > 0;
+            return RequireLock((byte)((inputFull ? 0x02 : 0) | (Output is null ? 0 : 0x01) | (eventPending ? 0x20 : 0)));
         }
 
         public void WriteCommand(byte command)
@@ -334,7 +447,8 @@ public sealed class EcProtocolTests
             if (EventPendingForStatusReads > 0)
                 CommandsDuringAnEvent++;
 
-            Assert.False(IsStuck, "A byte was written while the controller hadn't taken the one before.");
+            Assert.Null(Output);
+            Assert.False(IsStuck || InputFullForStatusReads > 0, "A command was sent while the input buffer was full.");
             state = command switch
             {
                 0x80 => State.ReadAddress,
@@ -386,6 +500,7 @@ public sealed class EcProtocolTests
 
             Output = null;
             isOutputAskedFor = false;
+            AfterRead?.Invoke();
             return value;
         }
 

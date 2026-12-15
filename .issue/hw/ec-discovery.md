@@ -126,9 +126,10 @@ runs them first; the opt-in test `RealEcReadTests` runs them alone (`FANCONTROL_
    already and asks for a cool, quiet start; otherwise, when the hottest temperature stops rising without a speed, it
    says the firmware likely limited the CPU's power instead of running the fan.
 
-The EC protocol also keeps out of Windows' way for every reader: it waits while an event is pending for Windows
-(`SCI_EVT`), also between two registers read in one transaction, which it then ends. It only reads away an output byte at
-once when it asked for it itself, and leaves anyone else's for ten times the usual wait.
+On ports shared with Windows, the EC protocol checks both buffers and the Windows event flag (`SCI_EVT`) before
+each command. If the ports become busy between reads, it releases the bus. A 16-bit field starts over so the two
+high bytes and the low byte between them all come from one transaction. A waiting output byte the reader didn't
+request is left to its owner for ten times the usual wait.
 
 **On the X1 Carbon Gen 8** (BIOS N2WET52W 1.42, 2026-12-13, on AC), four runs of up to 10 minutes of load, with zero
 writes and no failed reads:

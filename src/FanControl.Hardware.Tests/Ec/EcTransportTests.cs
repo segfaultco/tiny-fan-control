@@ -43,52 +43,38 @@ public sealed class EcTransportTests
         Assert.Same(thinkPad, PawnIoEmbeddedController.Choose(thinkPad, standard, FakeEc.FanSpeed));
     }
 
-    [Fact]
-    public void TryReadWord_ReadsTwoRegisters_WhileTheHighByteStaysAsItWas()
-    {
-        standard.FixedRpm = 0x0A40;
-
-        Assert.Equal(0x0A40, EcRegisters.TryReadWord(standard, FakeEc.FanSpeed, bigEndian: false, last: 0x0A10));
-        Assert.Equal(2, standard.Reads);
-    }
-
-    [Fact]
-    public void TryReadWord_ReadsFourRegisters_WhenTheHighByteChangedSinceLastTime()
-    {
-        standard.FixedRpm = 0x0B40;
-
-        Assert.Equal(0x0B40, EcRegisters.TryReadWord(standard, FakeEc.FanSpeed, bigEndian: false, last: 0x0A10));
-        Assert.Equal(4, standard.Reads);
-    }
-
     [Theory]
-    [InlineData(null)]
-    [InlineData(0x0AF0)]
-    [InlineData(0x09F0)]
-    public void TryReadWord_NeverMixesTwoValues(int? last)
+    [InlineData(0x0AFF, 0x0B00)]
+    [InlineData(0x0B00, 0x0AFF)]
+    public void TryReadWord_RepeatsAllThreeReads_WhenTheHighBytesDisagree(int before, int after)
     {
-        // The value goes from 0x0AFF to 0x0B00 between any two reads: 0x0BFF and 0x0A00 would be neither.
-        for (var readsBefore = 0; readsBefore < 5; readsBefore++)
-        {
-            var ec = new FakeEc { FixedRpm = 0x0AFF };
-            ec.BeforeRead = _ => ec.FixedRpm = ec.Reads < readsBefore ? 0x0AFF : 0x0B00;
-
-            Assert.Contains(EcRegisters.TryReadWord(ec, FakeEc.FanSpeed, bigEndian: false, last), new int?[] { 0x0AFF, 0x0B00 });
-        }
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData(0x0A10)]
-    public void TryReadWord_IgnoresAHighByteMeantForAnotherReader(int? last)
-    {
-        for (var stray = 0; stray < 3; stray++)
+        for (var readsBefore = 1; readsBefore <= 2; readsBefore++)
         {
             var ec = new FakeEc();
-            ec.BeforeRead = register => ec.FixedRpm = ec.Reads == stray && register == FakeEc.FanSpeed + 1 ? 0x2A40 : 0x0A40;
+            ec.BeforeRead = _ => ec.FixedRpm = ec.Reads < readsBefore ? before : after;
 
-            Assert.Equal(0x0A40, EcRegisters.TryReadWord(ec, FakeEc.FanSpeed, bigEndian: false, last));
+            Assert.Equal(after, EcRegisters.TryReadWord(ec, FakeEc.FanSpeed, bigEndian: false));
+            Assert.Equal(6, ec.Reads);
         }
+    }
+
+    [Fact]
+    public void TryReadWord_IsMissing_WhenTheHighBytesNeverAgree()
+    {
+        standard.BeforeRead = _ => standard.FixedRpm = standard.Reads % 3 == 2 ? 0x0B00 : 0x0AFF;
+
+        Assert.Null(EcRegisters.TryReadWord(standard, FakeEc.FanSpeed, bigEndian: false));
+        Assert.Equal(9, standard.Reads);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    public void TryReadWord_IgnoresAHighByteMeantForAnotherReader(int stray)
+    {
+        standard.BeforeRead = _ => standard.FixedRpm = standard.Reads == stray ? 0x2A40 : 0x0A40;
+
+        Assert.Equal(0x0A40, EcRegisters.TryReadWord(standard, FakeEc.FanSpeed, bigEndian: false));
     }
 
     [Fact]
@@ -96,8 +82,7 @@ public sealed class EcTransportTests
     {
         standard.IsSilent = true;
 
-        Assert.Null(EcRegisters.TryReadWord(standard, FakeEc.FanSpeed, bigEndian: false, last: 0x0A10));
-        Assert.Null(EcRegisters.TryReadWord(standard, FakeEc.FanSpeed, bigEndian: false, last: null));
+        Assert.Null(EcRegisters.TryReadWord(standard, FakeEc.FanSpeed, bigEndian: false));
     }
 
     [Theory]

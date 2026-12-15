@@ -372,6 +372,32 @@ public sealed class EcBackendTests : IDisposable
         Assert.Equal(0x0200 * 1f, session.Fans[0].CurrentSpeed);
     }
 
+    [Theory]
+    [InlineData(0x0B10, 0x0AFF, 0x0B00)]
+    [InlineData(0x0AF0, 0x0B00, 0x0AFF)]
+    public async Task UpdateAsync_RechecksTheHighByte_WhenTheSpeedCrossesBackIntoItsPreviousRange(int previous, int before, int after)
+    {
+        using var session = await Backend().OpenAsync(Token);
+        device.FixedRpm = previous;
+        await session.UpdateAsync(ReadScope.All, Token);
+
+        // The speed crosses a byte boundary just after the low byte, back to the high byte of the previous update.
+        device.FixedRpm = before;
+        var tookLow = false;
+        device.BeforeRead = register =>
+        {
+            if (tookLow)
+                device.FixedRpm = after;
+            if (register == FakeEc.FanSpeed)
+                tookLow = true;
+        };
+
+        await session.UpdateAsync(ReadScope.All, Token);
+        await session.Fans[0].Refresh(Token);
+
+        Assert.Equal((float)after, session.Fans[0].CurrentSpeed);
+    }
+
     [Fact]
     public async Task Describe_ShowsTheProfileAndTheRegisters()
     {

@@ -37,16 +37,15 @@ internal interface IEcBusLock : IDisposable
 /// </para>
 /// <para>
 /// Windows' own driver talks to the standard ports and doesn't take <see cref="IEcBusLock"/>, so a transaction can meet one
-/// of its own. Transactions are kept short, and one that doesn't complete is tried again from the register it had reached.
-/// Two things keep out of its way: while the controller has an event for Windows to collect (<c>SCI_EVT</c>), no
-/// register is asked for and a transaction under way ends; and a byte waiting in the output buffer is read away at once
-/// only when this protocol asked for it. Anyone else's is left to its owner for much longer than any reader waits.
+/// of its own. On those ports each command checks for busy buffers and events for Windows (<c>SCI_EVT</c>). Either
+/// ends a batch early, letting go of the bus. A waiting byte is left to its owner for much longer than any reader waits.
 /// </para>
 /// </remarks>
 internal sealed class EcProtocol : IEmbeddedController
 {
     private const byte OutputBufferFull = 0x01;
     private const byte InputBufferFull = 0x02;
+    private const byte BusyBuffers = OutputBufferFull | InputBufferFull;
     private const byte EventPending = 0x20;
 
     private const byte ReadCommand = 0x80;
@@ -99,20 +98,8 @@ internal sealed class EcProtocol : IEmbeddedController
         return value!.Value;
     }
 
-    public void TryRead(ReadOnlySpan<byte> registers, Span<byte?> values)
-    {
-        for (var done = 0; done < registers.Length;)
-        {
-            try
-            {
-                done += Run(registers[done..], values[done..], written: null);
-            }
-            catch (TimeoutException)
-            {
-                values[done++] = null;
-            }
-        }
-    }
+    public int ReadBatch(ReadOnlySpan<byte> registers, Span<byte?> values) =>
+        registers.IsEmpty ? 0 : Run(registers, values, written: null);
 
     public void Write(byte register, byte value) => Run([register], [], value);
 
@@ -131,8 +118,7 @@ internal sealed class EcProtocol : IEmbeddedController
     /// and at least the first.
     /// </summary>
     /// <remarks>
-    /// The transaction ends early, and lets go of the bus, when an answer doesn't come or Windows has an event to collect:
-    /// what was read by then counts, and only the rest is left to read.
+    /// When a transaction ends early, the caller decides whether to keep the completed reads or start over.
     /// </remarks>
     /// <returns>How many registers it read or wrote.</returns>
     /// <exception cref="TimeoutException">Thrown when the first register didn't answer, or another program held the bus.</exception>
@@ -153,13 +139,12 @@ internal sealed class EcProtocol : IEmbeddedController
                     return 1;
                 }
 
-                // Taking an answer leaves both buffers empty, so only an event that came meanwhile has to be waited for.
                 do
                 {
                     values[done] = Receive(registers[done]);
                     done++;
                 }
-                while (done < registers.Length && (status & (InputBufferFull | windowsEvent)) == 0);
+                while (done < registers.Length && CanContinue());
 
                 return done;
             }
@@ -177,17 +162,29 @@ internal sealed class EcProtocol : IEmbeddedController
         }
     }
 
+    private bool IsIdle() => (ReadStatus() & (BusyBuffers | windowsEvent)) == 0;
+
+    private bool CanContinue()
+    {
+        // The last status predates ReadData. On shared ports Windows can have started another transaction since then.
+        if ((status & (InputBufferFull | windowsEvent)) != 0)
+            return false;
+
+        return !ports.AreSharedWithWindows || IsIdle();
+    }
+
     /// <summary>Waits until the controller can take a command. It usually can, which one look at its status tells.</summary>
     private void WaitUntilIdle()
     {
-        if ((ReadStatus() & (OutputBufferFull | InputBufferFull | windowsEvent)) == 0)
+        if (IsIdle())
             return;
 
         Drain();
 
-        // Windows collects an event with a transaction of its own, whose answer one of ours could otherwise meet.
-        TryWaitFor(windowsEvent, set: false);
-        WaitFor(InputBufferFull, set: false);
+        // A Windows request can leave a reply just as the input buffer clears. Check both buffers in the same
+        // status read, even when an event has gone uncollected for the whole wait.
+        var eventCleared = TryWaitFor(windowsEvent, set: false);
+        WaitFor(eventCleared ? (byte)(BusyBuffers | windowsEvent) : BusyBuffers, set: false);
     }
 
     private byte Receive(byte register)

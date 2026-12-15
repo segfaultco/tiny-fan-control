@@ -164,10 +164,9 @@ public sealed class EcEvidenceTests
     {
         laptop.FanIsBroken = true;
 
-        // 0x2A00 read once from the speed's register, as a ThinkPad X1 Carbon Gen 8 gave once from another word. It takes the
-        // same stray byte twice in a row: a single one is read again.
-        laptop.StrayBytes.Add((0x85, 60, 0x2A));
+        // Both high bytes of the same sample must agree for a stray 0x2A00 to reach the analysis.
         laptop.StrayBytes.Add((0x85, 61, 0x2A));
+        laptop.StrayBytes.Add((0x85, 62, 0x2A));
 
         var recording = await RecordAsync(EcFirmware.Of(Dsdt()).ReadPlan);
 
@@ -403,11 +402,7 @@ public sealed class EcEvidenceTests
 
         private readonly Dictionary<byte, int> readsOf = [];
 
-        public void TryRead(ReadOnlySpan<byte> registers, Span<byte?> values)
-    {
-        for (var index = 0; index < registers.Length; index++)
-            values[index] = EcRegisters.TryRead(this, registers[index]);
-    }
+        public int ReadBatch(ReadOnlySpan<byte> registers, Span<byte?> values) => FakeEc.ReadBatch(this, registers, values);
 
         public byte Read(byte register)
         {
