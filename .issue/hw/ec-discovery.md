@@ -14,7 +14,7 @@ firmware's own code points to, which a test on that machine proved, with the use
 
 | Folder of `src/FanControl.Hardware.Ec` | What changes there |
 |---|---|
-| `Transport/` | How bytes reach the EC: the ACPI EC protocol, PawnIO's ports, the shared bus mutex, tear-safe reads. |
+| `Transport/` | How bytes reach the EC: the ACPI EC protocol, its ports through PawnIO's signed modules (`PawnIoEcPorts`), the shared bus mutex, tear-safe reads. |
 | `Firmware/` | What the ACPI tables declare: the EC's named fields, and the constants the firmware's code uses with them. `EcFirmware` reads the DSDT once for its fields, the controls its code points to, the read plan and the layout fingerprint. |
 | `Profiles/` | What the service may do: `EcPolicy`, the built-in profiles and their `EcValidation`s (`ThinkPadProfile`), the allowlisted `EcControlWriter`, the user's saved choice (`EcSelectionStore`) and the device's own profile (`EcDeviceProfile`, `EcDeviceProfileStore`). Another family is one more `IBuiltInProfile`. |
 | `Discovery/` | Firmware evidence for an unknown machine (`ControlPatterns`), the reads under load that find its fan (`EcEvidenceRecorder`, `EcEvidenceAnalysis`), and the guarded test of a control. |

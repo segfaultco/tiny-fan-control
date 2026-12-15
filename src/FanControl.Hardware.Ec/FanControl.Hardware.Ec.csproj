@@ -1,13 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
-    <!-- For its signed PawnIO module that reaches the embedded controller's ports; keep the version FanControl.Hardware.Lhm uses. -->
-    <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <!-- PawnIO's signed module for a ThinkPad's own ports, which LibreHardwareMonitor doesn't ship: unmodified, from
-         https://github.com/namazso/PawnIO.Modules/releases/tag/0.2.12. THIRD-PARTY-NOTICES.txt covers it. -->
+    <!-- PawnIO's signed modules for the embedded controller's ports, the standard ones and a ThinkPad's own: unmodified,
+         from https://github.com/namazso/PawnIO.Modules/releases/tag/0.2.12. THIRD-PARTY-NOTICES.txt covers them. -->
+    <EmbeddedResource Include="Transport\LpcACPIEC.bin" LogicalName="LpcACPIEC.bin" />
     <EmbeddedResource Include="Transport\LpcThinkpadEC.bin" LogicalName="LpcThinkpadEC.bin" />
   </ItemGroup>
 

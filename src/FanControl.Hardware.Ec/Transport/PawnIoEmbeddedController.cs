@@ -1,10 +1,7 @@
-using LibreHardwareMonitor.PawnIo;
-
 namespace FanControl.Hardware.Ec.Transport;
 
 /// <summary>
-/// The embedded controller through the PawnIO driver: a ThinkPad's own ports where it has them (<see cref="ThinkPadEcPorts"/>),
-/// else the standard ones, with the signed module that LibreHardwareMonitor ships for them.
+/// The embedded controller through the PawnIO driver: a ThinkPad's own ports where it has them, else the standard ones.
 /// </summary>
 internal static class PawnIoEmbeddedController
 {
@@ -20,15 +17,15 @@ internal static class PawnIoEmbeddedController
     /// writes nothing.
     /// </summary>
     /// <remarks>
-    /// Without the rights, LibreHardwareMonitor's module loads anyway and reads every port as 0, so only a read that
-    /// completes proves that the controller is there.
+    /// Without the rights, the driver can't be opened and neither set of ports is. With them, the standard module loads on
+    /// any machine, so only a read that completes proves that a controller is there.
     /// </remarks>
     public static IEmbeddedController? TryOpen(byte register)
     {
-        if (!OperatingSystem.IsWindows() || !PawnIo.IsInstalled)
+        if (!OperatingSystem.IsWindows())
             return null;
 
-        return Choose(TryOpen(ThinkPadEcPorts.TryOpen(), register), TryOpen(StandardPorts.TryOpen(), register), register);
+        return Choose(TryOpen(PawnIoEcPorts.TryOpenThinkPad(), register), TryOpen(PawnIoEcPorts.TryOpenStandard(), register), register);
     }
 
     /// <summary>
@@ -69,36 +66,5 @@ internal static class PawnIoEmbeddedController
             controller.Dispose();
             return null;
         }
-    }
-
-    /// <summary>The ports of the ACPI specification: data at 0x62, status and command at 0x66.</summary>
-    private sealed class StandardPorts(LpcAcpiEc module) : IEcPorts
-    {
-        private const byte DataPort = 0x62;
-        private const byte CommandPort = 0x66;
-
-        public bool AreSharedWithWindows => true;
-
-        public static StandardPorts? TryOpen()
-        {
-            try
-            {
-                return new StandardPorts(new LpcAcpiEc());
-            }
-            catch (Exception)
-            {
-                return null;
-            }
-        }
-
-        public byte ReadStatus() => module.ReadPort(CommandPort);
-
-        public void WriteCommand(byte command) => module.WritePort(CommandPort, command);
-
-        public byte ReadData() => module.ReadPort(DataPort);
-
-        public void WriteData(byte value) => module.WritePort(DataPort, value);
-
-        public void Dispose() => module.Close();
     }
 }

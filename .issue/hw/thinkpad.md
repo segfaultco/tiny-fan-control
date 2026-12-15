@@ -44,23 +44,26 @@ The DSDT's code uses `HFSP` six times. Decoded:
 
 ## Reaching the EC
 
-LibreHardwareMonitor 0.9.6 embeds PawnIO's signed `LpcACPIEC` module, which exports `ioctl_pio_read` and `ioctl_pio_write`
-on the EC's ports, and makes it public as `LibreHardwareMonitor.PawnIo.LpcAcpiEc` (`ReadPort`, `WritePort`). The installer
-already installs PawnIO, and `THIRD-PARTY-NOTICES.txt` already covers the modules built into LibreHardwareMonitor. So no
-driver, signing or licence is new.
+PawnIO lets a program reach I/O ports through signed modules, each for a few ports. `FanControl.Hardware.Ec` embeds two of
+them, unmodified, from PawnIO.Modules release 0.2.12 (November 2026, LGPL): `LpcACPIEC` for the standard ports and
+`LpcThinkpadEC` for a ThinkPad's own. Both export `ioctl_pio_read` (a port in, its byte out) and `ioctl_pio_write` (a port
+and a byte in), so one client, `PawnIoEcPorts`, serves both. LibreHardwareMonitor 0.9.6 ships the same `LpcACPIEC`, byte for
+byte, but its client allocates some 200 B a call and answers a failed call with 0, so it isn't used here. The
+installer already installs PawnIO, and `THIRD-PARTY-NOTICES.txt` covers the modules. So no driver or signing is new.
 
 - **The protocol** is the ACPI specification's: status and command at port 0x66, data at 0x62; read is 0x80 then the
   register, write is 0x81, the register and the value, each byte once the EC has taken the one before (input buffer full,
   bit 1, clear), and a read's answer once the output buffer is full (bit 0).
 - **A ThinkPad's own ports.** The EC answers the same protocol, with the same registers, at 0x1604 (status and command)
-  and 0x1600 (data). Windows' driver doesn't use them, so no answer is lost to it. PawnIO's signed `LpcThinkpadEC` module
-  reaches them (PawnIO.Modules release 0.2.12, November 2026, LGPL; not in LibreHardwareMonitor 0.9.6), so
-  `FanControl.Hardware.Ec` embeds it. `PawnIoEmbeddedController.TryOpen` picks these ports when they answer and read
+  and 0x1600 (data). Windows' driver doesn't use them, so no answer is lost to it. `LpcThinkpadEC` loads only
+  on a ThinkPad whose EC answers there. `PawnIoEmbeddedController.TryOpen` picks these ports when they answer and read
   the same as the standard ones, and the standard ones otherwise.
 - **The mutex `Global\Access_EC`** keeps LibreHardwareMonitor and other EC tools apart. Windows' own EC driver doesn't take
   it, so a transaction can meet one of the driver's: transactions are short, tried again, and every write is read back.
-- **Without the rights**, `LpcAcpiEc` loads anyway and reads every port as 0. Only a read that completes proves the EC is
-  there, so `PawnIoEmbeddedController.TryOpen` reads register 0 first.
+- **Without the rights**, Windows refuses to open PawnIO's device (error 5), so there are no ports and
+  `PawnIoEmbeddedController.TryOpen` gives nothing. With them, `LpcACPIEC` loads on any machine: only a read that completes
+  proves that an EC is there, so `TryOpen` reads a register of the profile first. A call that fails later counts as an EC
+  that doesn't answer.
 
 ## The `ec` backend
 

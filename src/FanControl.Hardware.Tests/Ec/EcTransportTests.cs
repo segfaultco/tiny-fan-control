@@ -100,7 +100,9 @@ public sealed class EcTransportTests
         Assert.Null(EcRegisters.TryReadWord(standard, FakeEc.FanSpeed, bigEndian: false, last: null));
     }
 
-    [Fact]
-    public void TheThinkPadModule_IsEmbedded() =>
-        Assert.Contains("LpcThinkpadEC.bin", typeof(ThinkPadEcPorts).Assembly.GetManifestResourceNames());
+    [Theory]
+    [InlineData(PawnIoEcPorts.StandardModule)]
+    [InlineData(PawnIoEcPorts.ThinkPadModule)]
+    public void EachSetOfPorts_HasItsModuleEmbedded(string module) =>
+        Assert.Contains(module, typeof(PawnIoEcPorts).Assembly.GetManifestResourceNames());
 }
