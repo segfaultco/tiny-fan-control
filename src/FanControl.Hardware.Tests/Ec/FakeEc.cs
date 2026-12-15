@@ -74,7 +74,11 @@ internal sealed class FakeEc : IEmbeddedController
     /// <summary>Gets or sets what happens just before a register is read, e.g. the fan's speed changing.</summary>
     public Action<byte>? BeforeRead { get; set; }
 
-    public (byte First, byte Second) Read(byte first, byte second) => (Read(first), Read(second));
+    public void TryRead(ReadOnlySpan<byte> registers, Span<byte?> values)
+    {
+        for (var index = 0; index < registers.Length; index++)
+            values[index] = EcRegisters.TryRead(this, registers[index]);
+    }
 
     public byte Read(byte register)
     {

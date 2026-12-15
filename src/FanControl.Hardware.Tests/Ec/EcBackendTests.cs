@@ -339,6 +339,23 @@ public sealed class EcBackendTests : IDisposable
     }
 
     [Fact]
+    public async Task UpdateAsync_GivesEachSensorItsOwnReading_WhenSomeAreOutOfScopeOrDoNotAnswer()
+    {
+        using var session = await Backend().OpenAsync(Token);
+        device.BeforeRead = register =>
+        {
+            if (register == 0x7D)
+                throw new TimeoutException("This register lost its answer.");
+        };
+
+        await session.UpdateAsync(ReadScope.Only(new HashSet<string> { "ec:temperature/79", "ec:temperature/7D", "ec:temperature/7E" }), Token);
+        foreach (var sensor in session.TemperatureSensors)
+            await sensor.Refresh(Token);
+
+        Assert.Equal([null, 45f, null, 36f], session.TemperatureSensors.Select(sensor => sensor.CurrentTemperature));
+    }
+
+    [Fact]
     public async Task UpdateAsync_DoesNotTearASpeedThatChangesBetweenItsBytes()
     {
         using var session = await Backend().OpenAsync(Token);

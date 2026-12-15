@@ -109,12 +109,12 @@ public sealed class EcProtocolTests
     }
 
     [Fact]
-    public void ReadOfTwo_GetsBothUnderOneLock_InElevenPortAccesses()
+    public void TryRead_GetsEveryRegisterUnderOneLock_InFivePortAccessesEachAndOneMore()
     {
         ports.Registers[0x84] = 0x34;
         ports.Registers[0x85] = 0x12;
 
-        Assert.Equal(((byte)0x34, (byte)0x12), controller.Read(0x84, 0x85));
+        Assert.Equal([0x34, 0x12], TryRead(0x84, 0x85));
 
         // The status once, then for each: the command, the status, the register, the status, the answer.
         Assert.Equal(11, ports.Accesses);
@@ -122,18 +122,78 @@ public sealed class EcProtocolTests
     }
 
     [Fact]
-    public void ReadOfTwo_WaitsWhenAnEventForWindowsComesBetweenThem()
+    public void TryRead_CostsNoMoreThanRead_ForOneRegister()
     {
-        ports.Registers[0x84] = 0x34;
-        ports.Registers[0x85] = 0x12;
+        ports.Registers[0x78] = 48;
+
+        Assert.Equal([48], TryRead(0x78));
+        Assert.Equal((6, 1), (ports.Accesses, busLock.Entries));
+    }
+
+    [Fact]
+    public void TryRead_TouchesNothing_WithoutRegisters()
+    {
+        Assert.Empty(TryRead());
+        Assert.Equal((0, 0), (ports.Accesses, busLock.Entries));
+    }
+
+    [Fact]
+    public void TryRead_LetsGoOfTheBusAndWaits_WhenAnEventForWindowsComesInBetween()
+    {
+        ports.Registers[0x78] = 48;
+        ports.Registers[0x79] = 45;
+        ports.Registers[0x7A] = 40;
         ports.AfterCommand = () =>
         {
             ports.AfterCommand = null;
             ports.EventPendingForStatusReads = 4;
         };
 
-        Assert.Equal(((byte)0x34, (byte)0x12), controller.Read(0x84, 0x85));
+        Assert.Equal([48, 45, 40], TryRead(0x78, 0x79, 0x7A));
         Assert.Equal(0, ports.CommandsDuringAnEvent);
+        Assert.Equal((2, 2), (busLock.Entries, busLock.Exits));
+    }
+
+    [Fact]
+    public void TryRead_AsksAgainOnlyFromTheAnswerThatGotLost()
+    {
+        ports.Registers[0x78] = 48;
+        ports.Registers[0x79] = 45;
+        ports.Registers[0x7A] = 40;
+        ports.AnswersToLose[0x79] = 1;
+
+        Assert.Equal([48, 45, 40], TryRead(0x78, 0x79, 0x7A));
+        Assert.Equal([0x78, 0x79, 0x79, 0x7A], ports.AskedFor);
+        Assert.Equal((2, 2), (busLock.Entries, busLock.Exits));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void TryRead_MissesOnlyTheRegisterThatNeverAnswers(int silent)
+    {
+        byte[] registers = [0x78, 0x79, 0x7A];
+        byte?[] expected = [48, 45, 40];
+        for (var index = 0; index < registers.Length; index++)
+            ports.Registers[registers[index]] = expected[index]!.Value;
+
+        ports.AnswersToLose[registers[silent]] = int.MaxValue;
+        expected[silent] = null;
+
+        Assert.Equal(expected, TryRead(registers));
+
+        // The usual three times, after the one that cut short the transaction that came to it.
+        Assert.Equal(silent == 0 ? 3 : 4, ports.AskedFor.Count(register => register == registers[silent]));
+    }
+
+    [Fact]
+    public void TryRead_MissesEveryRegister_WhenTheBusIsHeld()
+    {
+        busLock.IsHeldElsewhere = true;
+
+        Assert.Equal([null, null], TryRead(0x78, 0x79));
+        Assert.Equal(0, ports.Accesses);
     }
 
     [Fact]
@@ -188,6 +248,13 @@ public sealed class EcProtocolTests
         Assert.Throws<ObjectDisposedException>(() => controller.Read(0x00));
     }
 
+    private byte?[] TryRead(params byte[] registers)
+    {
+        var values = new byte?[registers.Length];
+        controller.TryRead(registers, values);
+        return values;
+    }
+
     /// <summary>
     /// A controller that takes each byte at once, as the ACPI specification lays its protocol out. Fails a test that touches
     /// it without the bus lock.
@@ -220,6 +287,12 @@ public sealed class EcProtocolTests
 
         /// <summary>Gets or sets what happens right after the next command.</summary>
         public Action? AfterCommand { get; set; }
+
+        /// <summary>Gets how many more answers each register loses to another reader.</summary>
+        public Dictionary<byte, int> AnswersToLose { get; } = [];
+
+        /// <summary>Gets the registers read commands asked for, in order.</summary>
+        public List<byte> AskedFor { get; } = [];
 
         /// <summary>Gets or sets the byte waiting in the output buffer.</summary>
         public byte? Output { get; set; }
@@ -278,9 +351,16 @@ public sealed class EcProtocolTests
             switch (state)
             {
                 case State.ReadAddress:
+                    AskedFor.Add(value);
+                    state = State.Idle;
+                    if (AnswersToLose.TryGetValue(value, out var lost) && lost > 0)
+                    {
+                        AnswersToLose[value] = lost - 1;
+                        break;
+                    }
+
                     Output = Registers[value];
                     isOutputAskedFor = true;
-                    state = State.Idle;
                     break;
 
                 case State.WriteAddress:

@@ -37,10 +37,10 @@ internal interface IEcBusLock : IDisposable
 /// </para>
 /// <para>
 /// Windows' own driver talks to the standard ports and doesn't take <see cref="IEcBusLock"/>, so a transaction can meet one
-/// of its own. Transactions are kept short, and one that doesn't complete is tried again. Two things keep out of its way:
-/// a transaction waits while the controller has an event for Windows to collect (<c>SCI_EVT</c>), and a byte waiting in
-/// the output buffer is read away at once only when this protocol asked for it; anyone else's is left to its owner for
-/// much longer than any reader waits.
+/// of its own. Transactions are kept short, and one that doesn't complete is tried again from the register it had reached.
+/// Two things keep out of its way: while the controller has an event for Windows to collect (<c>SCI_EVT</c>), no
+/// register is asked for and a transaction under way ends; and a byte waiting in the output buffer is read away at once
+/// only when this protocol asked for it. Anyone else's is left to its owner for much longer than any reader waits.
 /// </para>
 /// </remarks>
 internal sealed class EcProtocol : IEmbeddedController
@@ -92,11 +92,29 @@ internal sealed class EcProtocol : IEmbeddedController
         (windowsEvent, foreignByteWaits) = ports.AreSharedWithWindows ? (EventPending, WindowsByteWaits) : ((byte)0, 1);
     }
 
-    public byte Read(byte register) => Run(register, second: null, value: null).First;
+    public byte Read(byte register)
+    {
+        byte? value = null;
+        Run([register], new Span<byte?>(ref value), written: null);
+        return value!.Value;
+    }
 
-    public (byte First, byte Second) Read(byte first, byte second) => Run(first, second, value: null);
+    public void TryRead(ReadOnlySpan<byte> registers, Span<byte?> values)
+    {
+        for (var done = 0; done < registers.Length;)
+        {
+            try
+            {
+                done += Run(registers[done..], values[done..], written: null);
+            }
+            catch (TimeoutException)
+            {
+                values[done++] = null;
+            }
+        }
+    }
 
-    public void Write(byte register, byte value) => Run(register, second: null, value);
+    public void Write(byte register, byte value) => Run([register], [], value);
 
     public void Dispose()
     {
@@ -108,32 +126,46 @@ internal sealed class EcProtocol : IEmbeddedController
         busLock.Dispose();
     }
 
-    /// <summary>Writes <paramref name="value"/> to the register, or reads it, and <paramref name="second"/> after it.</summary>
-    private (byte First, byte Second) Run(byte register, byte? second, byte? value)
+    /// <summary>
+    /// Writes <paramref name="written"/> to the first register, or reads as many of the registers as one transaction can,
+    /// and at least the first.
+    /// </summary>
+    /// <remarks>
+    /// The transaction ends early, and lets go of the bus, when an answer doesn't come or Windows has an event to collect:
+    /// what was read by then counts, and only the rest is left to read.
+    /// </remarks>
+    /// <returns>How many registers it read or wrote.</returns>
+    /// <exception cref="TimeoutException">Thrown when the first register didn't answer, or another program held the bus.</exception>
+    private int Run(ReadOnlySpan<byte> registers, Span<byte?> values, byte? written)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
 
         for (var attempt = 1; ; attempt++)
         {
+            var done = 0;
             busLock.Enter();
             try
             {
                 WaitUntilIdle();
-                if (value is { } written)
+                if (written is { } value)
                 {
-                    Send(WriteCommand, register, written);
-                    return default;
+                    Send(WriteCommand, registers[0], value);
+                    return 1;
                 }
 
-                var first = Receive(register);
-                if (second is not { } next)
-                    return (first, 0);
+                // Taking an answer leaves both buffers empty, so only an event that came meanwhile has to be waited for.
+                do
+                {
+                    values[done] = Receive(registers[done]);
+                    done++;
+                }
+                while (done < registers.Length && (status & (InputBufferFull | windowsEvent)) == 0);
 
-                // Taking the answer left both buffers empty, so only an event that came meanwhile has to be waited for.
-                if ((status & (InputBufferFull | windowsEvent)) != 0)
-                    WaitUntilIdle();
-
-                return (first, Receive(next));
+                return done;
+            }
+            catch (TimeoutException) when (done > 0)
+            {
+                return done;
             }
             catch (TimeoutException) when (attempt < Attempts)
             {

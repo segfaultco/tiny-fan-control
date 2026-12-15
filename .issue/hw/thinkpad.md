@@ -64,6 +64,9 @@ installer already installs PawnIO, and `THIRD-PARTY-NOTICES.txt` covers the modu
   `PawnIoEmbeddedController.TryOpen` gives nothing. With them, `LpcACPIEC` loads on any machine: only a read that completes
   proves that an EC is there, so `TryOpen` reads a register of the profile first. A call that fails later counts as an EC
   that doesn't answer.
+- **Several registers** are read in one transaction (`IEmbeddedController.TryRead`), which holds the mutex once and looks for
+  an idle EC once. It ends early, letting go of the mutex, when Windows has an event to collect (`SCI_EVT`) or an answer
+  gets lost, and the next one goes on from there: what was read stays, and only a register that keeps silent is missing.
 
 ## The `ec` backend
 
@@ -117,6 +120,33 @@ Measured on the device, elevated, one reading every 2 s with the fan at level 7 
 - **Reading the EC's memory directly** would cost one call. It works on a ThinkPad T14 Gen 2 AMD, whose DSDT puts `ECOR` in
   system memory at 0xFE00DA00 (PawnIO.Modules pull request 162, not merged). This machine's DSDT declares `ECOR` only as
   `EmbeddedControl`; whether its EC has such a window, and where, is unknown.
+
+One client for both sets of ports, and the temperatures in one transaction, measured the same way but with the fan off, one
+reading a second, 25 of each in shuffled order, 2026-12-15. "Before" is LibreHardwareMonitor's client on the standard ports
+and one transaction for each temperature. The time is the longest one transaction held the bus.
+
+| Reading | Ports | Transactions | Driver calls | CPU cycles (median) | Allocated | Bus held (median) |
+|---|---|---:|---:|---:|---:|---:|
+| Speed | standard | 1 → 1 | 11 → 11 | 760,000 → 727,000 | 2,200 → 0 B | 306 → 291 µs |
+| One temperature | standard | 1 → 1 | 6 → 6 | 529,000 → 479,000 | 1,200 → 0 B | 210 → 186 µs |
+| Five temperatures | standard | 5 → 1 | 30 → 26 | 1,678,000 → 1,348,000 | 6,000 → 0 B | 205 → 560 µs |
+| Speed and five temperatures | standard | 6 → 2 | 41 → 37 | 2,176,000 → 1,906,000 | 8,200 → 0 B | 302 → 501 µs |
+| Speed | ThinkPad | 1 → 1 | 11 → 11 | 607,000 → 606,000 | 0 → 0 B | 241 → 237 µs |
+| One temperature | ThinkPad | 1 → 1 | 6 → 6 | 422,000 → 401,000 | 0 → 0 B | 160 → 149 µs |
+| Five temperatures | ThinkPad | 5 → 1 | 30 → 26 | 1,420,000 → 1,189,000 | 0 → 0 B | 156 → 494 µs |
+| Speed and five temperatures | ThinkPad | 6 → 2 | 41 → 37 | 1,916,000 → 1,466,000 | 0 → 0 B | 251 → 395 µs |
+
+- **The gain is small**: some 0.2 to 0.45 million cycles a tick, about 0.01 % of one core, and only with a client watching.
+  A tick that reads one sensor costs what it did.
+- **The bus is held two to three times as long**, still about half a millisecond. A lost answer holds it far longer, some 66 ms,
+  with one register or with five.
+- **Nothing got lost for good**: in 2,000 fast readings of five temperatures on each set of ports, no value was missing. On the
+  standard ports a transaction had to be started anew 19 times, against 44 times one by one; on the ThinkPad's own, never.
+- **The speed stays in a transaction of its own.** Putting it with the temperatures saves one call more, too little to
+  measure, and holds the bus for 645 to 800 µs.
+- **Writes through the standard ports** hold too: level 7 was written 201 times and read back each time, and the fan followed
+  it to 4,690 RPM. The full service, as the installer packs it, then drove the fan by its curves on this code, on the
+  ThinkPad's own ports, and left it at 0x80 when it stopped.
 
 ## Still open
 

@@ -33,11 +33,11 @@ internal static class EcRegisters
         try
         {
             var before = last >> 8 ?? controller.Read(highRegister);
-            var (low, high) = controller.Read(lowRegister, highRegister);
-            if (high != before)
+            var (low, high) = TryReadPair(controller, lowRegister, highRegister);
+            if (high is not null && high != before)
             {
-                before = high;
-                (low, high) = controller.Read(lowRegister, highRegister);
+                before = high.Value;
+                (low, high) = TryReadPair(controller, lowRegister, highRegister);
                 if (high != before)
                     low = controller.Read(lowRegister);
             }
@@ -48,5 +48,12 @@ internal static class EcRegisters
         {
             return null;
         }
+    }
+
+    private static (byte? First, byte? Second) TryReadPair(IEmbeddedController controller, byte first, byte second)
+    {
+        Span<byte?> values = [null, null];
+        controller.TryRead([first, second], values);
+        return (values[0], values[1]);
     }
 }

@@ -218,7 +218,7 @@ internal static class EcEvidenceRecorder
     {
         public byte Read(byte register) => controller.Read(register);
 
-        public (byte First, byte Second) Read(byte first, byte second) => controller.Read(first, second);
+        public void TryRead(ReadOnlySpan<byte> registers, Span<byte?> values) => controller.TryRead(registers, values);
 
         public void Write(byte register, byte value) =>
             throw new InvalidOperationException("Firmware-assisted reads never write to the embedded controller.");

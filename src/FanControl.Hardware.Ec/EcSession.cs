@@ -93,12 +93,7 @@ internal sealed class EcSession : IHardwareSession
         if (scope.Includes(Fans[0].Id))
             fanSpeed = profile.Fan.TryReadSpeed(controller, fanSpeed);
 
-        for (var index = 0; index < temperatures.Length; index++)
-        {
-            if (scope.Includes(TemperatureSensors[index].Id))
-                temperatureReadings[index] = TryRead(temperatures[index].Register);
-        }
-
+        UpdateTemperatures(scope);
         return ValueTask.CompletedTask;
     }
 
@@ -156,6 +151,27 @@ internal sealed class EcSession : IHardwareSession
             HardwareKind = HardwareKind.Motherboard,
             RefreshHandler = _ => ValueTask.FromResult(temperatureReadings[index]),
         };
+
+    /// <summary>Reads the temperatures in scope in one go, which costs less than one by one.</summary>
+    private void UpdateTemperatures(ReadScope scope)
+    {
+        Span<int> indexes = stackalloc int[temperatures.Length];
+        Span<byte> registers = stackalloc byte[temperatures.Length];
+        Span<byte?> values = stackalloc byte?[temperatures.Length];
+        var count = 0;
+        for (var index = 0; index < temperatures.Length; index++)
+        {
+            if (!scope.Includes(TemperatureSensors[index].Id))
+                continue;
+
+            indexes[count] = index;
+            registers[count++] = temperatures[index].Register;
+        }
+
+        controller.TryRead(registers[..count], values[..count]);
+        for (var read = 0; read < count; read++)
+            temperatureReadings[indexes[read]] = values[read];
+    }
 
     /// <summary>Takes the fan at its fastest level, until a curve writes one.</summary>
     private Task Acquire()

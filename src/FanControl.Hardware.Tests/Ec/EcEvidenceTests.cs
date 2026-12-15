@@ -403,7 +403,11 @@ public sealed class EcEvidenceTests
 
         private readonly Dictionary<byte, int> readsOf = [];
 
-        public (byte First, byte Second) Read(byte first, byte second) => (Read(first), Read(second));
+        public void TryRead(ReadOnlySpan<byte> registers, Span<byte?> values)
+    {
+        for (var index = 0; index < registers.Length; index++)
+            values[index] = EcRegisters.TryRead(this, registers[index]);
+    }
 
         public byte Read(byte register)
         {
