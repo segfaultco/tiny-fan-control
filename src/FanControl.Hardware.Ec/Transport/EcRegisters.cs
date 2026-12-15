@@ -19,31 +19,34 @@ internal static class EcRegisters
     }
 
     /// <summary>
-    /// Reads a 16-bit value that starts at <paramref name="register"/>. Its two bytes are separate reads, so the high byte is
-    /// read again after the low one: when it changed in between, the low byte is read once more, to go with the new high
-    /// byte.
+    /// Reads a 16-bit value that starts at <paramref name="register"/>. Its two bytes are separate reads, so the low byte
+    /// counts only between two reads of the high one that agree: when the value changed in between, they are read again.
     /// </summary>
-    public static int? TryReadWord(IEmbeddedController controller, byte register, bool bigEndian)
+    /// <param name="last">
+    /// What it read last time, for a value that is read over and over. Its high byte stands in for the first read, which
+    /// saves that one for as long as the byte stays the same.
+    /// </param>
+    public static int? TryReadWord(IEmbeddedController controller, byte register, bool bigEndian, int? last = null)
     {
-        var (highRegister, lowRegister) = bigEndian
-            ? (register, (byte)(register + 1))
-            : ((byte)(register + 1), register);
+        var next = (byte)(register + 1);
+        var (highRegister, lowRegister) = bigEndian ? (register, next) : (next, register);
+        try
+        {
+            var before = last >> 8 ?? controller.Read(highRegister);
+            var (low, high) = controller.Read(lowRegister, highRegister);
+            if (high != before)
+            {
+                before = high;
+                (low, high) = controller.Read(lowRegister, highRegister);
+                if (high != before)
+                    low = controller.Read(lowRegister);
+            }
 
-        if (TryRead(controller, highRegister) is not { } high ||
-            TryRead(controller, lowRegister) is not { } low ||
-            TryRead(controller, highRegister) is not { } highAfter)
+            return (high << 8) | low;
+        }
+        catch (TimeoutException)
         {
             return null;
         }
-
-        if (highAfter != high)
-        {
-            if (TryRead(controller, lowRegister) is not { } lowAfter)
-                return null;
-
-            (high, low) = (highAfter, lowAfter);
-        }
-
-        return (high << 8) | low;
     }
 }

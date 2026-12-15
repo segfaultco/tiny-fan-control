@@ -91,7 +91,7 @@ internal sealed class EcSession : IHardwareSession
         cancellationToken.ThrowIfCancellationRequested();
 
         if (scope.Includes(Fans[0].Id))
-            fanSpeed = profile.Fan.TryReadSpeed(controller);
+            fanSpeed = profile.Fan.TryReadSpeed(controller, fanSpeed);
 
         for (var index = 0; index < temperatures.Length; index++)
         {

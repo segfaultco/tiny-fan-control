@@ -12,3 +12,7 @@ LibreHardwareMonitor, unmodified.
 PawnIO modules, as built into LibreHardwareMonitor. Copyright (C) namazso.
   GNU Lesser General Public License 2.1.
   Source and license: https://github.com/namazso/PawnIO.Modules
+
+PawnIO's LpcThinkpadEC module, release 0.2.12, unmodified. Copyright (C) mews-se.
+  GNU Lesser General Public License, version 2.1 or later.
+  Source and license: https://github.com/namazso/PawnIO.Modules/tree/0.2.12

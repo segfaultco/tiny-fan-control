@@ -257,7 +257,8 @@ passes `--yes`; without a terminal to ask in, it writes nothing and says to add 
   whose percentages stay guesses. A device profile keeps what its last test measured.
 - **Fans controlled outside the EC's RAM** (SMI, WMI, EC commands), **ECs with more than 256 registers**, and **more than
   one fan**.
-- **Other transports**, such as a ThinkPad's own EC interface: only the ACPI EC through PawnIO exists.
+- **Other transports**, such as an EC whose memory is mapped: only the ACPI EC's protocol through PawnIO exists, on the
+  standard ports or a ThinkPad's own.
 
 The sampling search that watched every register under CPU load and guessed a control from it was removed with this
 policy. The reads under load came back only to find the speed and temperatures for a control the firmware points to;

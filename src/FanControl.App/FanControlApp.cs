@@ -366,7 +366,7 @@ public sealed partial class FanControlApp(
     /// <summary>
     /// Takes the curves due to probe now, once, so the curves a tick reads hardware for are the curves it applies. The
     /// devices to read are their sensors, and the controllers whose output a strategy wants to check. Not their fans'
-    /// speeds, which no curve needs: on an embedded controller, reading them made a tick cost half as much CPU again.
+    /// speeds, which no curve needs: on an embedded controller, reading one costs about a fifth of a tick's CPU.
     /// </summary>
     /// <param name="includeIdle">Whether to take a curve that drives no fan too, for clients to see its target.</param>
     private void CollectDueCurves(bool includeIdle)

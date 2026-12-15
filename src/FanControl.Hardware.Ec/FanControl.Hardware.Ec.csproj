@@ -6,6 +6,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- PawnIO's signed module for a ThinkPad's own ports, which LibreHardwareMonitor doesn't ship: unmodified, from
+         https://github.com/namazso/PawnIO.Modules/releases/tag/0.2.12. THIRD-PARTY-NOTICES.txt covers it. -->
+    <EmbeddedResource Include="Transport\LpcThinkpadEC.bin" LogicalName="LpcThinkpadEC.bin" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\FanControl.Core\FanControl.Core.csproj" />
     <ProjectReference Include="..\FanControl.Hardware.Platform\FanControl.Hardware.Platform.csproj" />
   </ItemGroup>

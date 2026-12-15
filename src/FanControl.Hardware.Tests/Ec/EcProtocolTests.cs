@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using FanControl.Hardware.Ec.Transport;
 using FanControl.Hardware.Ec;
 using Xunit;
@@ -108,6 +109,76 @@ public sealed class EcProtocolTests
     }
 
     [Fact]
+    public void ReadOfTwo_GetsBothUnderOneLock_InElevenPortAccesses()
+    {
+        ports.Registers[0x84] = 0x34;
+        ports.Registers[0x85] = 0x12;
+
+        Assert.Equal(((byte)0x34, (byte)0x12), controller.Read(0x84, 0x85));
+
+        // The status once, then for each: the command, the status, the register, the status, the answer.
+        Assert.Equal(11, ports.Accesses);
+        Assert.Equal((1, 1), (busLock.Entries, busLock.Exits));
+    }
+
+    [Fact]
+    public void ReadOfTwo_WaitsWhenAnEventForWindowsComesBetweenThem()
+    {
+        ports.Registers[0x84] = 0x34;
+        ports.Registers[0x85] = 0x12;
+        ports.AfterCommand = () =>
+        {
+            ports.AfterCommand = null;
+            ports.EventPendingForStatusReads = 4;
+        };
+
+        Assert.Equal(((byte)0x34, (byte)0x12), controller.Read(0x84, 0x85));
+        Assert.Equal(0, ports.CommandsDuringAnEvent);
+    }
+
+    [Fact]
+    public void Read_IgnoresEventsOnPortsWindowsDoesNotUse()
+    {
+        ports.AreSharedWithWindows = false;
+        ports.EventPendingForStatusReads = int.MaxValue;
+        ports.Registers[0x78] = 48;
+        var own = new EcProtocol(ports, busLock, TimeSpan.FromMilliseconds(5));
+
+        Assert.Equal(48, own.Read(0x78));
+        Assert.Equal(6, ports.Accesses);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Read_LeavesAWaitingByteToWindowsForLonger_OnlyOnItsPorts(bool shared)
+    {
+        ports.AreSharedWithWindows = shared;
+        ports.Output = 0x55;
+        ports.Registers[0x78] = 48;
+        var own = new EcProtocol(ports, busLock, TimeSpan.FromMilliseconds(20));
+
+        var start = Stopwatch.GetTimestamp();
+        Assert.Equal(48, own.Read(0x78));
+
+        // Ten waits of 20 ms, or one.
+        Assert.Equal(shared, Stopwatch.GetElapsedTime(start) >= TimeSpan.FromMilliseconds(200));
+    }
+
+    [Fact]
+    public void Read_SleepsWhileAnAnswerDoesNotCome()
+    {
+        ports.IsStuck = true;
+        ports.StatusReadTakes = TimeSpan.FromMicroseconds(100);
+        var patient = new EcProtocol(ports, busLock, TimeSpan.FromMilliseconds(50));
+
+        Assert.Throws<TimeoutException>(() => patient.Read(0x00));
+
+        // Three attempts of 50 ms: some 10 reads in the first millisecond of each, then one a sleep. Without sleeping, 500.
+        Assert.InRange(ports.Accesses, 3, 3 * 75);
+    }
+
+    [Fact]
     public void Dispose_ClosesThePortsAndTheLock()
     {
         controller.Dispose();
@@ -139,6 +210,17 @@ public sealed class EcProtocolTests
 
         public byte[] Registers { get; } = new byte[256];
 
+        public bool AreSharedWithWindows { get; set; } = true;
+
+        /// <summary>Gets how many times a port was read or written.</summary>
+        public int Accesses { get; private set; }
+
+        /// <summary>Gets or sets how long the CPU is busy reading the status.</summary>
+        public TimeSpan StatusReadTakes { get; set; }
+
+        /// <summary>Gets or sets what happens right after the next command.</summary>
+        public Action? AfterCommand { get; set; }
+
         /// <summary>Gets or sets the byte waiting in the output buffer.</summary>
         public byte? Output { get; set; }
 
@@ -163,6 +245,9 @@ public sealed class EcProtocolTests
 
         public byte ReadStatus()
         {
+            for (var start = Stopwatch.GetTimestamp(); Stopwatch.GetElapsedTime(start) < StatusReadTakes;)
+                Thread.SpinWait(10);
+
             if (Output is not null && !isOutputAskedFor && OutputTakenAfterStatusReads is > 0 && --OutputTakenAfterStatusReads == 0)
                 Output = null;
 
@@ -183,6 +268,7 @@ public sealed class EcProtocolTests
                 0x81 => State.WriteAddress,
                 _ => throw new InvalidOperationException($"Unexpected command 0x{command:X2}."),
             };
+            AfterCommand?.Invoke();
         }
 
         public void WriteData(byte value)
@@ -228,6 +314,7 @@ public sealed class EcProtocolTests
         private T RequireLock<T>(T value)
         {
             Assert.True(busLock.IsHeld, "The ports were used without the bus lock.");
+            Accesses++;
             return value;
         }
     }

@@ -6,5 +6,8 @@ internal interface IEmbeddedController : IDisposable
 {
     byte Read(byte register);
 
+    /// <summary>Reads two registers, one right after the other, which costs less than two reads.</summary>
+    (byte First, byte Second) Read(byte first, byte second);
+
     void Write(byte register, byte value);
 }

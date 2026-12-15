@@ -52,6 +52,11 @@ driver, signing or licence is new.
 - **The protocol** is the ACPI specification's: status and command at port 0x66, data at 0x62; read is 0x80 then the
   register, write is 0x81, the register and the value, each byte once the EC has taken the one before (input buffer full,
   bit 1, clear), and a read's answer once the output buffer is full (bit 0).
+- **A ThinkPad's own ports.** The EC answers the same protocol, with the same registers, at 0x1604 (status and command)
+  and 0x1600 (data). Windows' driver doesn't use them, so no answer is lost to it. PawnIO's signed `LpcThinkpadEC` module
+  reaches them (PawnIO.Modules release 0.2.12, November 2026, LGPL; not in LibreHardwareMonitor 0.9.6), so
+  `FanControl.Hardware.Ec` embeds it. `PawnIoEmbeddedController.TryOpen` picks these ports when they answer and read
+  the same as the standard ones, and the standard ones otherwise.
 - **The mutex `Global\Access_EC`** keeps LibreHardwareMonitor and other EC tools apart. Windows' own EC driver doesn't take
   it, so a transaction can meet one of the driver's: transactions are short, tried again, and every write is read back.
 - **Without the rights**, `LpcAcpiEc` loads anyway and reads every port as 0. Only a read that completes proves the EC is
@@ -87,6 +92,28 @@ Elevated, through the discovery workflow (`RealDiscoveryWorkflowTests`, `RealEcR
   for seconds, and takes tens of seconds to slow it from full speed.
 - **The shared bus:** up to 1 read in 1,500 got a byte meant for Windows' driver, and one 16-bit read gave 65,535; no
   transaction timed out.
+
+## What a read costs
+
+Measured on the device, elevated, one reading every 2 s with the fan at level 7 (4,690 RPM), 45 of each, 2026-12-15:
+
+| Reading the speed | Driver calls | CPU cycles (median) | Allocated |
+|---|---:|---:|---:|
+| Before: three bytes, every wait asked for separately | 24 | 1,439,000 | 4,800 B |
+| Two bytes in one go, standard ports | 11 | 737,000 | 2,200 B |
+| Two bytes in one go, the ThinkPad's own ports | 11 | 607,000 | 0 B |
+
+- **The EC is not what is slow.** It answers before its status is first read. The cost is the calls: at this pace one takes
+  about 50,000 cycles, port access included, and port 0x66 itself is slower than 0x1604.
+- **An answer can get lost** on the standard ports, probably to Windows' driver: 1 of 138 readings at this pace, about 5 % in
+  one fast run. Asking without a pause for the 50 ms wait cost 116 million cycles, so after 1 ms the wait sleeps between
+  looks. The ThinkPad's own ports lost none of 600. Trying again covers the rest: 4,000 fast readings, half on each set of
+  ports, all came back.
+- **All 25 registers of the read plan** read the same through both, and a level or 0x80 written through one reads back
+  through the other.
+- **Reading the EC's memory directly** would cost one call. It works on a ThinkPad T14 Gen 2 AMD, whose DSDT puts `ECOR` in
+  system memory at 0xFE00DA00 (PawnIO.Modules pull request 162, not merged). This machine's DSDT declares `ECOR` only as
+  `EmbeddedControl`; whether its EC has such a window, and where, is unknown.
 
 ## Still open
 

@@ -22,8 +22,8 @@ Finished plans are deleted the same way: the code and its docs say what was buil
   and tested on fakes only, so they ship `Experimental`.
 - **Legion laptops.** Not started: needs a spike on a device first, written up as `hw/lenovo.md`.
 - **Alienware and G series** (`dell-awcc`). Not started: needs a device.
-- **ThinkPad EC validation.** `ec` reaches the embedded controller through the PawnIO module LibreHardwareMonitor ships,
-  so it needs no new driver, signing or licence. On the X1 Carbon Gen 8 the whole discovery workflow ran with writes
+- **ThinkPad EC validation.** `ec` reaches the embedded controller through signed PawnIO modules, LibreHardwareMonitor's or
+  the ThinkPad one it embeds, so it needs no new driver or signing. On the X1 Carbon Gen 8 the whole discovery workflow ran with writes
   (2026-12-13): the reads under load found the fan's speed and temperatures, the guarded test drove each level and handed
   the fan back, and the device-private profile it saved drove the fan from curves at once, without a restart
   ([hw/thinkpad.md](hw/thinkpad.md), [hw/ec-discovery.md](hw/ec-discovery.md)). Still open: the built-in `thinkpad`

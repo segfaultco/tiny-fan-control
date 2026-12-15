@@ -2,9 +2,12 @@ using System.Diagnostics;
 
 namespace FanControl.Hardware.Ec.Transport;
 
-/// <summary>The embedded controller's two I/O ports: status and command at 0x66, data at 0x62.</summary>
+/// <summary>The embedded controller's two I/O ports: one for its status and commands, one for data.</summary>
 internal interface IEcPorts : IDisposable
 {
+    /// <summary>Gets whether Windows' own driver uses these ports too, and collects the controller's events there.</summary>
+    bool AreSharedWithWindows { get; }
+
     byte ReadStatus();
 
     void WriteCommand(byte command);
@@ -28,11 +31,17 @@ internal interface IEcBusLock : IDisposable
 /// (section 12.3): a command, then the register, then the value, each once the controller has taken the byte before.
 /// </summary>
 /// <remarks>
-/// Windows' own driver talks to the same ports and doesn't take <see cref="IEcBusLock"/>, so a transaction can meet one
+/// <para>
+/// Every port access is a call into a driver, which takes longer than the controller does to answer, so a read asks for the
+/// status as few times as the protocol allows.
+/// </para>
+/// <para>
+/// Windows' own driver talks to the standard ports and doesn't take <see cref="IEcBusLock"/>, so a transaction can meet one
 /// of its own. Transactions are kept short, and one that doesn't complete is tried again. Two things keep out of its way:
 /// a transaction waits while the controller has an event for Windows to collect (<c>SCI_EVT</c>), and a byte waiting in
 /// the output buffer is read away at once only when this protocol asked for it; anyone else's is left to its owner for
 /// much longer than any reader waits.
+/// </para>
 /// </remarks>
 internal sealed class EcProtocol : IEmbeddedController
 {
@@ -48,17 +57,29 @@ internal sealed class EcProtocol : IEmbeddedController
     /// <summary>A byte the controller gave nobody, from a transaction that was cut short. Read away before starting.</summary>
     private const int StaleBytesToDrain = 4;
 
-    /// <summary>How many of the usual waits a byte this protocol didn't ask for is left to its owner.</summary>
-    private const int ForeignByteWaits = 10;
+    /// <summary>How many of the usual waits a byte is left to Windows' own driver, which may have asked for it.</summary>
+    private const int WindowsByteWaits = 10;
+
+    /// <summary>How long to keep asking before sleeping in between: an answer lost to another reader never comes.</summary>
+    private static readonly long BusyWaitTicks = Stopwatch.Frequency / 1000;
 
     private readonly IEcPorts ports;
     private readonly IEcBusLock busLock;
     private readonly long waitTicks;
 
+    /// <summary>The event bit, where an event is Windows' to collect; elsewhere nothing, as nobody would clear it.</summary>
+    private readonly byte windowsEvent;
+
+    /// <summary>How many of the usual waits a byte this protocol didn't ask for is left to its owner.</summary>
+    private readonly int foreignByteWaits;
+
     private bool disposed;
 
     /// <summary>Whether a read of this protocol's was cut short before its byte came, so a waiting byte may be its own.</summary>
     private bool owesByte;
+
+    /// <summary>What the controller's status last read.</summary>
+    private byte status;
 
     /// <param name="ports">The controller's ports.</param>
     /// <param name="busLock">Taken for each transaction.</param>
@@ -68,11 +89,14 @@ internal sealed class EcProtocol : IEmbeddedController
         this.ports = ports;
         this.busLock = busLock;
         waitTicks = (long)(wait.TotalSeconds * Stopwatch.Frequency);
+        (windowsEvent, foreignByteWaits) = ports.AreSharedWithWindows ? (EventPending, WindowsByteWaits) : ((byte)0, 1);
     }
 
-    public byte Read(byte register) => Run(register, 0, isWrite: false);
+    public byte Read(byte register) => Run(register, second: null, value: null).First;
 
-    public void Write(byte register, byte value) => Run(register, value, isWrite: true);
+    public (byte First, byte Second) Read(byte first, byte second) => Run(first, second, value: null);
+
+    public void Write(byte register, byte value) => Run(register, second: null, value);
 
     public void Dispose()
     {
@@ -84,7 +108,8 @@ internal sealed class EcProtocol : IEmbeddedController
         busLock.Dispose();
     }
 
-    private byte Run(byte register, byte value, bool isWrite)
+    /// <summary>Writes <paramref name="value"/> to the register, or reads it, and <paramref name="second"/> after it.</summary>
+    private (byte First, byte Second) Run(byte register, byte? second, byte? value)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
 
@@ -93,18 +118,22 @@ internal sealed class EcProtocol : IEmbeddedController
             busLock.Enter();
             try
             {
-                Drain();
-                if (isWrite)
+                WaitUntilIdle();
+                if (value is { } written)
                 {
-                    Send(WriteCommand, register, value);
-                    return value;
+                    Send(WriteCommand, register, written);
+                    return default;
                 }
 
-                Send(ReadCommand, register);
-                owesByte = true;
-                WaitFor(OutputBufferFull, set: true);
-                owesByte = false;
-                return ports.ReadData();
+                var first = Receive(register);
+                if (second is not { } next)
+                    return (first, 0);
+
+                // Taking the answer left both buffers empty, so only an event that came meanwhile has to be waited for.
+                if ((status & (InputBufferFull | windowsEvent)) != 0)
+                    WaitUntilIdle();
+
+                return (first, Receive(next));
             }
             catch (TimeoutException) when (attempt < Attempts)
             {
@@ -116,11 +145,30 @@ internal sealed class EcProtocol : IEmbeddedController
         }
     }
 
+    /// <summary>Waits until the controller can take a command. It usually can, which one look at its status tells.</summary>
+    private void WaitUntilIdle()
+    {
+        if ((ReadStatus() & (OutputBufferFull | InputBufferFull | windowsEvent)) == 0)
+            return;
+
+        Drain();
+
+        // Windows collects an event with a transaction of its own, whose answer one of ours could otherwise meet.
+        TryWaitFor(windowsEvent, set: false);
+        WaitFor(InputBufferFull, set: false);
+    }
+
+    private byte Receive(byte register)
+    {
+        Send(ReadCommand, register);
+        owesByte = true;
+        WaitFor(OutputBufferFull, set: true);
+        owesByte = false;
+        return ports.ReadData();
+    }
+
     private void Send(byte command, byte register)
     {
-        // Windows collects an event with a transaction of its own, whose answer one of ours could otherwise meet.
-        TryWaitFor(EventPending, set: false);
-        WaitFor(InputBufferFull, set: false);
         ports.WriteCommand(command);
         WaitFor(InputBufferFull, set: false);
         ports.WriteData(register);
@@ -136,17 +184,18 @@ internal sealed class EcProtocol : IEmbeddedController
 
     /// <summary>
     /// Reads away a byte nobody took. A byte that is waiting may be one Windows' own driver asked for in a transaction of
-    /// its own, so its owner gets the usual wait to take it first, and many more when this protocol didn't ask for one.
+    /// its own, so its owner gets the usual wait to take it first, and many more when this protocol didn't ask for one
+    /// on ports that driver uses.
     /// </summary>
     private void Drain()
     {
-        for (var wait = 0; wait < (owesByte ? 1 : ForeignByteWaits); wait++)
+        for (var wait = 0; wait < (owesByte ? 1 : foreignByteWaits); wait++)
         {
             if (TryWaitFor(OutputBufferFull, set: false))
                 return;
         }
 
-        for (var count = 0; count < StaleBytesToDrain && (ports.ReadStatus() & OutputBufferFull) != 0; count++)
+        for (var count = 0; count < StaleBytesToDrain && (ReadStatus() & OutputBufferFull) != 0; count++)
             ports.ReadData();
 
         owesByte = false;
@@ -161,16 +210,19 @@ internal sealed class EcProtocol : IEmbeddedController
     private bool TryWaitFor(byte flag, bool set)
     {
         var start = Stopwatch.GetTimestamp();
-        for (var spins = 0; ; spins++)
+        while (true)
         {
-            if (((ports.ReadStatus() & flag) != 0) == set)
+            if (((ReadStatus() & flag) != 0) == set)
                 return true;
 
-            if (Stopwatch.GetTimestamp() - start > waitTicks)
+            var waited = Stopwatch.GetTimestamp() - start;
+            if (waited > waitTicks)
                 return false;
 
-            if (spins > 16)
-                Thread.Yield();
+            if (waited > BusyWaitTicks)
+                Thread.Sleep(1);
         }
     }
+
+    private byte ReadStatus() => status = ports.ReadStatus();
 }

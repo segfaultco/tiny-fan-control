@@ -47,9 +47,10 @@ internal sealed record EcProfile(string Name, EcFanProfile Fan, IReadOnlyList<Ec
 internal sealed record EcFanProfile(EcFanControl? Control, byte RpmRegister, int RpmWidth, bool RpmBigEndian)
 {
     /// <summary>Reads the fan's speed, or gives <see langword="null"/> when the controller doesn't answer.</summary>
-    public float? TryReadSpeed(IEmbeddedController controller) => RpmWidth == 8
+    /// <param name="last">What it read last time, if anything, which makes reading it again cost less.</param>
+    public float? TryReadSpeed(IEmbeddedController controller, float? last = null) => RpmWidth == 8
         ? EcRegisters.TryRead(controller, RpmRegister)
-        : EcRegisters.TryReadWord(controller, RpmRegister, RpmBigEndian);
+        : EcRegisters.TryReadWord(controller, RpmRegister, RpmBigEndian, (int?)last);
 
     public string? Problem()
     {
