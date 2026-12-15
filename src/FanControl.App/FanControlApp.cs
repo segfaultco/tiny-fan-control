@@ -339,7 +339,7 @@ public sealed partial class FanControlApp(
         }
     }
 
-    /// <summary>Takes the speeds of the due curves' fans the tick read, for the history.</summary>
+    /// <summary>Takes the speeds of the due curves' fans the tick read to check their output, for the history.</summary>
     private async Task RefreshDueFansAsync(CancellationToken cancellationToken)
     {
         foreach (var plan in dueCurves)
@@ -365,7 +365,8 @@ public sealed partial class FanControlApp(
 
     /// <summary>
     /// Takes the curves due to probe now, once, so the curves a tick reads hardware for are the curves it applies. The
-    /// devices to read are their sensors, and the controllers whose output a strategy wants to check.
+    /// devices to read are their sensors, and the controllers whose output a strategy wants to check. Not their fans'
+    /// speeds, which no curve needs: on an embedded controller, reading them made a tick cost half as much CPU again.
     /// </summary>
     /// <param name="includeIdle">Whether to take a curve that drives no fan too, for clients to see its target.</param>
     private void CollectDueCurves(bool includeIdle)
@@ -378,17 +379,6 @@ public sealed partial class FanControlApp(
             {
                 dueCurves.Add(plan);
                 dueDeviceIds.Add(plan.Curve.Sensor.Id);
-
-                // Their speeds, for the 30 s a client sees when it opens; only while the sensor is awake, so that a
-                // sleeping graphics card isn't woken to tell how fast its fans don't turn.
-                if (!plan.Curve.Sensor.IsAsleep)
-                {
-                    var fans = plan.Curve.Fans;
-                    for (var i = 0; i < fans.Count; i++) // by index, like RecordReadings
-                    {
-                        dueDeviceIds.Add(fans[i].Id);
-                    }
-                }
 
                 foreach (var strategy in plan.Strategies)
                 {

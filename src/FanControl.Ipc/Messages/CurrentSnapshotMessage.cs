@@ -59,8 +59,8 @@ public sealed record CurrentSnapshotMessage(
     /// didn't take its duty even when written again. Null while the fan runs what it was set to, or nobody can tell.
     /// </param>
     /// <param name="Recent">
-    /// The speeds of the last 30 s in RPM, oldest first, one a tick; null where a tick had none. Kept only for the fans
-    /// curves drive, empty for the others.
+    /// The speeds of the last 30 s in RPM, oldest first, one a tick; null where a tick had none, as most do while no
+    /// client watches. Kept only for the fans curves drive, empty for the others.
     /// </param>
     public sealed record FanDeviceDto(
         string Id,

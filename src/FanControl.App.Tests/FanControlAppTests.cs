@@ -110,22 +110,29 @@ public sealed class FanControlAppTests : IDisposable
     }
 
     [Fact]
-    public async Task ApplyCurvesAsync_ReadsTheSpeedOfEveryFanOfADueCurve()
+    public async Task ApplyCurvesAsync_ReadsAFanOnlyWhenItsDutyIsDueACheck()
     {
-        // For the 30 s a client sees when it opens: every due tick reads the curve's fans, once, with its sensor.
+        // A simulated fan's speed is read with its duty, so it tells which ticks read the fan.
         caseFan.Rpm = 1000f;
         var time = new ManualTime();
         using var app = await StartAsync(time: time);
         await SaveCurveAsync(app, "sim:cpu", "sim:case");
         var fan = app.Fans.Single(item => item.Id == "sim:case");
 
+        // The takeover reads only the curve's sensor, the tick after it checks the duty, and the next one doesn't.
         await app.ApplyCurvesAsync(Token);
+        await fan.Refresh(Token);
+        Assert.Null(fan.CurrentSpeed);
+
+        await NextTickAsync(app);
+        await fan.Refresh(Token);
         Assert.Equal(1000f, fan.CurrentSpeed);
 
         caseFan.Rpm = 1500f;
         await NextTickAsync(app);
-        Assert.Equal(1500f, fan.CurrentSpeed);
-        Assert.Equal(2, machine.Reads);
+        await fan.Refresh(Token);
+        Assert.Equal(1000f, fan.CurrentSpeed);
+        Assert.Equal(3, machine.Reads);
     }
 
     [Fact]
@@ -141,10 +148,32 @@ public sealed class FanControlAppTests : IDisposable
         caseFan.Rpm = 1200f;
         time.Advance(TimeSpan.FromMilliseconds(ReadingHistory.SlotMs));
         await NextTickAsync(app);
+        cpu.Temperature = 60f;
+        time.Advance(TimeSpan.FromMilliseconds(ReadingHistory.SlotMs));
+        await NextTickAsync(app);
 
-        Assert.Equal([40f, 55f], app.RecentReadings("sim:cpu")[^2..]);
-        Assert.Equal([1000f, 1200f], app.RecentReadings("sim:case")[^2..]);
+        // Only the second tick read the fan, to check its duty: the others leave a gap, not an old speed.
+        Assert.Equal([40f, 55f, 60f], app.RecentReadings("sim:cpu")[^3..]);
+        Assert.Equal([null, 1200f, null], app.RecentReadings("sim:case")[^3..]);
         Assert.Empty(app.RecentReadings("sim:gpu"));
+    }
+
+    [Fact]
+    public async Task RefreshAsync_KeepsTheSpeedOfTheCurvesFansEveryTick()
+    {
+        caseFan.Rpm = 1000f;
+        var time = new ManualTime();
+        using var app = await StartAsync(time: time);
+        await SaveCurveAsync(app, "sim:cpu", "sim:case");
+
+        foreach (var rpm in new[] { 1000f, 1200f, 1400f })
+        {
+            caseFan.Rpm = rpm;
+            time.Advance(TimeSpan.FromMilliseconds(ReadingHistory.SlotMs));
+            await app.RefreshAsync(Token);
+        }
+
+        Assert.Equal([1000f, 1200f, 1400f], app.RecentReadings("sim:case")[^3..]);
     }
 
     [Fact]

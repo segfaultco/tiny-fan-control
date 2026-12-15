@@ -2,7 +2,7 @@ namespace FanControl.App;
 
 /// <summary>
 /// The last 30 s of what the ticks read for the curves: each curve's sensor and the speeds of its fans. A client that
-/// opens sees how the readings went instead of starting blank.
+/// opens sees how the temperatures went instead of starting blank; the speeds are mostly read while one watches.
 /// </summary>
 /// <remarks>
 /// Time is cut into slots of one tick. A reading goes into the slot it was taken in, replacing any taken earlier in the

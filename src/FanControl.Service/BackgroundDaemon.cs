@@ -65,8 +65,7 @@ public sealed class BackgroundDaemon(
 
                 // Fan RPMs and unbound sensors are only shown to clients. Reading them anyway wakes hardware every
                 // tick, e.g. a sleeping laptop dGPU for each GPU temperature query. With nobody watching, read only
-                // the sensors the curves need, and the speeds of their fans while those sensors are awake, for the 30 s
-                // a client sees when it opens. Discovery reads the CPU's temperatures as they are, so they are read for it.
+                // the sensors the curves need. Discovery reads the CPU's temperatures as they are, so they are read for it.
                 await TickAsync(readEverything: ClientActivity.IsWatched || IsDiscovering, stoppingToken).ConfigureAwait(false);
             }
         }

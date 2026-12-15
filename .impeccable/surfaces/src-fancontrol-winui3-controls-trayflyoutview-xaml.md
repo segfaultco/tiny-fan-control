@@ -14,7 +14,7 @@ Audience and job: an enthusiast at the desk, often under load, glancing at what 
 Confirmed (2026-12-14):
 - Shows only fan curves. Kept: header with app name, logo and connection indicator (plus the disconnected error bar); footer with Open Fan Control and Exit. Dropped: the unassigned-fans line and the update link.
 - Each curve lists its sensor and its fans, each with a running chart of the last 30 s in the curve editor's dot-matrix grammar.
-- History comes from the service: it keeps the last 30 s of each curve's sensor and fans and sends them in the snapshot, so charts are full when the flyout opens.
+- History comes from the service: it keeps the last 30 s of each curve's sensor and fans and sends them in the snapshot. Temperature charts are full when the flyout opens; fan charts fill from then on, because the service doesn't read fan speeds while nobody watches (changed 2026-12-15, it cost about 45 % more CPU per tick on an EC laptop).
 - Fan charts plot measured RPM. Each lane (temperature or RPM) is drawn over a band around what its readings did, so steady readings sit part way up and a rise climbs; the value shows the number.
 
 Constraints: a missing reading is an unlit column, never 0 RPM. Both themes, motion off when Windows animation effects are off, every row named for screen readers.

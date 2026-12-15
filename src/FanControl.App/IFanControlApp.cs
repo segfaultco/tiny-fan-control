@@ -118,7 +118,8 @@ public interface IFanControlApp : IDisposable
 
         /// <summary>
         /// Gets what the ticks read from a curve's sensor or fan over the last 30 s (°C or RPM), oldest first, one a
-        /// <see cref="ReadingHistory.SlotMs"/> and null where nothing was read; empty for a device no curve reads.
+        /// <see cref="ReadingHistory.SlotMs"/> and null where nothing was read; empty for a device no curve reads. Fans
+        /// have gaps where <see cref="ApplyCurvesAsync"/> ran, which rarely reads their speeds.
         /// </summary>
         float?[] RecentReadings(string deviceId);
 
@@ -127,8 +128,8 @@ public interface IFanControlApp : IDisposable
         Task RefreshAsync(CancellationToken cancellationToken = default);
 
         /// <summary>
-        /// Applies the curves only, which reads just what they are bound to: their sensors, and the speeds of the fans
-        /// they drive for <see cref="RecentReadings"/>. For ticks when nobody is looking at the other readings.
+        /// Applies the curves only, which reads just the sensors they are bound to, and a fan only when its output is due
+        /// a check. For ticks when nobody is looking at the other readings.
         /// </summary>
         /// <exception cref="FanCurvesFailedException">Thrown when a curve failed; its fans were released and the others ran.</exception>
         Task ApplyCurvesAsync(CancellationToken cancellationToken = default);
