@@ -101,6 +101,170 @@ public sealed class PipeDaemonClientTests
         Assert.Equal(4, requests);
     }
 
+    public static TheoryData<IMessage> Commands =>
+    [
+        new SetFanModeMessage("fan-1", FanModeDto.Auto),
+        new InstallUpdateMessage(),
+        new TestDiscoveryCandidateMessage(0),
+    ];
+
+    /// <summary>The service may have done what it was asked before it went away, so only the user can tell whether to ask again.</summary>
+    [Theory]
+    [MemberData(nameof(Commands), DisableDiscoveryEnumeration = true)]
+    public async Task DoesNotSendACommandAgainWhenTheServiceGoesAwayBeforeItAnswers(IMessage command)
+    {
+        var received = new List<IMessage>();
+        var service = ServeAsync();
+        using var client = Client();
+        await client.GetSnapshotAsync(Token); // opens the connection that the command then reuses
+
+        await Assert.ThrowsAsync<DaemonException>(() => command switch
+        {
+            SetFanModeMessage set => client.SetFanModeAsync(set.FanId, set.Mode, Token),
+            InstallUpdateMessage => client.InstallUpdateAsync(Token),
+            _ => client.TestDiscoveryCandidateAsync(0, Token),
+        });
+
+        client.CloseConnection();
+        await service;
+        Assert.Equal([new RequestSnapshotMessage(), command], received);
+
+        // Takes the command and hangs up without an answer, as a service that crashes; then listens again, as one that restarted.
+        async Task ServeAsync()
+        {
+            for (var run = 0; run < 2; run++)
+            {
+                await using var pipe = ServicePipe.Listen(pipeName);
+                using var patience = CancellationTokenSource.CreateLinkedTokenSource(Token);
+                if (run == 1)
+                    patience.CancelAfter(TimeSpan.FromSeconds(3));
+
+                try
+                {
+                    await pipe.WaitForConnectionAsync(patience.Token);
+                    await new StreamProtocol().ServeSessionAsync(
+                        pipe,
+                        request =>
+                        {
+                            received.Add(request);
+                            return request is RequestSnapshotMessage || run == 1
+                                ? Task.FromResult<IMessage>(new CurrentSnapshotMessage([], [], [], [], []))
+                                : throw new IOException("The service crashed.");
+                        },
+                        TimeSpan.FromSeconds(2),
+                        TimeSpan.FromSeconds(5),
+                        patience.Token);
+                }
+                catch (Exception exception) when (exception is IOException or OperationCanceledException)
+                {
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public async Task RetriesASnapshotRequestWhenTheServiceGoesAwayBeforeItAnswers()
+    {
+        var received = 0;
+        var service = Task.Run(async () =>
+        {
+            for (var run = 0; run < 2; run++)
+            {
+                await using var pipe = ServicePipe.Listen(pipeName);
+                try
+                {
+                    await pipe.WaitForConnectionAsync(Token);
+                    await new StreamProtocol().ServeSessionAsync(
+                        pipe,
+                        _ =>
+                        {
+                            received++;
+                            if (run == 0 && received == 2)
+                                throw new IOException("The service crashed.");
+
+                            return Task.FromResult<IMessage>(new CurrentSnapshotMessage(
+                                [new CurrentSnapshotMessage.BackendDto("fake", ProbeResultDto.Supported, "Found.")],
+                                [],
+                                [],
+                                [],
+                                []));
+                        },
+                        TimeSpan.FromSeconds(2),
+                        TimeSpan.FromSeconds(5),
+                        Token);
+                }
+                catch (IOException)
+                {
+                }
+            }
+        }, Token);
+
+        using var client = Client();
+        await client.GetSnapshotAsync(Token); // opens the connection that the next read reuses
+
+        var snapshot = await client.GetSnapshotAsync(Token);
+
+        client.CloseConnection();
+        await service;
+        Assert.Equal("fake", Assert.Single(snapshot.Backends).Id);
+        Assert.Equal(3, received);
+    }
+
+    [Fact]
+    public async Task DeliversACommandOnceAfterTheServiceClosedAnIdleSession()
+    {
+        var received = new List<IMessage>();
+        var secondListenerReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var service = Task.Run(async () =>
+        {
+            using (var first = ServicePipe.Listen(pipeName))
+            {
+                await first.WaitForConnectionAsync(Token);
+                await new StreamProtocol().ServeSessionAsync(
+                    first,
+                    request =>
+                    {
+                        received.Add(request);
+                        return Task.FromResult<IMessage>(new CurrentSnapshotMessage([], [], [], [], []));
+                    },
+                    TimeSpan.FromSeconds(2),
+                    idlePatience: TimeSpan.FromMilliseconds(20),
+                    Token);
+            }
+
+            await using var second = ServicePipe.Listen(pipeName);
+            secondListenerReady.TrySetResult();
+            await second.WaitForConnectionAsync(Token);
+            await new StreamProtocol().ServeSessionAsync(
+                second,
+                request =>
+                {
+                    received.Add(request);
+                    return Task.FromResult<IMessage>(new CurrentSnapshotMessage(
+                        [new CurrentSnapshotMessage.BackendDto("fake", ProbeResultDto.Supported, "Found.")],
+                        [],
+                        [],
+                        [],
+                        []));
+                },
+                TimeSpan.FromSeconds(2),
+                TimeSpan.FromSeconds(5),
+                Token);
+        }, Token);
+
+        using var client = Client();
+        await client.GetSnapshotAsync(Token);
+        await secondListenerReady.Task.WaitAsync(Token);
+
+        var command = new SetFanModeMessage("fan-1", FanModeDto.Auto);
+        var snapshot = await client.SetFanModeAsync(command.FanId, command.Mode, Token);
+
+        client.CloseConnection();
+        await service;
+        Assert.Equal("fake", Assert.Single(snapshot.Backends).Id);
+        Assert.Equal([new RequestSnapshotMessage(), command], received);
+    }
+
     private PipeDaemonClient Client() => new() { PipeName = pipeName };
 
     private async Task ServeOneAsync(Func<IMessage, IMessage> handle)

@@ -130,15 +130,22 @@ public sealed partial class PipeDaemonClient : IDaemonClient, IDisposable
                 }
                 else
                 {
+                    var written = false;
                     try
                     {
                         patience.CancelAfter(answerTimeout);
                         await _protocol.WriteAsync(existing, message, patience.Token).ConfigureAwait(false);
+                        written = true;
                         return await _protocol.ReadAsync(existingRead, patience.Token).ConfigureAwait(false);
                     }
-                    catch (Exception exception) when (exception is IOException or EndOfStreamException or ObjectDisposedException && !cancellationToken.IsCancellationRequested)
+                    catch (Exception exception) when (
+                        (exception is IOException or EndOfStreamException or ObjectDisposedException)
+                        && !cancellationToken.IsCancellationRequested
+                        && (!written || IsPureRead(message)))
                     {
-                        // The server restarted or closed the idle session; transparently reconnect once.
+                        // StreamProtocol.WriteAsync sends the whole frame in one write without a separate flush, so a
+                        // failed write never delivered a complete request and resending stays safe. Once written, the
+                        // service may already have acted on it, so only pure reads may be sent again.
                         ResetConnection();
                     }
                     catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
@@ -214,6 +221,9 @@ public sealed partial class PipeDaemonClient : IDaemonClient, IDisposable
         nint bytesRead,
         nint totalBytesAvail,
         nint bytesLeftThisMessage);
+
+    private static bool IsPureRead(IMessage message) =>
+        message is RequestSnapshotMessage or RequestDiagnosticsMessage;
 
     private static DaemonException WrapException(Exception exception) =>
         new(
