@@ -38,31 +38,18 @@ public static class ServicePipe
     [SupportedOSPlatform("windows")]
     public static NamedPipeServerStream Listen(string name, int maxServerInstances, bool firstInstanceOnly)
     {
-        if (firstInstanceOnly || maxServerInstances == 1)
-        {
-            var options = PipeOptions.Asynchronous;
-            if (firstInstanceOnly) options |= FirstPipeInstance;
+        var options = PipeOptions.Asynchronous;
+        if (firstInstanceOnly) options |= FirstPipeInstance;
 
-            return NamedPipeServerStreamAcl.Create(
-                name,
-                PipeDirection.InOut,
-                maxServerInstances,
-                PipeTransmissionMode.Byte,
-                options,
-                BufferSize,
-                BufferSize,
-                ServerSecurity.Value);
-        }
-
-        // Subsequent instances inherit the first instance's security descriptor in Windows.
-        return new NamedPipeServerStream(
+        return NamedPipeServerStreamAcl.Create(
             name,
             PipeDirection.InOut,
             maxServerInstances,
             PipeTransmissionMode.Byte,
-            PipeOptions.Asynchronous,
+            options,
             BufferSize,
-            BufferSize);
+            BufferSize,
+            ServerSecurity.Value);
     }
 
     /// <summary>

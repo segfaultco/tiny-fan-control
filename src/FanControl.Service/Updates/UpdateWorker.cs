@@ -8,7 +8,13 @@ public sealed class UpdateWorker(UpdateEngine engine) : BackgroundService
 {
     private UpdateEngine Engine { get; } = engine ?? throw new ArgumentNullException(nameof(engine));
 
-    private (UpdateStatus Source, UpdateStatusDto Dto)? _cachedStatus;
+    private CachedStatus? _cachedStatus;
+
+    private sealed class CachedStatus(UpdateStatus source, UpdateStatusDto dto)
+    {
+        public UpdateStatus Source { get; } = source;
+        public UpdateStatusDto Dto { get; } = dto;
+    }
 
     /// <summary>What clients are told.</summary>
     public UpdateStatusDto Status
@@ -16,7 +22,8 @@ public sealed class UpdateWorker(UpdateEngine engine) : BackgroundService
         get
         {
             var status = Engine.Status;
-            if (_cachedStatus is { } cached && ReferenceEquals(cached.Source, status))
+            var cached = Volatile.Read(ref _cachedStatus);
+            if (cached is not null && ReferenceEquals(cached.Source, status))
             {
                 return cached.Dto;
             }
@@ -31,7 +38,7 @@ public sealed class UpdateWorker(UpdateEngine engine) : BackgroundService
                 status.CheckError,
                 status.InstallError,
                 status.JustUpdated);
-            _cachedStatus = (status, dto);
+            Volatile.Write(ref _cachedStatus, new CachedStatus(status, dto));
             return dto;
         }
     }

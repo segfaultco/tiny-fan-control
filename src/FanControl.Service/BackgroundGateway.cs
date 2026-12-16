@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.IO.Pipes;
 using FanControl.App;
 using FanControl.Ipc;
@@ -24,8 +23,8 @@ public sealed class BackgroundGateway(
     /// <summary>How long a persistent client connection stays open waiting for its next poll.</summary>
     private static readonly TimeSpan IdlePatience = TimeSpan.FromSeconds(15);
 
-    /// <summary>Allows the persistent UI app and one-off CLI/diagnostics clients to talk without blocking each other.</summary>
-    private const int MaxConcurrentClients = 4;
+    /// <summary>One worker for the persistent UI app and one for CLI/diagnostics; Windows queues any additional short-lived client.</summary>
+    private const int MaxConcurrentClients = 2;
 
     /// <summary>The name this gateway listens on; tests use their own, apart from a running service's.</summary>
     internal string ListeningPipeName { get; init; } = ServicePipe.Name;
@@ -39,11 +38,6 @@ public sealed class BackgroundGateway(
     /// <summary>The updater, which most builds don't have; see <see cref="UpdateServices"/>.</summary>
     private UpdateWorker? Updates { get; } = updates;
 
-    private readonly SemaphoreSlim _slots = new(MaxConcurrentClients, MaxConcurrentClients);
-    private readonly ConcurrentStack<NamedPipeServerStream> _reusablePipes = new();
-    private readonly ConcurrentDictionary<Task, byte> _activeSessions = new();
-    private int _openPipes;
-
     /// <summary>
     /// Only SYSTEM and Administrators have CreateNewInstance on the pipe's ACL (see <see cref="ServicePipe"/>).
     /// When running as the installed service (or elevated), keep concurrent persistent sessions so the app never
@@ -54,51 +48,72 @@ public sealed class BackgroundGateway(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         Logger.LogInformation("IPC host listening on pipe {PipeName}.", ListeningPipeName);
+        await (SupportsConcurrentSessions
+            ? RunConcurrentLoopAsync(stoppingToken)
+            : RunSingleInstanceLoopAsync(stoppingToken)).ConfigureAwait(false);
+        Logger.LogInformation("IPC host stopped.");
+    }
 
-        if (!SupportsConcurrentSessions)
+    private async Task RunConcurrentLoopAsync(CancellationToken stoppingToken)
+    {
+        NamedPipeServerStream firstPipe;
+        try
         {
-            await RunSingleInstanceLoopAsync(stoppingToken).ConfigureAwait(false);
-            Logger.LogInformation("IPC host stopped.");
+            firstPipe = await OpenPipeAsync(MaxConcurrentClients, firstInstanceOnly: true, stoppingToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
             return;
         }
 
+        var workers = new Task[MaxConcurrentClients];
+        workers[0] = RunWorkerAsync(firstPipe, stoppingToken);
+        for (var i = 1; i < workers.Length; i++)
+        {
+            workers[i] = RunWorkerAsync(initialPipe: null, stoppingToken);
+        }
+
+        await Task.WhenAll(workers).ConfigureAwait(false);
+    }
+
+    private async Task RunWorkerAsync(NamedPipeServerStream? initialPipe, CancellationToken stoppingToken)
+    {
+        var pipe = initialPipe;
         try
         {
             while (!stoppingToken.IsCancellationRequested)
             {
-                await _slots.WaitAsync(stoppingToken).ConfigureAwait(false);
-                NamedPipeServerStream pipe;
-                try
-                {
-                    pipe = await AcquirePipeAsync(stoppingToken).ConfigureAwait(false);
-                }
-                catch
-                {
-                    _slots.Release();
-                    throw;
-                }
-
+                pipe ??= await OpenPipeAsync(MaxConcurrentClients, firstInstanceOnly: false, stoppingToken).ConfigureAwait(false);
                 try
                 {
                     await pipe.WaitForConnectionAsync(stoppingToken).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                 {
-                    DisposePipe(pipe);
-                    _slots.Release();
                     break;
                 }
                 catch (Exception exception)
                 {
                     Logger.LogError(exception, "Waiting for IPC connection failed.");
-                    DisposePipe(pipe);
-                    _slots.Release();
+                    await pipe.DisposeAsync().ConfigureAwait(false);
+                    pipe = null;
                     continue;
                 }
 
-                var session = ServeClientAsync(pipe, stoppingToken);
-                _activeSessions[session] = 0;
-                _ = session.ContinueWith(static (task, state) => ((ConcurrentDictionary<Task, byte>)state!).TryRemove(task, out _), _activeSessions, TaskContinuationOptions.ExecuteSynchronously);
+                if (await ServeSessionAsync(pipe, stoppingToken).ConfigureAwait(false))
+                {
+                    try
+                    {
+                        pipe.Disconnect();
+                        continue;
+                    }
+                    catch (Exception)
+                    {
+                    }
+                }
+
+                await pipe.DisposeAsync().ConfigureAwait(false);
+                pipe = null;
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -106,13 +121,10 @@ public sealed class BackgroundGateway(
         }
         finally
         {
-            await Task.WhenAll(_activeSessions.Keys).ConfigureAwait(false);
-            while (_reusablePipes.TryPop(out var idle))
+            if (pipe is not null)
             {
-                DisposePipe(idle);
+                await pipe.DisposeAsync().ConfigureAwait(false);
             }
-
-            Logger.LogInformation("IPC host stopped.");
         }
     }
 
@@ -122,7 +134,7 @@ public sealed class BackgroundGateway(
         {
             try
             {
-                await using var pipe = await ListenSingleAsync(stoppingToken).ConfigureAwait(false);
+                await using var pipe = await OpenPipeAsync(maxServerInstances: 1, firstInstanceOnly: false, stoppingToken).ConfigureAwait(false);
                 await pipe.WaitForConnectionAsync(stoppingToken).ConfigureAwait(false);
 
                 using var patience = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
@@ -154,26 +166,8 @@ public sealed class BackgroundGateway(
         }
     }
 
-    private async Task<NamedPipeServerStream> ListenSingleAsync(CancellationToken cancellationToken)
+    private async Task<bool> ServeSessionAsync(NamedPipeServerStream pipe, CancellationToken stoppingToken)
     {
-        while (true)
-        {
-            try
-            {
-                return ServicePipe.Listen(ListeningPipeName);
-            }
-            catch (Exception exception)
-            {
-                Logger.LogError(exception, "Creating pipe {PipeName} failed; trying again in {Delay}.", ListeningPipeName, ListenRetryDelay);
-            }
-
-            await Task.Delay(ListenRetryDelay, cancellationToken).ConfigureAwait(false);
-        }
-    }
-
-    private async Task ServeClientAsync(NamedPipeServerStream pipe, CancellationToken stoppingToken)
-    {
-        var reusable = false;
         try
         {
             await Protocol.ServeSessionAsync(
@@ -182,69 +176,41 @@ public sealed class BackgroundGateway(
                 ClientPatience,
                 IdlePatience,
                 stoppingToken).ConfigureAwait(false);
-
-            if (!stoppingToken.IsCancellationRequested && pipe.IsConnected)
-            {
-                pipe.Disconnect();
-            }
-
-            reusable = !stoppingToken.IsCancellationRequested && _reusablePipes.Count < 2;
+            return !stoppingToken.IsCancellationRequested;
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
+            return false;
         }
         catch (OperationCanceledException)
         {
             Logger.LogWarning("Hung up on a client that took longer than {Patience}.", ClientPatience);
+            return false;
         }
         catch (ProtocolMismatchException exception)
         {
             Logger.LogWarning("A client on another protocol version connected: {Reason}", exception.Message);
+            return false;
         }
         catch (IOException)
         {
             // Client disconnected abruptly (e.g. process exit).
+            return false;
         }
         catch (Exception exception)
         {
             Logger.LogError(exception, "IPC request handling failed.");
-        }
-        finally
-        {
-            if (reusable)
-            {
-                _reusablePipes.Push(pipe);
-            }
-            else
-            {
-                DisposePipe(pipe);
-            }
-
-            _slots.Release();
+            return false;
         }
     }
 
-    /// <summary>Reuses a disconnected pipe if available, else opens a new one (requiring FirstPipeInstance for the first).</summary>
-    private async Task<NamedPipeServerStream> AcquirePipeAsync(CancellationToken cancellationToken)
+    private async Task<NamedPipeServerStream> OpenPipeAsync(int maxServerInstances, bool firstInstanceOnly, CancellationToken cancellationToken)
     {
-        if (_reusablePipes.TryPop(out var cached))
-        {
-            return cached;
-        }
-
         while (true)
         {
-            var first = Volatile.Read(ref _openPipes) == 0;
             try
             {
-                var pipe = ServicePipe.Listen(ListeningPipeName, MaxConcurrentClients, firstInstanceOnly: first);
-                Interlocked.Increment(ref _openPipes);
-                return pipe;
-            }
-            catch when (!first && Volatile.Read(ref _openPipes) == 0)
-            {
-                // The last open pipe closed right before we joined it; retry immediately as the first instance.
-                continue;
+                return ServicePipe.Listen(ListeningPipeName, maxServerInstances, firstInstanceOnly);
             }
             catch (Exception exception)
             {
@@ -253,12 +219,6 @@ public sealed class BackgroundGateway(
 
             await Task.Delay(ListenRetryDelay, cancellationToken).ConfigureAwait(false);
         }
-    }
-
-    private void DisposePipe(NamedPipeServerStream pipe)
-    {
-        pipe.Dispose();
-        Interlocked.Decrement(ref _openPipes);
     }
 
     /// <summary>Does what a client asks. The answer is how things are after it, or why it failed.</summary>

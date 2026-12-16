@@ -76,52 +76,7 @@ public sealed class BackgroundDaemon(
             await App.InitAsync(stoppingToken).ConfigureAwait(false);
             watchdog.Feed();
             await TickAsync(readEverything: true, stoppingToken).ConfigureAwait(false);
-
-            PeriodicTimer? timer = null;
-            try
-            {
-                while (!stoppingToken.IsCancellationRequested)
-                {
-                    var readEverything = ClientActivity.IsWatched || IsDiscovering;
-                    var customDelay = readEverything ? null : App.NextUnwatchedTickDelay;
-
-                    if (customDelay is { } delay)
-                    {
-                        // Dispose the 2s PeriodicTimer while waiting on a custom delay or sleeping indefinitely so its OS timer never fires.
-                        timer?.Dispose();
-                        timer = null;
-
-                        // Drain any stale wake signal before sleeping, then recheck conditions so no wake is lost.
-                        while (wakeSignal.Wait(0)) { }
-
-                        readEverything = ClientActivity.IsWatched || IsDiscovering;
-                        delay = readEverything ? TimeSpan.Zero : App.NextUnwatchedTickDelay ?? TimeSpan.Zero;
-                        if (delay != TimeSpan.Zero)
-                        {
-                            watchdog.Pause();
-                            await WaitForWakeOrDelayAsync(wakeSignal, delay, stoppingToken).ConfigureAwait(false);
-                            watchdog.Feed();
-                        }
-                    }
-                    else
-                    {
-                        timer ??= new PeriodicTimer(TickInterval);
-                        if (!await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false))
-                            break;
-
-                        watchdog.Feed();
-                    }
-
-                    // Fan RPMs and unbound sensors are only shown to clients. Reading them anyway wakes hardware every
-                    // tick, e.g. a sleeping laptop dGPU for each GPU temperature query. With nobody watching, read only
-                    // the sensors the curves need. Discovery reads the CPU's temperatures as they are, so they are read for it.
-                    await TickAsync(readEverything: ClientActivity.IsWatched || IsDiscovering, stoppingToken).ConfigureAwait(false);
-                }
-            }
-            finally
-            {
-                timer?.Dispose();
-            }
+            await RunLoopAsync(watchdog, wakeSignal, stoppingToken).ConfigureAwait(false);
         }
         finally
         {
@@ -132,15 +87,61 @@ public sealed class BackgroundDaemon(
         }
     }
 
-    private static async Task WaitForWakeOrDelayAsync(SemaphoreSlim wakeSignal, TimeSpan delay, CancellationToken stoppingToken)
+    private async Task RunLoopAsync(Watchdog watchdog, SemaphoreSlim wakeSignal, CancellationToken stoppingToken)
     {
-        if (delay == Timeout.InfiniteTimeSpan)
+        PeriodicTimer? timer = null;
+        try
         {
-            await wakeSignal.WaitAsync(stoppingToken).ConfigureAwait(false);
-            return;
-        }
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                var readEverything = ClientActivity.IsWatched || IsDiscovering;
+                var customDelay = readEverything ? null : App.NextUnwatchedTickDelay;
 
-        await wakeSignal.WaitAsync(delay, stoppingToken).ConfigureAwait(false);
+                if (customDelay is not null)
+                {
+                    // Dispose the 2s PeriodicTimer while waiting on a custom delay or sleeping indefinitely so its OS timer never fires.
+                    timer?.Dispose();
+                    timer = null;
+
+                    await SleepAsync(watchdog, wakeSignal, stoppingToken).ConfigureAwait(false);
+                }
+                else
+                {
+                    timer ??= new PeriodicTimer(TickInterval);
+                    if (!await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false))
+                        break;
+
+                    watchdog.Feed();
+                }
+
+                // Fan RPMs and unbound sensors are only shown to clients. Reading them anyway wakes hardware every
+                // tick, e.g. a sleeping laptop dGPU for each GPU temperature query. With nobody watching, read only
+                // the sensors the curves need. Discovery reads the CPU's temperatures as they are, so they are read for it.
+                await TickAsync(readEverything: ClientActivity.IsWatched || IsDiscovering, stoppingToken).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            timer?.Dispose();
+        }
+    }
+
+    private async Task SleepAsync(Watchdog watchdog, SemaphoreSlim wakeSignal, CancellationToken stoppingToken)
+    {
+        // Drain any stale wake signal before sleeping, then recheck conditions so no wake is lost.
+        while (wakeSignal.Wait(0)) { }
+
+        var readEverything = ClientActivity.IsWatched || IsDiscovering;
+        var delay = readEverything ? TimeSpan.Zero : App.NextUnwatchedTickDelay ?? TimeSpan.Zero;
+        if (delay == TimeSpan.Zero)
+            return;
+
+        watchdog.Pause();
+        if (delay == Timeout.InfiniteTimeSpan)
+            await wakeSignal.WaitAsync(stoppingToken).ConfigureAwait(false);
+        else
+            await wakeSignal.WaitAsync(delay, stoppingToken).ConfigureAwait(false);
+        watchdog.Feed();
     }
 
     /// <summary>
