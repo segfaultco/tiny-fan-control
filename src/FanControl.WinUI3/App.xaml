@@ -36,6 +36,7 @@
 
             <!-- The tray flyout scrolls its own fan list, so the presenter must not scroll as well. -->
             <Style x:Key="TrayFlyoutPresenterStyle" TargetType="FlyoutPresenter">
+                <Setter Property="CornerRadius" Value="{ThemeResource OverlayCornerRadius}"/>
                 <Setter Property="Padding" Value="16"/>
                 <Setter Property="MaxWidth" Value="460"/>
                 <Setter Property="ScrollViewer.VerticalScrollMode" Value="Disabled"/>
