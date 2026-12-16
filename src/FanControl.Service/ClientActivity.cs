@@ -13,7 +13,18 @@ public sealed class ClientActivity
 
     private long _lastRequestTimestamp;
 
-    public void RecordRequest() => Interlocked.Exchange(ref _lastRequestTimestamp, Stopwatch.GetTimestamp());
+    /// <summary>Raised when a client starts watching after an unwatched period, so an idle daemon wakes promptly.</summary>
+    public event Action? Watched;
+
+    public void RecordRequest()
+    {
+        var now = Stopwatch.GetTimestamp();
+        var previous = Interlocked.Exchange(ref _lastRequestTimestamp, now);
+        if (previous == 0 || Stopwatch.GetElapsedTime(previous, now) >= WatchWindow)
+        {
+            Watched?.Invoke();
+        }
+    }
 
     public bool IsWatched
     {

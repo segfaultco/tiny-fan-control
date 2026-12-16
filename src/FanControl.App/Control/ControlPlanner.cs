@@ -11,9 +11,9 @@ internal sealed record CurvePlan(FanCurve Curve, IFanControlStrategy[] Strategie
     public IEnumerable<FanController> Controllers => Strategies.Select(strategy => strategy.Controller);
 
     /// <summary>Reads the curve's target and drives its fans toward it.</summary>
-    public async Task ApplyAsync(CancellationToken cancellationToken)
+    public async ValueTask ApplyAsync(CancellationToken cancellationToken, bool refreshSensor = true)
     {
-        await Curve.UpdateTargetAsync(cancellationToken).ConfigureAwait(false);
+        await Curve.UpdateTargetAsync(refreshSensor, cancellationToken).ConfigureAwait(false);
         if (Curve.TargetPercentage is not { } target)
             return;
 

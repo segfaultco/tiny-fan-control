@@ -35,11 +35,19 @@ public sealed class HardwareRuntime : IDisposable
         this.backends = registered.Select(backend => new GuardedBackend(backend, logger ?? NullLogger<HardwareRuntime>.Instance)).ToArray();
     }
 
-    public IReadOnlyCollection<FanDevice> Fans { get; private set; } = [];
+    private FanDevice[] fans = [];
+    private TemperatureSensor[] temperatureSensors = [];
+    private ThermalProfileControl[] thermalProfiles = [];
 
-    public IReadOnlyCollection<TemperatureSensor> TemperatureSensors { get; private set; } = [];
+    public IReadOnlyCollection<FanDevice> Fans => fans;
 
-    public IReadOnlyCollection<ThermalProfileControl> ThermalProfiles { get; private set; } = [];
+    public IReadOnlyCollection<TemperatureSensor> TemperatureSensors => temperatureSensors;
+
+    public IReadOnlyCollection<ThermalProfileControl> ThermalProfiles => thermalProfiles;
+
+    internal FanDevice[] FanArray => fans;
+    internal TemperatureSensor[] SensorArray => temperatureSensors;
+    internal ThermalProfileControl[] ProfileArray => thermalProfiles;
 
     /// <summary>Gets every registered backend and how it is doing, as far as <see cref="OpenAsync"/> got.</summary>
     public IReadOnlyCollection<BackendStatus> Backends => backendStatuses;
@@ -88,9 +96,9 @@ public sealed class HardwareRuntime : IDisposable
 
     private void CollectDevices()
     {
-        Fans = Sessions.SelectMany(session => session.Fans).ToArray();
-        TemperatureSensors = Sessions.SelectMany(session => session.TemperatureSensors).ToArray();
-        ThermalProfiles = Sessions.SelectMany(session => session.ThermalProfiles).ToArray();
+        fans = Sessions.SelectMany(session => session.Fans).ToArray();
+        temperatureSensors = Sessions.SelectMany(session => session.TemperatureSensors).ToArray();
+        thermalProfiles = Sessions.SelectMany(session => session.ThermalProfiles).ToArray();
     }
 
     /// <summary>Reads the hardware behind the devices in <paramref name="scope"/>: one update per session.</summary>

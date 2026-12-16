@@ -33,6 +33,7 @@ public sealed partial class FanControlApp
         var finder = RequireDiscovery();
         RequireDiscoveryIdle();
         SetDiscovery(DiscoveryStatus.Initial with { State = DiscoveryState.Discovering });
+        WakeRequested?.Invoke();
         StartRun(async token =>
         {
             try
@@ -82,6 +83,7 @@ public sealed partial class FanControlApp
 
         var ready = discoveryStatus! with { Progress = null, LastTest = null, Error = null };
         SetDiscovery(ready with { State = DiscoveryState.Testing });
+        WakeRequested?.Invoke();
         var referenceTemperature = ReferenceTemperature();
         StartRun(async token =>
         {

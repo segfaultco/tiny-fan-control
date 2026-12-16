@@ -30,5 +30,12 @@ internal sealed class Watchdog : IDisposable
         timer.Change(period, period);
     }
 
+    /// <summary>Disarms the timer while the daemon sleeps intentionally (no active curves and no watchers).</summary>
+    public void Pause()
+    {
+        Interlocked.Exchange(ref unfed, 0);
+        timer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+    }
+
     public void Dispose() => timer.Dispose();
 }

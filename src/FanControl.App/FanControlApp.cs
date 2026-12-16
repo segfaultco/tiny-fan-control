@@ -72,6 +72,38 @@ public sealed partial class FanControlApp(
     /// <summary>Whether the hardware may be read: the app is ready, and the machine isn't going to sleep.</summary>
     private bool IsAwake => isReady && !suspended;
 
+    public event Action? WakeRequested;
+
+    public TimeSpan? NextUnwatchedTickDelay
+    {
+        get
+        {
+            if (!MayDrive)
+                return Timeout.InfiniteTimeSpan;
+
+            if (identification is not null)
+                return null;
+
+            var currentPlans = plans;
+            var minProbeMs = int.MaxValue;
+            foreach (var plan in currentPlans)
+            {
+                if (plan.Strategies.Length == 0)
+                    continue;
+
+                if (plan.Curve.ProbeIntervalMs < minProbeMs)
+                    minProbeMs = plan.Curve.ProbeIntervalMs;
+            }
+
+            if (minProbeMs == int.MaxValue)
+                return Timeout.InfiniteTimeSpan;
+
+            return minProbeMs > FanCurve.DefaultProbeIntervalMs
+                ? TimeSpan.FromMilliseconds(minProbeMs)
+                : null;
+        }
+    }
+
     public IReadOnlyCollection<FanDevice> Fans => Hardware.Fans;
     public IReadOnlyCollection<TemperatureSensor> TemperatureSensors => Hardware.TemperatureSensors;
     public IReadOnlyCollection<ThermalProfileControl> ThermalProfiles => Hardware.ThermalProfiles;
@@ -212,17 +244,17 @@ public sealed partial class FanControlApp(
 
         await Hardware.UpdateAsync(ReadScope.All, cancellationToken).ConfigureAwait(false);
 
-        foreach (var fan in Fans)
+        foreach (var fan in Hardware.FanArray)
         {
             await fan.Refresh(cancellationToken).ConfigureAwait(false);
         }
 
-        foreach (var sensor in TemperatureSensors)
+        foreach (var sensor in Hardware.SensorArray)
         {
             await sensor.Refresh(cancellationToken).ConfigureAwait(false);
         }
 
-        foreach (var control in ThermalProfiles)
+        foreach (var control in Hardware.ProfileArray)
         {
             await control.Refresh(cancellationToken).ConfigureAwait(false);
         }
@@ -236,7 +268,7 @@ public sealed partial class FanControlApp(
             return;
 
         CollectDueCurves(includeIdle: true);
-        await ApplyDueCurvesAsync(cancellationToken).ConfigureAwait(false);
+        await ApplyDueCurvesAsync(refreshSensor: false, cancellationToken).ConfigureAwait(false);
     }
 
     public float?[] RecentReadings(string deviceId) => History.Recent(deviceId);
@@ -278,6 +310,7 @@ public sealed partial class FanControlApp(
         using var turn = await TakeTurnAsync(cancellationToken).ConfigureAwait(false);
 
         suspended = false;
+        WakeRequested?.Invoke();
         if (!MayDrive)
             return;
 
@@ -327,7 +360,7 @@ public sealed partial class FanControlApp(
 
         try
         {
-            await ApplyDueCurvesAsync(cancellationToken).ConfigureAwait(false);
+            await ApplyDueCurvesAsync(refreshSensor: true, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -395,7 +428,7 @@ public sealed partial class FanControlApp(
     /// asleep, which is no failure. Also ends an identification that ran its time.
     /// </summary>
     /// <exception cref="FanCurvesFailedException">Thrown after every curve ran, when any of them failed.</exception>
-    private async Task ApplyDueCurvesAsync(CancellationToken cancellationToken)
+    private async Task ApplyDueCurvesAsync(bool refreshSensor, CancellationToken cancellationToken)
     {
         List<Exception>? failures = null;
         if (identification is { } running && Time.GetElapsedTime(running.Timestamp) >= IdentifyLimit)
@@ -420,7 +453,7 @@ public sealed partial class FanControlApp(
 
             try
             {
-                await plan.ApplyAsync(cancellationToken).ConfigureAwait(false);
+                await plan.ApplyAsync(cancellationToken, refreshSensor).ConfigureAwait(false);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
@@ -477,6 +510,7 @@ public sealed partial class FanControlApp(
     {
         var previous = plans;
         plans = PlanCurves();
+        WakeRequested?.Invoke();
         await PersistChangesAsync(cancellationToken).ConfigureAwait(false);
 
         var driven = plans.SelectMany(plan => plan.Controllers).ToHashSet();
@@ -513,6 +547,7 @@ public sealed partial class FanControlApp(
 
         identification = value;
         plans = PlanCurves();
+        WakeRequested?.Invoke();
     }
 
     /// <summary>Selects the thermal profile the user chose, if it is still there.</summary>

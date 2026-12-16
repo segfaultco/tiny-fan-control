@@ -147,6 +147,19 @@ public interface IFanControlApp : IDisposable
         /// <exception cref="FanCurvesFailedException">Thrown when a curve failed; its fans were released and the others ran.</exception>
         Task ResumeAsync(CancellationToken cancellationToken = default);
 
+        /// <summary>
+        /// How long the daemon may wait before its next unwatched tick, or <see langword="null"/> to use its default
+        /// interval. <see cref="Timeout.InfiniteTimeSpan"/> means nothing needs ticking until <see cref="WakeRequested"/>.
+        /// </summary>
+        TimeSpan? NextUnwatchedTickDelay => null;
+
+        /// <summary>Raised when state changed so an idle daemon should wake and re-evaluate its tick schedule.</summary>
+        event Action? WakeRequested
+        {
+                add { }
+                remove { }
+        }
+
         /// <summary>Hands every fan back to its firmware and saves the state.</summary>
         Task StopAsync(CancellationToken cancellationToken = default);
 }

@@ -202,13 +202,21 @@ public sealed class FanCurve : IEquatable<FanCurve>
     /// <param name="cancellationToken">A token used to cancel the sensor refresh.</param>
     /// <returns>A task that completes when the target is up to date.</returns>
     /// <exception cref="InvalidOperationException">Thrown when the sensor gave no reading.</exception>
-    public async ValueTask UpdateTargetAsync(CancellationToken cancellationToken = default)
+    public ValueTask UpdateTargetAsync(CancellationToken cancellationToken = default) =>
+        UpdateTargetAsync(refreshSensor: true, cancellationToken);
+
+    /// <summary>
+    /// Updates <see cref="TargetPercentage"/> when a probe is due, optionally skipping <see cref="TemperatureSensor.Refresh"/>
+    /// when the caller just refreshed every sensor in the same tick.
+    /// </summary>
+    public async ValueTask UpdateTargetAsync(bool refreshSensor, CancellationToken cancellationToken = default)
     {
         if (!IsProbeDue)
             return;
 
         var probeTimestamp = Stopwatch.GetTimestamp();
-        await Sensor.Refresh(cancellationToken).ConfigureAwait(false);
+        if (refreshSensor)
+            await Sensor.Refresh(cancellationToken).ConfigureAwait(false);
         LastProbeTimestamp = probeTimestamp;
 
         if (Sensor.CurrentTemperature is not { } currentTemperature)

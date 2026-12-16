@@ -21,8 +21,10 @@ internal sealed class SimulatedSession : IHardwareSession
     /// <summary>The duty each fan ran at the last update, or <see langword="null"/> when that update didn't read it.</summary>
     private readonly float?[] duties;
 
-    /// <summary>The name of the thermal profile the last update read.</summary>
+    /// <summary>The name of the thermal profile the last update read, and its cached device id.</summary>
+    private readonly Dictionary<string, string> profileIdsByName = new(StringComparer.Ordinal);
     private string? activeProfile;
+    private string? activeProfileId;
 
     private bool disposed;
 
@@ -50,6 +52,11 @@ internal sealed class SimulatedSession : IHardwareSession
         }).ToArray();
 
         FanControllers = Fans.Select(fan => fan.FanController).OfType<FanController>().ToArray();
+
+        foreach (var name in backend.ThermalProfiles)
+        {
+            profileIdsByName[name] = ProfileIdOf(name);
+        }
 
         ThermalProfiles = backend.ThermalProfiles.Count > 0 ? [CreateProfileControl()] : [];
     }
@@ -94,7 +101,15 @@ internal sealed class SimulatedSession : IHardwareSession
 
         if (scope.Includes(ProfilesId))
         {
-            activeProfile = backend.ActiveThermalProfile;
+            var current = backend.ActiveThermalProfile;
+            if (!string.Equals(current, activeProfile, StringComparison.Ordinal))
+            {
+                activeProfile = current;
+                activeProfileId = current is null
+                    ? null
+                    : profileIdsByName.TryGetValue(current, out var id) ? id : ProfileIdOf(current);
+            }
+
             read = true;
         }
 
@@ -208,8 +223,7 @@ internal sealed class SimulatedSession : IHardwareSession
             SelectHandler = (profileId, _) => SelectProfile(profileId),
         };
 
-    private ValueTask<string?> ReadActiveProfile() =>
-        ValueTask.FromResult(activeProfile is null ? null : ProfileIdOf(activeProfile));
+    private ValueTask<string?> ReadActiveProfile() => ValueTask.FromResult(activeProfileId);
 
     /// <summary>Switches the firmware to the profile with id <paramref name="profileId"/>. Counts as one write.</summary>
     private Task SelectProfile(string profileId)
