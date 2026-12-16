@@ -192,7 +192,14 @@ internal sealed class DellSession : IHardwareSession
     /// <summary>Not counting a fan that is just being taken or handed back.</summary>
     private bool IsAnyFanDriven => FanControllers.Any(controller => controller.IsAcquired);
 
-    private static string? ProfileIdOf(uint? mode) => Modes.FirstOrDefault(entry => entry.Mode == mode).Profile?.Id;
+    private static string? ProfileIdOf(uint? mode) => mode switch
+    {
+        4 => Modes[0].Profile.Id,
+        2 => Modes[1].Profile.Id,
+        1 => Modes[2].Profile.Id,
+        8 => Modes[3].Profile.Id,
+        _ => null,
+    };
 
     private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(disposed, this);
 }

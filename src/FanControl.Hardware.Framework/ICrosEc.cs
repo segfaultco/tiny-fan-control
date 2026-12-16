@@ -10,6 +10,9 @@ internal interface ICrosEc : IDisposable
     /// <exception cref="System.ComponentModel.Win32Exception">Thrown when the driver fails.</exception>
     byte[] ReadMemory(int offset, int length);
 
+    /// <summary>Reads <paramref name="destination"/>.Length bytes of the memory map into <paramref name="destination"/> without allocating.</summary>
+    void ReadMemory(int offset, Span<byte> destination) => ReadMemory(offset, destination.Length).CopyTo(destination);
+
     /// <summary>Runs a host command.</summary>
     /// <returns>What the controller answered, or <see langword="null"/> when it refused the command.</returns>
     /// <exception cref="System.ComponentModel.Win32Exception">Thrown when the driver fails.</exception>

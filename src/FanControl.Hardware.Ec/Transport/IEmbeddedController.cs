@@ -16,4 +16,11 @@ internal interface IEmbeddedController : IDisposable
     int ReadBatch(ReadOnlySpan<byte> registers, Span<byte?> values);
 
     void Write(byte register, byte value);
+
+    /// <summary>Writes <paramref name="value"/> to <paramref name="register"/> and reads it back in one bus transaction.</summary>
+    byte WriteAndReadBack(byte register, byte value)
+    {
+        Write(register, value);
+        return Read(register);
+    }
 }

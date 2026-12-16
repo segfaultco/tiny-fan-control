@@ -103,6 +103,32 @@ internal sealed class EcProtocol : IEmbeddedController
 
     public void Write(byte register, byte value) => Run([register], [], value);
 
+    public byte WriteAndReadBack(byte register, byte value)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+
+        for (var attempt = 1; ; attempt++)
+        {
+            busLock.Enter();
+            try
+            {
+                WaitUntilIdle();
+                Send(WriteCommand, register, value);
+                if (!CanContinue())
+                    WaitUntilIdle();
+
+                return Receive(register);
+            }
+            catch (TimeoutException) when (attempt < Attempts)
+            {
+            }
+            finally
+            {
+                busLock.Exit();
+            }
+        }
+    }
+
     public void Dispose()
     {
         if (disposed)
@@ -179,12 +205,15 @@ internal sealed class EcProtocol : IEmbeddedController
         if (IsIdle())
             return;
 
-        Drain();
+        if ((status & OutputBufferFull) != 0)
+            Drain();
 
         // A Windows request can leave a reply just as the input buffer clears. Check both buffers in the same
         // status read, even when an event has gone uncollected for the whole wait.
-        var eventCleared = TryWaitFor(windowsEvent, set: false);
-        WaitFor(eventCleared ? (byte)(BusyBuffers | windowsEvent) : BusyBuffers, set: false);
+        var eventCleared = windowsEvent == 0 || (status & windowsEvent) == 0 || TryWaitFor(windowsEvent, set: false);
+        var waitMask = eventCleared ? (byte)(BusyBuffers | windowsEvent) : BusyBuffers;
+        if ((status & waitMask) != 0)
+            WaitFor(waitMask, set: false);
     }
 
     private byte Receive(byte register)
@@ -239,6 +268,7 @@ internal sealed class EcProtocol : IEmbeddedController
     private bool TryWaitFor(byte flag, bool set)
     {
         var start = Stopwatch.GetTimestamp();
+        var spin = 16;
         while (true)
         {
             if (((ReadStatus() & flag) != 0) == set)
@@ -249,7 +279,14 @@ internal sealed class EcProtocol : IEmbeddedController
                 return false;
 
             if (waited > BusyWaitTicks)
+            {
                 Thread.Sleep(1);
+            }
+            else
+            {
+                Thread.SpinWait(spin);
+                if (spin < 128) spin *= 2;
+            }
         }
     }
 

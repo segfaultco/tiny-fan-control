@@ -16,4 +16,4 @@ internal interface IDellFirmware : IDisposable
 /// <param name="Supported">The modes the machine has, a bit each.</param>
 /// <param name="Current">The mode it is in.</param>
 /// <param name="AcousticMode">A setting of its own that selecting a mode writes too, so it has to be passed back.</param>
-internal sealed record ThermalModes(uint Supported, uint Current, uint AcousticMode);
+internal readonly record struct ThermalModes(uint Supported, uint Current, uint AcousticMode);

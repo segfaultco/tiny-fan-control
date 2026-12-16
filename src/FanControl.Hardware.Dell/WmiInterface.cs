@@ -8,7 +8,7 @@ namespace FanControl.Hardware.Dell;
 /// One of the firmware's WMI interfaces, called by its GUID. The usual way, through a WMI class, doesn't work: Dell's
 /// firmware describes no class for its fan commands.
 /// </summary>
-internal sealed class WmiInterface : SafeHandleZeroOrMinusOneIsInvalid
+internal sealed partial class WmiInterface : SafeHandleZeroOrMinusOneIsInvalid
 {
     private const uint QueryAndExecute = 0x11;
 
@@ -28,12 +28,25 @@ internal sealed class WmiInterface : SafeHandleZeroOrMinusOneIsInvalid
     }
 
     /// <exception cref="Win32Exception">Thrown when Windows can't run the method.</exception>
-    public byte[] Execute(string instance, uint method, byte[] input, int outputSize)
+    public byte[] Execute(string instance, uint method, ReadOnlySpan<byte> input, int outputSize)
     {
         var output = new byte[outputSize];
-        var size = (uint)outputSize;
-        var error = WmiExecuteMethod(this, instance, method, (uint)input.Length, input, ref size, output);
-        return error == 0 ? output : throw new Win32Exception((int)error);
+        Execute(instance, method, input, output);
+        return output;
+    }
+
+    /// <summary>Zero-allocation span overload for fixed-size WMI calls.</summary>
+    /// <exception cref="Win32Exception">Thrown when Windows can't run the method.</exception>
+    public unsafe void Execute(string instance, uint method, ReadOnlySpan<byte> input, Span<byte> output)
+    {
+        var size = (uint)output.Length;
+        fixed (byte* inPtr = input)
+        fixed (byte* outPtr = output)
+        {
+            var error = WmiExecuteMethod(this, instance, method, (uint)input.Length, inPtr, ref size, outPtr);
+            if (error != 0)
+                throw new Win32Exception((int)error);
+        }
     }
 
     protected override bool ReleaseHandle() => WmiCloseBlock(handle) == 0;
@@ -41,9 +54,9 @@ internal sealed class WmiInterface : SafeHandleZeroOrMinusOneIsInvalid
     [DllImport("advapi32.dll", ExactSpelling = true)]
     private static extern uint WmiOpenBlock(ref Guid id, uint access, out WmiInterface opened);
 
-    [DllImport("advapi32.dll", EntryPoint = "WmiExecuteMethodW", CharSet = CharSet.Unicode, ExactSpelling = true)]
-    private static extern uint WmiExecuteMethod(WmiInterface target, string instance, uint method, uint inputSize, byte[] input, ref uint outputSize, byte[] output);
+    [LibraryImport("advapi32.dll", EntryPoint = "WmiExecuteMethodW", StringMarshalling = StringMarshalling.Utf16)]
+    private static unsafe partial uint WmiExecuteMethod(WmiInterface target, string instance, uint method, uint inputSize, byte* input, ref uint outputSize, byte* output);
 
-    [DllImport("advapi32.dll", ExactSpelling = true)]
-    private static extern uint WmiCloseBlock(nint opened);
+    [LibraryImport("advapi32.dll")]
+    private static partial uint WmiCloseBlock(nint opened);
 }

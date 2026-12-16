@@ -31,7 +31,9 @@ internal sealed class AtkAcpi : IAllyFirmware
     {
         try
         {
-            return Decode(Send(Request(ReadMethod, deviceId, stackalloc byte[sizeof(uint)])));
+            Span<byte> request = stackalloc byte[4 * sizeof(uint)];
+            WriteRequest(request, ReadMethod, deviceId, stackalloc byte[sizeof(uint)]);
+            return Decode(Send(request));
         }
         catch (Win32Exception)
         {
@@ -42,7 +44,10 @@ internal sealed class AtkAcpi : IAllyFirmware
 
     public void Write(uint deviceId, ReadOnlySpan<byte> payload)
     {
-        if (Send(Request(WriteMethod, deviceId, payload)) != Accepted)
+        var total = (3 * sizeof(uint)) + payload.Length;
+        Span<byte> request = total <= 128 ? stackalloc byte[total] : new byte[total];
+        WriteRequest(request, WriteMethod, deviceId, payload);
+        if (Send(request) != Accepted)
             throw new InvalidOperationException($"The firmware refused a write to device 0x{deviceId:X8}.");
     }
 
@@ -52,19 +57,24 @@ internal sealed class AtkAcpi : IAllyFirmware
     internal static byte[] Request(uint method, uint deviceId, ReadOnlySpan<byte> payload)
     {
         var request = new byte[(3 * sizeof(uint)) + payload.Length];
-        BinaryPrimitives.WriteUInt32LittleEndian(request, method);
-        BinaryPrimitives.WriteInt32LittleEndian(request.AsSpan(4), sizeof(uint) + payload.Length);
-        BinaryPrimitives.WriteUInt32LittleEndian(request.AsSpan(8), deviceId);
-        payload.CopyTo(request.AsSpan(12));
+        WriteRequest(request, method, deviceId, payload);
         return request;
+    }
+
+    private static void WriteRequest(Span<byte> destination, uint method, uint deviceId, ReadOnlySpan<byte> payload)
+    {
+        BinaryPrimitives.WriteUInt32LittleEndian(destination, method);
+        BinaryPrimitives.WriteInt32LittleEndian(destination[4..], sizeof(uint) + payload.Length);
+        BinaryPrimitives.WriteUInt32LittleEndian(destination[8..], deviceId);
+        payload.CopyTo(destination[12..]);
     }
 
     /// <summary>Gets the value in a read's response, or <see langword="null"/> when the firmware doesn't have the device.</summary>
     internal static int? Decode(uint response) => unchecked((int)response) - PresenceOffset is >= 0 and var value ? value & 0xFFFF : null;
 
-    private uint Send(byte[] request)
+    private uint Send(ReadOnlySpan<byte> request)
     {
-        var response = new byte[ResponseSize];
+        Span<byte> response = stackalloc byte[ResponseSize];
         driver.Send(ControlCode, request, response);
 
         return BinaryPrimitives.ReadUInt32LittleEndian(response);

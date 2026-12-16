@@ -174,7 +174,14 @@ internal sealed class LegionGoSession : IHardwareSession
         return Task.CompletedTask;
     }
 
-    private static string? ProfileIdOf(uint? mode) => Modes.FirstOrDefault(entry => entry.Mode == mode).Profile?.Id;
+    private static string? ProfileIdOf(uint? mode) => mode switch
+    {
+        QuietMode => Modes[0].Profile.Id,
+        BalancedMode => Modes[1].Profile.Id,
+        PerformanceMode => Modes[2].Profile.Id,
+        CustomMode => Modes[3].Profile.Id,
+        _ => null,
+    };
 
     private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(disposed, this);
 }

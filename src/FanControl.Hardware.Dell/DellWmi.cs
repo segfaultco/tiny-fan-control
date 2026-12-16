@@ -43,18 +43,22 @@ internal sealed class DellWmi : IDellFirmware
         return null;
     }
 
-    public byte[] ReadList(uint method) => lists.Execute(ListInstance, method, new byte[sizeof(uint)], ListSize);
+    public byte[] ReadList(uint method) => lists.Execute(ListInstance, method, stackalloc byte[sizeof(uint)], ListSize);
 
     public uint? Run(uint command, uint argument)
     {
-        var request = Request(command, argument);
-        return TryExecute(fans, FanInstance, request) is { } response ? Decode(command, response) : null;
+        Span<byte> request = stackalloc byte[32];
+        Span<byte> response = stackalloc byte[32];
+        WriteRequest(request, command, argument);
+        return TryExecute(fans, FanInstance, request, response) ? Decode(command, response) : null;
     }
 
     public ThermalModes? RunThermal(uint operation, uint argument)
     {
-        var request = ThermalRequest(operation, argument);
-        return TryExecute(thermal, ThermalInstance, request) is { } response ? DecodeThermal(response) : null;
+        Span<byte> request = stackalloc byte[44];
+        Span<byte> response = stackalloc byte[44];
+        WriteThermalRequest(request, operation, argument);
+        return TryExecute(thermal, ThermalInstance, request, response) ? DecodeThermal(response) : null;
     }
 
     public void Dispose()
@@ -68,39 +72,49 @@ internal sealed class DellWmi : IDellFirmware
     internal static byte[] Request(uint command, uint argument)
     {
         var request = new byte[32];
-        for (var register = 0; register < 4; register++)
-            BinaryPrimitives.WriteUInt32LittleEndian(request.AsSpan(register * 8), sizeof(uint));
-
-        BinaryPrimitives.WriteUInt32LittleEndian(request.AsSpan(4), command);
-        BinaryPrimitives.WriteUInt32LittleEndian(request.AsSpan(12), argument);
+        WriteRequest(request, command, argument);
         return request;
     }
 
-    /// <summary>Gets a command's result, or <see langword="null"/> when the firmware refused it or left it as it was.</summary>
-    internal static uint? Decode(uint command, byte[] response)
+    private static void WriteRequest(Span<byte> request, uint command, uint argument)
     {
-        var result = BinaryPrimitives.ReadUInt32LittleEndian(response.AsSpan(4));
+        for (var register = 0; register < 4; register++)
+            BinaryPrimitives.WriteUInt32LittleEndian(request[(register * 8)..], sizeof(uint));
+
+        BinaryPrimitives.WriteUInt32LittleEndian(request[4..], command);
+        BinaryPrimitives.WriteUInt32LittleEndian(request[12..], argument);
+    }
+
+    /// <summary>Gets a command's result, or <see langword="null"/> when the firmware refused it or left it as it was.</summary>
+    internal static uint? Decode(uint command, ReadOnlySpan<byte> response)
+    {
+        var result = BinaryPrimitives.ReadUInt32LittleEndian(response[4..]);
         return (result & 0xFFFF) == 0xFFFF || result == command ? null : result;
     }
 
     /// <summary>Lays a thermal call out: its class and number, four inputs, then room for four results.</summary>
     internal static byte[] ThermalRequest(uint operation, uint argument)
     {
-        const ushort thermalClass = 17;
-        const ushort thermalCall = 19;
-
         var request = new byte[44];
-        BinaryPrimitives.WriteUInt16LittleEndian(request, thermalClass);
-        BinaryPrimitives.WriteUInt16LittleEndian(request.AsSpan(2), thermalCall);
-        BinaryPrimitives.WriteUInt32LittleEndian(request.AsSpan(4), operation);
-        BinaryPrimitives.WriteUInt32LittleEndian(request.AsSpan(8), argument);
+        WriteThermalRequest(request, operation, argument);
         return request;
     }
 
-    /// <summary>Gets a thermal call's results, or <see langword="null"/> when its status isn't success.</summary>
-    internal static ThermalModes? DecodeThermal(byte[] response)
+    private static void WriteThermalRequest(Span<byte> request, uint operation, uint argument)
     {
-        var results = response.AsSpan(20);
+        const ushort thermalClass = 17;
+        const ushort thermalCall = 19;
+
+        BinaryPrimitives.WriteUInt16LittleEndian(request, thermalClass);
+        BinaryPrimitives.WriteUInt16LittleEndian(request[2..], thermalCall);
+        BinaryPrimitives.WriteUInt32LittleEndian(request[4..], operation);
+        BinaryPrimitives.WriteUInt32LittleEndian(request[8..], argument);
+    }
+
+    /// <summary>Gets a thermal call's results, or <see langword="null"/> when its status isn't success.</summary>
+    internal static ThermalModes? DecodeThermal(ReadOnlySpan<byte> response)
+    {
+        var results = response[20..];
         if (BinaryPrimitives.ReadUInt32LittleEndian(results) != 0)
             return null;
 
@@ -110,16 +124,17 @@ internal sealed class DellWmi : IDellFirmware
             (BinaryPrimitives.ReadUInt32LittleEndian(results[12..]) >> 16) & 0xF);
     }
 
-    /// <summary>Runs a call whose response is as long as its request, or returns <see langword="null"/> when Windows can't.</summary>
-    private static byte[]? TryExecute(WmiInterface target, string instance, byte[] request)
+    /// <summary>Runs a call whose response is as long as its request, or returns false when Windows can't.</summary>
+    private static bool TryExecute(WmiInterface target, string instance, ReadOnlySpan<byte> request, Span<byte> response)
     {
         try
         {
-            return target.Execute(instance, RunMethod, request, request.Length);
+            target.Execute(instance, RunMethod, request, response);
+            return true;
         }
         catch (Win32Exception)
         {
-            return null;
+            return false;
         }
     }
 }

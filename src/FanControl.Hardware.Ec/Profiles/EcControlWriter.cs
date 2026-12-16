@@ -24,8 +24,7 @@ internal sealed class EcControlWriter(IEmbeddedController controller, EcFanContr
         byte kept = 0;
         for (var attempt = 0; attempt < 2; attempt++)
         {
-            controller.Write(register, value);
-            kept = controller.Read(register);
+            kept = controller.WriteAndReadBack(register, value);
             if (kept == value)
                 return;
         }

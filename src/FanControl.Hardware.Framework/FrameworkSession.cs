@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Text;
 using FanControl.Core.Hardware;
 using FanControl.Core.Models;
@@ -36,8 +37,9 @@ internal sealed class FrameworkSession : IHardwareSession
     private readonly bool[] driven = new bool[CrosEcMemoryMap.FanCount];
     private readonly bool[] owed = new bool[CrosEcMemoryMap.FanCount];
 
-    // What the last update read.
-    private byte[]? readings;
+    // What the last update read, stored in one reused buffer so ticks allocate nothing.
+    private readonly byte[] readingsBuffer = new byte[CrosEcMemoryMap.ReadingsSize];
+    private bool hasReadings;
 
     /// <summary>The devices whose readings one read of the memory map gives.</summary>
     private readonly string[] readingIds;
@@ -87,8 +89,9 @@ internal sealed class FrameworkSession : IHardwareSession
         if (Includes(scope, readingIds))
         {
             // A read that fails leaves no reading behind.
-            readings = null;
-            readings = controller.ReadMemory(0, CrosEcMemoryMap.ReadingsSize);
+            hasReadings = false;
+            controller.ReadMemory(0, readingsBuffer);
+            hasReadings = true;
         }
 
         return ValueTask.CompletedTask;
@@ -140,7 +143,7 @@ internal sealed class FrameworkSession : IHardwareSession
                     ReleaseHandler = _ => Release(index),
                 }
                 : null,
-            RefreshHandler = _ => ValueTask.FromResult(readings is { } map ? CrosEcMemoryMap.FanSpeed(map, index) : null),
+            RefreshHandler = _ => ValueTask.FromResult(hasReadings ? CrosEcMemoryMap.FanSpeed(readingsBuffer, index) : null),
         };
     }
 
@@ -155,7 +158,7 @@ internal sealed class FrameworkSession : IHardwareSession
                 BoardSensor or CaseSensor => HardwareKind.Motherboard,
                 _ => HardwareKind.Other,
             },
-            RefreshHandler = _ => ValueTask.FromResult(readings is { } map ? CrosEcMemoryMap.Temperature(map, index) : null),
+            RefreshHandler = _ => ValueTask.FromResult(hasReadings ? CrosEcMemoryMap.Temperature(readingsBuffer, index) : null),
         };
 
     private Task SetDuty(int fan, float percent)
@@ -163,8 +166,21 @@ internal sealed class FrameworkSession : IHardwareSession
         ThrowIfDisposed();
         drivenMark.Set();
         driven[fan] = true;
-        var duty = (int)MathF.Round(percent);
-        Send(CrosEcCommands.SetFanDuty, perFan ? CrosEcCommands.Duty(duty, fan) : CrosEcCommands.Duty(duty), "the fan's duty");
+        var duty = (uint)(int)MathF.Round(percent);
+        if (perFan)
+        {
+            Span<byte> payload = stackalloc byte[8];
+            BinaryPrimitives.WriteUInt32LittleEndian(payload, duty);
+            BinaryPrimitives.WriteUInt32LittleEndian(payload[4..], (uint)fan);
+            Send(CrosEcCommands.SetFanDuty, payload, "the fan's duty");
+        }
+        else
+        {
+            Span<byte> payload = stackalloc byte[4];
+            BinaryPrimitives.WriteUInt32LittleEndian(payload, duty);
+            Send(CrosEcCommands.SetFanDuty, payload, "the fan's duty");
+        }
+
         return Task.CompletedTask;
     }
 
@@ -172,7 +188,17 @@ internal sealed class FrameworkSession : IHardwareSession
     {
         ThrowIfDisposed();
         if (driven[fan] || owed[fan])
-            Send(CrosEcCommands.AutomaticFanControl, perFan ? [(byte)fan] : [], "handing the fan back");
+        {
+            if (perFan)
+            {
+                ReadOnlySpan<byte> payload = [(byte)fan];
+                Send(CrosEcCommands.AutomaticFanControl, payload, "handing the fan back");
+            }
+            else
+            {
+                Send(CrosEcCommands.AutomaticFanControl, ReadOnlySpan<byte>.Empty, "handing the fan back");
+            }
+        }
 
         driven[fan] = owed[fan] = false;
         if (!driven.Contains(true) && !owed.Contains(true))
@@ -181,7 +207,7 @@ internal sealed class FrameworkSession : IHardwareSession
         return Task.CompletedTask;
     }
 
-    private void Send(ushort command, byte[] request, string what)
+    private void Send(ushort command, ReadOnlySpan<byte> request, string what)
     {
         var version = (byte)(perFan ? 1 : 0);
         if (controller.Run(command, version, request) is null)

@@ -12,6 +12,7 @@ internal sealed class LegionGoWmi : ILegionGoFirmware
     private readonly ManagementObject gameZone;
     private readonly ManagementObject fan;
     private readonly ManagementObject other;
+    private ManagementBaseObject? featureInput;
 
     private LegionGoWmi(ManagementObject gameZone, ManagementObject fan, ManagementObject other)
     {
@@ -23,21 +24,41 @@ internal sealed class LegionGoWmi : ILegionGoFirmware
     /// <summary>Gets the firmware, or <see langword="null"/> when Windows doesn't list its WMI classes.</summary>
     public static LegionGoWmi? TryOpen()
     {
+        ManagementObject? gameZone = null;
+        ManagementObject? fan = null;
+        ManagementObject? other = null;
         try
         {
-            return InstanceOf("LENOVO_GAMEZONE_DATA") is { } gameZone
-                && InstanceOf("LENOVO_FAN_METHOD") is { } fan
-                && InstanceOf("LENOVO_OTHER_METHOD") is { } other
-                    ? new LegionGoWmi(gameZone, fan, other)
-                    : null;
+            gameZone = InstanceOf("LENOVO_GAMEZONE_DATA");
+            fan = gameZone is null ? null : InstanceOf("LENOVO_FAN_METHOD");
+            other = fan is null ? null : InstanceOf("LENOVO_OTHER_METHOD");
+            if (gameZone is not null && fan is not null && other is not null)
+                return new LegionGoWmi(gameZone, fan, other);
         }
         catch (Exception exception) when (exception is ManagementException or COMException or UnauthorizedAccessException)
+        {
+        }
+
+        gameZone?.Dispose();
+        fan?.Dispose();
+        other?.Dispose();
+        return null;
+    }
+
+    public uint? ReadFeature(uint id)
+    {
+        try
+        {
+            var input = featureInput ??= other.GetMethodParameters("GetFeatureValue");
+            input["IDs"] = id;
+            using var output = other.InvokeMethod("GetFeatureValue", input, null);
+            return Convert.ToUInt32(output["value"], CultureInfo.InvariantCulture);
+        }
+        catch (Exception exception) when (exception is ManagementException or COMException)
         {
             return null;
         }
     }
-
-    public uint? ReadFeature(uint id) => Read(other, "GetFeatureValue", "value", ("IDs", id));
 
     public uint? ReadMode() => Read(gameZone, "GetSmartFanMode", "Data");
 
@@ -59,6 +80,8 @@ internal sealed class LegionGoWmi : ILegionGoFirmware
 
     public void Dispose()
     {
+        featureInput?.Dispose();
+        featureInput = null;
         gameZone.Dispose();
         fan.Dispose();
         other.Dispose();

@@ -37,8 +37,9 @@ internal sealed class CrosEcDriver : ICrosEc
 
     private readonly DeviceDriver driver;
 
-    /// <summary>What <see cref="ReadMemory"/> sends and receives, every tick: one buffer, as the session reads one at a time.</summary>
+    /// <summary>What <see cref="ReadMemory"/> and <see cref="Run"/> send and receive: reused buffers, as the session runs one call at a time.</summary>
     private readonly byte[] memoryBuffer = new byte[ReadMemoryHeaderSize + MemoryMapSize];
+    private readonly byte[] commandBuffer = new byte[CommandHeaderSize + MaxData];
 
     private CrosEcDriver(DeviceDriver driver) => this.driver = driver;
 
@@ -67,22 +68,30 @@ internal sealed class CrosEcDriver : ICrosEc
 
     public byte[] ReadMemory(int offset, int length)
     {
+        var result = new byte[length];
+        ReadMemory(offset, result);
+        return result;
+    }
+
+    public void ReadMemory(int offset, Span<byte> destination)
+    {
+        var length = destination.Length;
         ArgumentOutOfRangeException.ThrowIfNegative(offset);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(length);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(offset + length, MemoryMapSize, nameof(length));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(offset + length, MemoryMapSize, nameof(destination));
 
         var buffer = memoryBuffer;
         BinaryPrimitives.WriteUInt32LittleEndian(buffer, (uint)offset);
         BinaryPrimitives.WriteUInt32LittleEndian(buffer.AsSpan(4), (uint)length);
         driver.Send(ReadMemoryCode, buffer, buffer);
-        return buffer.AsSpan(ReadMemoryHeaderSize, length).ToArray();
+        buffer.AsSpan(ReadMemoryHeaderSize, length).CopyTo(destination);
     }
 
     public byte[]? Run(ushort command, byte version, ReadOnlySpan<byte> request)
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThan(request.Length, MaxData, nameof(request));
 
-        var buffer = new byte[CommandHeaderSize + MaxData];
+        var buffer = commandBuffer;
         BinaryPrimitives.WriteUInt32LittleEndian(buffer, version);
         BinaryPrimitives.WriteUInt32LittleEndian(buffer.AsSpan(4), command);
         BinaryPrimitives.WriteUInt32LittleEndian(buffer.AsSpan(8), (uint)request.Length);
@@ -95,7 +104,7 @@ internal sealed class CrosEcDriver : ICrosEc
             return null;
 
         var length = Math.Clamp(returned - CommandHeaderSize, 0, MaxData);
-        return buffer.AsSpan(CommandHeaderSize, length).ToArray();
+        return length == 0 ? [] : buffer.AsSpan(CommandHeaderSize, length).ToArray();
     }
 
     public void Dispose() => driver.Dispose();

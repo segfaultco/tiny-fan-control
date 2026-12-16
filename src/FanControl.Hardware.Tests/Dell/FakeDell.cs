@@ -87,7 +87,7 @@ internal sealed class FakeDell : IDellFirmware
         }
 
         Writes++;
-        return Modes = Modes is null ? null : Modes with { Current = argument & 0xFF, AcousticMode = argument >> 8 };
+        return Modes = Modes is { } current ? current with { Current = argument & 0xFF, AcousticMode = argument >> 8 } : null;
     }
 
     public void Dispose()
