@@ -38,6 +38,10 @@ public sealed partial class MainWindow : WindowEx
     private const uint DeviceNotifyWindowHandle = 0;
     private const uint NotifyForThisSession = 0;
     private const uint DwmwaCloaked = 14;
+    private const uint EventObjectCloaked = 0x8017;
+    private const uint EventObjectUncloaked = 0x8018;
+    private const uint WinEventOutOfContext = 0;
+    private const int ObjIdWindow = 0;
 
     private static readonly Guid GuidConsoleDisplayState = new(0x6fe69556, 0x704a, 0x47a0, 0x8f, 0x24, 0xc2, 0x8d, 0x93, 0x6f, 0xda, 0x47);
 
@@ -45,6 +49,8 @@ public sealed partial class MainWindow : WindowEx
     private readonly nint _hwnd;
     private nint _displayPowerNotify;
     private bool _wtsRegistered;
+    private nint _cloakHook;
+    private WinEventProc? _cloakCallback;
     private bool _windowVisible = true;
     private bool _displayOff;
     private bool _sessionLocked;
@@ -74,6 +80,22 @@ public sealed partial class MainWindow : WindowEx
         var displayGuid = GuidConsoleDisplayState;
         _displayPowerNotify = RegisterPowerSettingNotification(_hwnd, in displayGuid, DeviceNotifyWindowHandle);
         _wtsRegistered = WTSRegisterSessionNotification(_hwnd, NotifyForThisSession);
+
+        // Windows sends the window no message when DWM cloaks or uncloaks it (e.g. switching virtual desktops).
+        var threadId = GetWindowThreadProcessId(_hwnd, out var processId);
+        if (threadId != 0)
+        {
+            _cloakCallback = OnWinEvent;
+            _cloakHook = SetWinEventHook(
+                EventObjectCloaked,
+                EventObjectUncloaked,
+                0,
+                Marshal.GetFunctionPointerForDelegate(_cloakCallback),
+                processId,
+                threadId,
+                WinEventOutOfContext);
+            if (_cloakHook == 0) _cloakCallback = null;
+        }
 
         UpdateWindowShown();
         VisibilityChanged += (_, e) =>
@@ -125,6 +147,14 @@ public sealed partial class MainWindow : WindowEx
                 WTSUnRegisterSessionNotification(_hwnd);
                 _wtsRegistered = false;
             }
+
+            if (_cloakHook != 0)
+            {
+                UnhookWinEvent(_cloakHook);
+                _cloakHook = 0;
+            }
+
+            _cloakCallback = null;
         };
 
         // First run: nothing is known about the machine yet, so the setup comes first.
@@ -400,6 +430,17 @@ public sealed partial class MainWindow : WindowEx
         }
     }
 
+    private void OnWinEvent(nint hWinEventHook, uint eventType, nint hwnd, int idObject, int idChild, uint idEventThread, uint dwmsEventTime)
+    {
+        try
+        {
+            if (hwnd == _hwnd && idObject == ObjIdWindow) UpdateWindowShown();
+        }
+        catch (Exception exception) when (Crash.With(exception))
+        {
+        }
+    }
+
     private void UpdateWindowShown()
     {
         var minimized = AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized };
@@ -427,4 +468,24 @@ public sealed partial class MainWindow : WindowEx
 
     [LibraryImport("dwmapi.dll")]
     private static partial int DwmGetWindowAttribute(nint hwnd, uint dwAttribute, out int pvAttribute, uint cbAttribute);
+
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    private delegate void WinEventProc(nint hWinEventHook, uint eventType, nint hwnd, int idObject, int idChild, uint idEventThread, uint dwmsEventTime);
+
+    [LibraryImport("user32.dll")]
+    private static partial uint GetWindowThreadProcessId(nint hWnd, out uint lpdwProcessId);
+
+    [LibraryImport("user32.dll")]
+    private static partial nint SetWinEventHook(
+        uint eventMin,
+        uint eventMax,
+        nint hmodWinEventProc,
+        nint pfnWinEventProc,
+        uint idProcess,
+        uint idThread,
+        uint dwFlags);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool UnhookWinEvent(nint hWinEventHook);
 }
