@@ -367,6 +367,33 @@ public sealed class FanCurveTests
     }
 
     [Fact]
+    public async Task TimeUntilNextProbe_IsZeroBeforeFirstProbeAndAfterReset()
+    {
+        var sensor = new TemperatureSensor("sensor-1") { RefreshHandler = _ => ValueTask.FromResult<float?>(40f) };
+        var curve = new FanCurve("Case", sensor, [], [(20f, 30)], probeIntervalMs: 60_000);
+
+        Assert.Equal(TimeSpan.Zero, curve.TimeUntilNextProbe);
+
+        await curve.UpdateTargetAsync(TestContext.Current.CancellationToken);
+        Assert.InRange(curve.TimeUntilNextProbe.TotalMilliseconds, 30_000, 60_000);
+
+        curve.Reset();
+        Assert.Equal(TimeSpan.Zero, curve.TimeUntilNextProbe);
+    }
+
+    [Fact]
+    public async Task TimeUntilNextProbe_CountsDownFromTheLastProbe()
+    {
+        var sensor = new TemperatureSensor("sensor-1") { RefreshHandler = _ => ValueTask.FromResult<float?>(40f) };
+        var curve = new FanCurve("Case", sensor, [], [(20f, 30)], probeIntervalMs: 60_000);
+
+        await curve.UpdateTargetAsync(TestContext.Current.CancellationToken);
+        await Task.Delay(200, TestContext.Current.CancellationToken);
+
+        Assert.InRange(curve.TimeUntilNextProbe.TotalMilliseconds, 1, 60_000 - 150);
+    }
+
+    [Fact]
     public void Equality_UsesIdOnly()
     {
         var sensor = new TemperatureSensor("sensor-1");

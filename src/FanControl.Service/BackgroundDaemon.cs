@@ -87,7 +87,7 @@ public sealed class BackgroundDaemon(
 
                     if (customDelay is { } delay)
                     {
-                        // Dispose the 2s PeriodicTimer while sleeping longer or indefinitely so its OS timer never fires.
+                        // Dispose the 2s PeriodicTimer while waiting on a custom delay or sleeping indefinitely so its OS timer never fires.
                         timer?.Dispose();
                         timer = null;
 

@@ -98,6 +98,77 @@ public sealed class FanControlAppTests : IDisposable
     }
 
     [Fact]
+    public async Task NextUnwatchedTickDelay_CountsFromTheLastProbe()
+    {
+        using var app = await StartAsync();
+        await SaveCurveAsync(app, "sim:cpu", "sim:case", probeIntervalMs: 60_000);
+        await app.ApplyCurvesAsync(Token);
+
+        // As when something else wakes the daemon halfway: the rest of the interval is left, not all of it again.
+        await Task.Delay(300, Token);
+
+        Assert.NotNull(app.NextUnwatchedTickDelay);
+        Assert.InRange(app.NextUnwatchedTickDelay.Value.TotalMilliseconds, 1, 60_000 - 250);
+    }
+
+    [Fact]
+    public async Task NextUnwatchedTickDelay_PicksTheEarliestDueCurveRatherThanTheShortestInterval()
+    {
+        using var app = await StartAsync();
+        await SaveCurveAsync(app, "sim:cpu", "sim:case", probeIntervalMs: 5_200);
+        await app.ApplyCurvesAsync(Token);
+
+        await Task.Delay(350, Token);
+
+        // A freshly probed 5 s curve has ~5 s left, while the 5.2 s curve probed earlier has ~4.85 s left.
+        await SaveCurveAsync(app, "sim:gpu", "sim:gpu-fan", probeIntervalMs: 5_000);
+        await app.ApplyCurvesAsync(Token);
+
+        Assert.NotNull(app.NextUnwatchedTickDelay);
+        Assert.InRange(app.NextUnwatchedTickDelay.Value.TotalMilliseconds, 1, 5_000 - 100);
+    }
+
+    [Fact]
+    public async Task NextUnwatchedTickDelay_RetriesAFailingLongIntervalCurveAtDefaultPace()
+    {
+        cpu.Temperature = null;
+        using var app = await StartAsync();
+        await SaveCurveAsync(app, "sim:cpu", "sim:case", probeIntervalMs: 60_000);
+
+        // A failing curve resets its timestamp on every tick; falling back to the 2 s timer avoids a tight spin loop.
+        await Assert.ThrowsAsync<FanCurvesFailedException>(() => app.ApplyCurvesAsync(Token));
+        Assert.Null(app.NextUnwatchedTickDelay);
+
+        await Assert.ThrowsAsync<FanCurvesFailedException>(() => app.ApplyCurvesAsync(Token));
+        Assert.Null(app.NextUnwatchedTickDelay);
+
+        cpu.Temperature = 40f;
+        await app.ApplyCurvesAsync(Token);
+        Assert.NotNull(app.NextUnwatchedTickDelay);
+        Assert.InRange(app.NextUnwatchedTickDelay.Value.TotalMilliseconds, 30_000, 60_000);
+    }
+
+    [Fact]
+    public async Task NextUnwatchedTickDelay_RetriesAnAsleepLongIntervalCurveAtDefaultPace()
+    {
+        gpu.IsAsleep = true;
+        using var app = await StartAsync();
+        await SaveCurveAsync(app, "sim:gpu", "sim:case", probeIntervalMs: 60_000);
+
+        // A curve whose sensor is asleep never records a probe; falling back to the 2 s timer avoids a tight spin loop.
+        await app.ApplyCurvesAsync(Token);
+        Assert.Null(app.NextUnwatchedTickDelay);
+
+        await app.ApplyCurvesAsync(Token);
+        Assert.Null(app.NextUnwatchedTickDelay);
+
+        gpu.IsAsleep = false;
+        await app.ApplyCurvesAsync(Token);
+        Assert.NotNull(app.NextUnwatchedTickDelay);
+        Assert.InRange(app.NextUnwatchedTickDelay.Value.TotalMilliseconds, 30_000, 60_000);
+    }
+
+    [Fact]
     public async Task ApplyCurvesAsync_LeavesTheHardwareAloneWhenNoCurveDrivesAFan()
     {
         using var app = await StartAsync();

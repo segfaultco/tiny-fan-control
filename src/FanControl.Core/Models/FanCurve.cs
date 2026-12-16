@@ -79,7 +79,40 @@ public sealed class FanCurve : IEquatable<FanCurve>
     /// Gets a value indicating whether <see cref="ProbeIntervalMs"/> has passed since the last probe, so the next
     /// <see cref="UpdateTargetAsync"/> reads the sensor.
     /// </summary>
-    public bool IsProbeDue => Stopwatch.GetElapsedTime(LastProbeTimestamp).TotalMilliseconds >= ProbeIntervalMs * DueFraction;
+    public bool IsProbeDue
+    {
+        get
+        {
+            var lastProbe = Interlocked.Read(ref lastProbeTimestamp);
+            return lastProbe == 0 || Stopwatch.GetElapsedTime(lastProbe).TotalMilliseconds >= ProbeIntervalMs * DueFraction;
+        }
+    }
+
+    /// <summary>
+    /// Gets how long until <see cref="ProbeIntervalMs"/> has passed since the last probe, or <see cref="TimeSpan.Zero"/>
+    /// when the curve has not been probed yet or its interval has elapsed.
+    /// </summary>
+    /// <remarks>
+    /// Counts to the full <see cref="ProbeIntervalMs"/> rather than <see cref="DueFraction"/>, so a wake that lands
+    /// slightly early on a coarse timer still satisfies <see cref="IsProbeDue"/>.
+    /// </remarks>
+    public TimeSpan TimeUntilNextProbe
+    {
+        get
+        {
+            var lastProbe = Interlocked.Read(ref lastProbeTimestamp);
+            if (lastProbe == 0)
+                return TimeSpan.Zero;
+
+            var elapsed = Stopwatch.GetElapsedTime(lastProbe);
+            var interval = TimeSpan.FromMilliseconds(ProbeIntervalMs);
+            if (elapsed <= TimeSpan.Zero)
+                return interval;
+
+            var remaining = interval - elapsed;
+            return remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero;
+        }
+    }
 
     /// <summary>
     /// Gets the temperature <see cref="TargetPercentage"/> was set at, in °C, which the hysteresis is measured from, or
@@ -88,9 +121,10 @@ public sealed class FanCurve : IEquatable<FanCurve>
     public float? TargetTemperatureC { get; private set; }
 
     /// <summary>
-    /// Gets or sets the timestamp for the last sensor probe attempt.
+    /// Timestamp for the last sensor probe attempt, or 0 when the curve has not been probed since creation or <see cref="Reset"/>.
+    /// Accessed via <see cref="Interlocked"/> so the daemon can read <see cref="TimeUntilNextProbe"/> outside the app's gate.
     /// </summary>
-    private long LastProbeTimestamp { get; set; }
+    private long lastProbeTimestamp;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="FanCurve"/> class.
@@ -217,7 +251,7 @@ public sealed class FanCurve : IEquatable<FanCurve>
         var probeTimestamp = Stopwatch.GetTimestamp();
         if (refreshSensor)
             await Sensor.Refresh(cancellationToken).ConfigureAwait(false);
-        LastProbeTimestamp = probeTimestamp;
+        Interlocked.Exchange(ref lastProbeTimestamp, probeTimestamp);
 
         if (Sensor.CurrentTemperature is not { } currentTemperature)
             throw new InvalidOperationException("Cannot apply fan curve because sensor temperature is unavailable.");
@@ -242,7 +276,7 @@ public sealed class FanCurve : IEquatable<FanCurve>
     {
         TargetPercentage = null;
         TargetTemperatureC = null;
-        LastProbeTimestamp = 0;
+        Interlocked.Exchange(ref lastProbeTimestamp, 0);
     }
 
     /// <summary>

@@ -148,8 +148,9 @@ public interface IFanControlApp : IDisposable
         Task ResumeAsync(CancellationToken cancellationToken = default);
 
         /// <summary>
-        /// How long the daemon may wait before its next unwatched tick, or <see langword="null"/> to use its default
-        /// interval. <see cref="Timeout.InfiniteTimeSpan"/> means nothing needs ticking until <see cref="WakeRequested"/>.
+        /// How long until the next unwatched tick is due, or <see langword="null"/> to use the daemon's default interval
+        /// (e.g. while an active curve probes at that pace, is overdue, or a fan is being identified).
+        /// <see cref="Timeout.InfiniteTimeSpan"/> means nothing needs ticking until <see cref="WakeRequested"/>.
         /// </summary>
         TimeSpan? NextUnwatchedTickDelay => null;
 

@@ -85,22 +85,31 @@ public sealed partial class FanControlApp(
                 return null;
 
             var currentPlans = plans;
-            var minProbeMs = int.MaxValue;
+            var defaultInterval = TimeSpan.FromMilliseconds(FanCurve.DefaultProbeIntervalMs);
+            var earliest = Timeout.InfiniteTimeSpan;
+            var anyOverdue = false;
             foreach (var plan in currentPlans)
             {
                 if (plan.Strategies.Length == 0)
                     continue;
 
-                if (plan.Curve.ProbeIntervalMs < minProbeMs)
-                    minProbeMs = plan.Curve.ProbeIntervalMs;
+                if (plan.Curve.ProbeIntervalMs <= FanCurve.DefaultProbeIntervalMs)
+                    return null;
+
+                var remaining = plan.Curve.TimeUntilNextProbe;
+                if (remaining <= TimeSpan.Zero)
+                {
+                    // A failing or asleep curve stays overdue after every tick; retry it at the normal 2 s pace
+                    // instead of returning zero and spinning the daemon.
+                    anyOverdue = true;
+                    remaining = defaultInterval;
+                }
+
+                if (earliest == Timeout.InfiniteTimeSpan || remaining < earliest)
+                    earliest = remaining;
             }
 
-            if (minProbeMs == int.MaxValue)
-                return Timeout.InfiniteTimeSpan;
-
-            return minProbeMs > FanCurve.DefaultProbeIntervalMs
-                ? TimeSpan.FromMilliseconds(minProbeMs)
-                : null;
+            return anyOverdue && earliest == defaultInterval ? null : earliest;
         }
     }
 
