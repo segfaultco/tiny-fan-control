@@ -68,6 +68,39 @@ public sealed class PipeDaemonClientTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Client().GetSnapshotAsync(canceled.Token));
     }
 
+    [Fact]
+    public async Task ReusesOnePipeAcrossMultipleRequestsInASession()
+    {
+        var requests = 0;
+        var service = Task.Run(async () =>
+        {
+            await using var pipe = ServicePipe.Listen(pipeName);
+            await pipe.WaitForConnectionAsync(Token);
+            await new StreamProtocol().ServeSessionAsync(
+                pipe,
+                _ =>
+                {
+                    requests++;
+                    return Task.FromResult<IMessage>(new CurrentSnapshotMessage([new CurrentSnapshotMessage.BackendDto("fake", ProbeResultDto.Supported, "Found.")], [], [], [], []));
+                },
+                TimeSpan.FromSeconds(2),
+                TimeSpan.FromSeconds(5),
+                Token);
+        }, Token);
+
+        using var client = Client();
+        for (var i = 0; i < 4; i++)
+        {
+            var snapshot = await client.GetSnapshotAsync(Token);
+            Assert.Equal("fake", Assert.Single(snapshot.Backends).Id);
+        }
+
+        client.CloseConnection();
+        await service;
+
+        Assert.Equal(4, requests);
+    }
+
     private PipeDaemonClient Client() => new() { PipeName = pipeName };
 
     private async Task ServeOneAsync(Func<IMessage, IMessage> handle)

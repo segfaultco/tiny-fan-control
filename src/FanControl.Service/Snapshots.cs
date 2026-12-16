@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using FanControl.App;
+using FanControl.App.Hardware;
 using FanControl.Core.Models;
 using FanControl.Ipc;
 
@@ -14,40 +15,62 @@ public static class Snapshots
     /// </summary>
     private static readonly ConditionalWeakTable<DiscoveryStatus, DiscoveryDto> Discoveries = new();
 
+    /// <summary>Static controller capabilities never change after creation, so map each once.</summary>
+    private static readonly ConditionalWeakTable<FanController, FanControlDto> Controls = new();
+
+    /// <summary>Curve definitions are immutable, so their fan id lists and point arrays are mapped once.</summary>
+    private static readonly ConditionalWeakTable<FanCurve, CachedCurveStatic> CurveStatic = new();
+
+    private sealed record CachedCurveStatic(string[] FanIds, CurvePointDto[] Points);
+
+    /// <summary>Backend status lists are replaced only when a backend opens, reopens, or changes failure state.</summary>
+    private static readonly ConditionalWeakTable<IReadOnlyCollection<BackendStatus>, CurrentSnapshotMessage.BackendDto[]> BackendLists = new();
+
     /// <param name="update">What the updater tells, if there is one.</param>
     public static CurrentSnapshotMessage Of(IFanControlApp app, UpdateStatusDto? update = null)
     {
         ArgumentNullException.ThrowIfNull(app);
 
-        var backends = app.Backends
-            .Select(backend => new CurrentSnapshotMessage.BackendDto(backend.Id, (ProbeResultDto)backend.Probe.Result, backend.Probe.Reason))
-            .ToArray();
+        var backends = BackendLists.GetValue(app.Backends, MapBackends);
 
-        var sensors = app.TemperatureSensors
-            .Select(sensor => new CurrentSnapshotMessage.TemperatureSensorDto(
+        var appSensors = app.TemperatureSensors;
+        var sensors = appSensors.Count == 0 ? [] : new CurrentSnapshotMessage.TemperatureSensorDto[appSensors.Count];
+        var index = 0;
+        foreach (var sensor in appSensors)
+        {
+            sensors[index++] = new CurrentSnapshotMessage.TemperatureSensorDto(
                 sensor.Id,
                 sensor.Name,
                 sensor.HardwareName,
                 (HardwareKindDto)sensor.HardwareKind,
                 sensor.CurrentTemperature,
-                app.RecentReadings(sensor.Id)))
-            .ToArray();
+                app.RecentReadings(sensor.Id));
+        }
 
-        var fanCurves = app.FanCurves
-            .Select(curve => new CurrentSnapshotMessage.FanCurveDto(
-                curve.Id.ToString(),
+        var appCurves = app.FanCurves;
+        var fanCurves = appCurves.Count == 0 ? [] : new CurrentSnapshotMessage.FanCurveDto[appCurves.Count];
+        index = 0;
+        foreach (var curve in appCurves)
+        {
+            var (fanIds, points) = CurveStatic.GetValue(curve, MapCurveStatic);
+            fanCurves[index++] = new CurrentSnapshotMessage.FanCurveDto(
+                curve.IdString,
                 curve.Name,
                 curve.Sensor.Id,
-                curve.Fans.Select(fan => fan.Id).ToArray(),
+                fanIds,
                 curve.TemperatureHysteresisC,
                 curve.ProbeIntervalMs,
                 curve.TargetPercentage,
                 curve.TargetTemperatureC,
-                curve.Points.Select(point => new CurvePointDto(point.TemperatureC, point.Percentage)).ToArray()))
-            .ToArray();
+                points);
+        }
 
-        var fans = app.Fans
-            .Select(fan => new CurrentSnapshotMessage.FanDeviceDto(
+        var appFans = app.Fans;
+        var fans = appFans.Count == 0 ? [] : new CurrentSnapshotMessage.FanDeviceDto[appFans.Count];
+        index = 0;
+        foreach (var fan in appFans)
+        {
+            fans[index++] = new CurrentSnapshotMessage.FanDeviceDto(
                 fan.Id,
                 fan.Name,
                 fan.HardwareName,
@@ -59,17 +82,54 @@ public static class Snapshots
                 (fan.FanController as LevelController)?.Level,
                 (fan.FanController as FirmwareCurveController)?.UploadedTable?.Percentages,
                 (fan.FanController as DutyController)?.RunningDuty,
-                app.RecentReadings(fan.Id)))
-            .ToArray();
+                app.RecentReadings(fan.Id));
+        }
 
-        var profiles = app.ThermalProfiles
-            .SelectMany(control => control.Profiles.Select(profile => new CurrentSnapshotMessage.ThermalProfileDto(
-                profile.Id,
-                profile.Name,
-                string.Equals(profile.Id, control.ActiveProfileId, StringComparison.OrdinalIgnoreCase))))
-            .ToArray();
+        var appProfiles = app.ThermalProfiles;
+        var profileCount = 0;
+        foreach (var control in appProfiles) profileCount += control.Profiles.Count;
+        var profiles = profileCount == 0 ? [] : new CurrentSnapshotMessage.ThermalProfileDto[profileCount];
+        index = 0;
+        foreach (var control in appProfiles)
+        {
+            var controlProfiles = control.Profiles;
+            for (var i = 0; i < controlProfiles.Count; i++)
+            {
+                var profile = controlProfiles[i];
+                profiles[index++] = new CurrentSnapshotMessage.ThermalProfileDto(
+                    profile.Id,
+                    profile.Name,
+                    string.Equals(profile.Id, control.ActiveProfileId, StringComparison.OrdinalIgnoreCase));
+            }
+        }
 
         return new CurrentSnapshotMessage(backends, sensors, fanCurves, fans, profiles, app.IdentifiedFanId, update, DiscoveryOf(app.Discovery));
+    }
+
+    private static CurrentSnapshotMessage.BackendDto[] MapBackends(IReadOnlyCollection<BackendStatus> source)
+    {
+        if (source.Count == 0) return [];
+        var result = new CurrentSnapshotMessage.BackendDto[source.Count];
+        var index = 0;
+        foreach (var backend in source)
+        {
+            result[index++] = new CurrentSnapshotMessage.BackendDto(backend.Id, (ProbeResultDto)backend.Probe.Result, backend.Probe.Reason);
+        }
+
+        return result;
+    }
+
+    private static CachedCurveStatic MapCurveStatic(FanCurve curve)
+    {
+        var fans = curve.Fans;
+        var fanIds = fans.Count == 0 ? [] : new string[fans.Count];
+        for (var i = 0; i < fans.Count; i++) fanIds[i] = fans[i].Id;
+
+        var rawPoints = curve.Points;
+        var points = rawPoints.Count == 0 ? [] : new CurvePointDto[rawPoints.Count];
+        for (var i = 0; i < rawPoints.Count; i++) points[i] = new CurvePointDto(rawPoints[i].TemperatureC, rawPoints[i].Percentage);
+
+        return new CachedCurveStatic(fanIds, points);
     }
 
     private static DiscoveryDto? DiscoveryOf(DiscoveryStatus? status) => status is null ? null : Discoveries.GetValue(status, Map);
@@ -102,9 +162,10 @@ public static class Snapshots
             status.AcceptedCandidate,
             status.Error);
 
-    private static FanControlDto? ControlOf(FanController? controller) => controller switch
+    private static FanControlDto? ControlOf(FanController? controller) => controller is null ? null : Controls.GetValue(controller, MapControl);
+
+    private static FanControlDto MapControl(FanController controller) => controller switch
     {
-        null => null,
         DutyController duty => new(ControlKindDto.Duty, duty.MaxPercent, [], [], []),
         LevelController levels => new(
             ControlKindDto.Levels,

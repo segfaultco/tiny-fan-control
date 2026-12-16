@@ -16,29 +16,53 @@ public static class ServicePipe
     /// </summary>
     private const int BufferSize = 64 * 1024;
 
+    /// <summary>Win32 FILE_FLAG_FIRST_PIPE_INSTANCE: fails if another process already holds this pipe name.</summary>
+    private const PipeOptions FirstPipeInstance = (PipeOptions)0x00080000;
+
+    [SupportedOSPlatform("windows")]
+    private static readonly Lazy<PipeSecurity> ServerSecurity = new(CreateServerSecurity);
+
+    [SupportedOSPlatform("windows")]
+    private static readonly Lazy<SecurityIdentifier[]> DefaultServiceAccounts = new(CreateServiceAccounts);
+
     /// <summary>Opens the service's end, for one client at a time: any user of this machine, and nobody over the network.</summary>
     /// <param name="name">The pipe's name: <see cref="Name"/>, or a test's own.</param>
     [SupportedOSPlatform("windows")]
-    public static NamedPipeServerStream Listen(string name)
-    {
-        var security = new PipeSecurity();
-        AddRule(WellKnownSidType.NetworkSid, PipeAccessRights.FullControl, AccessControlType.Deny); // pipes are reachable from other machines
-        AddRule(WellKnownSidType.AuthenticatedUserSid, PipeAccessRights.ReadWrite, AccessControlType.Allow);
-        AddRule(WellKnownSidType.LocalSystemSid, PipeAccessRights.FullControl, AccessControlType.Allow);
-        AddRule(WellKnownSidType.BuiltinAdministratorsSid, PipeAccessRights.FullControl, AccessControlType.Allow);
+    public static NamedPipeServerStream Listen(string name) => Listen(name, maxServerInstances: 1, firstInstanceOnly: false);
 
-        return NamedPipeServerStreamAcl.Create(
+    /// <summary>
+    /// Opens an instance of the service's pipe. When <paramref name="firstInstanceOnly"/> is true, creation fails if
+    /// any process already owns <paramref name="name"/>, even when <paramref name="maxServerInstances"/> allows more
+    /// than one concurrent client.
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    public static NamedPipeServerStream Listen(string name, int maxServerInstances, bool firstInstanceOnly)
+    {
+        if (firstInstanceOnly || maxServerInstances == 1)
+        {
+            var options = PipeOptions.Asynchronous;
+            if (firstInstanceOnly) options |= FirstPipeInstance;
+
+            return NamedPipeServerStreamAcl.Create(
+                name,
+                PipeDirection.InOut,
+                maxServerInstances,
+                PipeTransmissionMode.Byte,
+                options,
+                BufferSize,
+                BufferSize,
+                ServerSecurity.Value);
+        }
+
+        // Subsequent instances inherit the first instance's security descriptor in Windows.
+        return new NamedPipeServerStream(
             name,
             PipeDirection.InOut,
-            1, // only this one: .NET then refuses to join a pipe that another process created
+            maxServerInstances,
             PipeTransmissionMode.Byte,
             PipeOptions.Asynchronous,
             BufferSize,
-            BufferSize,
-            security);
-
-        void AddRule(WellKnownSidType who, PipeAccessRights rights, AccessControlType type) =>
-            security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(who, null), rights, type));
+            BufferSize);
     }
 
     /// <summary>
@@ -49,17 +73,33 @@ public static class ServicePipe
     /// <param name="cancellationToken">Ends the wait for the service, which otherwise lasts until it listens.</param>
     /// <exception cref="UnauthorizedAccessException">Thrown when another account's process has the name.</exception>
     [SupportedOSPlatform("windows")]
-    public static Task<NamedPipeClientStream> ConnectAsync(string name, CancellationToken cancellationToken)
+    public static Task<NamedPipeClientStream> ConnectAsync(string name, CancellationToken cancellationToken) =>
+        ConnectAsync(name, DefaultServiceAccounts.Value, cancellationToken);
+
+    [SupportedOSPlatform("windows")]
+    private static PipeSecurity CreateServerSecurity()
+    {
+        var security = new PipeSecurity();
+        AddRule(WellKnownSidType.NetworkSid, PipeAccessRights.FullControl, AccessControlType.Deny); // pipes are reachable from other machines
+        AddRule(WellKnownSidType.AuthenticatedUserSid, PipeAccessRights.ReadWrite, AccessControlType.Allow);
+        AddRule(WellKnownSidType.LocalSystemSid, PipeAccessRights.FullControl, AccessControlType.Allow);
+        AddRule(WellKnownSidType.BuiltinAdministratorsSid, PipeAccessRights.FullControl, AccessControlType.Allow);
+        return security;
+
+        void AddRule(WellKnownSidType who, PipeAccessRights rights, AccessControlType type) =>
+            security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(who, null), rights, type));
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static SecurityIdentifier[] CreateServiceAccounts()
     {
         using var identity = WindowsIdentity.GetCurrent();
-        SecurityIdentifier[] serviceAccounts =
+        return
         [
             new(WellKnownSidType.LocalSystemSid, null),
             new(WellKnownSidType.BuiltinAdministratorsSid, null), // owns what an elevated process creates
             identity.User!, // a service that a developer runs unelevated
         ];
-
-        return ConnectAsync(name, serviceAccounts, cancellationToken);
     }
 
     [SupportedOSPlatform("windows")]

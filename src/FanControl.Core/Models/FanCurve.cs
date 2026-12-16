@@ -29,6 +29,9 @@ public sealed class FanCurve : IEquatable<FanCurve>
     /// </summary>
     public Guid Id { get; }
 
+    /// <summary>Gets <see cref="Id"/> formatted as a string, cached once for snapshot serialization.</summary>
+    public string IdString { get; }
+
     /// <summary>
     /// Gets the name the user gave this curve.
     /// </summary>
@@ -152,6 +155,7 @@ public sealed class FanCurve : IEquatable<FanCurve>
             throw new ArgumentException("A fan can appear only once in a curve.", nameof(fans));
 
         Id = id ?? Guid.NewGuid();
+        IdString = Id.ToString();
         Name = name;
         Sensor = sensor;
         Fans = fanList;

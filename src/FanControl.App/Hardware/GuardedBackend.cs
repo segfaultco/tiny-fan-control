@@ -20,6 +20,9 @@ internal sealed class GuardedBackend(IHardwareBackend backend, ILogger logger) :
     /// <summary>How opening or the last read failed, or <see langword="null"/> when it worked.</summary>
     private BackendProbe? failure;
 
+    /// <summary>Cached status object, replaced only when <see cref="probe"/> or <see cref="failure"/> changes.</summary>
+    private BackendStatus? status;
+
     /// <summary>Whether the fans a crashed run may have driven were handed back.</summary>
     private bool leftoversReleased;
 
@@ -30,7 +33,7 @@ internal sealed class GuardedBackend(IHardwareBackend backend, ILogger logger) :
     public IHardwareSession? Session { get; private set; }
 
     /// <summary>Gets how the backend is doing, or <see langword="null"/> until it was probed.</summary>
-    public BackendStatus? Status => (failure ?? probe) is { } state ? new(backend.Id, state) : null;
+    public BackendStatus? Status => status;
 
     /// <summary>Opens the backend if its probe finds its hardware, then releases its fans.</summary>
     public async ValueTask OpenAsync(CancellationToken cancellationToken) =>
@@ -49,6 +52,7 @@ internal sealed class GuardedBackend(IHardwareBackend backend, ILogger logger) :
         Dispose();
         probe = null;
         failure = null;
+        status = null;
         leftoversReleased = false;
         await OpenAsync(cancellationToken).ConfigureAwait(false);
         if (Session is null || failure is not null)
@@ -131,6 +135,7 @@ internal sealed class GuardedBackend(IHardwareBackend backend, ILogger logger) :
     private async ValueTask OpenSessionAsync(CancellationToken cancellationToken)
     {
         probe = backend.Probe();
+        UpdateStatus();
         if (probe.Result is not ProbeResult.Supported)
             return;
 
@@ -180,11 +185,18 @@ internal sealed class GuardedBackend(IHardwareBackend backend, ILogger logger) :
     private void SetFailure(Exception? exception)
     {
         var wasFailing = failure is not null;
-        failure = exception is null ? null : BackendProbe.Failed(exception.Message);
+        var nextFailure = exception is null ? null : BackendProbe.Failed(exception.Message);
+        if (failure != nextFailure)
+        {
+            failure = nextFailure;
+            UpdateStatus();
+        }
 
         if (exception is not null && !wasFailing)
             logger.LogError(exception, "Hardware backend {Backend} failed; the others go on without it.", backend.Id);
         else if (exception is null && wasFailing)
             logger.LogInformation("Hardware backend {Backend} works again.", backend.Id);
     }
+
+    private void UpdateStatus() => status = (failure ?? probe) is { } state ? new(backend.Id, state) : null;
 }

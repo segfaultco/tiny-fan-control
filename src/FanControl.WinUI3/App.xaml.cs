@@ -101,6 +101,7 @@ public partial class App : Application
         }
 
         _mainWindow?.Close();
+        if (_viewModel?.Service.Client is IDisposable disposable) disposable.Dispose();
         Exit();
     }
 

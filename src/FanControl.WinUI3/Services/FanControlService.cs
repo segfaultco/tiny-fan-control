@@ -192,6 +192,10 @@ public sealed class FanControlService(IDaemonClient client)
         }
 
         cancellation?.Cancel();
+        if (cancellation is not null && client is PipeDaemonClient pipeClient)
+        {
+            pipeClient.CloseConnection();
+        }
     }
 
     /// <summary>Applies <paramref name="update"/> unless a newer request has started since <paramref name="sequence"/>.</summary>

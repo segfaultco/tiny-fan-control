@@ -1,10 +1,16 @@
+using System.IO.Pipes;
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using Microsoft.Win32.SafeHandles;
 
 namespace FanControl.Ipc;
 
-/// <summary>Talks to FanControl.Service over its named pipe, one connection per request.</summary>
+/// <summary>
+/// Talks to FanControl.Service over its named pipe, reusing one connected pipe across requests so polling avoids
+/// per-request pipe creation, ACL checks, and handshakes.
+/// </summary>
 [SupportedOSPlatform("windows")]
-public sealed class PipeDaemonClient : IDaemonClient
+public sealed partial class PipeDaemonClient : IDaemonClient, IDisposable
 {
     /// <summary>How long the service may take to answer. Setting a fan or a profile can be slow hardware work.</summary>
     private static readonly TimeSpan AnswerTimeout = TimeSpan.FromSeconds(5);
@@ -17,12 +23,39 @@ public sealed class PipeDaemonClient : IDaemonClient
     private static readonly TimeSpan SlowAnswerTimeout = TimeSpan.FromSeconds(30);
 
     private readonly StreamProtocol _protocol = new();
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private NamedPipeClientStream? _pipe;
+    private BufferedStream? _readStream;
 
     /// <summary>The name the service listens on; tests use their own, apart from a running service's.</summary>
     internal string PipeName { get; init; } = ServicePipe.Name;
 
     /// <summary>How long to wait for a turn. A service that isn't running has no pipe, and one would be waited for forever.</summary>
     internal TimeSpan ConnectTimeout { get; init; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>Closes any cached connection (for example when polling stops so no idle pipe stays open).</summary>
+    public void CloseConnection()
+    {
+        if (!_gate.Wait(0))
+        {
+            return;
+        }
+
+        try
+        {
+            ResetConnection();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public void Dispose()
+    {
+        ResetConnection();
+        _gate.Dispose();
+    }
 
     public Task<CurrentSnapshotMessage> GetSnapshotAsync(CancellationToken cancellationToken) =>
         SendAsync(new RequestSnapshotMessage(), cancellationToken);
@@ -79,27 +112,116 @@ public sealed class PipeDaemonClient : IDaemonClient
 
     private async Task<IMessage> AskAsync(IMessage message, CancellationToken cancellationToken)
     {
-        using var patience = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            patience.CancelAfter(ConnectTimeout);
-            await using var pipe = await ServicePipe.ConnectAsync(PipeName, patience.Token).ConfigureAwait(false);
-
-            patience.CancelAfter(message is RequestDiagnosticsMessage or AcceptDiscoveryCandidateMessage or CancelDiscoveryMessage
+            var answerTimeout = message is RequestDiagnosticsMessage or AcceptDiscoveryCandidateMessage or CancelDiscoveryMessage
                 ? SlowAnswerTimeout
-                : AnswerTimeout);
-            return await _protocol.RequestAsync(pipe, message, patience.Token).ConfigureAwait(false);
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
-        {
-            throw new DaemonException(
-                exception switch
+                : AnswerTimeout;
+
+            using var patience = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+
+            // Fast path: reuse an already-connected pipe (no Connect, ACL check, or Hello handshake).
+            if (_pipe is { IsConnected: true } existing && _readStream is { } existingRead)
+            {
+                if (!IsPipeAlive(existing))
                 {
-                    OperationCanceledException => "The Fan Control service isn't answering. Make sure it is installed and running.",
-                    EndOfStreamException => "The Fan Control service closed the connection without answering. Its log has the details.",
-                    _ => exception.Message,
-                },
-                exception);
+                    ResetConnection();
+                }
+                else
+                {
+                    try
+                    {
+                        patience.CancelAfter(answerTimeout);
+                        await _protocol.WriteAsync(existing, message, patience.Token).ConfigureAwait(false);
+                        return await _protocol.ReadAsync(existingRead, patience.Token).ConfigureAwait(false);
+                    }
+                    catch (Exception exception) when (exception is IOException or EndOfStreamException or ObjectDisposedException && !cancellationToken.IsCancellationRequested)
+                    {
+                        // The server restarted or closed the idle session; transparently reconnect once.
+                        ResetConnection();
+                    }
+                    catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+                    {
+                        ResetConnection();
+                        throw WrapException(exception);
+                    }
+                    catch
+                    {
+                        ResetConnection();
+                        throw;
+                    }
+                }
+            }
+
+            try
+            {
+                patience.CancelAfter(ConnectTimeout);
+                var pipe = await ServicePipe.ConnectAsync(PipeName, patience.Token).ConfigureAwait(false);
+                var readStream = new BufferedStream(pipe);
+                _pipe = pipe;
+                _readStream = readStream;
+
+                patience.CancelAfter(answerTimeout);
+                return await _protocol.RequestWithHandshakeAsync(pipe, readStream, message, patience.Token).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                ResetConnection();
+                throw WrapException(exception);
+            }
+            catch
+            {
+                ResetConnection();
+                throw;
+            }
+        }
+        finally
+        {
+            _gate.Release();
         }
     }
+
+    private void ResetConnection()
+    {
+        var readStream = _readStream;
+        var pipe = _pipe;
+        _readStream = null;
+        _pipe = null;
+
+        try
+        {
+            readStream?.Dispose();
+        }
+        catch (IOException)
+        {
+            // Disposing a BufferedStream flushes its underlying pipe, which throws when the peer already closed.
+        }
+
+        pipe?.Dispose();
+    }
+
+    private static bool IsPipeAlive(NamedPipeClientStream pipe) =>
+        !pipe.SafePipeHandle.IsClosed && !pipe.SafePipeHandle.IsInvalid &&
+        PeekNamedPipe(pipe.SafePipeHandle, 0, 0, 0, 0, 0);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool PeekNamedPipe(
+        SafePipeHandle namedPipe,
+        nint buffer,
+        uint bufferSize,
+        nint bytesRead,
+        nint totalBytesAvail,
+        nint bytesLeftThisMessage);
+
+    private static DaemonException WrapException(Exception exception) =>
+        new(
+            exception switch
+            {
+                OperationCanceledException => "The Fan Control service isn't answering. Make sure it is installed and running.",
+                EndOfStreamException => "The Fan Control service closed the connection without answering. Its log has the details.",
+                _ => exception.Message,
+            },
+            exception);
 }

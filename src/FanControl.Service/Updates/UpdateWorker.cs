@@ -8,13 +8,20 @@ public sealed class UpdateWorker(UpdateEngine engine) : BackgroundService
 {
     private UpdateEngine Engine { get; } = engine ?? throw new ArgumentNullException(nameof(engine));
 
+    private (UpdateStatus Source, UpdateStatusDto Dto)? _cachedStatus;
+
     /// <summary>What clients are told.</summary>
     public UpdateStatusDto Status
     {
         get
         {
             var status = Engine.Status;
-            return new UpdateStatusDto(
+            if (_cachedStatus is { } cached && ReferenceEquals(cached.Source, status))
+            {
+                return cached.Dto;
+            }
+
+            var dto = new UpdateStatusDto(
                 (UpdatePhaseDto)status.Phase,
                 status.Current.ToString(),
                 status.Available?.ToString(),
@@ -24,6 +31,8 @@ public sealed class UpdateWorker(UpdateEngine engine) : BackgroundService
                 status.CheckError,
                 status.InstallError,
                 status.JustUpdated);
+            _cachedStatus = (status, dto);
+            return dto;
         }
     }
 

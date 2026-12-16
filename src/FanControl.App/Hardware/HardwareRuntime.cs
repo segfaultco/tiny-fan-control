@@ -20,8 +20,9 @@ namespace FanControl.App.Hardware;
 /// </remarks>
 public sealed class HardwareRuntime : IDisposable
 {
-    // An array, so the per-tick loops over it allocate no enumerator.
+    // Arrays, so the per-tick loops over them allocate no enumerator.
     private readonly GuardedBackend[] backends;
+    private BackendStatus[] backendStatuses = [];
 
     public HardwareRuntime(IEnumerable<IHardwareBackend> backends, ILogger<HardwareRuntime>? logger = null)
     {
@@ -41,7 +42,7 @@ public sealed class HardwareRuntime : IDisposable
     public IReadOnlyCollection<ThermalProfileControl> ThermalProfiles { get; private set; } = [];
 
     /// <summary>Gets every registered backend and how it is doing, as far as <see cref="OpenAsync"/> got.</summary>
-    public IReadOnlyCollection<BackendStatus> Backends => backends.Select(backend => backend.Status).OfType<BackendStatus>().ToArray();
+    public IReadOnlyCollection<BackendStatus> Backends => backendStatuses;
 
     private IEnumerable<IHardwareSession> Sessions => backends.Select(backend => backend.Session).OfType<IHardwareSession>();
 
@@ -60,6 +61,7 @@ public sealed class HardwareRuntime : IDisposable
         }
 
         CollectDevices();
+        RefreshBackendStatuses();
     }
 
     /// <summary>
@@ -80,6 +82,7 @@ public sealed class HardwareRuntime : IDisposable
         finally
         {
             CollectDevices();
+            RefreshBackendStatuses();
         }
     }
 
@@ -93,10 +96,41 @@ public sealed class HardwareRuntime : IDisposable
     /// <summary>Reads the hardware behind the devices in <paramref name="scope"/>: one update per session.</summary>
     public async Task UpdateAsync(ReadScope scope, CancellationToken cancellationToken = default)
     {
+        var statusChanged = false;
         foreach (var backend in backends)
         {
+            var before = backend.Status;
             await backend.UpdateAsync(scope, cancellationToken).ConfigureAwait(false);
+            if (!ReferenceEquals(before, backend.Status))
+                statusChanged = true;
         }
+
+        if (statusChanged)
+            RefreshBackendStatuses();
+    }
+
+    private void RefreshBackendStatuses()
+    {
+        var count = 0;
+        foreach (var backend in backends)
+        {
+            if (backend.Status is not null) count++;
+        }
+
+        if (count == 0)
+        {
+            backendStatuses = [];
+            return;
+        }
+
+        var next = new BackendStatus[count];
+        var index = 0;
+        foreach (var backend in backends)
+        {
+            if (backend.Status is { } status) next[index++] = status;
+        }
+
+        backendStatuses = next;
     }
 
     /// <summary>Selects the thermal profile with <paramref name="profileId"/>, if a backend has it.</summary>
