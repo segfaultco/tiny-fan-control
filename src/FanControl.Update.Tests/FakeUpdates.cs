@@ -19,7 +19,7 @@ internal sealed class FakeUpdates : IReleaseSource, IInstaller, ITrayApp, IUpdat
     /// <summary>The version of the latest release, unless <see cref="GetLatest"/> is replaced.</summary>
     public string Latest { get; set; } = "1.3.0";
 
-    public Func<Task<SignedManifest>> GetLatest { get; set; }
+    public Func<Task<SignedChecksums>> GetLatest { get; set; }
 
     public Func<Task> Download { get; set; } = () => Task.CompletedTask;
 
@@ -42,17 +42,17 @@ internal sealed class FakeUpdates : IReleaseSource, IInstaller, ITrayApp, IUpdat
     public FakeUpdates() => GetLatest = () => Task.FromResult(Key.SignRelease(Latest));
 
     public UpdateEngine CreateEngine(string installed = "1.2.0") =>
-        new(this, this, this, this, new ManifestVerifier([Key.Public]), new InstalledProduct(Version.Parse(installed), "win-x64"), Time);
+        new(this, this, this, this, new ReleaseVerifier([Key.Public]), new InstalledProduct(Version.Parse(installed), "x64"), Time);
 
-    Task<SignedManifest> IReleaseSource.GetLatestAsync(CancellationToken cancellationToken)
+    Task<SignedChecksums> IReleaseSource.GetLatestAsync(CancellationToken cancellationToken)
     {
         events.Enqueue("check");
         return GetLatest();
     }
 
-    async Task<string> IReleaseSource.DownloadAsync(PackageEntry package, Action<int> progress, CancellationToken cancellationToken)
+    async Task<string> IReleaseSource.DownloadAsync(ReleasePackage package, Action<int> progress, CancellationToken cancellationToken)
     {
-        events.Enqueue($"download {package.Url}");
+        events.Enqueue($"download {package.FileName}");
         progress(40);
         await Download();
         return "the package";

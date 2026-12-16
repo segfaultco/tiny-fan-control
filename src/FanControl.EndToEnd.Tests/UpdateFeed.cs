@@ -1,5 +1,5 @@
 using System.Security.Cryptography;
-using System.Text.Json;
+using System.Text;
 
 namespace FanControl.EndToEnd.Tests;
 
@@ -72,7 +72,7 @@ internal sealed class UpdateFeed : IDisposable
     public object Settings => new
     {
         TrustedKey = Convert.ToBase64String(key.ExportSubjectPublicKeyInfo()),
-        FeedUrl = $"{Address}/release.json",
+        FeedUrl = $"{Address}/SHA256SUMS",
     };
 
     public async Task StartAsync()
@@ -89,28 +89,15 @@ internal sealed class UpdateFeed : IDisposable
     public async Task PublishAsync(string version, string msi)
     {
         var name = $"FanControl-{version}-x64.msi";
-        var copy = new FileInfo(Path.Combine(folder.FullName, name));
-        File.Copy(msi, copy.FullName, overwrite: true);
+        File.Copy(msi, Path.Combine(folder.FullName, name), overwrite: true);
 
-        await using (var content = copy.OpenRead())
+        await using (var content = File.OpenRead(msi))
         {
-            var manifest = JsonSerializer.SerializeToUtf8Bytes(new
-            {
-                version,
-                packages = new Dictionary<string, object>
-                {
-                    ["win-x64"] = new
-                    {
-                        url = $"{Address}/{name}",
-                        size = content.Length,
-                        sha256 = Convert.ToHexStringLower(await SHA256.HashDataAsync(content)),
-                    },
-                },
-            });
-            await File.WriteAllBytesAsync(Path.Combine(folder.FullName, "release.json"), manifest);
+            var checksums = Encoding.UTF8.GetBytes($"{Convert.ToHexStringLower(await SHA256.HashDataAsync(content))}  {name}\n");
+            await File.WriteAllBytesAsync(Path.Combine(folder.FullName, "SHA256SUMS"), checksums);
             await File.WriteAllBytesAsync(
-                Path.Combine(folder.FullName, "release.json.sig"),
-                key.SignData(manifest, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence));
+                Path.Combine(folder.FullName, "SHA256SUMS.sig"),
+                key.SignData(checksums, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence));
         }
 
         // Only what changed is copied.

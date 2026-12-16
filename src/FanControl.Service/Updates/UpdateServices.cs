@@ -8,7 +8,7 @@ namespace FanControl.Service.Updates;
 internal static class UpdateServices
 {
     /// <summary>
-    /// The public keys that releases are signed with; <see cref="ManifestVerifier"/> has their format. Without one there is
+    /// The public keys that releases are signed with; <see cref="ReleaseVerifier"/> has their format. Without one there is
     /// no updater at all.
     /// </summary>
     /// <remarks>
@@ -21,7 +21,7 @@ internal static class UpdateServices
 
     /// <summary>
     /// Registers the updater, if there is a key to trust. For rehearsing a release, <c>FanControl:Updates:TrustedKey</c>
-    /// adds a key, and <c>FanControl:Updates:FeedUrl</c> is where its release.json is, with the .sig next to it.
+    /// adds a key, and <c>FanControl:Updates:FeedUrl</c> is where its SHA256SUMS is, with the .sig and the MSI next to it.
     /// </summary>
     /// <remarks>
     /// Whoever sets those has SYSTEM install what they like, and only an administrator can: the configuration of an installed
@@ -44,7 +44,7 @@ internal static class UpdateServices
                 DataFolder.PathOf(configuration, "update-task.xml"),
                 provider.GetRequiredService<ILogger<TrayApp>>()),
             new JsonUpdateStateStore(DataFolder.PathOf(configuration, "update-state.json")),
-            new ManifestVerifier(keys),
+            new ReleaseVerifier(keys),
             Installed(),
             TimeProvider.System)));
         services.AddHostedService(provider => provider.GetRequiredService<UpdateWorker>());
@@ -56,6 +56,6 @@ internal static class UpdateServices
         var version = Assembly.GetExecutingAssembly().GetName().Version!;
         return new InstalledProduct(
             new Version(version.Major, version.Minor, version.Build),
-            $"win-{RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant()}");
+            RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant());
     }
 }

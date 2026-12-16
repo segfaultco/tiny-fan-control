@@ -4,35 +4,38 @@ using FanControl.Update;
 namespace FanControl.Service.Updates;
 
 /// <summary>The releases on GitHub, and the one package that was downloaded from there.</summary>
-/// <param name="feedUrl">Where the latest release.json is, with its signature next to it.</param>
+/// <param name="feedUrl">Where the latest SHA256SUMS is, with its signature and the packages next to it.</param>
 /// <param name="packagePath">Where the package is saved: a place where only administrators can write.</param>
 internal sealed class GitHubReleaseSource(string feedUrl, string packagePath) : IReleaseSource
 {
     /// <summary>GitHub redirects it to the release that is marked as the latest one, which prereleases and drafts never are.</summary>
-    public const string LatestRelease = "https://github.com/manuelserradev/fan-control/releases/latest/download/release.json";
+    public const string LatestRelease = "https://github.com/manuelserradev/fan-control/releases/latest/download/SHA256SUMS";
 
-    /// <summary>Far more than a release.json or a signature needs, and it isn't trusted yet.</summary>
-    internal const int MaxManifestLength = 64 * 1024;
+    /// <summary>Far more than a SHA256SUMS or a signature needs, and it isn't trusted yet.</summary>
+    internal const int MaxChecksumsLength = 64 * 1024;
 
     /// <summary>The package, held so that what was checked is what msiexec gets: meanwhile nobody can write, move or delete it.</summary>
     private FileStream? held;
+
+    /// <summary>In bytes, and far more than a package needs: the disk shouldn't fill up with what isn't one.</summary>
+    internal long MaxPackageLength { get; init; } = 1024 * 1024 * 1024;
 
     /// <summary>How long a download may stand still.</summary>
     internal TimeSpan StallPatience { get; init; } = TimeSpan.FromMinutes(1);
 
     internal Func<HttpMessageHandler> NewHandler { get; init; } = () => new SocketsHttpHandler();
 
-    public async Task<SignedManifest> GetLatestAsync(CancellationToken cancellationToken)
+    public async Task<SignedChecksums> GetLatestAsync(CancellationToken cancellationToken)
     {
         using var client = Connect();
-        client.MaxResponseContentBufferSize = MaxManifestLength;
+        client.MaxResponseContentBufferSize = MaxChecksumsLength;
 
-        return new SignedManifest(
+        return new SignedChecksums(
             await client.GetByteArrayAsync(Secure(feedUrl), cancellationToken).ConfigureAwait(false),
             await client.GetByteArrayAsync(Secure(feedUrl + ".sig"), cancellationToken).ConfigureAwait(false));
     }
 
-    public async Task<string> DownloadAsync(PackageEntry package, Action<int> progress, CancellationToken cancellationToken)
+    public async Task<string> DownloadAsync(ReleasePackage package, Action<int> progress, CancellationToken cancellationToken)
     {
         DeletePackage();
         Directory.CreateDirectory(Path.GetDirectoryName(packagePath)!);
@@ -43,7 +46,7 @@ internal sealed class GitHubReleaseSource(string feedUrl, string packagePath) : 
             // Held first and checked then, so there is no moment between the two.
             held = new FileStream(packagePath, FileMode.Open, FileAccess.Read, FileShare.Read);
             var hash = Convert.ToHexString(await SHA256.HashDataAsync(held, cancellationToken).ConfigureAwait(false));
-            if (held.Length != package.Size || !hash.Equals(package.Sha256, StringComparison.OrdinalIgnoreCase))
+            if (!hash.Equals(package.Sha256, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("The downloaded update isn't what was released.");
 
             return packagePath;
@@ -69,11 +72,11 @@ internal sealed class GitHubReleaseSource(string feedUrl, string packagePath) : 
         }
     }
 
-    private async Task FetchAsync(PackageEntry package, Action<int> progress, CancellationToken cancellationToken)
+    private async Task FetchAsync(ReleasePackage package, Action<int> progress, CancellationToken cancellationToken)
     {
         using var client = Connect();
         using var response = await client
-            .GetAsync(Secure(package.Url.OriginalString), HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+            .GetAsync(new Uri(Secure(feedUrl), package.FileName), HttpCompletionOption.ResponseHeadersRead, cancellationToken)
             .ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
 
@@ -81,6 +84,7 @@ internal sealed class GitHubReleaseSource(string feedUrl, string packagePath) : 
         await using var file = new FileStream(packagePath, FileMode.Create, FileAccess.Write, FileShare.None);
 
         using var patience = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var expected = response.Content.Headers.ContentLength;
         var buffer = new byte[64 * 1024];
         var (length, percent) = (0L, 0);
         while (true)
@@ -91,12 +95,15 @@ internal sealed class GitHubReleaseSource(string feedUrl, string packagePath) : 
                 return;
 
             length += read;
-            if (length > package.Size)
-                throw new InvalidDataException("The downloaded update is larger than what was released.");
+            if (length > MaxPackageLength)
+                throw new InvalidDataException("The downloaded update is larger than any release.");
 
             await file.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
 
-            var newPercent = (int)(length * 100 / package.Size);
+            if (expected is not { } total)
+                continue;
+
+            var newPercent = (int)(length * 100 / total);
             if (newPercent != percent)
                 progress(percent = newPercent);
         }

@@ -13,7 +13,7 @@ public sealed class UpdateServicesTests
     public void AddUpdates_RegistersNothingWithoutATrustedKey()
     {
         Assert.Empty(Services([]));
-        Assert.Empty(Services(new() { ["FanControl:Updates:FeedUrl"] = "https://example.com/release.json" }));
+        Assert.Empty(Services(new() { ["FanControl:Updates:FeedUrl"] = "https://example.com/SHA256SUMS" }));
         Assert.Empty(Services(new() { ["FanControl:Updates:TrustedKey"] = "" }));
     }
 

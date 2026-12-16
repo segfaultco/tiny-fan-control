@@ -47,7 +47,7 @@ public sealed class UpdateEngineTests : IAsyncDisposable
     [Fact]
     public async Task OffersNoReleaseWithoutAPackageForThisKindOfPc()
     {
-        world.GetLatest = () => Task.FromResult(world.Key.SignRelease("1.3.0", "win-arm64"));
+        world.GetLatest = () => Task.FromResult(world.Key.SignRelease("1.3.0", "arm64"));
         var engine = Start();
 
         await CheckAsync(engine);
@@ -102,7 +102,7 @@ public sealed class UpdateEngineTests : IAsyncDisposable
     [Fact]
     public async Task RecoversFromACheckThatTimesOut()
     {
-        world.GetLatest = () => Task.FromException<SignedManifest>(new TaskCanceledException());
+        world.GetLatest = () => Task.FromException<SignedChecksums>(new TaskCanceledException());
         var engine = Start();
 
         await CheckAsync(engine);
@@ -114,7 +114,7 @@ public sealed class UpdateEngineTests : IAsyncDisposable
     [Fact]
     public async Task IgnoresRequestsWhileBusy()
     {
-        var answer = new TaskCompletionSource<SignedManifest>();
+        var answer = new TaskCompletionSource<SignedChecksums>();
         world.GetLatest = () => answer.Task;
         var engine = Start();
 
@@ -198,7 +198,7 @@ public sealed class UpdateEngineTests : IAsyncDisposable
         await InstallUntilStoppedAsync(engine);
 
         Assert.Equal(
-            ["check", "download https://example.com/FanControl-1.3.0-x64.msi", "save 1.3.0", "close", "install the package"],
+            ["check", "download FanControl-1.3.0-x64.msi", "save 1.3.0", "close", "install the package"],
             world.Events);
         Assert.Equal(UpdatePhase.Installing, engine.Status.Phase);
 
@@ -217,7 +217,7 @@ public sealed class UpdateEngineTests : IAsyncDisposable
         await InstallUntilStoppedAsync(engine);
 
         Assert.Equal(new Version(1, 4, 0), world.Saved.Target);
-        Assert.Contains("download https://example.com/FanControl-1.4.0-x64.msi", world.Events);
+        Assert.Contains("download FanControl-1.4.0-x64.msi", world.Events);
     }
 
     [Fact]

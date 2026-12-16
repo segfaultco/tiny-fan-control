@@ -21,7 +21,7 @@ public sealed class UpdateEngine
     private readonly IInstaller installer;
     private readonly ITrayApp trayApp;
     private readonly IUpdateStateStore store;
-    private readonly ManifestVerifier verifier;
+    private readonly ReleaseVerifier verifier;
     private readonly InstalledProduct installed;
     private readonly TimeProvider time;
 
@@ -38,7 +38,7 @@ public sealed class UpdateEngine
         IInstaller installer,
         ITrayApp trayApp,
         IUpdateStateStore store,
-        ManifestVerifier verifier,
+        ReleaseVerifier verifier,
         InstalledProduct installed,
         TimeProvider time)
     {
@@ -125,27 +125,28 @@ public sealed class UpdateEngine
     }
 
     /// <summary>Gets the latest release, if there is one for this kind of PC that is newer than what is installed.</summary>
-    private async Task<(Version Version, PackageEntry Package)?> FindUpdateAsync(CancellationToken cancellationToken)
+    private async Task<ReleasePackage?> FindUpdateAsync(CancellationToken cancellationToken)
     {
-        var release = verifier.Verify(await source.GetLatestAsync(cancellationToken).ConfigureAwait(false));
+        var packages = verifier.Verify(await source.GetLatestAsync(cancellationToken).ConfigureAwait(false));
 
         // Never an older one: anyone who can make this service see an old release, signature and all, could bring its bugs back.
-        var package = release.Version > installed.Version ? release.Packages.GetValueOrDefault(installed.Rid) : null;
+        var package = packages.FirstOrDefault(each => each.Architecture == installed.Architecture && each.Version > installed.Version);
 
         Change(current => current with
         {
-            Available = package is null ? null : release.Version,
+            Available = package?.Version,
             CheckError = null,
             LastChecked = time.GetUtcNow(),
         });
-        return package is null ? null : (release.Version, package);
+        return package;
     }
 
     private async Task InstallAsync(CancellationToken cancellationToken)
     {
         // Again, because the release may have been withdrawn since the last check.
-        var (version, package) = await FindUpdateAsync(cancellationToken).ConfigureAwait(false)
+        var package = await FindUpdateAsync(cancellationToken).ConfigureAwait(false)
             ?? throw new InvalidOperationException("There is no newer version to install.");
+        var version = package.Version;
 
         var packagePath = await source
             .DownloadAsync(package, percent => Change(current => current with { Percent = percent }), cancellationToken)

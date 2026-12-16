@@ -8,8 +8,8 @@ namespace FanControl.Service.Tests.Updates;
 
 public sealed class GitHubReleaseSourceTests : IDisposable
 {
-    private const string Feed = "https://example.com/release.json";
-    private static readonly Uri PackageUrl = new("https://example.com/FanControl.msi");
+    private const string Feed = "https://example.com/SHA256SUMS";
+    private static readonly Uri PackageUrl = new("https://example.com/FanControl-1.3.0-x64.msi");
 
     private readonly string folder = Path.Combine(Path.GetTempPath(), "modern-fan-control-tests", Guid.NewGuid().ToString("N"));
     private readonly FakeServer server = new();
@@ -34,34 +34,34 @@ public sealed class GitHubReleaseSourceTests : IDisposable
     }
 
     [Fact]
-    public async Task GetsTheManifestAndItsSignature()
+    public async Task GetsTheChecksumsAndTheirSignature()
     {
         server.Files[new Uri(Feed)] = new MemoryStream([1, 2, 3]);
         server.Files[new Uri(Feed + ".sig")] = new MemoryStream([4, 5]);
 
         var signed = await source.GetLatestAsync(Token);
 
-        Assert.Equal([1, 2, 3], signed.Json);
+        Assert.Equal([1, 2, 3], signed.Checksums);
         Assert.Equal([4, 5], signed.Signature);
         Assert.True(server.Closed);
     }
 
     [Fact]
-    public async Task RefusesAManifestThatIsTooLong()
+    public async Task RefusesChecksumsThatAreTooLong()
     {
-        server.Files[new Uri(Feed)] = new MemoryStream(new byte[GitHubReleaseSource.MaxManifestLength + 1]);
+        server.Files[new Uri(Feed)] = new MemoryStream(new byte[GitHubReleaseSource.MaxChecksumsLength + 1]);
 
         await Assert.ThrowsAsync<HttpRequestException>(() => source.GetLatestAsync(Token));
     }
 
     [Theory]
-    [InlineData("http://example.com/release.json")]
-    [InlineData("file:///C:/release.json")]
-    [InlineData("release.json")]
+    [InlineData("http://example.com/SHA256SUMS")]
+    [InlineData("file:///C:/SHA256SUMS")]
+    [InlineData("SHA256SUMS")]
     public async Task RefusesWhatIsNotHttps(string url)
     {
         await Assert.ThrowsAsync<InvalidDataException>(() => SourceOf(url).GetLatestAsync(Token));
-        await Assert.ThrowsAsync<InvalidDataException>(() => DownloadAsync(Entry() with { Url = new Uri(url, UriKind.RelativeOrAbsolute) }));
+        await Assert.ThrowsAsync<InvalidDataException>(() => SourceOf(url).DownloadAsync(Package(), _ => { }, Token));
         Assert.Empty(server.Requested);
     }
 
@@ -70,7 +70,7 @@ public sealed class GitHubReleaseSourceTests : IDisposable
     {
         var progress = new List<int>();
 
-        var path = await source.DownloadAsync(Entry(), progress.Add, Token);
+        var path = await source.DownloadAsync(Package(), progress.Add, Token);
 
         Assert.Equal(PackagePath, path);
         Assert.Equal(package, await ReadAsync());
@@ -82,7 +82,7 @@ public sealed class GitHubReleaseSourceTests : IDisposable
     [Fact]
     public async Task NobodyCanChangeAPackage()
     {
-        await DownloadAsync(Entry());
+        await DownloadAsync(Package());
 
         Assert.Throws<IOException>(() => File.WriteAllBytes(PackagePath, [0]));
         Assert.Throws<IOException>(() => File.Move(PackagePath, PackagePath + ".old"));
@@ -97,16 +97,17 @@ public sealed class GitHubReleaseSourceTests : IDisposable
     [Fact]
     public async Task DeletesAPackageWithAnotherHash()
     {
-        await Assert.ThrowsAsync<InvalidDataException>(() => DownloadAsync(Entry() with { Sha256 = new string('0', 64) }));
+        await Assert.ThrowsAsync<InvalidDataException>(() => DownloadAsync(Package() with { Sha256 = new string('0', 64) }));
         Assert.False(File.Exists(PackagePath));
     }
 
-    [Theory]
-    [InlineData(-1)] // which also never saves more than there should be
-    [InlineData(1)]
-    public async Task DeletesAPackageWithAnotherSize(int difference)
+    [Fact]
+    public async Task DeletesAPackageThatIsTooLong()
     {
-        await Assert.ThrowsAsync<InvalidDataException>(() => DownloadAsync(Entry() with { Size = package.Length + difference }));
+        var limited = SourceOf(Feed, maxPackageLength: package.Length - 1);
+
+        var exception = await Assert.ThrowsAsync<InvalidDataException>(() => limited.DownloadAsync(Package(), _ => { }, Token));
+        Assert.Contains("larger", exception.Message);
         Assert.False(File.Exists(PackagePath));
     }
 
@@ -115,11 +116,11 @@ public sealed class GitHubReleaseSourceTests : IDisposable
     {
         server.Files[PackageUrl] = new StalledStream([1, 2, 3]);
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => DownloadAsync(Entry()));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => DownloadAsync(Package()));
         Assert.False(File.Exists(PackagePath));
 
         server.Files.Clear();
-        await Assert.ThrowsAsync<HttpRequestException>(() => DownloadAsync(Entry()));
+        await Assert.ThrowsAsync<HttpRequestException>(() => DownloadAsync(Package()));
         Assert.False(File.Exists(PackagePath));
     }
 
@@ -129,17 +130,21 @@ public sealed class GitHubReleaseSourceTests : IDisposable
         Directory.CreateDirectory(folder);
         await File.WriteAllBytesAsync(PackagePath, new byte[300_000], Token);
 
-        await DownloadAsync(Entry());
+        await DownloadAsync(Package());
 
         Assert.Equal(package, await ReadAsync());
     }
 
-    private GitHubReleaseSource SourceOf(string feedUrl) =>
-        new(feedUrl, PackagePath) { NewHandler = () => server, StallPatience = TimeSpan.FromMilliseconds(100) };
+    private GitHubReleaseSource SourceOf(string feedUrl, long maxPackageLength = 1_000_000) => new(feedUrl, PackagePath)
+    {
+        NewHandler = () => server,
+        StallPatience = TimeSpan.FromMilliseconds(100),
+        MaxPackageLength = maxPackageLength,
+    };
 
-    private PackageEntry Entry() => new(PackageUrl, package.Length, Convert.ToHexString(SHA256.HashData(package)).ToLowerInvariant());
+    private ReleasePackage Package() => new(new Version(1, 3, 0), "x64", Convert.ToHexStringLower(SHA256.HashData(package)));
 
-    private Task<string> DownloadAsync(PackageEntry entry) => source.DownloadAsync(entry, _ => { }, Token);
+    private Task<string> DownloadAsync(ReleasePackage release) => source.DownloadAsync(release, _ => { }, Token);
 
     private async Task<byte[]> ReadAsync()
     {

@@ -3,28 +3,22 @@ using System.Text;
 
 namespace FanControl.Update.Tests;
 
-/// <summary>A throwaway key, and the release.json files it signs.</summary>
+/// <summary>A throwaway key, and the SHA256SUMS files it signs.</summary>
 internal sealed class SigningKey
 {
+    public const string Sha256 = "39d8cbd398495afdd6bf9308709e5cc0ca5b7d1d6972092b95fb094adfb190ca";
+
     private readonly ECDsa key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
 
     /// <summary>As the verifier takes it.</summary>
     public string Public => Convert.ToBase64String(key.ExportSubjectPublicKeyInfo());
 
-    public SignedManifest Sign(string json)
+    public SignedChecksums Sign(string checksums)
     {
-        var bytes = Encoding.UTF8.GetBytes(json);
-        return new SignedManifest(bytes, key.SignData(bytes, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence));
+        var bytes = Encoding.UTF8.GetBytes(checksums);
+        return new SignedChecksums(bytes, key.SignData(bytes, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence));
     }
 
-    public SignedManifest SignRelease(string version, string rid = "win-x64") => Sign(ManifestOf(version, rid));
-
-    public static string ManifestOf(string version, string rid = "win-x64") => $$"""
-        {
-          "version": "{{version}}",
-          "packages": {
-            "{{rid}}": { "url": "https://example.com/FanControl-{{version}}-x64.msi", "size": 1000, "sha256": "9f2c" }
-          }
-        }
-        """;
+    public SignedChecksums SignRelease(string version, string architecture = "x64") =>
+        Sign($"{Sha256}  FanControl-{version}-{architecture}.msi\n");
 }
