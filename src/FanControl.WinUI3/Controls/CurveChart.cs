@@ -81,6 +81,15 @@ public sealed partial class CurveChart : UserControl
 
     private readonly Canvas _canvas = new() { Background = new SolidColorBrush(Colors.Transparent) };
     private readonly Image _matrix = new() { Stretch = Stretch.Fill, IsHitTestVisible = false };
+    private readonly Rectangle _wash = new() { IsHitTestVisible = false, Opacity = 0 };
+    private readonly Canvas _staticLayer = new();
+    private readonly TextBlock _operatingLabel = new()
+    {
+        Width = 120,
+        FontSize = 11,
+        IsHitTestVisible = false,
+        Visibility = Visibility.Collapsed,
+    };
     private readonly Brush _transparent = new SolidColorBrush(Colors.Transparent);
     private WriteableBitmap? _bitmap;
     private (int WidthPx, int PitchPx) _bitmapLayout;
@@ -93,8 +102,14 @@ public sealed partial class CurveChart : UserControl
     private int _columns;
     private int _rows;
 
-    /// <summary>Everything the last drawing showed; a redraw with the same inputs does nothing.</summary>
-    private string? _drawnKey;
+    /// <summary>Separated dirty keys so live temperature ticks skip static rebuilds and full bitmap repaints.</summary>
+    private (double Scale, int WidthPx, int Rows, ElementTheme Theme, TemperatureUnit Unit, string CurveId, int PointsHash, int SelectedIndex, int OverlayHash, int BoostHash)? _staticKey;
+    private (double Scale, int WidthPx, int Rows, ElementTheme Theme, string CurveId, int PointsHash, bool HasHold, double HoldCenter, double HoldHyst, double HoldPct)? _matrixBaseKey;
+    private int _drawnOperatingColumn = -1;
+    private int _drawnOperatingLit = -1;
+    private (double ShownTemp, double Pct, int Column, double HoldLow, double HoldHigh, bool HasHold, TemperatureUnit Unit, ElementTheme Theme)? _drawnLabelKey;
+    private bool _dirtyWhileHidden;
+
     private readonly DispatcherQueueHandler _queuedRedraw;
     private bool _redrawQueued;
 
@@ -113,6 +128,10 @@ public sealed partial class CurveChart : UserControl
             _redrawQueued = false;
             Redraw();
         });
+        _canvas.Children.Add(_matrix);
+        _canvas.Children.Add(_wash);
+        _canvas.Children.Add(_staticLayer);
+        _canvas.Children.Add(_operatingLabel);
         Content = _canvas;
         _canvas.SizeChanged += (_, _) => Redraw();
         _canvas.PointerPressed += OnCanvasPressed;
@@ -124,17 +143,29 @@ public sealed partial class CurveChart : UserControl
         LostFocus += (_, _) => IsTabStop = false;
         ActualThemeChanged += (_, _) => Redraw();
         IsEnabledChanged += (_, _) => ApplyEnabledState();
+        RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => OnActivityChanged());
         Loaded += (_, _) =>
         {
             ApplyEnabledState();
             if (XamlRoot is { } root) root.Changed += OnXamlRootChanged;
+            Motion.ActivityChanged += OnActivityChanged;
             Subscribe(Curve);
         };
         Unloaded += (_, _) =>
         {
             if (XamlRoot is { } root) root.Changed -= OnXamlRootChanged;
+            Motion.ActivityChanged -= OnActivityChanged;
             Unsubscribe(Curve);
         };
+    }
+
+    private void OnActivityChanged()
+    {
+        if (_dirtyWhileHidden && IsLoaded && Motion.IsWindowShown && Motion.IsEffectivelyVisible(this))
+        {
+            _dirtyWhileHidden = false;
+            Redraw();
+        }
     }
 
     public CurveViewModel? Curve
@@ -226,35 +257,141 @@ public sealed partial class CurveChart : UserControl
 
     private void Redraw()
     {
-        UpdateLayoutMetrics();
-        var curve = Curve is { } current && _columns >= 4 && _rows >= 4 ? current : null;
-        var operating = curve?.OperatingPoint;
-        var key = curve is null ? null : DrawKey(curve, operating);
-
-        // Most refreshes change nothing shown: the reading moved within the same degree and column.
-        if (key == _drawnKey) return;
-        _drawnKey = key;
-        _canvas.Children.Clear();
-        if (curve is null)
+        if (!IsLoaded || (!DebugSnapshot.IsRequested && (!Motion.IsWindowShown || !Motion.IsEffectivelyVisible(this))))
         {
-            _drawnHold = null;
+            _dirtyWhileHidden = true;
             return;
         }
 
+        _dirtyWhileHidden = false;
+        UpdateLayoutMetrics();
+        var curve = Curve is { } current && _columns >= 4 && _rows >= 4 ? current : null;
+        if (curve is null)
+        {
+            if (_staticKey is not null || _matrixBaseKey is not null)
+            {
+                _staticKey = null;
+                _matrixBaseKey = null;
+                _drawnOperatingColumn = -1;
+                _drawnOperatingLit = -1;
+                _drawnLabelKey = null;
+                _drawnHold = null;
+                _staticLayer.Children.Clear();
+                _matrix.Visibility = Visibility.Collapsed;
+                _operatingLabel.Visibility = Visibility.Collapsed;
+                _wash.Opacity = 0;
+            }
+
+            return;
+        }
+
+        _matrix.Visibility = Visibility.Visible;
+        var operating = curve.OperatingPoint;
         var hold = curve.Hold is { IsOff: false } band ? band : null;
-        DrawMatrix(curve, operating, hold);
+        var pointsHash = ComputePointsHash(curve);
+        var selectedIndex = curve.SelectedPoint is { } selectedPoint ? curve.Points.IndexOf(selectedPoint) : -1;
+        var overlayHash = ComputeOverlayHash(curve);
+        var boostHash = ComputeBoostHash(curve);
+
+        var nextMatrixBase = (
+            _scale,
+            _widthPx,
+            _rows,
+            ActualTheme,
+            curve.Id,
+            pointsHash,
+            hold is not null,
+            hold is not null ? Math.Round(hold.CenterC, 1) : 0d,
+            hold is not null ? Math.Round(hold.HysteresisC, 2) : 0d,
+            hold is not null ? Math.Round(hold.Percentage) : 0d);
+
+        var operatingColumn = operating is { } now ? ColumnAt(now.TemperatureC) : -1;
+        var operatingLit = operating is { } nowPct ? LitRows(nowPct.Percentage) : -1;
+
+        var matrixBaseChanged = nextMatrixBase != _matrixBaseKey;
+        if (matrixBaseChanged)
+        {
+            DrawMatrix(curve, operating, hold, fullRedraw: true, oldOperatingColumn: -1);
+            _matrixBaseKey = nextMatrixBase;
+            _drawnOperatingColumn = operatingColumn;
+            _drawnOperatingLit = operatingLit;
+        }
+        else if (operatingColumn != _drawnOperatingColumn || operatingLit != _drawnOperatingLit)
+        {
+            DrawMatrix(curve, operating, hold, fullRedraw: false, oldOperatingColumn: _drawnOperatingColumn);
+            _drawnOperatingColumn = operatingColumn;
+            _drawnOperatingLit = operatingLit;
+        }
+
         DrawStep(curve, hold);
-        DrawOverlay(curve);
-        DrawBoostAxis(curve);
-        DrawAxisLabels();
 
-        if (operating is { } now) DrawOperatingLabel(now.TemperatureC, now.Percentage, hold);
+        var nextStaticKey = (_scale, _widthPx, _rows, ActualTheme, Temperatures.Unit, curve.Id, pointsHash, selectedIndex, overlayHash, boostHash);
+        if (nextStaticKey != _staticKey)
+        {
+            _staticKey = nextStaticKey;
+            _staticLayer.Children.Clear();
+            DrawOverlay(curve);
+            DrawBoostAxis(curve);
+            DrawAxisLabels();
+            DrawHandles(curve);
+        }
 
-        DrawHandles(curve);
+        if (operating is { } currentNow)
+        {
+            DrawOperatingLabel(currentNow.TemperatureC, currentNow.Percentage, hold);
+        }
+        else if (_operatingLabel.Visibility != Visibility.Collapsed)
+        {
+            _operatingLabel.Visibility = Visibility.Collapsed;
+            _drawnLabelKey = null;
+        }
 
         _drawnHold = hold is null ? null : (curve.Id, hold);
 
         if (curve.TakeReveal() && Motion.IsEnabled) PlayReveal();
+    }
+
+    private static int ComputePointsHash(CurveViewModel curve)
+    {
+        var hash = new HashCode();
+        hash.Add(curve.Points.Count);
+        for (var i = 0; i < curve.Points.Count; i++)
+        {
+            var p = curve.Points[i];
+            hash.Add(p.TemperatureC);
+            hash.Add(p.Percentage);
+        }
+
+        return hash.ToHashCode();
+    }
+
+    private static int ComputeOverlayHash(CurveViewModel curve)
+    {
+        if (curve.Overlay is not { } overlay) return 0;
+        var hash = new HashCode();
+        hash.Add(overlay.Points.Count);
+        for (var i = 0; i < overlay.Points.Count; i++)
+        {
+            var (t, p) = overlay.Points[i];
+            hash.Add(t);
+            hash.Add(p);
+        }
+
+        return hash.ToHashCode();
+    }
+
+    private static int ComputeBoostHash(CurveViewModel curve)
+    {
+        var hash = new HashCode();
+        hash.Add(curve.BoostLimits.Count);
+        for (var i = 0; i < curve.BoostLimits.Count; i++)
+        {
+            var limit = curve.BoostLimits[i];
+            hash.Add(limit.Percent);
+            hash.Add(limit.Label, StringComparer.Ordinal);
+        }
+
+        return hash.ToHashCode();
     }
 
     /// <summary>
@@ -279,7 +416,7 @@ public sealed partial class CurveChart : UserControl
         sweep.DelayBehavior = AnimationDelayBehavior.SetInitialValueBeforeDelay;
         clip.StartAnimation(nameof(InsetClip.RightInset), sweep);
 
-        foreach (var child in _canvas.Children)
+        foreach (var child in _staticLayer.Children)
         {
             if (child is not Grid { Tag: CurvePointViewModel } handle) continue;
 
@@ -305,7 +442,7 @@ public sealed partial class CurveChart : UserControl
         var swept = 1 - ((1 - progress) * (1 - progress));
         _matrix.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, _matrix.Width * swept, _matrix.Height) };
 
-        foreach (var child in _canvas.Children)
+        foreach (var child in _staticLayer.Children)
         {
             if (child is not Grid { Tag: CurvePointViewModel } handle) continue;
 
@@ -315,49 +452,7 @@ public sealed partial class CurveChart : UserControl
     }
 #endif
 
-    /// <summary>Everything the drawing depends on, as one comparable value.</summary>
-    private string DrawKey(CurveViewModel curve, (double TemperatureC, double Percentage)? operating)
-    {
-        var selected = curve.SelectedPoint is { } point ? curve.Points.IndexOf(point) : -1;
-        var key = new StringBuilder(96).Append(
-            CultureInfo.InvariantCulture,
-            $"{_scale}|{_widthPx}x{_rows}|{ActualTheme}|{Temperatures.Unit}|{curve.Id}|{selected}");
-
-        foreach (var p in curve.Points)
-        {
-            key.Append(CultureInfo.InvariantCulture, $"|{p.TemperatureC},{p.Percentage}");
-        }
-
-        // The fans' modes can change the overlay and boost limit without the points moving.
-        if (curve.Overlay is { } overlay)
-        {
-            key.Append("|overlay");
-            foreach (var (temperatureC, percentage) in overlay.Points)
-            {
-                key.Append(CultureInfo.InvariantCulture, $"|{temperatureC},{percentage}");
-            }
-        }
-
-        foreach (var limit in curve.BoostLimits)
-        {
-            key.Append(CultureInfo.InvariantCulture, $"|{limit.Percent},{limit.Label}");
-        }
-
-        if (curve.Hold is { IsOff: false } hold)
-        {
-            key.Append(CultureInfo.InvariantCulture, $"|hold {hold.CenterC:0.#},{hold.HysteresisC:0.##},{hold.Percentage:0}");
-        }
-
-        // The label shows whole numbers, so finer movement of the reading changes nothing on screen.
-        if (operating is { } now)
-        {
-            key.Append(CultureInfo.InvariantCulture, $"|now {Temperatures.ToShown(now.TemperatureC):0},{now.Percentage:0},{ColumnAt(now.TemperatureC)}");
-        }
-
-        return key.ToString();
-    }
-
-    private unsafe void DrawMatrix(CurveViewModel curve, (double TemperatureC, double Percentage)? operating, HoldBand? hold)
+    private unsafe void DrawMatrix(CurveViewModel curve, (double TemperatureC, double Percentage)? operating, HoldBand? hold, bool fullRedraw, int oldOperatingColumn)
     {
         var heightPx = (_rows * _pitchPx) - _gapPx;
 
@@ -365,6 +460,7 @@ public sealed partial class CurveChart : UserControl
         if (_bitmap is null || _bitmap.PixelWidth != stridePx || _bitmap.PixelHeight != heightPx)
         {
             _matrix.Source = _bitmap = new WriteableBitmap(stridePx, heightPx);
+            fullRedraw = true;
         }
 
         var accent = ThemeColor("AccentFillColorDefaultBrush");
@@ -388,13 +484,16 @@ public sealed partial class CurveChart : UserControl
         {
             pixels.Clear();
             _bitmapLayout = (_widthPx, _pitchPx);
+            fullRedraw = true;
         }
 
         var points = curve.DraftPoints();
         var operatingColumn = operating is { } now ? ColumnAt(now.TemperatureC) : -1;
 
-        for (var column = 0; column < _columns; column++)
+        void PaintColumn(Span<uint> targetPixels, int column)
         {
+            if (column < 0 || column >= _columns) return;
+
             // Each column shows the curve at the temperature in its middle.
             var temperature = (column + 0.5) / _columns * CurveMath.MaxTemperatureC;
             var percentage = points.Length > 0 ? CurveMath.Evaluate(points, temperature) : 0;
@@ -418,8 +517,18 @@ public sealed partial class CurveChart : UserControl
                     else if (row < lit && row >= onCurve) color = kept;
                 }
 
-                FillCell(pixels, stridePx, left, width, _rows - 1 - row, color);
+                FillCell(targetPixels, stridePx, left, width, _rows - 1 - row, color);
             }
+        }
+
+        if (fullRedraw)
+        {
+            for (var column = 0; column < _columns; column++) PaintColumn(pixels, column);
+        }
+        else
+        {
+            if (oldOperatingColumn != operatingColumn) PaintColumn(pixels, oldOperatingColumn);
+            PaintColumn(pixels, operatingColumn);
         }
 
         _bitmap.Invalidate();
@@ -427,7 +536,6 @@ public sealed partial class CurveChart : UserControl
         _matrix.Width = stridePx / _scale;
         _matrix.Height = heightPx / _scale;
         Canvas.SetTop(_matrix, PlotTop);
-        _canvas.Children.Add(_matrix);
     }
 
     /// <summary>Paints one cell, trimming its corners once cells are big enough for that to show.</summary>
@@ -502,7 +610,7 @@ public sealed partial class CurveChart : UserControl
             line.Points.Add(new Windows.Foundation.Point(X(temperatureC), Y(percentage)));
         }
 
-        _canvas.Children.Add(line);
+        _staticLayer.Children.Add(line);
 
         foreach (var (temperatureC, percentage) in overlay.Points)
         {
@@ -517,7 +625,7 @@ public sealed partial class CurveChart : UserControl
             };
             Canvas.SetLeft(marker, X(temperatureC) - (MarkerSize / 2));
             Canvas.SetTop(marker, Y(percentage) - (MarkerSize / 2));
-            _canvas.Children.Add(marker);
+            _staticLayer.Children.Add(marker);
         }
     }
 
@@ -537,7 +645,7 @@ public sealed partial class CurveChart : UserControl
         {
             var limit = curve.BoostLimits[i];
             var y = Y(limit.Percent);
-            _canvas.Children.Add(new Line
+            _staticLayer.Children.Add(new Line
             {
                 X1 = 0,
                 X2 = PlotWidth,
@@ -570,18 +678,13 @@ public sealed partial class CurveChart : UserControl
 
         var left = X(Math.Clamp(Math.Min(hold.LowC, drawn.Hold.LowC), CurveMath.MinTemperatureC, CurveMath.MaxTemperatureC));
         var right = X(Math.Clamp(Math.Max(hold.HighC, drawn.Hold.HighC), CurveMath.MinTemperatureC, CurveMath.MaxTemperatureC));
-        var wash = new Rectangle
-        {
-            Width = right - left,
-            Height = PlotHeight,
-            Fill = ThemeBrush(change > 0 ? WarmerBrushKey : CoolerBrushKey),
-            IsHitTestVisible = false,
-        };
-        Canvas.SetLeft(wash, left);
-        Canvas.SetTop(wash, PlotTop);
-        _canvas.Children.Add(wash);
+        _wash.Width = right - left;
+        _wash.Height = PlotHeight;
+        _wash.Fill = ThemeBrush(change > 0 ? WarmerBrushKey : CoolerBrushKey);
+        Canvas.SetLeft(_wash, left);
+        Canvas.SetTop(_wash, PlotTop);
 
-        var visual = ElementCompositionPreview.GetElementVisual(wash);
+        var visual = ElementCompositionPreview.GetElementVisual(_wash);
         var fade = visual.Compositor.CreateScalarKeyFrameAnimation();
         fade.InsertKeyFrame(0, StepWashOpacity);
         fade.InsertKeyFrame(1, 0, Motion.EaseOut(visual.Compositor));
@@ -591,8 +694,13 @@ public sealed partial class CurveChart : UserControl
 
     private void DrawOperatingLabel(double temperatureC, double percentage, HoldBand? hold)
     {
-        var brush = ThemeBrush("SystemFillColorCautionBrush");
         var column = ColumnAt(temperatureC);
+        var shownTemp = Math.Round(Temperatures.ToShown(temperatureC));
+        var shownPct = Math.Round(percentage);
+        var nextKey = (shownTemp, shownPct, column, hold?.LowC ?? 0d, hold?.HighC ?? 0d, hold is not null, Temperatures.Unit, ActualTheme);
+        if (nextKey == _drawnLabelKey && _operatingLabel.Visibility == Visibility.Visible) return;
+        _drawnLabelKey = nextKey;
+
         var columnLeft = ColumnLeftPx(column) / _scale;
         var columnRight = ColumnLeftPx(column + 1) / _scale;
         var top = Y(percentage);
@@ -611,13 +719,13 @@ public sealed partial class CurveChart : UserControl
         const double labelHeight = 16;
         const double spacing = 6;
         var onLeft = columnLeft - spacing - labelWidth >= 0;
-        AddLabel(
-            $"Now {Format.Temperature(temperatureC)} → {percentage:0}%",
-            onLeft ? columnLeft - spacing - labelWidth : columnRight + spacing,
-            Math.Max(top - labelHeight - 2, PlotTop),
-            labelWidth,
-            onLeft ? TextAlignment.Right : TextAlignment.Left,
-            brush);
+
+        _operatingLabel.Text = $"Now {Format.Temperature(temperatureC)} → {percentage:0}%";
+        _operatingLabel.Foreground = ThemeBrush("SystemFillColorCautionBrush");
+        _operatingLabel.TextAlignment = onLeft ? TextAlignment.Right : TextAlignment.Left;
+        Canvas.SetLeft(_operatingLabel, onLeft ? columnLeft - spacing - labelWidth : columnRight + spacing);
+        Canvas.SetTop(_operatingLabel, Math.Max(top - labelHeight - 2, PlotTop));
+        _operatingLabel.Visibility = Visibility.Visible;
     }
 
     private void DrawHandles(CurveViewModel curve)
@@ -656,7 +764,7 @@ public sealed partial class CurveChart : UserControl
             var x = Math.Clamp(X(point.TemperatureC), size / 2, PlotWidth - (size / 2));
             Canvas.SetLeft(handle, x - (HandleHitSize / 2));
             Canvas.SetTop(handle, Y(point.Percentage) - (HandleHitSize / 2));
-            _canvas.Children.Add(handle);
+            _staticLayer.Children.Add(handle);
         }
     }
 
@@ -685,7 +793,7 @@ public sealed partial class CurveChart : UserControl
         };
         Canvas.SetLeft(label, left);
         Canvas.SetTop(label, top);
-        _canvas.Children.Add(label);
+        _staticLayer.Children.Add(label);
     }
 
     private void OnHandlePressed(object sender, PointerRoutedEventArgs e)

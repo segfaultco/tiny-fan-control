@@ -57,6 +57,15 @@ public sealed partial class HysteresisMeter : UserControl
 
     /// <summary>What the cells and grips were last drawn for.</summary>
     private (double Width, double HysteresisC, int Now) _drawn;
+    private (bool IsOff, double LowC, double HighC, double CoolerPct, double WarmerPct, string Unit)? _drawnLabels;
+    private readonly StringBuilder _off = new(256);
+    private readonly StringBuilder _coolerCaps = new(128);
+    private readonly StringBuilder _heldCells = new(128);
+    private readonly StringBuilder _heldCaps = new(128);
+    private readonly StringBuilder _warmerCells = new(128);
+    private readonly StringBuilder _warmerCaps = new(128);
+    private readonly StringBuilder _nowCells = new(64);
+    private readonly StringBuilder _nowCaps = new(64);
     private uint? _dragPointerId;
     private bool _isOver;
 
@@ -65,6 +74,8 @@ public sealed partial class HysteresisMeter : UserControl
         InitializeComponent();
         ProtectedCursor = InputSystemCursor.Create(InputSystemCursorShape.SizeWestEast);
         SizeChanged += (_, _) => Redraw();
+        Loaded += (_, _) => Redraw();
+        RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => Redraw());
     }
 
     /// <summary>The curve dragging changes.</summary>
@@ -105,7 +116,7 @@ public sealed partial class HysteresisMeter : UserControl
     private void Redraw()
     {
         Root.Visibility = Hold is null ? Visibility.Collapsed : Visibility.Visible;
-        if (Hold is not { } hold) return;
+        if (Hold is not { } hold || !IsLoaded || Visibility == Visibility.Collapsed || ActualWidth <= 0) return;
 
         // Most readings change the labels at most.
         var now = Math.Clamp((int)Math.Round((hold.ReadingC - hold.CenterC) / HoldBand.StepC), -Half, Half);
@@ -118,46 +129,54 @@ public sealed partial class HysteresisMeter : UserControl
             CoolerSpeed.Visibility = WarmerSpeed.Visibility = ActualWidth >= LabelledWidth ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        Labels.Opacity = hold.IsOff ? 0 : 1;
-        CoolerLabel.Text = Format.PreciseTemperature(hold.LowC);
-        CoolerSpeed.Text = Format.Percent(hold.CoolerPercentage);
-        WarmerLabel.Text = Format.PreciseTemperature(hold.HighC);
-        WarmerSpeed.Text = Format.Percent(hold.WarmerPercentage);
+        var nextLabels = (hold.IsOff, hold.LowC, hold.HighC, hold.CoolerPercentage, hold.WarmerPercentage, Unit);
+        if (nextLabels != _drawnLabels)
+        {
+            _drawnLabels = nextLabels;
+            Labels.Opacity = hold.IsOff ? 0 : 1;
+            CoolerLabel.Text = Format.PreciseTemperature(hold.LowC);
+            CoolerSpeed.Text = Format.Percent(hold.CoolerPercentage);
+            WarmerLabel.Text = Format.PreciseTemperature(hold.HighC);
+            WarmerSpeed.Text = Format.Percent(hold.WarmerPercentage);
+        }
     }
 
     private void DrawCells(HoldBand hold, int now)
     {
-        var off = new StringBuilder();
-        var coolerCaps = new StringBuilder();
-        var (heldCells, heldCaps) = (new StringBuilder(), new StringBuilder());
-        var (warmerCells, warmerCaps) = (new StringBuilder(), new StringBuilder());
-        var (nowCells, nowCaps) = (new StringBuilder(), new StringBuilder());
+        _off.Clear();
+        _coolerCaps.Clear();
+        _heldCells.Clear();
+        _heldCaps.Clear();
+        _warmerCells.Clear();
+        _warmerCaps.Clear();
+        _nowCells.Clear();
+        _nowCaps.Clear();
 
         for (var column = -Half; column <= Half; column++)
         {
             var offset = column * HoldBand.StepC;
 
             // One row lit on the cool side, so it is all cap.
-            var (rows, cells, caps) = Math.Abs(offset) < hold.HysteresisC || column == 0 ? (HeldRows, heldCells, heldCaps)
-                : offset < 0 ? (CoolerRows, coolerCaps, coolerCaps)
-                : (WarmerRows, warmerCells, warmerCaps);
-            if (column == now) (cells, caps) = (nowCells, nowCaps);
+            var (rows, cells, caps) = Math.Abs(offset) < hold.HysteresisC || column == 0 ? (HeldRows, _heldCells, _heldCaps)
+                : offset < 0 ? (CoolerRows, _coolerCaps, _coolerCaps)
+                : (WarmerRows, _warmerCells, _warmerCaps);
+            if (column == now) (cells, caps) = (_nowCells, _nowCaps);
 
             for (var row = 0; row < Rows; row++)
             {
-                var target = row >= rows ? off : row == rows - 1 ? caps : cells;
+                var target = row >= rows ? _off : row == rows - 1 ? caps : cells;
                 DotMatrix.AddCell(target, Center + (column * Pitch) - (Cell / 2), 1 + ((Rows - 1 - row) * Pitch), Cell);
             }
         }
 
-        OffCells.Data = DotMatrix.Parse(off);
-        CoolerCaps.Data = DotMatrix.Parse(coolerCaps);
-        HeldCells.Data = DotMatrix.Parse(heldCells);
-        HeldCaps.Data = DotMatrix.Parse(heldCaps);
-        WarmerCells.Data = DotMatrix.Parse(warmerCells);
-        WarmerCaps.Data = DotMatrix.Parse(warmerCaps);
-        NowCells.Data = DotMatrix.Parse(nowCells);
-        NowCaps.Data = DotMatrix.Parse(nowCaps);
+        OffCells.Data = DotMatrix.Parse(_off);
+        CoolerCaps.Data = DotMatrix.Parse(_coolerCaps);
+        HeldCells.Data = DotMatrix.Parse(_heldCells);
+        HeldCaps.Data = DotMatrix.Parse(_heldCaps);
+        WarmerCells.Data = DotMatrix.Parse(_warmerCells);
+        WarmerCaps.Data = DotMatrix.Parse(_warmerCaps);
+        NowCells.Data = DotMatrix.Parse(_nowCells);
+        NowCaps.Data = DotMatrix.Parse(_nowCaps);
     }
 
     private void DrawGrips(HoldBand hold)
