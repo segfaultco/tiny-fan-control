@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\TinyFanControl.Core\TinyFanControl.Core.csproj" />
+    <ProjectReference Include="..\TinyFanControl.Hardware.Platform\TinyFanControl.Hardware.Platform.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="TinyFanControl.Hardware.Tests" />
+  </ItemGroup>
+
+</Project>

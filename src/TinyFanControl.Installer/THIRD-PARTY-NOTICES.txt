@@ -1,0 +1,18 @@
+TinyFanControl's installer includes or installs:
+
+PawnIO, a driver. Copyright (C) namazso.
+  GNU General Public License, version 2 or later, with a linking exception.
+  Source and license: https://github.com/namazso/PawnIO
+  Installed by its own, unmodified setup: https://github.com/namazso/PawnIO.Setup
+
+LibreHardwareMonitor, unmodified.
+  Mozilla Public License 2.0.
+  Source and license: https://github.com/LibreHardwareMonitor/LibreHardwareMonitor
+
+PawnIO modules, as built into LibreHardwareMonitor. Copyright (C) namazso.
+  GNU Lesser General Public License 2.1.
+  Source and license: https://github.com/namazso/PawnIO.Modules
+
+PawnIO's LpcACPIEC and LpcThinkpadEC modules, release 0.2.12, unmodified. Copyright (C) namazso and mews-se.
+  GNU Lesser General Public License, version 2.1 or later.
+  Source and license: https://github.com/namazso/PawnIO.Modules/tree/0.2.12

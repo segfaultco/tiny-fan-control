@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="../TinyFanControl.Service/TinyFanControl.Service.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="../TinyFanControl.Update.Tests/FakeUpdates.cs" Link="Updates/FakeUpdates.cs" />
+    <Compile Include="../TinyFanControl.Update.Tests/ManualTime.cs" Link="Updates/ManualTime.cs" />
+    <Compile Include="../TinyFanControl.Update.Tests/SigningKey.cs" Link="Updates/SigningKey.cs" />
+  </ItemGroup>
+
+</Project>

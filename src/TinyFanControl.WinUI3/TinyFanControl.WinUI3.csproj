@@ -1,0 +1,61 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows10.0.26100.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <RootNamespace>TinyFanControl.WinUI3</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Explorer/Start icon. At runtime Services\AppIcon swaps tray and window icons to match the taskbar theme. -->
+    <ApplicationIcon>Assets\TinyFanControl.Black.ico</ApplicationIcon>
+    <Platforms>x86;x64;ARM64</Platforms>
+    <RuntimeIdentifiers>win-x86;win-x64;win-arm64</RuntimeIdentifiers>
+    <PublishProfile>win-$(Platform).pubxml</PublishProfile>
+    <UseWinUI>true</UseWinUI>
+    <WinUISDKReferences>false</WinUISDKReferences>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <WindowsAppSdkUndockedRegFreeWinRTInitialize>true</WindowsAppSdkUndockedRegFreeWinRTInitialize>
+    <!--
+      The app is unpackaged, but MSIX tooling must stay enabled: it generates the app's .pri
+      (compiled XAML). Without it a published build crashes on start with 0xC000027B.
+    -->
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <!-- Program.cs provides Main to enforce a single instance (tray icon owner). -->
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <!-- .NET's own thread pool wakes up several times per poll to look after its threads; the one in Windows doesn't. -->
+    <UseWindowsThreadPool>true</UseWindowsThreadPool>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Content Include="Assets\TinyFanControl.Black.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\TinyFanControl.White.ico" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Manifest Include="$(ApplicationManifest)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" Version="8.3.261208" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
+    <PackageReference Include="WinUIEx" Version="2.9.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\TinyFanControl.Diagnostics\TinyFanControl.Diagnostics.csproj" />
+    <ProjectReference Include="..\TinyFanControl.Ipc\TinyFanControl.Ipc.csproj" />
+  </ItemGroup>
+
+  <!-- Publish Properties -->
+  <PropertyGroup>
+    <!--
+      Precompiles the app and its WinRT projections, so startup doesn't wait on the JIT: about a third faster to
+      the first frame, for roughly 45 MB more on disk.
+    -->
+    <PublishReadyToRun>True</PublishReadyToRun>
+    <PublishTrimmed>False</PublishTrimmed>
+  </PropertyGroup>
+</Project>

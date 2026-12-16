@@ -42,13 +42,13 @@ jobs:
         with:
           dotnet-version: 11.0.x
       - name: Test
-        run: dotnet test --solution FanControl.slnx
+        run: dotnet test --solution TinyFanControl.slnx
       - name: Build the MSI
-        run: dotnet build src/FanControl.Installer
+        run: dotnet build src/TinyFanControl.Installer
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: msi
-          path: src/FanControl.Installer/bin/Release/*.msi
+          path: src/TinyFanControl.Installer/bin/Release/*.msi
           if-no-files-found: error
           retention-days: 7
 
@@ -96,4 +96,4 @@ jobs:
       - name: Attach both to the draft
         run: gh release upload "$TAG" SHA256SUMS SHA256SUMS.sig --clobber
       - name: Publish
-        run: gh release edit "$TAG" --draft=false --latest --title "Fan Control $VERSION"
+        run: gh release edit "$TAG" --draft=false --latest --title "TinyFanControl $VERSION"

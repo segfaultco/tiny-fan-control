@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="../TinyFanControl.App/TinyFanControl.App.csproj" />
+    <ProjectReference Include="../TinyFanControl.Core/TinyFanControl.Core.csproj" />
+    <ProjectReference Include="../TinyFanControl.Hardware.Simulation/TinyFanControl.Hardware.Simulation.csproj" />
+  </ItemGroup>
+
+</Project>

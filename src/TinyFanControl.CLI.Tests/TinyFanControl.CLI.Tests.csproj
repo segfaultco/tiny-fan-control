@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="../TinyFanControl.CLI/TinyFanControl.CLI.csproj" />
+  </ItemGroup>
+
+</Project>

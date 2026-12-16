@@ -1,6 +1,6 @@
 # Embedded controller fans: the policy, and discovery as a last resort
 
-How `EcBackend`, `EcDiscovery` and `EcRecovery` (`src/FanControl.Hardware.Ec`) decide what they may do with a laptop's
+How `EcBackend`, `EcDiscovery` and `EcRecovery` (`src/TinyFanControl.Hardware.Ec`) decide what they may do with a laptop's
 embedded controller (EC), and what they can't do. Written in December 2026. The whole workflow ran, with writes, on one
 real machine, the ThinkPad X1 Carbon Gen 8 of [thinkpad.md](thinkpad.md). The ThinkPad profile still ships with no
 validation: on that laptop, as on every other, the service opens the EC only with the profile its user made there.
@@ -12,7 +12,7 @@ firmware's own code points to, which a test on that machine proved, with the use
 
 ## Where the code is
 
-| Folder of `src/FanControl.Hardware.Ec` | What changes there |
+| Folder of `src/TinyFanControl.Hardware.Ec` | What changes there |
 |---|---|
 | `Transport/` | How bytes reach the EC: the ACPI EC protocol, its ports through PawnIO's signed modules (`PawnIoEcPorts`), the shared bus mutex, tear-safe reads. |
 | `Firmware/` | What the ACPI tables declare: the EC's named fields, and the constants the firmware's code uses with them. `EcFirmware` reads the DSDT once for its fields, the controls its code points to, the read plan and the layout fingerprint. |
@@ -20,8 +20,8 @@ firmware's own code points to, which a test on that machine proved, with the use
 | `Discovery/` | Firmware evidence for an unknown machine (`ControlPatterns`), the reads under load that find its fan (`EcEvidenceRecorder`, `EcEvidenceAnalysis`), and the guarded test of a control. |
 | root | `EcBackend` and `EcSession`, which read and drive the fan for the curves, and `EcRecovery`, which hands it back at start after a test was cut short. |
 
-In the app, `FanControlApp.Discovery.cs` holds the workflow both the CLI and the wizard use. `MayDrive` in
-`FanControlApp.cs` says who drives the fans.
+In the app, `TinyFanControlApp.Discovery.cs` holds the workflow both the CLI and the wizard use. `MayDrive` in
+`TinyFanControlApp.cs` says who drives the fans.
 
 ## The policy
 
@@ -55,7 +55,7 @@ Anything short of all this gives no authority, and `open` is never called.
 
 ## Discovery
 
-`fancontrol discover` and the wizard's "Find fan controls" step call `EcDiscovery`:
+`tinyfancontrol discover` and the wizard's "Find fan controls" step call `EcDiscovery`:
 
 - **On a machine without a validated control** the search reads the DSDT only: the EC's fields
   (`Aml.MapEmbeddedControllerFields`), the constants its code writes and compares (`Aml.FindConstantUses`), and the
@@ -99,7 +99,7 @@ Anything short of all this gives no authority, and `open` is never called.
 
 Evidence for a profile, read live from the EC but only where the firmware's own tables point
 (`Discovery/EcReadPlan.cs`, `EcEvidenceRecorder.cs`, `EcEvidenceAnalysis.cs`). Testing a control found in the firmware
-runs them first; the opt-in test `RealEcReadTests` runs them alone (`FANCONTROL_EC_READ_TESTS=1`, elevated).
+runs them first; the opt-in test `RealEcReadTests` runs them alone (`TINYFANCONTROL_EC_READ_TESTS=1`, elevated).
 
 1. **The plan** comes from the DSDT alone. It reads only declared byte and little-endian 16-bit fields, and leaves out:
    - paged windows (bytes declared twice, such as a ThinkPad's battery page at 0xA0, which `HIID` selects);
@@ -229,7 +229,7 @@ Ordered by how many machines each could cover per unit of work:
 ## In the service and the app
 
 The app runs a search or a test in the background, one at a time, and shows how it goes in the snapshot's `discovery`
-(protocol 1: messages 14 start, 15 test, 16 accept, 17 cancel). The protocol stays at 1 until Fan Control is released;
+(protocol 1: messages 14 start, 15 test, 16 accept, 17 cancel). The protocol stays at 1 until TinyFanControl is released;
 from then on every change to it bumps the version. A candidate carries its kind, explanation, evidence, the test's
 steps, its caution and what accepting does, so every client shows the same words, and progress says when the test
 starts writing. A test first ends an identification and hands every fan back to its firmware; the curves take
@@ -241,7 +241,7 @@ firmware, that the reads come first, that nothing is written unless they find th
 working on purpose. `--demo-laptop` shows the validated flow with made-up data.
 
 **Sharing a device profile.** It stays on the machine. Save diagnostics includes it with the rest of the service's data,
-and `fancontrol discover --export [--output file]` saves it alone, to send for review. A maintainer turns it into a built-in
+and `tinyfancontrol discover --export [--output file]` saves it alone, to send for review. A maintainer turns it into a built-in
 profile's `EcValidation` by hand.
 
 **Who may test and accept** (decided 2026-12-12). Any signed-in user can ask the service to test or accept a
@@ -263,4 +263,4 @@ passes `--yes`; without a terminal to ask in, it writes nothing and says to add 
 
 The sampling search that watched every register under CPU load and guessed a control from it was removed with this
 policy. The reads under load came back only to find the speed and temperatures for a control the firmware points to;
-`BusyThreadsLoad` (`FanControl.Hardware.Platform`) makes the load.
+`BusyThreadsLoad` (`TinyFanControl.Hardware.Platform`) makes the load.

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="../TinyFanControl.Core/TinyFanControl.Core.csproj" />
+    <ProjectReference Include="../TinyFanControl.Hardware.Asus/TinyFanControl.Hardware.Asus.csproj" />
+    <ProjectReference Include="../TinyFanControl.Hardware.Dell/TinyFanControl.Hardware.Dell.csproj" />
+    <ProjectReference Include="../TinyFanControl.Hardware.Ec/TinyFanControl.Hardware.Ec.csproj" />
+    <ProjectReference Include="../TinyFanControl.Hardware.Framework/TinyFanControl.Hardware.Framework.csproj" />
+    <ProjectReference Include="../TinyFanControl.Hardware.Lenovo/TinyFanControl.Hardware.Lenovo.csproj" />
+    <ProjectReference Include="../TinyFanControl.Hardware.Lhm/TinyFanControl.Hardware.Lhm.csproj" />
+    <ProjectReference Include="../TinyFanControl.Hardware.Platform/TinyFanControl.Hardware.Platform.csproj" />
+    <ProjectReference Include="../TinyFanControl.Hardware.Simulation/TinyFanControl.Hardware.Simulation.csproj" />
+  </ItemGroup>
+
+</Project>

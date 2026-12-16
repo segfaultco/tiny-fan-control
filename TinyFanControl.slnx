@@ -1,0 +1,33 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/TinyFanControl.App.Tests/TinyFanControl.App.Tests.csproj" />
+    <Project Path="src/TinyFanControl.App/TinyFanControl.App.csproj" />
+    <Project Path="src/TinyFanControl.CLI.Tests/TinyFanControl.CLI.Tests.csproj" />
+    <Project Path="src/TinyFanControl.CLI/TinyFanControl.CLI.csproj" />
+    <Project Path="src/TinyFanControl.Core.Tests/TinyFanControl.Core.Tests.csproj" />
+    <Project Path="src/TinyFanControl.Core/TinyFanControl.Core.csproj" />
+    <Project Path="src/TinyFanControl.Diagnostics.Tests/TinyFanControl.Diagnostics.Tests.csproj" />
+    <Project Path="src/TinyFanControl.Diagnostics/TinyFanControl.Diagnostics.csproj" />
+    <Project Path="src/TinyFanControl.EndToEnd.Tests/TinyFanControl.EndToEnd.Tests.csproj" />
+    <Project Path="src/TinyFanControl.Hardware.Asus/TinyFanControl.Hardware.Asus.csproj" />
+    <Project Path="src/TinyFanControl.Hardware.Dell/TinyFanControl.Hardware.Dell.csproj" />
+    <Project Path="src/TinyFanControl.Hardware.Ec/TinyFanControl.Hardware.Ec.csproj" />
+    <Project Path="src/TinyFanControl.Hardware.Framework/TinyFanControl.Hardware.Framework.csproj" />
+    <Project Path="src/TinyFanControl.Hardware.Lenovo/TinyFanControl.Hardware.Lenovo.csproj" />
+    <Project Path="src/TinyFanControl.Hardware.Lhm/TinyFanControl.Hardware.Lhm.csproj" />
+    <Project Path="src/TinyFanControl.Hardware.Platform/TinyFanControl.Hardware.Platform.csproj" />
+    <Project Path="src/TinyFanControl.Hardware.Simulation/TinyFanControl.Hardware.Simulation.csproj" />
+    <Project Path="src/TinyFanControl.Hardware.Tests/TinyFanControl.Hardware.Tests.csproj" />
+    <Project Path="src/TinyFanControl.Ipc.Tests/TinyFanControl.Ipc.Tests.csproj" />
+    <Project Path="src/TinyFanControl.Ipc/TinyFanControl.Ipc.csproj" />
+    <Project Path="src/TinyFanControl.Perf/TinyFanControl.Perf.csproj" />
+    <Project Path="src/TinyFanControl.Service.Tests/TinyFanControl.Service.Tests.csproj" />
+    <Project Path="src/TinyFanControl.Service/TinyFanControl.Service.csproj" />
+    <Project Path="src/TinyFanControl.Update.Tests/TinyFanControl.Update.Tests.csproj" />
+    <Project Path="src/TinyFanControl.Update/TinyFanControl.Update.csproj" />
+    <Project Path="src/TinyFanControl.WinUI3/TinyFanControl.WinUI3.csproj">
+      <Platform Project="x64" />
+    </Project>
+  </Folder>
+
+</Solution>

@@ -1,0 +1,191 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="TinyFanControl.WinUI3.Controls.FirstCurveView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:TinyFanControl.WinUI3.Controls"
+    xmlns:vm="using:TinyFanControl.WinUI3.ViewModels">
+
+    <UserControl.Resources>
+        <!-- An arrow from one part of the curve to the next, stretched across the space between them. -->
+        <Style x:Key="ConnectorStyle" TargetType="ContentControl">
+            <Setter Property="IsTabStop" Value="False"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContentControl">
+                        <Grid>
+                            <Rectangle Height="1" Margin="0,0,4,0" Fill="{ThemeResource ControlStrongStrokeColorDefaultBrush}"/>
+                            <FontIcon
+                                HorizontalAlignment="Right"
+                                FontSize="10"
+                                Foreground="{ThemeResource ControlStrongStrokeColorDefaultBrush}"
+                                Glyph="&#xE76C;"/>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <!-- A curve drawn with this machine's own parts: the reading it would follow, the starting shape lit at that
+         reading, and the fans it would take over from their firmware. Then the way to make one. -->
+    <StackPanel
+        MaxWidth="560"
+        Margin="24"
+        HorizontalAlignment="Center"
+        VerticalAlignment="Center"
+        Spacing="24">
+        <Border
+            Padding="20,20,20,16"
+            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+            BorderThickness="1"
+            CornerRadius="{StaticResource OverlayCornerRadius}">
+            <Grid ColumnSpacing="12" RowSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*" MinWidth="20"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*" MinWidth="20"/>
+                    <ColumnDefinition Width="168"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- The reading. -->
+                <StackPanel
+                    VerticalAlignment="Center"
+                    Orientation="Horizontal"
+                    Spacing="8">
+                    <controls:DeviceIcon
+                        Width="20"
+                        Height="20"
+                        VerticalAlignment="Center"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Kind="{x:Bind ViewModel.SensorIcon, Mode=OneWay}"/>
+                    <TextBlock Style="{StaticResource StatValueStyle}" Text="{x:Bind ViewModel.TemperatureText, Mode=OneWay}"/>
+                </StackPanel>
+                <TextBlock
+                    Grid.Row="1"
+                    MaxWidth="120"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Text="{x:Bind ViewModel.SensorName, Mode=OneWay}"
+                    TextTrimming="CharacterEllipsis"
+                    ToolTipService.ToolTip="{x:Bind ViewModel.SensorFullName, Mode=OneWay}"/>
+
+                <ContentControl Grid.Column="1" Style="{StaticResource ConnectorStyle}"/>
+
+                <!-- The starting shape, drawn as the editor draws it. -->
+                <Viewbox Grid.Column="2" Height="46" VerticalAlignment="Center">
+                    <controls:CurveThumbnail NowTemperatureC="{x:Bind ViewModel.Shape.NowTemperatureC, Mode=OneWay}" Points="{x:Bind ViewModel.Shape.Preset.Points, Mode=OneWay}"/>
+                </Viewbox>
+                <TextBlock
+                    Grid.Row="1"
+                    Grid.Column="2"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Style="{StaticResource CaptionTextBlockStyle}">
+                    <Run Text="{x:Bind ViewModel.Shape.Preset.Name, Mode=OneWay}"/>
+                    <Run Text="{x:Bind ViewModel.Shape.NowText, Mode=OneWay}"/>
+                </TextBlock>
+
+                <ContentControl Grid.Column="3" Style="{StaticResource ConnectorStyle}"/>
+
+                <!-- The fans, turning at their firmware's speed. -->
+                <StackPanel
+                    Grid.Column="4"
+                    VerticalAlignment="Center"
+                    Spacing="4">
+                    <ItemsControl IsTabStop="False" ItemsSource="{x:Bind ViewModel.ListedFans, Mode=OneWay}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Spacing="4"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:FanViewModel">
+                                <Grid ColumnSpacing="8" ToolTipService.ToolTip="{x:Bind Name, Mode=OneWay}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <controls:DeviceIcon
+                                        Width="16"
+                                        Height="16"
+                                        VerticalAlignment="Center"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Kind="{x:Bind Icon, Mode=OneWay}"
+                                        SpinRpm="{x:Bind Rpm, Mode=OneWay}"/>
+                                    <TextBlock
+                                        Grid.Column="1"
+                                        Text="{x:Bind PlaceOrName, Mode=OneWay}"
+                                        TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock
+                                        Grid.Column="2"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Text="{x:Bind RpmText, Mode=OneWay}"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock
+                        Margin="24,0,0,0"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        Text="{x:Bind ViewModel.MoreFansText, Mode=OneWay}"
+                        Visibility="{x:Bind ViewModel.HasMoreFans, Mode=OneWay}"/>
+                    <TextBlock
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Text="No fan here can be controlled"
+                        TextWrapping="Wrap"
+                        Visibility="{x:Bind ViewModel.HasNoControllableFans, Mode=OneWay}"/>
+                </StackPanel>
+                <TextBlock
+                    Grid.Row="1"
+                    Grid.Column="4"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Text="On firmware control"/>
+            </Grid>
+        </Border>
+
+        <StackPanel HorizontalAlignment="Center" Spacing="16">
+            <StackPanel Spacing="4">
+                <TextBlock
+                    HorizontalAlignment="Center"
+                    Style="{StaticResource SubtitleTextBlockStyle}"
+                    Text="Your fans are on firmware control"
+                    TextAlignment="Center"
+                    TextWrapping="Wrap"/>
+                <TextBlock
+                    MaxWidth="400"
+                    HorizontalAlignment="Center"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Text="A curve reads one temperature and sets the speed of the fans you connect to it."
+                    TextAlignment="Center"
+                    TextWrapping="Wrap"/>
+            </StackPanel>
+            <StackPanel HorizontalAlignment="Center" Spacing="8">
+                <Button
+                    HorizontalAlignment="Center"
+                    Click="OnCreateClicked"
+                    Style="{StaticResource AccentButtonStyle}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon FontSize="12" Glyph="&#xE710;"/>
+                        <TextBlock Text="Create a curve"/>
+                    </StackPanel>
+                </Button>
+                <TextBlock
+                    HorizontalAlignment="Center"
+                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Text="Three steps: the sensor, the fans, a starting shape."/>
+            </StackPanel>
+        </StackPanel>
+    </StackPanel>
+</UserControl>

@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="TinyFanControl.WinUI3.Controls.HardwareView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:controls="using:TinyFanControl.WinUI3.Controls"
+    xmlns:vm="using:TinyFanControl.WinUI3.ViewModels"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <StackPanel Width="304" Spacing="12">
+        <StackPanel Spacing="2">
+            <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="{x:Bind ViewModel.MachineName, Mode=OneWay}"/>
+            <TextBlock
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Style="{StaticResource CaptionTextBlockStyle}"
+                Text="{x:Bind ViewModel.MachineSummary, Mode=OneWay}"/>
+        </StackPanel>
+        <StackPanel Spacing="6">
+            <TextBlock
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Style="{StaticResource CaptionTextBlockStyle}"
+                Text="{x:Bind ViewModel.Hardware.BackendLabel, Mode=OneWay}"/>
+            <ScrollViewer MaxHeight="240" Visibility="{x:Bind ViewModel.Hardware.HasBackends, Mode=OneWay}">
+                <ItemsRepeater ItemsSource="{x:Bind ViewModel.Hardware.Tiles, Mode=OneWay}">
+                    <ItemsRepeater.Layout>
+                        <controls:EvenGridLayout MinItemWidth="{x:Bind ViewModel.Hardware.TileWidth, Mode=OneWay}" Spacing="4"/>
+                    </ItemsRepeater.Layout>
+                    <ItemsRepeater.ItemTemplate>
+                        <DataTemplate x:DataType="vm:DeviceTile">
+                            <StackPanel
+                                Padding="10"
+                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1"
+                                CornerRadius="{StaticResource OverlayCornerRadius}"
+                                Spacing="4">
+                                <Grid Margin="0,0,0,2">
+                                    <controls:DeviceIcon
+                                        Width="24"
+                                        Height="24"
+                                        HorizontalAlignment="Left"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Kind="{x:Bind Icon}"/>
+                                    <Ellipse
+                                        Width="7"
+                                        Height="7"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        Fill="{ThemeResource SystemFillColorSuccessBrush}"/>
+                                </Grid>
+                                <TextBlock TextWrapping="Wrap">
+                                    <Run FontSize="18" FontWeight="SemiBold" Text="{x:Bind Count}"/>
+                                    <Run Text="{x:Bind Unit}"/>
+                                </TextBlock>
+                                <TextBlock
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Style="{StaticResource CaptionTextBlockStyle}"
+                                    Text="{x:Bind Name}"
+                                    TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
+            </ScrollViewer>
+        </StackPanel>
+        <Button
+            HorizontalAlignment="Stretch"
+            Click="OnEditClicked"
+            Content="Edit machine and fan placement"/>
+    </StackPanel>
+</UserControl>

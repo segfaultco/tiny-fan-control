@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "generatedAt": "2026-12-12T17:55:14Z",
-  "title": "Design System: Fan Control",
+  "title": "Design System: TinyFanControl",
   "extensions": {
     "colorMeta": {
       "graphite": {

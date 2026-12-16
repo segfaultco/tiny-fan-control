@@ -1,0 +1,19 @@
+{
+  "profiles": {
+    "TinyFanControl.WinUI3": {
+      "commandName": "Project"
+    },
+    "TinyFanControl.WinUI3 (tray only)": {
+      "commandName": "Project",
+      "commandLineArgs": "--tray"
+    },
+    "TinyFanControl.WinUI3 (demo data)": {
+      "commandName": "Project",
+      "commandLineArgs": "--demo"
+    },
+    "TinyFanControl.WinUI3 (demo laptop, finds its fan control)": {
+      "commandName": "Project",
+      "commandLineArgs": "--demo-laptop"
+    }
+  }
+}

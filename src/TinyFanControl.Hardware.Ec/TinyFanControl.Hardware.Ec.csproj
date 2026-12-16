@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <!-- PawnIO's signed modules for the embedded controller's ports, the standard ones and a ThinkPad's own: unmodified,
+         from https://github.com/namazso/PawnIO.Modules/releases/tag/0.2.12. THIRD-PARTY-NOTICES.txt covers them. -->
+    <EmbeddedResource Include="Transport\LpcACPIEC.bin" LogicalName="LpcACPIEC.bin" />
+    <EmbeddedResource Include="Transport\LpcThinkpadEC.bin" LogicalName="LpcThinkpadEC.bin" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\TinyFanControl.Core\TinyFanControl.Core.csproj" />
+    <ProjectReference Include="..\TinyFanControl.Hardware.Platform\TinyFanControl.Hardware.Platform.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="TinyFanControl.Hardware.Tests" />
+    <!-- Its live workflow test checks, past the app, that the fan's control was handed back. -->
+    <InternalsVisibleTo Include="TinyFanControl.Service.Tests" />
+  </ItemGroup>
+
+</Project>

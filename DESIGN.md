@@ -1,5 +1,5 @@
 ---
-name: Fan Control
+name: TinyFanControl
 description: Native Windows controls for editing curves and placing live fans on an isometric machine.
 colors:
   graphite: "#4B4B53"
@@ -34,7 +34,7 @@ components:
   machine-stage: {rounded: "{rounded.overlay}", padding: "24px 32px"}
 ---
 
-# Design System: Fan Control
+# Design System: TinyFanControl
 
 ## Overview
 

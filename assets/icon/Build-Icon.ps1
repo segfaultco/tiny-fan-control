@@ -1,11 +1,11 @@
 <#
 .SYNOPSIS
-  Rebuilds the app icons in src/FanControl.WinUI3/Assets from the SVG sources in this folder.
+  Rebuilds the app icons in src/TinyFanControl.WinUI3/Assets from the SVG sources in this folder.
 
 .DESCRIPTION
-  Produces FanControl.Black.ico (shown on a light taskbar) and FanControl.White.ico (shown on a dark
-  taskbar). Each .ico takes its 16-32 px frames from FanControl.<Color>.small.svg (fewer, bolder blades)
-  and its 40-256 px frames from FanControl.<Color>.svg. Every SVG is rasterised at 1024 px with headless
+  Produces TinyFanControl.Black.ico (shown on a light taskbar) and TinyFanControl.White.ico (shown on a dark
+  taskbar). Each .ico takes its 16-32 px frames from TinyFanControl.<Color>.small.svg (fewer, bolder blades)
+  and its 40-256 px frames from TinyFanControl.<Color>.svg. Every SVG is rasterised at 1024 px with headless
   Microsoft Edge, downscaled with high-quality bicubic filtering and packed into the .ico
   (PNG for 256 px, 32-bit BMP below that).
 #>
@@ -15,7 +15,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 # Windows PowerShell 5.1 leaves $PSScriptRoot empty inside param() defaults, so resolve it here.
-if (-not $OutputDirectory) { $OutputDirectory = Join-Path $PSScriptRoot '..\..\src\FanControl.WinUI3\Assets' }
+if (-not $OutputDirectory) { $OutputDirectory = Join-Path $PSScriptRoot '..\..\src\TinyFanControl.WinUI3\Assets' }
 $OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory)
 Add-Type -AssemblyName System.Drawing
 
@@ -95,8 +95,8 @@ New-Item -ItemType Directory $work | Out-Null
 $masters = @{}
 try {
     foreach ($color in $colors) {
-        $masters["$color-big"] = Render-Svg (Join-Path $PSScriptRoot "FanControl.$color.svg") $work
-        $masters["$color-small"] = Render-Svg (Join-Path $PSScriptRoot "FanControl.$color.small.svg") $work
+        $masters["$color-big"] = Render-Svg (Join-Path $PSScriptRoot "TinyFanControl.$color.svg") $work
+        $masters["$color-small"] = Render-Svg (Join-Path $PSScriptRoot "TinyFanControl.$color.small.svg") $work
 
         $entries = foreach ($frame in $frames) {
             $size = $frame[0]
@@ -108,7 +108,7 @@ try {
             , @($size, (ConvertTo-IconFrame $bmp))
             $bmp.Dispose()
         }
-        Write-Ico $entries (Join-Path $OutputDirectory "FanControl.$color.ico")
+        Write-Ico $entries (Join-Path $OutputDirectory "TinyFanControl.$color.ico")
     }
 }
 finally {

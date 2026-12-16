@@ -1,7 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-
-  <ItemGroup>
-    <ProjectReference Include="../FanControl.Update/FanControl.Update.csproj" />
-  </ItemGroup>
-
-</Project>

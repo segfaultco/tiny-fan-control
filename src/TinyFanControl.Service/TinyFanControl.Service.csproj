@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+
+  <PropertyGroup>
+    <RuntimeIdentifiers>win-x86;win-x64;win-arm64</RuntimeIdentifiers>
+    <PublishSingleFile>false</PublishSingleFile>
+    <PublishReadyToRun>false</PublishReadyToRun>
+    <PublishTrimmed>false</PublishTrimmed>
+    <!-- .NET's own thread pool wakes up several times for every tick to look after its threads; the one in Windows doesn't. -->
+    <UseWindowsThreadPool>true</UseWindowsThreadPool>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="11.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\TinyFanControl.App\TinyFanControl.App.csproj" />
+    <ProjectReference Include="..\TinyFanControl.Core\TinyFanControl.Core.csproj" />
+    <ProjectReference Include="..\TinyFanControl.Hardware.Asus\TinyFanControl.Hardware.Asus.csproj" />
+    <ProjectReference Include="..\TinyFanControl.Hardware.Dell\TinyFanControl.Hardware.Dell.csproj" />
+    <ProjectReference Include="..\TinyFanControl.Hardware.Ec\TinyFanControl.Hardware.Ec.csproj" />
+    <ProjectReference Include="..\TinyFanControl.Hardware.Framework\TinyFanControl.Hardware.Framework.csproj" />
+    <ProjectReference Include="..\TinyFanControl.Hardware.Lenovo\TinyFanControl.Hardware.Lenovo.csproj" />
+    <ProjectReference Include="..\TinyFanControl.Hardware.Lhm\TinyFanControl.Hardware.Lhm.csproj" />
+    <ProjectReference Include="..\TinyFanControl.Hardware.Platform\TinyFanControl.Hardware.Platform.csproj" />
+    <ProjectReference Include="..\TinyFanControl.Hardware.Simulation\TinyFanControl.Hardware.Simulation.csproj" />
+    <ProjectReference Include="..\TinyFanControl.Ipc\TinyFanControl.Ipc.csproj" />
+    <ProjectReference Include="..\TinyFanControl.Update\TinyFanControl.Update.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The default gen0 budget is the size of the CPU's L3 cache, which a daemon that hardly allocates never needs. -->
+    <RuntimeHostConfigurationOption Include="System.GC.Gen0MaxBudget" Value="1048576" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="TinyFanControl.Service.Tests" />
+  </ItemGroup>
+
+</Project>

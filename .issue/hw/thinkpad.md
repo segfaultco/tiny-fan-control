@@ -15,7 +15,7 @@ reimplement, never copy their code or config data.
   `Lenovo_SetBiosSetting`, …). No ACPI fan device (`PNP0C0B`, `_FST`, `_FSL`) either, so Windows knows of no fan.
 - **The EC** is `ACPI\PNP0C09\0`, with an `ECDT` table; Lenovo's Intelligent Thermal Solution is `ACPI\LEN0100` (service
   `LITSSVC`), its PM driver `IBMPMDRV`.
-- **Before the `ec` backend**, Fan Control listed 0 fans and LibreHardwareMonitor's 7 CPU temperatures.
+- **Before the `ec` backend**, TinyFanControl listed 0 fans and LibreHardwareMonitor's 7 CPU temperatures.
 
 ## The EC's registers, as the DSDT declares them
 
@@ -44,7 +44,7 @@ The DSDT's code uses `HFSP` six times. Decoded:
 
 ## Reaching the EC
 
-PawnIO lets a program reach I/O ports through signed modules, each for a few ports. `FanControl.Hardware.Ec` embeds two of
+PawnIO lets a program reach I/O ports through signed modules, each for a few ports. `TinyFanControl.Hardware.Ec` embeds two of
 them, unmodified, from PawnIO.Modules release 0.2.12 (November 2026, LGPL): `LpcACPIEC` for the standard ports and
 `LpcThinkpadEC` for a ThinkPad's own. Both export `ioctl_pio_read` (a port in, its byte out) and `ioctl_pio_write` (a port
 and a byte in), so one client, `PawnIoEcPorts`, serves both. LibreHardwareMonitor 0.9.6 ships the same `LpcACPIEC`, byte for
