@@ -12,10 +12,13 @@ Finished plans are deleted the same way: the code and its docs say what was buil
   2. Put both public halves in `TrustedKeys`: the base64 that `openssl pkey -in release-key.pem -pubout` prints between
      its first and last line. `AddUpdates_RegistersNothingWithoutATrustedKey` then fails: make it assert that the
      updater is there without any setting.
-  3. Create the `release` environment: the maintainer as required reviewer, deployments from `v*` tags only, and the
-     secret `RELEASE_SIGNING_KEY` holding the whole `release-key.pem` that is in use.
-  4. Make the repository public, run `UpdateTests` (end-to-end), then push a `vX.Y.Z` tag and approve the publish job
-     of `.github/workflows/release.yml`. Copies installed before that have no updater: they install it by hand once.
+  3. Create the `release` environment: the maintainer as required reviewer, deployments from `main` only, and the
+     secret `RELEASE_SIGNING_KEY` holding the whole `release-key.pem` that is in use. Nothing checks that installed
+     copies trust that key: with the wrong one they refuse the update, and re-running the publish job with the right
+     one fixes it. In Settings → Actions → General, allow GitHub Actions to create pull requests, for release-please.
+  4. Make the repository public, run `UpdateTests` and `InstalledAppTests` (end-to-end; the release workflow doesn't
+     install the MSI), then merge release-please's pull request and approve the publish job of
+     `.github/workflows/release.yml`. Copies installed before that have no updater: they install it by hand once.
 - **Duty read-back on a desktop board.** Confirm on a Super I/O chip that a lost write is written again, that a fan that
   keeps losing it shows as degraded, and that a takeover starts at 100 %.
 - **Handhelds on a device.** `lenovo-wmi` (Legion Go) and `asus-atk` (ROG Ally) are built from [hw/handhelds.md](hw/handhelds.md)
