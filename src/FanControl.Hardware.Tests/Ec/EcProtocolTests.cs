@@ -34,6 +34,84 @@ public sealed class EcProtocolTests
     }
 
     [Fact]
+    public void WriteAndReadBack_WritesTheRegisterAndReturnsWhatTheControllerKept()
+    {
+        byte? written = null;
+        ports.AfterWrite = () =>
+        {
+            written = ports.Registers[0x2F];
+            ports.Registers[0x2F] = 0x05;
+        };
+
+        var readBack = controller.WriteAndReadBack(0x2F, 0x07);
+
+        Assert.Equal((byte)0x07, written);
+        Assert.Equal(0x05, readBack);
+        Assert.Equal([0x2F], ports.AskedFor);
+    }
+
+    [Fact]
+    public void WriteAndReadBack_WritesAndReadsUnderOneLock()
+    {
+        Assert.Equal(0x07, controller.WriteAndReadBack(0x2F, 0x07));
+        Assert.Equal((1, 1), (busLock.Entries, busLock.Exits));
+        Assert.False(busLock.IsHeld);
+    }
+
+    [Fact]
+    public void WriteAndReadBack_WaitsForAnEventBetweenWriteAndReadBack()
+    {
+        ports.AfterWrite = () =>
+        {
+            ports.AfterWrite = null;
+            ports.EventPendingForStatusReads = 4;
+        };
+
+        Assert.Equal(0x07, controller.WriteAndReadBack(0x2F, 0x07));
+        Assert.Equal(0, ports.CommandsDuringAnEvent);
+        Assert.Equal((1, 1), (busLock.Entries, busLock.Exits));
+    }
+
+    [Fact]
+    public void WriteAndReadBack_TriesAgainWhenTheReadBackAnswerGetsLost()
+    {
+        ports.AnswersToLose[0x2F] = 1;
+
+        Assert.Equal(0x07, controller.WriteAndReadBack(0x2F, 0x07));
+        Assert.Equal([0x2F, 0x2F], ports.AskedFor);
+        Assert.Equal((2, 2), (busLock.Entries, busLock.Exits));
+    }
+
+    [Fact]
+    public void WriteAndReadBack_TriesAgainThenThrowsWhenTheControllerNeverTakesTheByte()
+    {
+        ports.IsStuck = true;
+
+        Assert.Throws<TimeoutException>(() => controller.WriteAndReadBack(0x2F, 0x80));
+        Assert.Equal(0, ports.Registers[0x2F]);
+        Assert.Equal((3, 3), (busLock.Entries, busLock.Exits));
+        Assert.False(busLock.IsHeld);
+    }
+
+    [Fact]
+    public void WriteAndReadBack_DoesNotTryAgainWhenTheBusIsHeld()
+    {
+        busLock.IsHeldElsewhere = true;
+
+        Assert.Throws<TimeoutException>(() => controller.WriteAndReadBack(0x2F, 0x80));
+        Assert.Equal((1, 0), (busLock.Entries, busLock.Exits));
+        Assert.Equal(0, ports.Accesses);
+    }
+
+    [Fact]
+    public void WriteAndReadBack_ThrowsAfterDispose()
+    {
+        controller.Dispose();
+
+        Assert.Throws<ObjectDisposedException>(() => controller.WriteAndReadBack(0x2F, 0x80));
+    }
+
+    [Fact]
     public void EveryTransaction_HoldsTheBusLock()
     {
         controller.Read(0x00);
@@ -392,6 +470,8 @@ public sealed class EcProtocolTests
 
         public Action? AfterRead { get; set; }
 
+        public Action? AfterWrite { get; set; }
+
         /// <summary>Gets how many more answers each register loses to another reader.</summary>
         public Dictionary<byte, int> AnswersToLose { get; } = [];
 
@@ -485,6 +565,7 @@ public sealed class EcProtocolTests
                 case State.WriteValue:
                     Registers[address] = value;
                     state = State.Idle;
+                    AfterWrite?.Invoke();
                     break;
 
                 default:
