@@ -205,12 +205,13 @@
                                             <!-- Two icons: one wouldn't follow the button's color when it is checked. -->
                                             <Grid>
                                                 <controls:DeviceIcon
+                                                    x:Name="IdleIcon"
+                                                    x:Load="{x:Bind IsNotSpinning, Mode=OneWay}"
                                                     Width="20"
                                                     Height="20"
                                                     Foreground="{ThemeResource TextFillColorPrimaryBrush}"
                                                     Kind="{x:Bind Fan.Icon, Mode=OneWay}"
-                                                    SpinRpm="{x:Bind Fan.Rpm, Mode=OneWay}"
-                                                    Visibility="{x:Bind IsNotSpinning, Mode=OneWay}"/>
+                                                    SpinRpm="{x:Bind Fan.Rpm, Mode=OneWay}"/>
                                                 <controls:DeviceIcon
                                                     x:Name="SpinningIcon"
                                                     x:Load="{x:Bind IsSpinning, Mode=OneWay}"

@@ -3,6 +3,7 @@ using System.Numerics;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Hosting;
+using Microsoft.UI.Xaml.Media;
 using Windows.UI.ViewManagement;
 
 namespace FanControl.WinUI3.Services;
@@ -16,6 +17,33 @@ internal static class Motion
     private static readonly UISettings Settings = new();
 
     public static bool IsEnabled => Settings.AnimationsEnabled;
+
+    /// <summary>Whether the main window can be seen on screen; continuous Composition animations pause while false.</summary>
+    public static bool IsWindowShown { get; private set; } = true;
+
+    /// <summary>Raised on the UI thread when window visibility or a major visual section's visibility changes.</summary>
+    public static event Action? ActivityChanged;
+
+    public static void SetWindowShown(bool shown)
+    {
+        if (IsWindowShown == shown) return;
+        IsWindowShown = shown;
+        ActivityChanged?.Invoke();
+    }
+
+    /// <summary>Tells continuous animations to recheck whether an ancestor collapsed or reappeared.</summary>
+    public static void NotifyVisibilityChanged() => ActivityChanged?.Invoke();
+
+    /// <summary>Whether <paramref name="element"/> and every visual ancestor above it are visible (not Collapsed).</summary>
+    public static bool IsEffectivelyVisible(UIElement element)
+    {
+        for (DependencyObject? current = element; current is not null; current = VisualTreeHelper.GetParent(current))
+        {
+            if (current is UIElement ui && ui.Visibility == Visibility.Collapsed) return false;
+        }
+
+        return true;
+    }
 
     /// <summary>
     /// For x:Bind, which has no &amp;&amp;: whether a progress ring in the main window spins, or a bar there runs

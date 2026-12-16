@@ -162,6 +162,7 @@ public sealed partial class SetupView : UserControl
         KindList.Visibility = page == SetupPage.Machine ? Visibility.Visible : Visibility.Collapsed;
         FindStep.Visibility = page == SetupPage.FindControls ? Visibility.Visible : Visibility.Collapsed;
         FansStep.Visibility = page == SetupPage.Fans ? Visibility.Visible : Visibility.Collapsed;
+        Motion.NotifyVisibilityChanged();
 
         // Only going from step to step moves the list alone; opening the setup moves the whole page.
         if (page != previous)

@@ -107,13 +107,22 @@ public sealed partial class MachineModel : UserControl
 
     private readonly Viewbox _viewbox = new() { Stretch = Stretch.Uniform };
     private readonly Canvas _host = new();
-    private readonly Dictionary<string, (Path[] Parts, AnimationController? Controller)> _spinning = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, SpinEntry> _spinning = new(StringComparer.Ordinal);
 
     private Palette _palette = Palette.Aluminium;
     private Canvas _scene = new();
-    private string _structure = "";
+    private ModelFan[] _drawnFans = [];
+    private bool _hasDrawn;
     private HashSet<string> _shownFans = new(StringComparer.Ordinal);
     private double _minX, _minY, _maxX, _maxY;
+
+    private sealed class SpinEntry(Path[] parts, double rpm)
+    {
+        public Path[] Parts { get; } = parts;
+        public double Rpm { get; set; } = rpm;
+        public AnimationController? Controller { get; set; }
+        public float PlaybackRate { get; set; } = -1f;
+    }
 
     public MachineModel()
     {
@@ -121,10 +130,25 @@ public sealed partial class MachineModel : UserControl
         _viewbox.Child = _host;
         Content = _viewbox;
 
+        RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => UpdateSpins());
         ActualThemeChanged += (_, _) => Rebuild();
-        Loaded += (_, _) => Rebuild();
-        Unloaded += (_, _) => StopSpins();
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
     }
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        Motion.ActivityChanged += UpdateSpins;
+        Rebuild();
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        Motion.ActivityChanged -= UpdateSpins;
+        StopSpins();
+    }
+
+    private bool CanSpin => IsLoaded && Motion.IsEnabled && Motion.IsWindowShown && Motion.IsEffectivelyVisible(this);
 
     /// <summary>Raised when an open slot is clicked, with the place it stands for.</summary>
     public event EventHandler<FanPlace>? SlotClicked;
@@ -169,14 +193,33 @@ public sealed partial class MachineModel : UserControl
     /// <summary>New readings only retime the blades; a fan moving, appearing or getting picked redraws the model.</summary>
     private void OnFansChanged()
     {
-        var structure = string.Join("|", (Fans ?? []).Select(fan => $"{fan.Id}:{fan.Position}:{fan.Slot}:{fan.IsSelected}"));
-        if (structure == _structure && _host.Children.Count > 0)
+        var fans = Fans;
+        if (_hasDrawn && _host.Children.Count > 0 && SameStructure(fans, _drawnFans))
         {
-            foreach (var fan in Fans ?? []) Retime(fan);
+            if (fans is not null)
+            {
+                for (var i = 0; i < fans.Count; i++) Retime(fans[i]);
+            }
+
             return;
         }
 
         Rebuild();
+    }
+
+    private static bool SameStructure(IReadOnlyList<ModelFan>? incoming, ModelFan[] drawn)
+    {
+        var count = incoming?.Count ?? 0;
+        if (count != drawn.Length) return false;
+        for (var i = 0; i < count; i++)
+        {
+            var a = incoming![i];
+            var b = drawn[i];
+            if (a.Position != b.Position || a.Slot != b.Slot || a.IsSelected != b.IsSelected || !string.Equals(a.Id, b.Id, StringComparison.Ordinal))
+                return false;
+        }
+
+        return true;
     }
 
     private void Rebuild()
@@ -215,15 +258,22 @@ public sealed partial class MachineModel : UserControl
         _host.Children.Add(_scene);
 
         // Fans that weren't on the model before fade in where they were put.
-        if (_shownFans.Count > 0 || _structure.Length > 0)
+        if (_shownFans.Count > 0 || _drawnFans.Length > 0)
         {
             foreach (var id in shown.Except(_shownFans)) FadeIn(id);
         }
 
         _shownFans = shown;
-        _structure = string.Join("|", (Fans ?? []).Select(fan => $"{fan.Id}:{fan.Position}:{fan.Slot}:{fan.IsSelected}"));
+        var fans = Fans;
+        _drawnFans = fans is { Count: > 0 } ? [.. fans] : [];
+        _hasDrawn = true;
 
-        var placed = (Fans ?? []).Count(fan => fan.Position != FanPosition.None);
+        var placed = 0;
+        for (var i = 0; i < _drawnFans.Length; i++)
+        {
+            if (_drawnFans[i].Position != FanPosition.None) placed++;
+        }
+
         AutomationProperties.SetName(this, $"{Machines.Name(Kind)} model, {Format.Count(placed, "fan")} placed");
     }
 
@@ -865,17 +915,23 @@ public sealed partial class MachineModel : UserControl
             }, null, 0));
         }
 
-        var shadow = Shape(BladeData, p.BladeShadow, null, 0);
-        shadow.Data.Transform = new ScaleTransform { ScaleX = 0.92, ScaleY = 0.92 };
-        Place(shadow, through * 0.42);
-        group.Children.Add(shadow);
-
-        // The blades and, just behind them, the same shape darker: their thickness. Shaded from the hub out, so the
-        // light on them stays put while they turn.
+        Path? shadow = null;
+        Path? thickness = null;
         var (tip, root) = fan.IsSelected ? (p.FanAccent, Darker(p.FanAccent, 0.72)) : (p.BladeTip, p.BladeRoot);
-        var thickness = Shape(BladeData, Brush(Darker(root, 0.6)), null, 0);
-        Place(thickness, (through * 0.16) + (inward * 1.6));
-        group.Children.Add(thickness);
+        if (!IsCompact)
+        {
+            shadow = Shape(BladeData, p.BladeShadow, null, 0);
+            shadow.Data.Transform = new ScaleTransform { ScaleX = 0.92, ScaleY = 0.92 };
+            Place(shadow, through * 0.42);
+            group.Children.Add(shadow);
+
+            // The blades and, just behind them, the same shape darker: their thickness. Shaded from the hub out, so the
+            // light on them stays put while they turn.
+            thickness = Shape(BladeData, Brush(Darker(root, 0.6)), null, 0);
+            Place(thickness, (through * 0.16) + (inward * 1.6));
+            group.Children.Add(thickness);
+        }
+
         var blades = Shape(BladeData, new RadialGradientBrush
         {
             GradientStops =
@@ -919,7 +975,10 @@ public sealed partial class MachineModel : UserControl
             FanClicked?.Invoke(this, fan.Id);
         };
 
-        Spin(fan, blades, thickness, shadow);
+        if (IsCompact)
+            Spin(fan, blades);
+        else
+            Spin(fan, blades, thickness!, shadow!);
     }
 
     /// <summary>The soft shadow a fan throws on what it's mounted on, away from the light.</summary>
@@ -1157,9 +1216,9 @@ public sealed partial class MachineModel : UserControl
     /// A shadow with a soft edge: rounded rectangles laid over each other from just inside the shape that throws it out
     /// to <paramref name="spread"/> past it. WinUI's own shadows don't follow a skewed plane.
     /// </summary>
-    private static void SoftShadow(Canvas layer, double u0, double v0, double u1, double v1, double r, double spread, byte alpha)
+    private void SoftShadow(Canvas layer, double u0, double v0, double u1, double v1, double r, double spread, byte alpha)
     {
-        const int steps = 28;
+        var steps = IsCompact ? 6 : 28;
         var limit = Math.Min(u1 - u0, v1 - v0) / 2;
         for (var i = 0; i < steps; i++)
         {
@@ -1228,19 +1287,23 @@ public sealed partial class MachineModel : UserControl
 
     // ---- Motion ----------------------------------------------------------------------------------------------------
 
+    /// <summary>Smallest playback-rate change worth committing to the compositor (~15 RPM).</summary>
+    private const float RateDeadband = 0.01f;
+
     /// <summary>Turns a fan's blades, and their shadow with them, at its live speed under one controller.</summary>
     private void Spin(ModelFan fan, params Path[] parts)
     {
-        if (fan.Rpm <= 0 || !Motion.IsEnabled)
-        {
-            _spinning[fan.Id] = (parts, null);
-            return;
-        }
+        var entry = new SpinEntry(parts, fan.Rpm);
+        _spinning[fan.Id] = entry;
+        if (fan.Rpm > 0 && CanSpin) StartSpin(fan.Id, entry);
+    }
 
-        var compositor = ElementCompositionPreview.GetElementVisual(parts[0]).Compositor;
+    private static void StartSpin(string fanId, SpinEntry entry)
+    {
+        var compositor = ElementCompositionPreview.GetElementVisual(entry.Parts[0]).Compositor;
 
         // A fixed start angle per fan, so neighbours don't turn in lockstep.
-        var start = (float)(Math.Abs(fan.Id.GetHashCode()) % 360);
+        var start = (float)(Math.Abs(fanId.GetHashCode()) % 360);
         var linear = compositor.CreateLinearEasingFunction();
         var turn = compositor.CreateScalarKeyFrameAnimation();
         turn.InsertKeyFrame(0, start, linear);
@@ -1248,31 +1311,67 @@ public sealed partial class MachineModel : UserControl
         turn.Duration = TimeSpan.FromSeconds(1);
         turn.IterationBehavior = AnimationIterationBehavior.Forever;
         var controller = compositor.CreateAnimationController();
-        foreach (var part in parts)
+        foreach (var part in entry.Parts)
         {
             var visual = ElementCompositionPreview.GetElementVisual(part);
             visual.CenterPoint = Vector3.Zero;
             visual.StartAnimation(RotationProperty, turn, controller);
         }
 
-        controller.PlaybackRate = Rate(fan.Rpm);
-        _spinning[fan.Id] = (parts, controller);
+        var rate = Rate(entry.Rpm);
+        controller.PlaybackRate = rate;
+        entry.Controller = controller;
+        entry.PlaybackRate = rate;
+    }
+
+    private static void StopSpin(SpinEntry entry)
+    {
+        if (entry.Controller is null) return;
+        foreach (var part in entry.Parts) ElementCompositionPreview.GetElementVisual(part).StopAnimation(RotationProperty);
+        entry.Controller = null;
+        entry.PlaybackRate = -1f;
+    }
+
+    private void UpdateSpins()
+    {
+        if (_spinning.Count == 0) return;
+
+        var active = CanSpin;
+        foreach (var (fanId, entry) in _spinning)
+        {
+            if (active && entry.Rpm > 0)
+            {
+                if (entry.Controller is null) StartSpin(fanId, entry);
+            }
+            else
+            {
+                StopSpin(entry);
+            }
+        }
     }
 
     private void Retime(ModelFan fan)
     {
         if (!_spinning.TryGetValue(fan.Id, out var entry)) return;
 
-        if (entry.Controller is { } controller && fan.Rpm > 0)
+        entry.Rpm = fan.Rpm;
+        if (!CanSpin || fan.Rpm <= 0)
         {
-            controller.PlaybackRate = Rate(fan.Rpm);
+            StopSpin(entry);
+            return;
         }
-        else if ((entry.Controller is null) != (fan.Rpm <= 0))
+
+        if (entry.Controller is null)
         {
-            // Started or stopped turning: restart its animation.
-            entry.Controller?.Pause();
-            foreach (var part in entry.Parts) ElementCompositionPreview.GetElementVisual(part).StopAnimation(RotationProperty);
-            Spin(fan, entry.Parts);
+            StartSpin(fan.Id, entry);
+            return;
+        }
+
+        var rate = Rate(fan.Rpm);
+        if (MathF.Abs(rate - entry.PlaybackRate) >= RateDeadband)
+        {
+            entry.Controller.PlaybackRate = rate;
+            entry.PlaybackRate = rate;
         }
     }
 
@@ -1280,12 +1379,7 @@ public sealed partial class MachineModel : UserControl
 
     private void StopSpins()
     {
-        foreach (var (parts, controller) in _spinning.Values)
-        {
-            if (controller is null) continue;
-            foreach (var part in parts) ElementCompositionPreview.GetElementVisual(part).StopAnimation(RotationProperty);
-        }
-
+        foreach (var entry in _spinning.Values) StopSpin(entry);
         _spinning.Clear();
     }
 

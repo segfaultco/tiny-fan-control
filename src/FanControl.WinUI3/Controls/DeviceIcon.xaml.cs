@@ -39,7 +39,12 @@ public sealed partial class DeviceIcon : UserControl
     private const double MinTurnsPerSecond = 0.15;
     private const double MaxTurnsPerSecond = 2;
 
+    /// <summary>Smallest playback-rate change worth committing to the compositor (~15 RPM).</summary>
+    private const float RateDeadband = 0.01f;
+
     private Path? _blades;
+    private AnimationController? _controller;
+    private float _playbackRate = -1f;
 
     public DeviceIcon()
     {
@@ -49,8 +54,21 @@ public sealed partial class DeviceIcon : UserControl
         {
             if (_blades is not null) _blades.Stroke = Foreground;
         });
-        Loaded += (_, _) => UpdateSpin();
-        Unloaded += (_, _) => StopSpin();
+        RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => UpdateSpin());
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
+    }
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        Motion.ActivityChanged += UpdateSpin;
+        UpdateSpin();
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        Motion.ActivityChanged -= UpdateSpin;
+        StopSpin();
     }
 
     public DeviceIconKind Kind
@@ -77,10 +95,10 @@ public sealed partial class DeviceIcon : UserControl
         UpdateSpin();
     }
 
-    /// <summary>Starts, retimes or stops the blades. Honors the system's "Animation effects" setting.</summary>
+    /// <summary>Starts, retimes or stops the blades. Honors "Animation effects", window visibility, and collapsed state.</summary>
     private void UpdateSpin()
     {
-        var spin = Kind == DeviceIconKind.Fan && SpinRpm > 0 && IsLoaded && Motion.IsEnabled;
+        var spin = Kind == DeviceIconKind.Fan && SpinRpm > 0 && IsLoaded && Motion.IsEnabled && Motion.IsWindowShown && Motion.IsEffectivelyVisible(this);
         if (!spin)
         {
             StopSpin();
@@ -90,10 +108,11 @@ public sealed partial class DeviceIcon : UserControl
         if (!IsSpinning) StartSpin();
 
         // Retiming the running animation keeps the blades where they are, so speed changes never jump.
-        var turnsPerSecond = Math.Clamp(SpinRpm * TurnsPerSecondPerRpm, MinTurnsPerSecond, MaxTurnsPerSecond);
-        if (ElementCompositionPreview.GetElementVisual(_blades!).TryGetAnimationController(RotationProperty) is { } controller)
+        var turnsPerSecond = (float)Math.Clamp(SpinRpm * TurnsPerSecondPerRpm, MinTurnsPerSecond, MaxTurnsPerSecond);
+        if (_controller is not null && MathF.Abs(turnsPerSecond - _playbackRate) >= RateDeadband)
         {
-            controller.PlaybackRate = (float)turnsPerSecond;
+            _controller.PlaybackRate = turnsPerSecond;
+            _playbackRate = turnsPerSecond;
         }
     }
 
@@ -125,7 +144,9 @@ public sealed partial class DeviceIcon : UserControl
         turn.InsertKeyFrame(1, 360, linear);
         turn.Duration = TimeSpan.FromSeconds(1);
         turn.IterationBehavior = AnimationIterationBehavior.Forever;
-        visual.StartAnimation(RotationProperty, turn, compositor.CreateAnimationController());
+        _controller = compositor.CreateAnimationController();
+        _playbackRate = -1f;
+        visual.StartAnimation(RotationProperty, turn, _controller);
     }
 
     private void StopSpin()
@@ -135,6 +156,8 @@ public sealed partial class DeviceIcon : UserControl
         ElementCompositionPreview.GetElementVisual(_blades).StopAnimation(RotationProperty);
         Surface.Children.Remove(_blades);
         _blades = null;
+        _controller = null;
+        _playbackRate = -1f;
         if (Kind == DeviceIconKind.Fan) Glyph.Data = Parse(PathData(Kind));
     }
 

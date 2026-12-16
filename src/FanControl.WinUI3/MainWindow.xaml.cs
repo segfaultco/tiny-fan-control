@@ -1,6 +1,7 @@
 using System;
 using System.ComponentModel;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using FanControl.WinUI3.Controls;
 using FanControl.WinUI3.Models;
@@ -14,6 +15,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using WinUIEx;
+using WinUIEx.Messaging;
 using VirtualKey = Windows.System.VirtualKey;
 using VirtualKeyModifiers = Windows.System.VirtualKeyModifiers;
 
@@ -25,6 +27,27 @@ public sealed partial class MainWindow : WindowEx
     /// <summary>The comma key (VK_OEM_COMMA), which <see cref="VirtualKey"/> doesn't name.</summary>
     private const VirtualKey Comma = (VirtualKey)188;
 
+    private const uint WmActivate = 0x0006;
+    private const uint WmShowWindow = 0x0018;
+    private const uint WmPowerBroadcast = 0x0218;
+    private const uint WmWtsSessionChange = 0x02B1;
+    private const uint WmDwmNcRenderingChanged = 0x031F;
+    private const nuint PbtPowerSettingChange = 0x8013;
+    private const nuint WtsSessionLock = 0x7;
+    private const nuint WtsSessionUnlock = 0x8;
+    private const uint DeviceNotifyWindowHandle = 0;
+    private const uint NotifyForThisSession = 0;
+    private const uint DwmwaCloaked = 14;
+
+    private static readonly Guid GuidConsoleDisplayState = new(0x6fe69556, 0x704a, 0x47a0, 0x8f, 0x24, 0xc2, 0x8d, 0x93, 0x6f, 0xda, 0x47);
+
+    private readonly WindowMessageMonitor _messages;
+    private readonly nint _hwnd;
+    private nint _displayPowerNotify;
+    private bool _wtsRegistered;
+    private bool _windowVisible = true;
+    private bool _displayOff;
+    private bool _sessionLocked;
     private bool _syncingSelection;
     private bool _dialogOpen;
 
@@ -43,13 +66,25 @@ public sealed partial class MainWindow : WindowEx
         openSettings.Invoked += OnSettingsInvoked;
         Root.KeyboardAccelerators.Add(openSettings);
 
-        // Keep readings fresh while the window can be seen; minimizing or hiding it returns the app to tray-only idle.
-        viewModel.IsWindowShown = true;
-        VisibilityChanged += (_, e) => viewModel.IsWindowShown = e.Visible;
-        AppWindow.Changed += (window, e) =>
+        // Keep readings fresh while the window can be seen; minimizing, hiding, cloaking on another virtual desktop,
+        // locking the session or turning off the display returns the app to tray-only idle.
+        _hwnd = this.GetWindowHandle();
+        _messages = new WindowMessageMonitor(this);
+        _messages.WindowMessageReceived += OnWindowMessageReceived;
+        var displayGuid = GuidConsoleDisplayState;
+        _displayPowerNotify = RegisterPowerSettingNotification(_hwnd, in displayGuid, DeviceNotifyWindowHandle);
+        _wtsRegistered = WTSRegisterSessionNotification(_hwnd, NotifyForThisSession);
+
+        UpdateWindowShown();
+        VisibilityChanged += (_, e) =>
+        {
+            _windowVisible = e.Visible;
+            UpdateWindowShown();
+        };
+        AppWindow.Changed += (_, e) =>
         {
             // Hiding doesn't count as a visibility change of the Window, only of its AppWindow.
-            if (e.DidVisibilityChange) viewModel.IsWindowShown = window.IsVisible;
+            if (e.DidVisibilityChange || e.DidPresenterChange) UpdateWindowShown();
         };
         viewModel.PropertyChanged += OnViewModelPropertyChanged;
         viewModel.Settings.PropertyChanged += OnSettingsPropertyChanged;
@@ -67,6 +102,7 @@ public sealed partial class MainWindow : WindowEx
             }
 
             window.Hide();
+            UpdateWindowShown();
 
             // In the tray nothing allocates, so no collection would come along to give the memory back.
             GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
@@ -76,6 +112,19 @@ public sealed partial class MainWindow : WindowEx
             viewModel.IsWindowShown = false;
             viewModel.PropertyChanged -= OnViewModelPropertyChanged;
             viewModel.Settings.PropertyChanged -= OnSettingsPropertyChanged;
+            _messages.WindowMessageReceived -= OnWindowMessageReceived;
+            _messages.Dispose();
+            if (_displayPowerNotify != 0)
+            {
+                UnregisterPowerSettingNotification(_displayPowerNotify);
+                _displayPowerNotify = 0;
+            }
+
+            if (_wtsRegistered)
+            {
+                WTSUnRegisterSessionNotification(_hwnd);
+                _wtsRegistered = false;
+            }
         };
 
         // First run: nothing is known about the machine yet, so the setup comes first.
@@ -173,6 +222,7 @@ public sealed partial class MainWindow : WindowEx
     {
         if (e.PropertyName == nameof(MainViewModel.SelectedItem)) ShowSelection();
         if (e.PropertyName == nameof(MainViewModel.Setup)) ShowSetup(animate: true);
+        if (e.PropertyName == nameof(MainViewModel.ShowEmptyState)) Motion.NotifyVisibilityChanged();
     }
 
     /// <summary>
@@ -190,6 +240,7 @@ public sealed partial class MainWindow : WindowEx
 
             SetupHost.Visibility = Visibility.Visible;
             Workspace.Visibility = Visibility.Collapsed;
+            Motion.NotifyVisibilityChanged();
             if (animate) ((SetupView)SetupHost.Content).RiseIn();
         }
         else
@@ -198,6 +249,7 @@ public sealed partial class MainWindow : WindowEx
             SetupHost.Content = null;
             SetupHost.Visibility = Visibility.Collapsed;
             Workspace.Visibility = Visibility.Visible;
+            Motion.NotifyVisibilityChanged();
             if (!animate) return;
 
             Motion.RiseIn(Sidebar, Motion.PageRise);
@@ -300,9 +352,75 @@ public sealed partial class MainWindow : WindowEx
         var expand = UnassignedList.Visibility == Visibility.Collapsed;
         UnassignedList.Visibility = expand ? Visibility.Visible : Visibility.Collapsed;
         UnassignedChevron.Glyph = expand ? "" : "";
+        Motion.NotifyVisibilityChanged();
     }
 
     private async void OnNewCurveClicked(object sender, RoutedEventArgs e) => await ShowNewCurveDialogAsync();
 
     private async void OnNewCurveForFanRequested(object? sender, FanViewModel fan) => await ShowNewCurveDialogAsync(fan);
+
+    private void OnWindowMessageReceived(object? sender, WindowMessageEventArgs e)
+    {
+        switch (e.Message.MessageId)
+        {
+            case WmPowerBroadcast when e.Message.WParam == PbtPowerSettingChange && e.Message.LParam != 0:
+                var settingGuid = Marshal.PtrToStructure<Guid>(e.Message.LParam);
+                if (settingGuid == GuidConsoleDisplayState)
+                {
+                    var state = Marshal.ReadInt32(e.Message.LParam, 20);
+                    _displayOff = state == 0;
+                    UpdateWindowShown();
+                }
+
+                break;
+
+            case WmWtsSessionChange:
+                if (e.Message.WParam == WtsSessionLock)
+                {
+                    _sessionLocked = true;
+                    UpdateWindowShown();
+                }
+                else if (e.Message.WParam == WtsSessionUnlock)
+                {
+                    _sessionLocked = false;
+                    UpdateWindowShown();
+                }
+
+                break;
+
+            case WmActivate:
+            case WmShowWindow:
+            case WmDwmNcRenderingChanged:
+                UpdateWindowShown();
+                break;
+        }
+    }
+
+    private void UpdateWindowShown()
+    {
+        var minimized = AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized };
+        var shown = _windowVisible && AppWindow.IsVisible && !minimized && !_displayOff && !_sessionLocked && !IsCloaked(_hwnd);
+        ViewModel.IsWindowShown = shown;
+    }
+
+    private static bool IsCloaked(nint hwnd) =>
+        hwnd != 0 && DwmGetWindowAttribute(hwnd, DwmwaCloaked, out var cloaked, sizeof(int)) == 0 && cloaked != 0;
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    private static partial nint RegisterPowerSettingNotification(nint hRecipient, in Guid powerSettingGuid, uint flags);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool UnregisterPowerSettingNotification(nint handle);
+
+    [LibraryImport("wtsapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool WTSRegisterSessionNotification(nint hWnd, uint dwFlags);
+
+    [LibraryImport("wtsapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool WTSUnRegisterSessionNotification(nint hWnd);
+
+    [LibraryImport("dwmapi.dll")]
+    private static partial int DwmGetWindowAttribute(nint hwnd, uint dwAttribute, out int pvAttribute, uint cbAttribute);
 }

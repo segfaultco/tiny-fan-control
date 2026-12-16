@@ -116,6 +116,7 @@ public sealed partial class NewCurveDialog : ContentDialog
         SensorList.Visibility = step == 0 ? Visibility.Visible : Visibility.Collapsed;
         FansStep.Visibility = step == 1 ? Visibility.Visible : Visibility.Collapsed;
         ShapeStep.Visibility = step == 2 ? Visibility.Visible : Visibility.Collapsed;
+        Motion.NotifyVisibilityChanged();
 
         PrimaryButtonText = step == LastStep ? "Create curve" : "Next";
         SecondaryButtonText = step == 0 ? "" : "Back";

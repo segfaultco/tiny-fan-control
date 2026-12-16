@@ -68,9 +68,11 @@ public sealed partial class MainViewModel : ObservableObject
 
     partial void OnIsWindowShownChanged(bool value)
     {
+        Motion.SetWindowShown(value);
+
         if (value)
         {
-            _polling = Service.BeginPolling();
+            _polling ??= Service.BeginPolling();
             return;
         }
 
