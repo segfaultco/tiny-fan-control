@@ -11,5 +11,9 @@ public readonly struct ReadScope
 
     public static ReadScope Only(IReadOnlySet<string> deviceIds) => new(deviceIds);
 
+    public bool IsAll => deviceIds is null;
+
+    public IReadOnlySet<string>? DeviceIds => deviceIds;
+
     public bool Includes(string deviceId) => deviceIds is null || deviceIds.Contains(deviceId);
 }

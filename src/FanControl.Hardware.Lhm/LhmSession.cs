@@ -26,17 +26,20 @@ internal sealed class LhmSession : IHardwareSession
     private readonly Func<HardwareType, bool> isGpuOff;
     private readonly TimeProvider time;
 
-    /// <summary>The chip behind each fan, fan control and temperature sensor, which is what an update reads.</summary>
-    private readonly (string DeviceId, IHardware Hardware)[] owners;
+    /// <summary>One chip that owns exposed sensors, with cached id and per-tick flags so updates allocate nothing.</summary>
+    private sealed class HardwareGroup(IHardware hardware, string id, bool isGpu, string[] deviceIds)
+    {
+        public IHardware Hardware { get; } = hardware;
+        public string Id { get; } = id;
+        public bool IsGpu { get; } = isGpu;
+        public string[] DeviceIds { get; } = deviceIds;
+        public bool IsDue;
+        public bool IsRead;
+        public long? OffSince;
+    }
 
-    /// <summary>The chips the current update reads. Kept between updates so a tick allocates nothing.</summary>
-    private readonly HashSet<IHardware> dueHardware = [];
-
-    /// <summary>The chips the last update did read: those due, less the GPUs that were off. A control's read-back is fresh only for these.</summary>
-    private readonly HashSet<IHardware> readHardware = [];
-
-    /// <summary>When an update first found the GPUs of a type off, for those still off at the last one.</summary>
-    private readonly Dictionary<HardwareType, long> gpusOffSince = [];
+    private readonly HardwareGroup[] groups;
+    private readonly Dictionary<string, HardwareGroup> groupByDeviceId;
 
     private bool disposed;
 
@@ -67,16 +70,43 @@ internal sealed class LhmSession : IHardwareSession
             sensor.ValuesTimeWindow = TimeSpan.Zero;
         }
 
-        var controllers = sensors.Where(sensor => sensor.SensorType == SensorType.Control).Select(CreateController).ToArray();
+        var exposedSensors = sensors
+            .Where(sensor => sensor.SensorType is SensorType.Fan or SensorType.Control || IsTemperatureReading(sensor))
+            .ToArray();
+
+        var groupsByHardware = new Dictionary<IHardware, HardwareGroup>();
+        var groupList = new List<HardwareGroup>();
+        groupByDeviceId = new Dictionary<string, HardwareGroup>(exposedSensors.Length, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var byHardware in exposedSensors.GroupBy(sensor => sensor.Hardware))
+        {
+            var chip = byHardware.Key;
+            var ids = byHardware.Select(sensor => DeviceIdOf(sensor.Identifier)).ToArray();
+            var group = new HardwareGroup(chip, chip.Identifier.ToString(), IsGpuHardware(chip.HardwareType), ids);
+            groupsByHardware[chip] = group;
+            groupList.Add(group);
+            foreach (var id in ids)
+            {
+                groupByDeviceId[id] = group;
+            }
+        }
+
+        groups = groupList.ToArray();
+
+        var controllers = exposedSensors
+            .Where(sensor => sensor.SensorType == SensorType.Control)
+            .Select(sensor => CreateController(sensor, groupsByHardware[sensor.Hardware]))
+            .ToArray();
         var controllersById = controllers.ToDictionary(controller => controller.Id, StringComparer.OrdinalIgnoreCase);
 
         FanControllers = controllers;
-        Fans = sensors.Where(sensor => sensor.SensorType == SensorType.Fan).Select(sensor => CreateFan(sensor, controllersById)).ToArray();
-        TemperatureSensors = sensors.Where(IsTemperatureReading).Select(CreateTemperatureSensor).ToArray();
-
-        owners = sensors
-            .Where(sensor => sensor.SensorType is SensorType.Fan or SensorType.Control || IsTemperatureReading(sensor))
-            .Select(sensor => (DeviceIdOf(sensor.Identifier), sensor.Hardware))
+        Fans = exposedSensors
+            .Where(sensor => sensor.SensorType == SensorType.Fan)
+            .Select(sensor => CreateFan(sensor, groupsByHardware[sensor.Hardware], controllersById))
+            .ToArray();
+        TemperatureSensors = exposedSensors
+            .Where(IsTemperatureReading)
+            .Select(sensor => CreateTemperatureSensor(sensor, groupsByHardware[sensor.Hardware]))
             .ToArray();
     }
 
@@ -99,24 +129,60 @@ internal sealed class LhmSession : IHardwareSession
         cancellationToken.ThrowIfCancellationRequested();
 
         // First, not last: an update that threw left its hardware here.
-        dueHardware.Clear();
-        readHardware.Clear();
-        foreach (var (deviceId, hardware) in owners)
+        for (var i = 0; i < groups.Length; i++)
         {
-            if (scope.Includes(deviceId))
+            var group = groups[i];
+            group.IsDue = false;
+            group.IsRead = false;
+        }
+
+        if (scope.IsAll)
+        {
+            for (var i = 0; i < groups.Length; i++)
             {
-                dueHardware.Add(hardware);
+                groups[i].IsDue = true;
+            }
+        }
+        else if (scope.DeviceIds is HashSet<string> deviceSet)
+        {
+            // O(|scope|) with HashSet's value-type enumerator: zero allocations and skips scanning all sensors.
+            foreach (var deviceId in deviceSet)
+            {
+                if (groupByDeviceId.TryGetValue(deviceId, out var group))
+                {
+                    group.IsDue = true;
+                }
+            }
+        }
+        else
+        {
+            for (var i = 0; i < groups.Length; i++)
+            {
+                var group = groups[i];
+                var ids = group.DeviceIds;
+                for (var j = 0; j < ids.Length; j++)
+                {
+                    if (scope.Includes(ids[j]))
+                    {
+                        group.IsDue = true;
+                        break;
+                    }
+                }
             }
         }
 
-        foreach (var hardware in dueHardware)
+        for (var i = 0; i < groups.Length; i++)
         {
-            if (IsOff(hardware))
+            var group = groups[i];
+            if (!group.IsDue)
                 continue;
 
-            hardware.Update();
-            readHardware.Add(hardware);
-            FanControlMetrics.RecordHardwareUpdate(hardware.Identifier.ToString());
+            if (group.IsGpu && IsOff(group))
+                continue;
+
+            group.Hardware.Update();
+            group.IsRead = true;
+            FanControlMetrics.RecordHardwareUpdate(group.Id);
         }
 
         return ValueTask.CompletedTask;
@@ -165,20 +231,23 @@ internal sealed class LhmSession : IHardwareSession
         close();
     }
 
-    private bool IsOff(IHardware hardware)
+    private bool IsOff(HardwareGroup group)
     {
-        if (!isGpuOff(hardware.HardwareType))
+        if (!isGpuOff(group.Hardware.HardwareType))
         {
-            gpusOffSince.Remove(hardware.HardwareType);
+            group.OffSince = null;
             return false;
         }
 
-        gpusOffSince.TryAdd(hardware.HardwareType, time.GetTimestamp());
+        group.OffSince ??= time.GetTimestamp();
         return true;
     }
 
-    private bool IsAsleep(IHardware hardware) =>
-        gpusOffSince.TryGetValue(hardware.HardwareType, out var since) && time.GetElapsedTime(since) >= AsleepAfter;
+    private bool IsAsleep(HardwareGroup group) =>
+        group.OffSince is { } since && time.GetElapsedTime(since) >= AsleepAfter;
+
+    private static bool IsGpuHardware(HardwareType type) =>
+        type is HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel;
 
     private static IEnumerable<IHardware> Flatten(IEnumerable<IHardware> hardware) =>
         hardware.SelectMany(item => Flatten(item.SubHardware).Prepend(item));
@@ -206,7 +275,7 @@ internal sealed class LhmSession : IHardwareSession
         sensor.SensorType == SensorType.Temperature &&
         !sensor.Name.EndsWith("Distance to TjMax", StringComparison.OrdinalIgnoreCase);
 
-    private FanDevice CreateFan(ISensor sensor, IReadOnlyDictionary<string, DutyController> controllersById)
+    private FanDevice CreateFan(ISensor sensor, HardwareGroup group, IReadOnlyDictionary<string, DutyController> controllersById)
     {
         // A fan header's tachometer and its PWM output share a number: /fan/N is driven by /control/N.
         var controlIdentifier = sensor.Identifier.ToString().Replace("/fan/", "/control/", StringComparison.OrdinalIgnoreCase);
@@ -218,7 +287,7 @@ internal sealed class LhmSession : IHardwareSession
             HardwareName = sensor.Hardware.Name,
             HardwareKind = KindOf(sensor.Hardware),
             FanController = controller,
-            RefreshHandler = _ => ValueTask.FromResult(IsAsleep(sensor.Hardware) ? null : sensor.Value),
+            RefreshHandler = _ => ValueTask.FromResult(IsAsleep(group) ? null : sensor.Value),
         };
     }
 
@@ -233,7 +302,7 @@ internal sealed class LhmSession : IHardwareSession
     /// that a driver misreports would cap the fan, where a minimum too high only makes it louder.
     /// </para>
     /// </remarks>
-    private DutyController CreateController(ISensor sensor) => new(DeviceIdOf(sensor.Identifier), MinimumOf(sensor.Control))
+    private DutyController CreateController(ISensor sensor, HardwareGroup group) => new(DeviceIdOf(sensor.Identifier), MinimumOf(sensor.Control))
     {
         SetDutyHandler = (speed, _) =>
         {
@@ -248,7 +317,7 @@ internal sealed class LhmSession : IHardwareSession
             Release(sensor.Control);
             return Task.CompletedTask;
         },
-        ReadBackHandler = _ => ValueTask.FromResult(readHardware.Contains(sensor.Hardware) ? sensor.Value : null),
+        ReadBackHandler = _ => ValueTask.FromResult(group.IsRead ? sensor.Value : null),
     };
 
     /// <summary>Gets the lowest duty <paramref name="control"/> takes, or 0 when it doesn't say anything sensible.</summary>
@@ -271,13 +340,13 @@ internal sealed class LhmSession : IHardwareSession
             : speed);
     }
 
-    private TemperatureSensor CreateTemperatureSensor(ISensor sensor) => new(DeviceIdOf(sensor.Identifier))
+    private TemperatureSensor CreateTemperatureSensor(ISensor sensor, HardwareGroup group) => new(DeviceIdOf(sensor.Identifier))
     {
         Name = NameOf(sensor),
         HardwareName = sensor.Hardware.Name,
         HardwareKind = KindOf(sensor.Hardware),
-        RefreshHandler = _ => ValueTask.FromResult(IsAsleep(sensor.Hardware) ? null : sensor.Value),
-        IsAsleepHandler = () => IsAsleep(sensor.Hardware),
+        RefreshHandler = _ => ValueTask.FromResult(IsAsleep(group) ? null : sensor.Value),
+        IsAsleepHandler = () => IsAsleep(group),
     };
 
     /// <summary>Hands <paramref name="control"/> back to the chip, unless the chip already has it.</summary>

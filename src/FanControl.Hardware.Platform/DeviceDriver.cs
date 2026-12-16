@@ -5,7 +5,7 @@ using Microsoft.Win32.SafeHandles;
 namespace FanControl.Hardware.Platform;
 
 /// <summary>A kernel driver's device, opened to read and write, that takes requests through <c>DeviceIoControl</c>.</summary>
-public sealed class DeviceDriver : IDisposable
+public sealed partial class DeviceDriver : IDisposable
 {
     private readonly SafeFileHandle handle;
 
@@ -29,20 +29,24 @@ public sealed class DeviceDriver : IDisposable
     /// <summary>Sends <paramref name="input"/> with the control code <paramref name="code"/> and receives the answer into <paramref name="output"/>, which may be the same buffer.</summary>
     /// <returns>How many bytes came back.</returns>
     /// <exception cref="Win32Exception">Thrown when the driver refuses the request.</exception>
-    public int Send(uint code, byte[] input, byte[] output)
+    public unsafe int Send(uint code, ReadOnlySpan<byte> input, Span<byte> output)
     {
-        if (!DeviceIoControl(handle, code, input, input.Length, output, output.Length, out var returned, 0))
-            throw new Win32Exception(Marshal.GetLastPInvokeError());
+        fixed (byte* inPtr = input)
+        fixed (byte* outPtr = output)
+        {
+            if (!DeviceIoControl(handle, code, inPtr, input.Length, outPtr, output.Length, out var returned, 0))
+                throw new Win32Exception(Marshal.GetLastPInvokeError());
 
-        return returned;
+            return returned;
+        }
     }
 
     public void Dispose() => handle.Dispose();
 
-    [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
-    private static extern SafeFileHandle CreateFile(string path, uint access, uint share, nint security, uint disposition, uint flags, nint template);
+    [LibraryImport("kernel32.dll", EntryPoint = "CreateFileW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
+    private static partial SafeFileHandle CreateFile(string path, uint access, uint share, nint security, uint disposition, uint flags, nint template);
 
-    [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+    [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool DeviceIoControl(SafeFileHandle handle, uint code, byte[] input, int inputSize, byte[] output, int outputSize, out int returned, nint overlapped);
+    private static unsafe partial bool DeviceIoControl(SafeFileHandle handle, uint code, byte* input, int inputSize, byte* output, int outputSize, out int returned, nint overlapped);
 }

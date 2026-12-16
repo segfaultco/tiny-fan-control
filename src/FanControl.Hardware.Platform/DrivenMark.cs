@@ -9,7 +9,9 @@ namespace FanControl.Hardware.Platform;
 /// </remarks>
 public sealed class DrivenMark(string path)
 {
-    public bool IsSet => File.Exists(path);
+    private bool? cached;
+
+    public bool IsSet => cached ??= File.Exists(path);
 
     public void Set()
     {
@@ -18,7 +20,15 @@ public sealed class DrivenMark(string path)
 
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         File.WriteAllBytes(path, []);
+        cached = true;
     }
 
-    public void Clear() => File.Delete(path);
+    public void Clear()
+    {
+        if (cached is false)
+            return;
+
+        File.Delete(path);
+        cached = false;
+    }
 }
