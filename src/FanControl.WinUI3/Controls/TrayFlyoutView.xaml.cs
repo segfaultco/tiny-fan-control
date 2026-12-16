@@ -15,6 +15,8 @@ public sealed partial class TrayFlyoutView : UserControl
     {
         ViewModel = viewModel;
         InitializeComponent();
+        viewModel.RefreshTrayLanes();
+        Unloaded += (_, _) => Bindings.StopTracking();
     }
 
     /// <summary>Asks to open the main window, with the id of the curve to show, or null to keep the selection.</summary>

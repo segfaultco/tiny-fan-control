@@ -258,10 +258,18 @@ public sealed partial class FanDiscoveryViewModel : ObservableObject
     /// <summary>The candidate whose test passed, which the "Use this control" action uses.</summary>
     public DiscoveryCandidateItem? PassedCandidate { get; private set; }
 
+    private bool? _lastCanAct;
+
     /// <summary>Picks up the service's latest state. Called after every sync of the owner.</summary>
     public void RefreshLive()
     {
-        OnPropertyChanged(nameof(CanAct));
+        var canAct = CanAct;
+        if (_lastCanAct != canAct)
+        {
+            _lastCanAct = canAct;
+            OnPropertyChanged(nameof(CanAct));
+        }
+
         var status = _owner.Service.State.Discovery;
         if (status is null)
         {

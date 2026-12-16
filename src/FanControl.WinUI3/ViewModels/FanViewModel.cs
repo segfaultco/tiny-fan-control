@@ -17,6 +17,8 @@ public sealed partial class FanViewModel : ObservableObject
 {
     private readonly MainViewModel _owner;
     private FanInfo _info;
+    private FanControlDto? _describedControl;
+    private bool _hasDescribedControl;
 
     public FanViewModel(MainViewModel owner, FanInfo info)
     {
@@ -124,14 +126,31 @@ public sealed partial class FanViewModel : ObservableObject
     internal void Update(FanInfo info)
     {
         _info = info;
-        Name = info.Name;
-        ShortName = DeviceNames.Short(info.Name, info.HardwareName);
-        HardwareName = info.HardwareName;
+        if (!string.Equals(info.Name, Name, StringComparison.Ordinal) ||
+            !string.Equals(info.HardwareName, HardwareName, StringComparison.Ordinal))
+        {
+            Name = info.Name;
+            HardwareName = info.HardwareName;
+            ShortName = DeviceNames.Short(info.Name, info.HardwareName);
+        }
+
         Icon = DeviceIcons.ForFan(info.Kind);
         IsControllable = info.IsControllable;
-        ControlText = DescribeControl(info.Control);
+        if (!_hasDescribedControl || !Equals(info.Control, _describedControl))
+        {
+            _describedControl = info.Control;
+            _hasDescribedControl = true;
+            ControlText = DescribeControl(info.Control);
+        }
+
         IsAuto = info.Mode == FanModeDto.Auto;
         CurveId = info.CurveId;
+    }
+
+    internal void UpdatePlacement(string? placement)
+    {
+        Placement = placement;
+        LocationText = placement ?? HardwareName;
     }
 
     /// <summary>Blanks the readings once the service stops answering.</summary>
@@ -146,7 +165,6 @@ public sealed partial class FanViewModel : ObservableObject
         RpmText = Format.Rpm(_info.Rpm);
         Rpm = System.Math.Round(_info.Rpm ?? 0);
         StatusText = FormatStatus();
-        Placement = _owner.Profile?.PlacementOf(Id, _owner.Fans.Select(fan => fan.Id));
         LocationText = Placement ?? HardwareName;
         OutputText = FormatOutput();
         DegradedTitle = _info.RunningPercentage is { } running

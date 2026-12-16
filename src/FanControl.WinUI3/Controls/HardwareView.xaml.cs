@@ -9,7 +9,11 @@ public sealed partial class HardwareView : UserControl
     public static readonly DependencyProperty ViewModelProperty = DependencyProperty.Register(
         nameof(ViewModel), typeof(MainViewModel), typeof(HardwareView), new PropertyMetadata(null));
 
-    public HardwareView() => InitializeComponent();
+    public HardwareView()
+    {
+        InitializeComponent();
+        Loaded += (_, _) => ViewModel?.RefreshHardware();
+    }
 
     public MainViewModel? ViewModel
     {

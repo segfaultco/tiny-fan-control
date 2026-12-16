@@ -22,7 +22,6 @@ public partial class App : Application
 
     private TrayIcon? _trayIcon;
     private MainWindow? _mainWindow;
-    private IDisposable? _flyoutPolling;
     private MainViewModel? _viewModel;
 
     public App()
@@ -87,9 +86,6 @@ public partial class App : Application
 
     public void ExitApplication()
     {
-        _flyoutPolling?.Dispose();
-        _flyoutPolling = null;
-
         AppIcon.Changed -= OnAppIconChanged;
         AppIcon.StopWatching();
 
@@ -131,12 +127,18 @@ public partial class App : Application
         presenter.Setters.Add(ThemeSetter());
         var flyout = new Flyout { Content = view, FlyoutPresenterStyle = presenter };
 
-        // Poll the service only while the flyout is visible.
-        flyout.Opened += (_, _) => _flyoutPolling ??= ViewModel.Service.BeginPolling();
+        // Poll the service and update tray traces only while this flyout instance is visible.
+        IDisposable? lease = null;
+        flyout.Opened += (_, _) =>
+        {
+            ViewModel.IsTrayFlyoutOpen = true;
+            lease ??= ViewModel.Service.BeginPolling();
+        };
         flyout.Closed += (_, _) =>
         {
-            _flyoutPolling?.Dispose();
-            _flyoutPolling = null;
+            lease?.Dispose();
+            lease = null;
+            ViewModel.IsTrayFlyoutOpen = false;
         };
 
         return flyout;

@@ -432,17 +432,76 @@ public sealed partial class CurveViewModel : ObservableObject
         HasTarget = _info.TargetPercentage is not null;
         UpdateCommandStates();
         UpdateDegradedFans();
-        UpdateLanes();
 
-        // The chart's "now" marker follows the selected sensor, and its overlay follows the fans' modes and controls.
-        UpdateChart();
+        if (_owner.IsTrayFlyoutOpen)
+        {
+            UpdateLanes();
+        }
+
+        // Only update the chart for the curve actually on screen (others catch up on selection/show).
+        if (_owner.IsWindowShown && !_owner.IsSetupOpen && ReferenceEquals(this, _owner.SelectedCurve))
+        {
+            UpdateChart(forceNotify: false);
+        }
+        else
+        {
+            _chartStale = true;
+        }
     }
 
-    private void UpdateChart()
+    internal void RefreshChartIfNeeded()
     {
+        if (_chartStale) UpdateChart(forceNotify: true);
+    }
+
+    private int _draftVersion;
+    private int _overlayDraftVersion = -1;
+    private int _overlayFansHash;
+    private bool _chartStale = true;
+    private (int DraftVersion, float? ReadingC, float? TargetTempC, HoldBand? Hold, CurveOverlay? Overlay, bool UsesHysteresis, TemperatureUnit Unit) _lastChartState;
+
+    private void UpdateChart(bool forceNotify = true)
+    {
+        _chartStale = false;
+        var prevHold = Hold;
+        var prevOverlay = Overlay;
+        var prevUsesHysteresis = UsesHysteresis;
+
         UpdateHold();
-        UpdateOverlay();
-        CurveChanged?.Invoke(this, EventArgs.Empty);
+
+        var fansHash = ComputeFansControlHash();
+        if (_overlayDraftVersion != _draftVersion || _overlayFansHash != fansHash)
+        {
+            _overlayDraftVersion = _draftVersion;
+            _overlayFansHash = fansHash;
+            UpdateOverlay();
+        }
+
+        var nextState = (_draftVersion, SelectedSensor?.TemperatureC, _info.TargetTemperatureC, Hold, Overlay, UsesHysteresis, Temperatures.Unit);
+        if (forceNotify ||
+            nextState != _lastChartState ||
+            !Equals(prevHold, Hold) ||
+            !ReferenceEquals(prevOverlay, Overlay) ||
+            prevUsesHysteresis != UsesHysteresis)
+        {
+            _lastChartState = nextState;
+            CurveChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private int ComputeFansControlHash()
+    {
+        var hash = new HashCode();
+        hash.Add(Fans.Count);
+        for (var i = 0; i < Fans.Count; i++)
+        {
+            var fan = Fans[i];
+            hash.Add(fan.Id, StringComparer.OrdinalIgnoreCase);
+            hash.Add(fan.IsAuto);
+            hash.Add(fan.Control);
+        }
+
+        return hash.ToHashCode();
     }
 
     /// <summary>Shows temperatures in the unit the user switched to. The draft stays as it is.</summary>
@@ -454,8 +513,11 @@ public sealed partial class CurveViewModel : ObservableObject
         OnPropertyChanged(nameof(TemperatureSymbol));
         OnPropertyChanged(nameof(PointTemperatureName));
         OnPropertyChanged(nameof(HysteresisHeader));
-        UpdateLanes();
-        UpdateChart();
+        if (_owner.IsTrayFlyoutOpen) UpdateLanes();
+        if (_owner.IsWindowShown && ReferenceEquals(this, _owner.SelectedCurve))
+            UpdateChart(forceNotify: true);
+        else
+            _chartStale = true;
     }
 
     /// <summary>Tells Apply and Remove buttons to re-query only when their answer changes.</summary>
@@ -527,7 +589,7 @@ public sealed partial class CurveViewModel : ObservableObject
     private void UpdateSummary() => Summary = $"{SelectedSensor?.ShortName ?? "No sensor"} · {(Fans.Count == 0 ? "No fans" : Format.Count(Fans.Count, "fan"))}";
 
     /// <summary>Follows the applied curve's sensor and fans, keeping each lane that stays, in the curve's order.</summary>
-    private void UpdateLanes()
+    internal void UpdateLanes()
     {
         var devices = new List<ObservableObject>(_info.Curve.FanIds.Count + 1);
         if (_owner.FindSensor(_info.Curve.SensorId) is { } sensor) devices.Add(sensor);
@@ -539,22 +601,55 @@ public sealed partial class CurveViewModel : ObservableObject
         MainViewModel.SyncById(
             Lanes,
             devices,
-            lane => lane.DeviceId,
+            static lane => lane.DeviceId,
             TraceLaneViewModel.IdOf,
-            device =>
+            static device =>
             {
                 var lane = new TraceLaneViewModel(TraceLaneViewModel.IdOf(device));
                 lane.Show(device);
                 return lane;
             },
-            (lane, device) => lane.Show(device));
+            static (lane, device) => lane.Show(device));
     }
 
     /// <summary>Takes the fans that are degraded now, after the fans refreshed. Only a change notifies.</summary>
     private void UpdateDegradedFans()
     {
-        var degraded = Fans.Where(fan => fan.IsDegraded).ToArray();
-        if (degraded.SequenceEqual(DegradedFans)) return;
+        var count = 0;
+        for (var i = 0; i < Fans.Count; i++)
+        {
+            if (Fans[i].IsDegraded) count++;
+        }
+
+        if (count == 0)
+        {
+            if (DegradedFans.Count != 0) DegradedFans = [];
+            return;
+        }
+
+        if (count == DegradedFans.Count)
+        {
+            var same = true;
+            var d = 0;
+            for (var i = 0; i < Fans.Count; i++)
+            {
+                if (!Fans[i].IsDegraded) continue;
+                if (!ReferenceEquals(DegradedFans[d++], Fans[i]))
+                {
+                    same = false;
+                    break;
+                }
+            }
+
+            if (same) return;
+        }
+
+        var degraded = new FanViewModel[count];
+        var index = 0;
+        for (var i = 0; i < Fans.Count; i++)
+        {
+            if (Fans[i].IsDegraded) degraded[index++] = Fans[i];
+        }
 
         DegradedFans = degraded;
     }
@@ -585,7 +680,7 @@ public sealed partial class CurveViewModel : ObservableObject
         {
             OnDraftChanged();
         }
-        else
+        else if (IsDirty)
         {
             RefreshDraftState();
         }
@@ -599,9 +694,10 @@ public sealed partial class CurveViewModel : ObservableObject
             return;
         }
 
+        _draftVersion++;
         PresetName = CurvePresets.Match(DraftPoints())?.Name ?? CurvePresets.CustomName;
         RefreshDraftState();
-        UpdateChart();
+        UpdateChart(forceNotify: true);
     }
 
     /// <summary>The applied curve can change without the draft changing, so this runs on every reset.</summary>

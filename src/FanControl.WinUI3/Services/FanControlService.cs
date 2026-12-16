@@ -17,11 +17,13 @@ namespace FanControl.WinUI3.Services;
 public sealed class FanControlService(IDaemonClient client)
 {
     private const int PollIntervalMs = 2000;
+    private const int MaxDisconnectedPollMs = 15000;
 
     private readonly object _gate = new();
     private ControlState _state = ControlState.Initial;
     private int _sequence;
     private int _pollingLeases;
+    private int _pollGeneration;
     private CancellationTokenSource? _pollingCancellation;
 
     public event Action? Changed;
@@ -44,8 +46,10 @@ public sealed class FanControlService(IDaemonClient client)
         {
             if (_pollingLeases++ == 0)
             {
-                _pollingCancellation = new CancellationTokenSource();
-                _ = PollAsync(_pollingCancellation.Token);
+                var cts = new CancellationTokenSource();
+                _pollingCancellation = cts;
+                var generation = ++_pollGeneration;
+                _ = PollAsync(cts, generation);
             }
         }
 
@@ -164,18 +168,30 @@ public sealed class FanControlService(IDaemonClient client)
         Publish(Interlocked.Increment(ref _sequence), _ => FromSnapshot(snapshot));
     }
 
-    private async Task PollAsync(CancellationToken cancellationToken)
+    private async Task PollAsync(CancellationTokenSource cts, int generation)
     {
+        var cancellationToken = cts.Token;
+        var delayMs = PollIntervalMs;
         try
         {
-            while (!cancellationToken.IsCancellationRequested)
+            while (!cancellationToken.IsCancellationRequested && Volatile.Read(ref _pollGeneration) == generation)
             {
                 await RefreshAsync(cancellationToken).ConfigureAwait(false);
-                await Task.Delay(PollIntervalMs, cancellationToken).ConfigureAwait(false);
+
+                // Back off gently while the service is down instead of retrying every 2 seconds forever.
+                delayMs = State.Connection == ConnectionStatus.Connected
+                    ? PollIntervalMs
+                    : Math.Min(delayMs * 2, MaxDisconnectedPollMs);
+
+                await Task.Delay(delayMs, cancellationToken).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException)
         {
+        }
+        finally
+        {
+            cts.Dispose();
         }
     }
 
@@ -188,26 +204,48 @@ public sealed class FanControlService(IDaemonClient client)
             {
                 cancellation = _pollingCancellation;
                 _pollingCancellation = null;
+                _pollGeneration++;
             }
         }
 
-        cancellation?.Cancel();
-        if (cancellation is not null && client is PipeDaemonClient pipeClient)
+        if (cancellation is not null)
         {
-            pipeClient.CloseConnection();
+            try
+            {
+                cancellation.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+
+            if (client is PipeDaemonClient pipeClient)
+            {
+                pipeClient.CloseConnection();
+            }
         }
     }
 
     /// <summary>Applies <paramref name="update"/> unless a newer request has started since <paramref name="sequence"/>.</summary>
     private void Publish(int sequence, Func<ControlState, ControlState> update)
     {
+        var changed = true;
         lock (_gate)
         {
             if (sequence != Volatile.Read(ref _sequence)) return;
-            _state = update(_state);
+            var previous = _state;
+            var next = update(previous);
+            _state = next;
+
+            // Suppress duplicate UI sync storms when consecutive polls fail with the exact same disconnect error.
+            if (previous.Connection == ConnectionStatus.Disconnected &&
+                next.Connection == ConnectionStatus.Disconnected &&
+                string.Equals(previous.Error, next.Error, StringComparison.Ordinal))
+            {
+                changed = false;
+            }
         }
 
-        Changed?.Invoke();
+        if (changed) Changed?.Invoke();
     }
 
     private static ControlState FromSnapshot(CurrentSnapshotMessage snapshot)

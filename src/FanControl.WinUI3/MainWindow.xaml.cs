@@ -310,6 +310,10 @@ public sealed partial class MainWindow : WindowEx
         ViewModel.OpenSetup();
     }
 
+    private void OnMachineFlyoutOpened(object sender, object e) => ViewModel.IsHardwareFlyoutOpen = true;
+
+    private void OnMachineFlyoutClosed(object sender, object e) => ViewModel.IsHardwareFlyoutOpen = false;
+
     /// <summary>One selection spans all the lists: picking in one clears the others.</summary>
     private void ShowSelection()
     {

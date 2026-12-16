@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
@@ -13,20 +14,43 @@ namespace FanControl.WinUI3.Services;
 internal static class ThemeResources
 {
     private static readonly AccessibilitySettings Accessibility = new();
+    private static readonly string[] LightNames = ["Light"];
+    private static readonly string[] DarkNames = ["Dark", "Default"];
+    private static readonly Dictionary<(ElementTheme Theme, string Key), Brush> Cache = [];
+    private static bool _cachedHighContrast;
 
     /// <summary>The brush as <paramref name="element"/>'s theme has it. It doesn't follow later theme changes.</summary>
     public static Brush Brush(FrameworkElement element, string key)
     {
+        var highContrast = Accessibility.HighContrast;
+        if (highContrast != _cachedHighContrast)
+        {
+            Cache.Clear();
+            _cachedHighContrast = highContrast;
+        }
+
+        var theme = element.ActualTheme;
+        if (!highContrast && Cache.TryGetValue((theme, key), out var cached))
+        {
+            return cached;
+        }
+
         var app = Application.Current;
         var appTheme = app.RequestedTheme == ApplicationTheme.Light ? ElementTheme.Light : ElementTheme.Dark;
 
         // High contrast overrides every theme.
-        if (element.ActualTheme != appTheme && !Accessibility.HighContrast && Find(app.Resources, element.ActualTheme, key) is { } themed)
+        Brush result;
+        if (theme != appTheme && !highContrast && Find(app.Resources, theme, key) is { } themed)
         {
-            return themed;
+            result = themed;
+        }
+        else
+        {
+            result = app.Resources.TryGetValue(key, out var value) && value is Brush brush ? brush : new SolidColorBrush(Colors.Gray);
         }
 
-        return app.Resources.TryGetValue(key, out var value) && value is Brush brush ? brush : new SolidColorBrush(Colors.Gray);
+        if (!highContrast) Cache[(theme, key)] = result;
+        return result;
     }
 
     /// <summary>
@@ -41,11 +65,12 @@ internal static class ThemeResources
             if (Find(resources.MergedDictionaries[i], theme, key) is { } found) return found;
         }
 
-        string[] names = theme == ElementTheme.Light ? ["Light"] : ["Dark", "Default"];
+        var names = theme == ElementTheme.Light ? LightNames : DarkNames;
+        var colorKey = key.EndsWith("Brush", System.StringComparison.Ordinal) ? key[..^"Brush".Length] : null;
         foreach (var name in names)
         {
             if (!resources.ThemeDictionaries.TryGetValue(name, out var entry) || entry is not ResourceDictionary themed) continue;
-            if (themed.TryGetValue(key[..^"Brush".Length], out var value) && value is Color color) return new SolidColorBrush(color);
+            if (colorKey is not null && themed.TryGetValue(colorKey, out var value) && value is Color color) return new SolidColorBrush(color);
             if (themed.TryGetValue(key, out value) && value is Brush brush) return brush;
         }
 

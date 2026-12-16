@@ -365,7 +365,11 @@
                         BorderThickness="0"
                         ToolTipService.ToolTip="Machine details, hardware backends and fan placement">
                         <Button.Flyout>
-                            <Flyout x:Name="MachineFlyout" Placement="RightEdgeAlignedBottom">
+                            <Flyout
+                                x:Name="MachineFlyout"
+                                Closed="OnMachineFlyoutClosed"
+                                Opened="OnMachineFlyoutOpened"
+                                Placement="RightEdgeAlignedBottom">
                                 <controls:HardwareView
                                     EditRequested="OnEditMachine"
                                     ViewModel="{x:Bind ViewModel}"/>

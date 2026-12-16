@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using CommunityToolkit.Mvvm.ComponentModel;
 using FanControl.WinUI3.Models;
@@ -50,9 +51,14 @@ public sealed partial class SensorViewModel : ObservableObject
 
     internal void Update(SensorInfo info)
     {
-        Name = info.Name;
-        ShortName = DeviceNames.Short(info.Name, info.HardwareName);
-        HardwareName = info.HardwareName;
+        if (!string.Equals(info.Name, Name, StringComparison.Ordinal) ||
+            !string.Equals(info.HardwareName, HardwareName, StringComparison.Ordinal))
+        {
+            Name = info.Name;
+            HardwareName = info.HardwareName;
+            ShortName = DeviceNames.Short(info.Name, info.HardwareName);
+        }
+
         Icon = DeviceIcons.ForSensor(info.Kind);
         KindLabel = DeviceIcons.Label(info.Kind);
         TemperatureC = info.TemperatureC;

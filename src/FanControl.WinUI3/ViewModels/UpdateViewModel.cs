@@ -162,9 +162,20 @@ public sealed partial class UpdateViewModel : ObservableObject
         RefreshNotice();
     }
 
+    private DateTime _lastSyncedDate;
+
     /// <summary>Pulls the service's latest state in. UI thread only.</summary>
     internal void Sync(ControlState state)
     {
+        var today = DateTime.Today;
+        if (state.Connection == _state.Connection &&
+            Equals(state.Update, _state.Update) &&
+            _lastSyncedDate == today)
+        {
+            return;
+        }
+
+        _lastSyncedDate = today;
         var wasInstalling = _state.Update?.Phase is UpdatePhaseDto.Installing;
         _state = state;
 
