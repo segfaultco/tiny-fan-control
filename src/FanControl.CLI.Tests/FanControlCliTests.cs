@@ -463,6 +463,7 @@ public sealed class FanControlCliTests
             Out = new AnsiConsoleOutput(output),
         });
         console.Profile.Width = 250; // no cell wraps
+        console.Profile.Capabilities.Interactive = keys is not null; // Spectre turns it off under CI, whatever the settings say
         if (keys is not null)
             console = new KeyboardConsole(console, keys);
 
