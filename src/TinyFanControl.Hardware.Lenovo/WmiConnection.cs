@@ -1,6 +1,4 @@
-using System.Globalization;
 using System.Runtime.InteropServices;
-using System.Runtime.Versioning;
 
 namespace TinyFanControl.Hardware.Lenovo;
 
@@ -9,7 +7,6 @@ namespace TinyFanControl.Hardware.Lenovo;
 /// <c>IEnumWbemClassObject</c>, <c>IWbemClassObject</c>). Avoids <c>System.Management</c>, whose built-in COM interop
 /// fails under Native AOT and trimming.
 /// </summary>
-[SupportedOSPlatform("windows")]
 internal sealed unsafe partial class WmiConnection : IDisposable
 {
     private const uint ClsctxInprocServer = 1;
@@ -48,7 +45,7 @@ internal sealed unsafe partial class WmiConnection : IDisposable
             var clsid = ClsidWbemLocator;
             var iid = IidIWbemLocator;
             if (CoCreateInstance(ref clsid, 0, ClsctxInprocServer, ref iid, out locator) < 0 || locator == 0)
-                return Fail(ref locator, ref services, ref cookie);
+                return null;
 
             var nsBstr = Marshal.StringToBSTR(wmiNamespace);
             try
@@ -56,7 +53,7 @@ internal sealed unsafe partial class WmiConnection : IDisposable
                 // IWbemLocator::ConnectServer is vtable slot 3.
                 var connectServer = (delegate* unmanaged[Stdcall]<nint, nint, nint, nint, nint, int, nint, nint, out nint, int>)VtableSlot(locator, 3);
                 if (connectServer(locator, nsBstr, 0, 0, 0, 0, 0, 0, out services) < 0 || services == 0)
-                    return Fail(ref locator, ref services, ref cookie);
+                    return null;
             }
             finally
             {
@@ -64,9 +61,8 @@ internal sealed unsafe partial class WmiConnection : IDisposable
             }
 
             if (SetProxyBlanket(services) < 0)
-                return Fail(ref locator, ref services, ref cookie);
+                return null;
 
-            Release(ref locator);
             var connection = new WmiConnection(services, cookie);
             services = 0;
             cookie = 0;
@@ -79,28 +75,15 @@ internal sealed unsafe partial class WmiConnection : IDisposable
             if (cookie != 0)
                 _ = CoDecrementMTAUsage(cookie);
         }
-
-        static WmiConnection? Fail(ref nint locator, ref nint services, ref nint cookie)
-        {
-            Release(ref locator);
-            Release(ref services);
-            if (cookie != 0)
-            {
-                _ = CoDecrementMTAUsage(cookie);
-                cookie = 0;
-            }
-            return null;
-        }
     }
 
-    /// <summary>Gets the first instance of <paramref name="className"/> and its class definition, or <see langword="null"/> if absent.</summary>
+    /// <summary>Gets the first instance of <paramref name="className"/>, or <see langword="null"/> if absent.</summary>
     public WmiObject? TryFindFirst(string className)
     {
         ObjectDisposedException.ThrowIf(services == 0, this);
 
         nint enumerator = 0;
         nint instance = 0;
-        nint classObj = 0;
         var classBstr = Marshal.StringToBSTR(className);
         try
         {
@@ -119,25 +102,32 @@ internal sealed unsafe partial class WmiConnection : IDisposable
                 return null;
 
             var relPath = GetStringProperty(instance, "__RELPATH");
-            if (string.IsNullOrEmpty(relPath))
-                return null;
-
-            // IWbemServices::GetObject is vtable slot 6.
-            var getObject = (delegate* unmanaged[Stdcall]<nint, nint, int, nint, out nint, nint, int>)VtableSlot(services, 6);
-            hr = getObject(services, classBstr, 0, 0, out classObj, 0);
-            if (hr < 0 || classObj == 0)
-                return null;
-
-            var result = new WmiObject(this, relPath, classObj);
-            classObj = 0;
-            return result;
+            return string.IsNullOrEmpty(relPath) ? null : new WmiObject(this, className, relPath);
         }
         finally
         {
             Marshal.FreeBSTR(classBstr);
             Release(ref instance);
             Release(ref enumerator);
-            Release(ref classObj);
+        }
+    }
+
+    /// <summary>Gets the definition of <paramref name="className"/>, which the caller releases.</summary>
+    internal nint GetClass(string className)
+    {
+        ObjectDisposedException.ThrowIf(services == 0, this);
+
+        var classBstr = Marshal.StringToBSTR(className);
+        try
+        {
+            // IWbemServices::GetObject is vtable slot 6.
+            var getObject = (delegate* unmanaged[Stdcall]<nint, nint, int, nint, out nint, nint, int>)VtableSlot(services, 6);
+            ThrowIfFailed(getObject(services, classBstr, 0, 0, out var definition, 0));
+            return definition;
+        }
+        finally
+        {
+            Marshal.FreeBSTR(classBstr);
         }
     }
 
@@ -179,10 +169,7 @@ internal sealed unsafe partial class WmiConnection : IDisposable
     {
         var ptr = Interlocked.Exchange(ref comPtr, 0);
         if (ptr != 0)
-        {
-            var release = (delegate* unmanaged[Stdcall]<nint, uint>)VtableSlot(ptr, 2);
-            _ = release(ptr);
-        }
+            _ = Marshal.Release(ptr);
     }
 
     internal static void ThrowIfFailed(int hr)
@@ -191,25 +178,29 @@ internal sealed unsafe partial class WmiConnection : IDisposable
             throw new COMException($"WMI call failed with HRESULT 0x{hr:X8}.", hr);
     }
 
-    internal static string? GetStringProperty(nint wbemObject, string name)
+    /// <summary>Reads a property of a WMI object into <paramref name="value"/>, which the caller clears.</summary>
+    internal static int Get(nint wbemObject, string name, out Variant value)
     {
+        value = default;
+
         // IWbemClassObject::Get is vtable slot 4.
         var get = (delegate* unmanaged[Stdcall]<nint, char*, int, out Variant, nint, nint, int>)VtableSlot(wbemObject, 4);
-        Variant value = default;
         fixed (char* namePtr = name)
         {
-            var hr = get(wbemObject, namePtr, 0, out value, 0, 0);
-            try
-            {
-                if (hr < 0 || value.vt != Variant.VtBstr || value.ptr1 == 0)
-                    return null;
+            return get(wbemObject, namePtr, 0, out value, 0, 0);
+        }
+    }
 
-                return Marshal.PtrToStringBSTR(value.ptr1);
-            }
-            finally
-            {
-                _ = VariantClear(ref value);
-            }
+    private static string? GetStringProperty(nint wbemObject, string name)
+    {
+        var hr = Get(wbemObject, name, out var value);
+        try
+        {
+            return hr >= 0 && value.vt == Variant.VtBstr && value.ptr1 != 0 ? Marshal.PtrToStringBSTR(value.ptr1) : null;
+        }
+        finally
+        {
+            _ = VariantClear(ref value);
         }
     }
 
@@ -257,15 +248,9 @@ internal sealed unsafe partial class WmiConnection : IDisposable
     [StructLayout(LayoutKind.Sequential)]
     internal struct Variant
     {
-        public const ushort VtI2 = 2;
         public const ushort VtI4 = 3;
         public const ushort VtBstr = 8;
-        public const ushort VtVariant = 12;
         public const ushort VtUi1 = 17;
-        public const ushort VtUi2 = 18;
-        public const ushort VtUi4 = 19;
-        public const ushort VtI8 = 20;
-        public const ushort VtUi8 = 21;
         public const ushort VtArray = 0x2000;
 
         public ushort vt;
@@ -277,56 +262,48 @@ internal sealed unsafe partial class WmiConnection : IDisposable
     }
 }
 
-/// <summary>A WMI instance path paired with its class object for spawning method input parameters.</summary>
-[SupportedOSPlatform("windows")]
-internal sealed unsafe class WmiObject(WmiConnection connection, string relPath, nint classObj) : IDisposable
+/// <summary>A WMI instance, whose class is only read once a method needs input parameters.</summary>
+internal sealed unsafe class WmiObject(WmiConnection connection, string className, string relPath) : IDisposable
 {
-    private nint classObj = classObj;
+    private nint definition;
 
-    public string RelPath { get; } = relPath;
-
-    /// <summary>Spawns a fresh parameter instance for <paramref name="methodName"/>, or <see langword="null"/> if it takes no arguments.</summary>
-    public WmiParameters? CreateMethodParameters(string methodName)
+    /// <summary>Spawns a fresh parameter instance for <paramref name="methodName"/>, which has to take arguments.</summary>
+    public WmiParameters CreateMethodParameters(string methodName)
     {
-        ObjectDisposedException.ThrowIf(classObj == 0, this);
+        if (definition == 0)
+            definition = connection.GetClass(className);
 
         nint inSignature = 0;
-        nint inInstance = 0;
         try
         {
             // IWbemClassObject::GetMethod is vtable slot 19.
-            var getMethod = (delegate* unmanaged[Stdcall]<nint, char*, int, out nint, nint, int>)WmiConnection.VtableSlot(classObj, 19);
+            var getMethod = (delegate* unmanaged[Stdcall]<nint, char*, int, out nint, nint, int>)WmiConnection.VtableSlot(definition, 19);
             fixed (char* namePtr = methodName)
             {
-                WmiConnection.ThrowIfFailed(getMethod(classObj, namePtr, 0, out inSignature, 0));
+                WmiConnection.ThrowIfFailed(getMethod(definition, namePtr, 0, out inSignature, 0));
             }
 
             if (inSignature == 0)
-                return null;
+                throw new COMException($"{className}.{methodName} has no input signature.");
 
             // IWbemClassObject::SpawnInstance is vtable slot 15.
             var spawn = (delegate* unmanaged[Stdcall]<nint, int, out nint, int>)WmiConnection.VtableSlot(inSignature, 15);
-            WmiConnection.ThrowIfFailed(spawn(inSignature, 0, out inInstance));
-
-            var result = new WmiParameters(inInstance);
-            inInstance = 0;
-            return result;
+            WmiConnection.ThrowIfFailed(spawn(inSignature, 0, out var inInstance));
+            return new WmiParameters(inInstance);
         }
         finally
         {
-            WmiConnection.Release(ref inInstance);
             WmiConnection.Release(ref inSignature);
         }
     }
 
     public WmiParameters? Invoke(string methodName, WmiParameters? input) =>
-        connection.ExecMethod(RelPath, methodName, input);
+        connection.ExecMethod(relPath, methodName, input);
 
-    public void Dispose() => WmiConnection.Release(ref classObj);
+    public void Dispose() => WmiConnection.Release(ref definition);
 }
 
 /// <summary>An <c>IWbemClassObject</c> holding method input or output parameters.</summary>
-[SupportedOSPlatform("windows")]
 internal sealed unsafe class WmiParameters(nint pointer) : IDisposable
 {
     private nint pointer = pointer;
@@ -387,77 +364,22 @@ internal sealed unsafe class WmiParameters(nint pointer) : IDisposable
 
     public uint GetUInt32(string name)
     {
-        ObjectDisposedException.ThrowIf(pointer == 0, this);
-
-        // IWbemClassObject::Get is vtable slot 4.
-        var get = (delegate* unmanaged[Stdcall]<nint, char*, int, out WmiConnection.Variant, nint, nint, int>)WmiConnection.VtableSlot(pointer, 4);
-        WmiConnection.Variant variant = default;
-        fixed (char* namePtr = name)
-        {
-            WmiConnection.ThrowIfFailed(get(pointer, namePtr, 0, out variant, 0, 0));
-        }
-
-        try
-        {
-            return ExtractUInt32(in variant);
-        }
-        finally
-        {
-            _ = WmiConnection.VariantClear(ref variant);
-        }
+        var variant = Get(name, WmiConnection.Variant.VtI4);
+        return unchecked((uint)variant.ptr1);
     }
 
     public uint[] GetUInt32Array(string name)
     {
-        ObjectDisposedException.ThrowIf(pointer == 0, this);
-
-        var get = (delegate* unmanaged[Stdcall]<nint, char*, int, out WmiConnection.Variant, nint, nint, int>)WmiConnection.VtableSlot(pointer, 4);
-        WmiConnection.Variant variant = default;
-        fixed (char* namePtr = name)
-        {
-            WmiConnection.ThrowIfFailed(get(pointer, namePtr, 0, out variant, 0, 0));
-        }
-
+        var variant = Get(name, WmiConnection.Variant.VtArray | WmiConnection.Variant.VtI4);
         try
         {
-            if ((variant.vt & WmiConnection.Variant.VtArray) == 0 || variant.ptr1 == 0)
-                throw new COMException($"WMI property '{name}' is not an array (vt=0x{variant.vt:X}).");
-
             var psa = variant.ptr1;
             WmiConnection.ThrowIfFailed(WmiConnection.SafeArrayGetLBound(psa, 1, out var lower));
             WmiConnection.ThrowIfFailed(WmiConnection.SafeArrayGetUBound(psa, 1, out var upper));
-            var count = upper - lower + 1;
-            if (count <= 0)
-                return [];
-
-            var elementType = (ushort)(variant.vt & ~WmiConnection.Variant.VtArray);
             WmiConnection.ThrowIfFailed(WmiConnection.SafeArrayAccessData(psa, out var data));
             try
             {
-                var result = new uint[count];
-                switch (elementType)
-                {
-                    case WmiConnection.Variant.VtI4:
-                    case WmiConnection.Variant.VtUi4:
-                        new ReadOnlySpan<uint>(data, count).CopyTo(result);
-                        break;
-                    case WmiConnection.Variant.VtUi1:
-                        var bytes = new ReadOnlySpan<byte>(data, count);
-                        for (var i = 0; i < count; i++) result[i] = bytes[i];
-                        break;
-                    case WmiConnection.Variant.VtUi2:
-                    case WmiConnection.Variant.VtI2:
-                        var shorts = new ReadOnlySpan<ushort>(data, count);
-                        for (var i = 0; i < count; i++) result[i] = shorts[i];
-                        break;
-                    case WmiConnection.Variant.VtVariant:
-                        var variants = new ReadOnlySpan<WmiConnection.Variant>(data, count);
-                        for (var i = 0; i < count; i++) result[i] = ExtractUInt32(in variants[i]);
-                        break;
-                    default:
-                        throw new COMException($"Unsupported WMI SAFEARRAY element type 0x{elementType:X} for '{name}'.");
-                }
-                return result;
+                return new ReadOnlySpan<uint>(data, upper - lower + 1).ToArray();
             }
             finally
             {
@@ -484,28 +406,17 @@ internal sealed unsafe class WmiParameters(nint pointer) : IDisposable
         }
     }
 
-    private static uint ExtractUInt32(in WmiConnection.Variant variant)
+    /// <summary>Reads a property that has to be of <paramref name="type"/>: WMI hands a CIM_UINT32 over as VT_I4, as it takes one.</summary>
+    private WmiConnection.Variant Get(string name, int type)
     {
-        switch (variant.vt)
-        {
-            case WmiConnection.Variant.VtI4:
-            case WmiConnection.Variant.VtUi4:
-                return unchecked((uint)(int)variant.ptr1);
-            case WmiConnection.Variant.VtUi1:
-                return (byte)variant.ptr1;
-            case WmiConnection.Variant.VtI2:
-            case WmiConnection.Variant.VtUi2:
-                return unchecked((ushort)(short)variant.ptr1);
-            case WmiConnection.Variant.VtI8:
-            case WmiConnection.Variant.VtUi8:
-                fixed (nint* p = &variant.ptr1)
-                {
-                    return checked((uint)(*(ulong*)p));
-                }
-            case WmiConnection.Variant.VtBstr when variant.ptr1 != 0:
-                return uint.Parse(Marshal.PtrToStringBSTR(variant.ptr1), CultureInfo.InvariantCulture);
-            default:
-                throw new COMException($"Unexpected WMI VARIANT type 0x{variant.vt:X}.");
-        }
+        ObjectDisposedException.ThrowIf(pointer == 0, this);
+
+        WmiConnection.ThrowIfFailed(WmiConnection.Get(pointer, name, out var variant));
+        if (variant.vt == type)
+            return variant;
+
+        var actual = variant.vt;
+        _ = WmiConnection.VariantClear(ref variant);
+        throw new COMException($"WMI property '{name}' has VARIANT type 0x{actual:X}, not 0x{type:X}.");
     }
 }

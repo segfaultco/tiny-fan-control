@@ -44,8 +44,8 @@ Restart-Service TinyFanControlService
 
 ## Reading a dump
 
-`dotnet-dump analyze <dmp>`, then `clrthreads`, `clrstack -all` and `pe`. The symbols are the `.pdb` files that the MSI of
-the tester's version installs.
+In WinDbg, as for any native program: `!analyze -v`, then `~*k`. The symbols are the `.pdb` files that building the MSI
+leaves in `src/TinyFanControl.Installer/obj/payload`. The MSI doesn't install them.
 
 ## What it costs
 

@@ -6,15 +6,15 @@ using TinyFanControl.Core.Models;
 
 namespace TinyFanControl.App.Persistence;
 
-public sealed class TinyFanControlAppPersister : ITinyFanControlPersister
+public sealed partial class TinyFanControlAppPersister : ITinyFanControlPersister
 {
-    internal sealed record class PersistedFanCurvePoint
+    private sealed record class PersistedFanCurvePoint
     {
         public required float TemperatureC { get; init; }
         public required int Percentage { get; init; }
     }
 
-    internal sealed record class PersistedCurve
+    private sealed record class PersistedCurve
     {
         public required Guid Id { get; init; }
         public required string Name { get; init; }
@@ -26,7 +26,7 @@ public sealed class TinyFanControlAppPersister : ITinyFanControlPersister
     }
 
     /// <summary>A per-fan curve, as written before curves had names and several fans. Read to migrate, and kept while its devices are missing.</summary>
-    internal sealed record class PersistedLegacyFanCurve
+    private sealed record class PersistedLegacyFanCurve
     {
         public required string FanId { get; init; }
         public required string SensorId { get; init; }
@@ -35,7 +35,7 @@ public sealed class TinyFanControlAppPersister : ITinyFanControlPersister
         public required IReadOnlyCollection<PersistedFanCurvePoint> Points { get; init; }
     }
 
-    internal sealed record class PersistedState
+    private sealed record class PersistedState
     {
         /// <summary>
         /// 2: device ids start with their backend's id, e.g. <c>lhm:/lpc/nct6798d/0/fan/0</c>. 3: fan modes and the
@@ -53,6 +53,15 @@ public sealed class TinyFanControlAppPersister : ITinyFanControlPersister
 
         public string? ThermalProfileId { get; init; }
     }
+
+    private sealed class FanModeJsonConverter() : JsonStringEnumConverter<FanMode>(JsonNamingPolicy.CamelCase);
+
+    [JsonSourceGenerationOptions(
+        JsonSerializerDefaults.Web,
+        WriteIndented = true,
+        Converters = [typeof(FanModeJsonConverter)])]
+    [JsonSerializable(typeof(PersistedState))]
+    private sealed partial class PersistedStateJsonContext : JsonSerializerContext;
 
     private const int CurrentSchemaVersion = 3;
 
@@ -341,12 +350,3 @@ public sealed class TinyFanControlAppPersister : ITinyFanControlPersister
         };
     }
 }
-
-internal sealed class FanModeJsonConverter() : JsonStringEnumConverter<FanMode>(JsonNamingPolicy.CamelCase);
-
-[JsonSourceGenerationOptions(
-    JsonSerializerDefaults.Web,
-    WriteIndented = true,
-    Converters = [typeof(FanModeJsonConverter)])]
-[JsonSerializable(typeof(TinyFanControlAppPersister.PersistedState))]
-internal sealed partial class PersistedStateJsonContext : JsonSerializerContext;

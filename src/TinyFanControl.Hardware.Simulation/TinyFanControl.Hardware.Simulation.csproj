@@ -1,9 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <PropertyGroup>
-    <IsAotCompatible>true</IsAotCompatible>
-  </PropertyGroup>
-
   <ItemGroup>
     <ProjectReference Include="..\TinyFanControl.Core\TinyFanControl.Core.csproj" />
   </ItemGroup>

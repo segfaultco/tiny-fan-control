@@ -16,6 +16,13 @@
     <Authors>TinyFanControl</Authors>
   </PropertyGroup>
 
+  <!-- What ships is Native AOT, so everything but the tests is analyzed for it. Only a project that sets PublishAot uses the rest. -->
+  <PropertyGroup Condition="!$(MSBuildProjectName.EndsWith('.Tests'))">
+    <IsAotCompatible>true</IsAotCompatible>
+    <OptimizationPreference>Size</OptimizationPreference>
+    <IlcFoldIdenticalMethodBodies>true</IlcFoldIdenticalMethodBodies>
+  </PropertyGroup>
+
   <!-- Every project lives in src/; a test project is one whose name ends in .Tests. -->
   <PropertyGroup Condition="$(MSBuildProjectName.EndsWith('.Tests'))">
     <IsPackable>false</IsPackable>

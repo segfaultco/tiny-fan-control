@@ -34,7 +34,7 @@ public static class HardwareBackends
         else
         {
             services.AddSingleton<IHardwareBackend>(provider => new LhmBackend(
-                LhmOptionsOf(configuration),
+                SectionOf(configuration, LhmBackend.BackendId).Get<LhmOptions>() ?? new LhmOptions(),
                 provider.GetRequiredService<ILogger<LhmBackend>>()));
             services.AddSingleton<IHardwareBackend>(new LegionGoBackend(
                 ExperimentalOptionsOf(configuration, LegionGoBackend.BackendId),
@@ -74,27 +74,14 @@ public static class HardwareBackends
     /// Whether the configuration asks for the simulated machine instead of the real hardware. It never is by default.
     /// </summary>
     public static bool IsSimulated(IConfiguration configuration) =>
-        ReadBool(configuration, $"TinyFanControl:Backends:{SimulatedBackend.BackendId}:Enabled", defaultValue: false);
+        configuration.GetValue<bool>($"TinyFanControl:Backends:{SimulatedBackend.BackendId}:Enabled");
 
-    private static LhmOptions LhmOptionsOf(IConfiguration configuration)
-    {
-        var section = configuration.GetSection($"TinyFanControl:Backends:{LhmBackend.BackendId}");
-        return new LhmOptions
-        {
-            Motherboard = ReadBool(section, nameof(LhmOptions.Motherboard), defaultValue: true),
-            Cpu = ReadBool(section, nameof(LhmOptions.Cpu), defaultValue: true),
-            Gpu = ReadBool(section, nameof(LhmOptions.Gpu), defaultValue: true),
-            Controller = ReadBool(section, nameof(LhmOptions.Controller), defaultValue: true),
-        };
-    }
+    // Native AOT binds through generated code, which needs the type at the call: a generic method can't share this.
+    private static ExperimentalOptions ExperimentalOptionsOf(IConfiguration configuration, string backendId) =>
+        SectionOf(configuration, backendId).Get<ExperimentalOptions>() ?? new ExperimentalOptions();
 
-    private static ExperimentalOptions ExperimentalOptionsOf(IConfiguration configuration, string backendId) => new()
-    {
-        Experimental = ReadBool(configuration, $"TinyFanControl:Backends:{backendId}:{nameof(ExperimentalOptions.Experimental)}", defaultValue: false),
-    };
-
-    private static bool ReadBool(IConfiguration configuration, string key, bool defaultValue) =>
-        configuration[key] is { Length: > 0 } raw ? bool.Parse(raw) : defaultValue;
+    private static IConfigurationSection SectionOf(IConfiguration configuration, string backendId) =>
+        configuration.GetSection($"TinyFanControl:Backends:{backendId}");
 
     private static string DrivenMarkPath(IConfiguration configuration, string backendId) =>
         DataFolder.PathOf(configuration, $"{backendId}.driven");

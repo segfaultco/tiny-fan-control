@@ -3,14 +3,11 @@
   <PropertyGroup>
     <RuntimeIdentifiers>win-x86;win-x64;win-arm64</RuntimeIdentifiers>
     <PublishAot>true</PublishAot>
-    <OptimizationPreference>Size</OptimizationPreference>
-    <IlcFoldIdenticalMethodBodies>true</IlcFoldIdenticalMethodBodies>
     <!-- No localized UI; skipping ICU avoids loading icu*.dll (~2-3 MB) and speeds up startup. -->
     <InvariantGlobalization>true</InvariantGlobalization>
     <!-- Low-allocation resident daemon: non-concurrent Workstation GC saves a background GC thread and memory. -->
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <HttpActivityPropagationSupport>false</HttpActivityPropagationSupport>
-    <MetadataUpdaterSupport>false</MetadataUpdaterSupport>
     <!-- .NET's own thread pool wakes up several times for every tick to look after its threads; the one in Windows doesn't. -->
     <UseWindowsThreadPool>true</UseWindowsThreadPool>
   </PropertyGroup>
@@ -35,7 +32,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <RdXmlFile Include="LhmAotRoots.xml" />
+    <RdXmlFile Include="..\TinyFanControl.Hardware.Lhm\LhmAotRoots.xml" />
   </ItemGroup>
 
   <ItemGroup>

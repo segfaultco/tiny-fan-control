@@ -1,5 +1,5 @@
 <!--
-  Runtime directives for LibreHardwareMonitorLib 0.9.6 under Native AOT:
+  Runtime directives for LibreHardwareMonitorLib under Native AOT, to check again with every new version of it:
   - NvApi.GetDelegate<T> resolves function pointers via non-generic Marshal.GetDelegateForFunctionPointer(IntPtr, Type),
     so every NvAPI_*Delegate needs its marshalling stub generated ahead of time.
   - MsiCoreLiquidController.BytesToStruct<T> calls Marshal.PtrToStructure<T> on an unannotated generic type parameter,
