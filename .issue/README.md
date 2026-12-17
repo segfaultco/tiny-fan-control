@@ -40,10 +40,12 @@ Finished plans are deleted the same way: the code and its docs say what was buil
   build on `ec`.
 - **NVIDIA GPU (`NvApi`) under Native AOT.** `LibreHardwareMonitor.Interop.NvApi.GetDelegate<T>` calls non-generic
   `Marshal.GetDelegateForFunctionPointer(IntPtr, Type)` (`IL3050`); all 25 `NvAPI_*Delegate` marshalling stubs are
-  rooted in `src/TinyFanControl.Service/LhmAotRoots.xml`, but the published Native AOT `TinyFanControl.Service.exe` has
-  not been run on a machine with an NVIDIA GPU yet. Confirm on real NVIDIA hardware that GPU temperatures, fan RPMs,
-  duty writes, and handing fan control back to the driver all work without throwing, and verify `dgpu_off` on Optimus
-  laptops.
+  rooted in `src/TinyFanControl.Hardware.Lhm/LhmAotRoots.xml`. Verified on the Dell XPS 15 9500 (GTX 1650 Ti, driver
+  581.95, 2026-12-17): the published Native AOT `TinyFanControl.Service.exe` resolves all 25 delegates (`NvidiaML` too),
+  reads GPU temperatures and reports cleanly, keeps the Optimus dGPU asleep in D3 (`dgpu_off`), and marshals both legacy
+  (`SetCoolerLevels`) and modern (`ClientFanCoolersGetControl`/`SetControl`) duty-write and hand-back structs cleanly
+  against native stubs. Still open: confirm real fan RPM reads, duty writes, and handing control back on a desktop NVIDIA
+  GPU whose driver exposes fans (the laptop's EC owns its fans, so cooler/tachometer queries return `NotSupported`).
 
 Open-source fan tools (LLT, HandheldCompanion, G-Helper, NBFC) are GPL-family. The project is to be licensed under the
 GPL (decided December 2026, licence file not added yet): once it is, their GPL-3-compatible code and data, such as NBFC's
