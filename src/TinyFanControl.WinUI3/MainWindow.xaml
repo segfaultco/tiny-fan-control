@@ -59,6 +59,7 @@
                 Title="{x:Bind ViewModel.Updates.Notice.Title, Mode=OneWay}">
                 <InfoBar.ActionButton>
                     <Button
+                        x:Name="InstallUpdateButton"
                         Click="OnInstallUpdateClicked"
                         Content="{x:Bind ViewModel.Updates.Notice.Action, Mode=OneWay}"
                         IsEnabled="{x:Bind ViewModel.Updates.IsReady, Mode=OneWay}"

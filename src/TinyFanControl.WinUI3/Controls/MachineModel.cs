@@ -10,7 +10,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
-using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using TinyFanControl.WinUI3.Models;
@@ -40,18 +39,13 @@ public sealed partial class MachineModel : UserControl
         nameof(Kind), typeof(MachineKind), typeof(MachineModel),
         new PropertyMetadata(MachineKind.Tower, (d, _) => ((MachineModel)d).OnKindChanged()));
 
-    public static readonly DependencyProperty FansProperty = DependencyProperty.Register(
-        nameof(Fans), typeof(IReadOnlyList<ModelFan>), typeof(MachineModel),
-        new PropertyMetadata(null, (d, _) => ((MachineModel)d).OnFansChanged()));
-
-    public static readonly DependencyProperty OpenPositionsProperty = DependencyProperty.Register(
-        nameof(OpenPositions), typeof(IReadOnlyList<FanPosition>), typeof(MachineModel),
-        new PropertyMetadata(null, (d, _) => ((MachineModel)d).Rebuild()));
-
     /// <summary>Drops the fine detail (mesh, keys, the inside of the case) for small pictures.</summary>
     public static readonly DependencyProperty IsCompactProperty = DependencyProperty.Register(
         nameof(IsCompact), typeof(bool), typeof(MachineModel),
         new PropertyMetadata(false, (d, _) => ((MachineModel)d).Rebuild()));
+
+    private IReadOnlyList<ModelFan>? _fans;
+    private IReadOnlyList<FanPosition>? _openPositions;
 
     private const double Cos30 = 0.86602540378;
     private const double Rise = 0.32;
@@ -165,17 +159,29 @@ public sealed partial class MachineModel : UserControl
         set => SetValue(KindProperty, value);
     }
 
+    /// <remarks>Kept as a CLR property so <c>{x:Bind}</c> does not marshal managed arrays across the WinRT ABI.</remarks>
     public IReadOnlyList<ModelFan>? Fans
     {
-        get => (IReadOnlyList<ModelFan>?)GetValue(FansProperty);
-        set => SetValue(FansProperty, value);
+        get => _fans;
+        set
+        {
+            if (ReferenceEquals(_fans, value)) return;
+            _fans = value;
+            OnFansChanged();
+        }
     }
 
     /// <summary>Where to offer the slots no fan is in, for the fan being placed. Empty or null shows none.</summary>
+    /// <remarks>Kept as a CLR property so <c>{x:Bind}</c> does not marshal enum arrays across the WinRT ABI.</remarks>
     public IReadOnlyList<FanPosition>? OpenPositions
     {
-        get => (IReadOnlyList<FanPosition>?)GetValue(OpenPositionsProperty);
-        set => SetValue(OpenPositionsProperty, value);
+        get => _openPositions;
+        set
+        {
+            if (ReferenceEquals(_openPositions, value)) return;
+            _openPositions = value;
+            Rebuild();
+        }
     }
 
     public bool IsCompact
@@ -1577,7 +1583,7 @@ public sealed partial class MachineModel : UserControl
 
     private static Path Shape(string data, Brush? fill, Brush? stroke, double thickness) => new()
     {
-        Data = (Geometry)XamlBindingHelper.ConvertValue(typeof(Geometry), data),
+        Data = DotMatrix.Parse(data),
         Fill = fill,
         Stroke = stroke,
         StrokeThickness = thickness,

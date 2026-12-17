@@ -31,7 +31,7 @@ public enum SetupPage
 }
 
 /// <summary>Fans listed together: those that can be controlled, or those that can only be monitored.</summary>
-public sealed class FanGroup(bool isMonitorOnly, IEnumerable<FanPlacementViewModel> fans) : List<FanPlacementViewModel>(fans)
+public sealed partial class FanGroup(bool isMonitorOnly, IEnumerable<FanPlacementViewModel> fans) : List<FanPlacementViewModel>(fans)
 {
     public bool IsMonitorOnly => isMonitorOnly;
 

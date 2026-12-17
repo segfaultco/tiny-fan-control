@@ -14,6 +14,7 @@ using TinyFanControl.WinUI3.Controls;
 using TinyFanControl.WinUI3.Models;
 using Windows.Graphics;
 using Windows.Graphics.Imaging;
+using WinRT;
 
 namespace TinyFanControl.WinUI3.Services;
 
@@ -109,6 +110,8 @@ internal static class DebugSnapshot
     }
 
     [Conditional("DEBUG")]
+    [DynamicWindowsRuntimeCast(typeof(Panel))]
+    [DynamicWindowsRuntimeCast(typeof(ContentDialog))]
     public static async void TryRun(MainWindow window)
     {
         var path = OutputPath;
@@ -338,8 +341,8 @@ internal static class DebugSnapshot
         {
             Child = content,
             Padding = new Thickness(16),
-            Background = (Brush)resources["FlyoutPresenterBackground"],
-            BorderBrush = (Brush)resources["FlyoutBorderThemeBrush"],
+            Background = ThemeResources.Brush(root, "FlyoutPresenterBackground"),
+            BorderBrush = ThemeResources.Brush(root, "FlyoutBorderThemeBrush"),
             BorderThickness = (Thickness)resources["FlyoutBorderThemeThickness"],
             CornerRadius = (CornerRadius)resources["OverlayCornerRadius"],
             HorizontalAlignment = HorizontalAlignment.Center,
@@ -362,6 +365,7 @@ internal static class DebugSnapshot
         return null;
     }
 
+    [DynamicWindowsRuntimeCast(typeof(UIElement))]
     private static T? FindDescendant<T>(DependencyObject parent) where T : DependencyObject
     {
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)

@@ -14,6 +14,7 @@ using TinyFanControl.WinUI3.Controls;
 using TinyFanControl.WinUI3.Models;
 using TinyFanControl.WinUI3.Services;
 using TinyFanControl.WinUI3.ViewModels;
+using WinRT;
 using WinUIEx;
 using WinUIEx.Messaging;
 using VirtualKey = Windows.System.VirtualKey;
@@ -225,6 +226,7 @@ public sealed partial class MainWindow : WindowEx
     }
 
     /// <returns>What the user chose; None when the dialog couldn't open.</returns>
+    [DynamicWindowsRuntimeCast(typeof(ContentDialog))]
     private async Task<ContentDialogResult> ShowDialogAsync(Func<ContentDialog> create)
     {
         // Only one dialog can be open per window, and the curve page opens its own.
@@ -330,7 +332,7 @@ public sealed partial class MainWindow : WindowEx
 
     private async void OnSettingsClicked(object sender, RoutedEventArgs e) => await ShowSettingsAsync();
 
-    private async void OnInstallUpdateClicked(object sender, RoutedEventArgs e) => await InstallUpdateAsync((Control)sender);
+    private async void OnInstallUpdateClicked(object sender, RoutedEventArgs e) => await InstallUpdateAsync(InstallUpdateButton);
 
     private void OnUpdateNoticeClosed(InfoBar sender, object args) => ViewModel.Updates.Dismiss();
 

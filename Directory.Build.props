@@ -4,6 +4,7 @@
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- Newest released C# for the SDK in use (C# 15 with .NET 11) rather than the TFM default. -->
     <LangVersion>latest</LangVersion>
 

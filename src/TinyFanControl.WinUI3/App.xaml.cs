@@ -123,7 +123,7 @@ public partial class App : Application
         };
         view.ExitRequested += (_, _) => ExitApplication();
 
-        var presenter = new Style(typeof(FlyoutPresenter)) { BasedOn = (Style)Resources["TrayFlyoutPresenterStyle"] };
+        var presenter = new Style(typeof(FlyoutPresenter)) { BasedOn = ThemeResources.Style("TrayFlyoutPresenterStyle") };
         presenter.Setters.Add(ThemeSetter());
         var flyout = new Flyout { Content = view, FlyoutPresenterStyle = presenter };
 

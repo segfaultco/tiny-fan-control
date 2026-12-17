@@ -15,12 +15,6 @@ namespace TinyFanControl.WinUI3.Controls;
 /// <remarks>Drawn with <see cref="DotMatrixLayers"/>, as <see cref="CurveThumbnail"/> is.</remarks>
 public sealed partial class ReadingTrace : UserControl
 {
-    public static readonly DependencyProperty LevelsProperty = DependencyProperty.Register(
-        nameof(Levels),
-        typeof(IReadOnlyList<double?>),
-        typeof(ReadingTrace),
-        new PropertyMetadata(null, (d, _) => ((ReadingTrace)d).Draw()));
-
     public const int Columns = CurrentSnapshotMessage.HistoryLength;
     public const int Rows = 4;
     private const double Pitch = 8;
@@ -28,6 +22,7 @@ public sealed partial class ReadingTrace : UserControl
 
     /// <summary>The column of now lifts its unlit cells as the chart's does, so it stands out above a low reading.</summary>
     private readonly DotMatrixLayers _cells = new(liftNowOff: true);
+    private IReadOnlyList<double?>? _levels;
 
     public ReadingTrace()
     {
@@ -43,10 +38,19 @@ public sealed partial class ReadingTrace : UserControl
     }
 
     /// <summary>Each reading as a fraction of the height, oldest first; null where none was read. The last is now.</summary>
+    /// <remarks>
+    /// Kept as a CLR property rather than a <see cref="DependencyProperty"/>: <c>{x:Bind}</c> calls the setter directly,
+    /// avoiding WinRT ABI marshaling where CsWinRT cannot provide <c>IReferenceArray&lt;double?&gt;</c> under Native AOT.
+    /// </remarks>
     public IReadOnlyList<double?>? Levels
     {
-        get => (IReadOnlyList<double?>?)GetValue(LevelsProperty);
-        set => SetValue(LevelsProperty, value);
+        get => _levels;
+        set
+        {
+            if (ReferenceEquals(_levels, value)) return;
+            _levels = value;
+            Draw();
+        }
     }
 
     /// <summary>The rows a level lights: any reading above nothing lights one, so a slow fan isn't drawn stopped.</summary>

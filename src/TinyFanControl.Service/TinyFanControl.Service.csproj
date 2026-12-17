@@ -10,6 +10,8 @@
     <HttpActivityPropagationSupport>false</HttpActivityPropagationSupport>
     <!-- .NET's own thread pool wakes up several times for every tick to look after its threads; the one in Windows doesn't. -->
     <UseWindowsThreadPool>true</UseWindowsThreadPool>
+    <!-- Third-party NuGet assemblies (LibreHardwareMonitorLib, HidSharp, System.Management) emit summary trim/AOT warnings. -->
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);IL2104;IL3053</WarningsNotAsErrors>
   </PropertyGroup>
 
   <ItemGroup>

@@ -52,6 +52,8 @@
   <!-- Publish Properties -->
   <PropertyGroup>
     <PublishAot>true</PublishAot>
+    <!-- Strictest CsWinRT AOT analysis: non-partial WinRT/mapped types and trim-unsafe runtime casts. -->
+    <CsWinRTAotWarningLevel>3</CsWinRTAotWarningLevel>
     <MetricsSupport>false</MetricsSupport>
     <HttpActivityPropagationSupport>false</HttpActivityPropagationSupport>
   </PropertyGroup>

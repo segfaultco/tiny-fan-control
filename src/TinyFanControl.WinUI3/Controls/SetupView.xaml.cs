@@ -13,6 +13,7 @@ using Microsoft.UI.Xaml.Input;
 using TinyFanControl.WinUI3.Models;
 using TinyFanControl.WinUI3.Services;
 using TinyFanControl.WinUI3.ViewModels;
+using WinRT;
 
 namespace TinyFanControl.WinUI3.Controls;
 
@@ -211,7 +212,7 @@ public sealed partial class SetupView : UserControl
         // While it looks or tests, Cancel on the step is the way out: the fan may be at a level the test wrote.
         var running = page == SetupPage.FindControls && ViewModel.Discovery.IsRunning;
         NextButton.IsEnabled = BackButton.IsEnabled = !running && !ViewModel.Discovery.IsBusy;
-        NextButton.Style = skipping ? (Style)Application.Current.Resources["DefaultButtonStyle"] : (Style)Application.Current.Resources["AccentButtonStyle"];
+        NextButton.Style = ThemeResources.Style(skipping ? "DefaultButtonStyle" : "AccentButtonStyle");
         AutomationProperties.SetName(NextButton, page switch
         {
             SetupPage.Fans => "Finish setup",
@@ -277,12 +278,6 @@ public sealed partial class SetupView : UserControl
         if (FanList.SelectedItem is FanPlacementViewModel fan) ViewModel.SelectedFan = fan;
     }
 
-    /// <summary>Touch and keyboard have no hover to open the tooltip with.</summary>
-    private void OnGroupHeaderClicked(object sender, RoutedEventArgs e)
-    {
-        if (ToolTipService.GetToolTip((DependencyObject)sender) is ToolTip tip) tip.IsOpen = true;
-    }
-
     private void OnSpinUpClicked(object sender, RoutedEventArgs e)
     {
         if (sender is not ToggleButton { DataContext: FanPlacementViewModel fan } button) return;
@@ -294,7 +289,7 @@ public sealed partial class SetupView : UserControl
     /// <summary>A combo box takes the click itself and doesn't select its row.</summary>
     private void OnPositionListOpened(object sender, object e)
     {
-        if ((sender as FrameworkElement)?.DataContext is not FanPlacementViewModel fan) return;
+        if (DataContextOf<FanPlacementViewModel>(sender) is not { } fan) return;
 
         _openedOn = fan.Position;
         ViewModel.SelectedFan = fan;
@@ -303,14 +298,14 @@ public sealed partial class SetupView : UserControl
     /// <summary>Placing a fan from its list moves on to the next one to speed up, as placing it on the model does.</summary>
     private void OnPositionListClosed(object sender, object e)
     {
-        if ((sender as FrameworkElement)?.DataContext is not FanPlacementViewModel fan) return;
+        if (DataContextOf<FanPlacementViewModel>(sender) is not { } fan) return;
         if (!ViewModel.Finder.IsRunning || fan != ViewModel.SelectedFan || !fan.IsPlaced || fan.Position == _openedOn) return;
 
         ViewModel.SelectNext();
 
         // After the list gave the focus back to the fan just placed.
         DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, Crash.Guard(() =>
-            (FanList.ContainerFromItem(ViewModel.SelectedFan) as Control)?.Focus(FocusState.Programmatic)));
+            FocusControl(FanList.ContainerFromItem(ViewModel.SelectedFan))));
     }
 
     private void OnModelSlotHovered(object? sender, FanPosition position) => ViewModel.HoverSlot(position);
@@ -352,8 +347,7 @@ public sealed partial class SetupView : UserControl
                 DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, Crash.Guard(() =>
                 {
                     if (!IsLoaded || ViewModel.Page != SetupPage.FindControls) return;
-                    var first = FocusManager.FindFirstFocusableElement(FindStep) as Control ?? NextButton;
-                    first.Focus(FocusState.Programmatic);
+                    FocusControl(FocusManager.FindFirstFocusableElement(FindStep), fallback: NextButton);
                 }));
                 break;
             default:
@@ -386,11 +380,11 @@ public sealed partial class SetupView : UserControl
 
     // The service ranks the most likely match first. Only that action gets the accent.
     public static Style CandidateButtonStyle(bool first) =>
-        (Style)Application.Current.Resources[first ? "AccentButtonStyle" : "DefaultButtonStyle"];
+        ThemeResources.Style(first ? "AccentButtonStyle" : "DefaultButtonStyle");
 
     private async void OnCandidateClicked(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.DataContext is not DiscoveryCandidateItem candidate) return;
+        if (DataContextOf<DiscoveryCandidateItem>(sender) is not { } candidate) return;
         var discovery = ViewModel.Discovery;
         if (!candidate.CanTest)
         {
@@ -443,7 +437,7 @@ public sealed partial class SetupView : UserControl
         control.Children.Add(new TextBlock
         {
             Text = candidate.Summary,
-            Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
+            Style = ThemeResources.Style("BodyStrongTextBlockStyle"),
             TextWrapping = TextWrapping.Wrap,
         });
         control.Children.Add(new TextBlock { Text = "The test writes to the embedded controller.", TextWrapping = TextWrapping.Wrap });
@@ -466,6 +460,14 @@ public sealed partial class SetupView : UserControl
             DefaultButton = ContentDialogButton.Close,
         };
     }
+
+    [DynamicWindowsRuntimeCast(typeof(FrameworkElement))]
+    private static T? DataContextOf<T>(object? sender) where T : class =>
+        (sender as FrameworkElement)?.DataContext as T;
+
+    [DynamicWindowsRuntimeCast(typeof(Control))]
+    private static void FocusControl(object? target, Control? fallback = null) =>
+        (target as Control ?? fallback)?.Focus(FocusState.Programmatic);
 
     /// <summary>Debug snapshots only: shows the step at <paramref name="step"/>, counted from 1 among this machine's.</summary>
     internal void DebugShowStep(int step) =>

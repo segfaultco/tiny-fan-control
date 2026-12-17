@@ -13,12 +13,6 @@ namespace TinyFanControl.WinUI3.Controls;
 /// <remarks>Drawn with <see cref="DotMatrixLayers"/>: six Paths however many cells it has.</remarks>
 public sealed partial class CurveThumbnail : UserControl
 {
-    public static readonly DependencyProperty PointsProperty = DependencyProperty.Register(
-        nameof(Points),
-        typeof(IReadOnlyList<CurvePoint>),
-        typeof(CurveThumbnail),
-        new PropertyMetadata(null, (d, _) => ((CurveThumbnail)d).Draw()));
-
     public static readonly DependencyProperty NowTemperatureCProperty = DependencyProperty.Register(
         nameof(NowTemperatureC),
         typeof(double),
@@ -31,6 +25,7 @@ public sealed partial class CurveThumbnail : UserControl
     private const double Cell = 3;
 
     private readonly DotMatrixLayers _cells = new(liftNowOff: false);
+    private IReadOnlyList<CurvePoint>? _points;
 
     /// <summary>The column last drawn as now, or -1 for none.</summary>
     private int _nowColumn = -1;
@@ -49,10 +44,16 @@ public sealed partial class CurveThumbnail : UserControl
         Loaded += (_, _) => _cells.ApplyBrushes(this);
     }
 
+    /// <remarks>Kept as a CLR property so <c>{x:Bind}</c> does not marshal managed arrays across the WinRT ABI.</remarks>
     public IReadOnlyList<CurvePoint>? Points
     {
-        get => (IReadOnlyList<CurvePoint>?)GetValue(PointsProperty);
-        set => SetValue(PointsProperty, value);
+        get => _points;
+        set
+        {
+            if (ReferenceEquals(_points, value)) return;
+            _points = value;
+            Draw();
+        }
     }
 
     /// <summary>The current reading, or NaN for none.</summary>

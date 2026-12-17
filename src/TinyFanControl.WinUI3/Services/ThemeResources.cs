@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
 using Windows.UI.ViewManagement;
+using WinRT;
 
 namespace TinyFanControl.WinUI3.Services;
 
@@ -19,7 +20,17 @@ internal static class ThemeResources
     private static readonly Dictionary<(ElementTheme Theme, string Key), Brush> Cache = [];
     private static bool _cachedHighContrast;
 
+    /// <summary>An application-level style resource by key.</summary>
+    [DynamicWindowsRuntimeCast(typeof(Style))]
+    public static Style Style(string key) => (Style)Application.Current.Resources[key];
+
+    /// <summary>The color of a theme brush for <paramref name="element"/>'s theme, or gray when it isn't a solid fill.</summary>
+    [DynamicWindowsRuntimeCast(typeof(SolidColorBrush))]
+    public static Color Color(FrameworkElement element, string key) =>
+        Brush(element, key) is SolidColorBrush brush ? brush.Color : Colors.Gray;
+
     /// <summary>The brush as <paramref name="element"/>'s theme has it. It doesn't follow later theme changes.</summary>
+    [DynamicWindowsRuntimeCast(typeof(Brush))]
     public static Brush Brush(FrameworkElement element, string key)
     {
         var highContrast = Accessibility.HighContrast;
@@ -58,6 +69,8 @@ internal static class ThemeResources
     /// don't hold, with the app theme's. A brush found this way can still have that theme's color too, so a "…Brush"
     /// that only wraps a color of its own name is made from that color.
     /// </summary>
+    [DynamicWindowsRuntimeCast(typeof(ResourceDictionary))]
+    [DynamicWindowsRuntimeCast(typeof(Brush))]
     private static Brush? Find(ResourceDictionary resources, ElementTheme theme, string key)
     {
         for (var i = resources.MergedDictionaries.Count - 1; i >= 0; i--)

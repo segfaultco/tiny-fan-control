@@ -6,6 +6,7 @@ using TinyFanControl.Ipc;
 using TinyFanControl.WinUI3.Models;
 using TinyFanControl.WinUI3.Services;
 using TinyFanControl.WinUI3.ViewModels;
+using WinRT;
 
 namespace TinyFanControl.WinUI3.Controls;
 
@@ -157,6 +158,7 @@ public sealed partial class CurveDetailView : UserControl
     }
 
     /// <summary>Built on open, so the menu always offers the mode the fan isn't in now.</summary>
+    [DynamicWindowsRuntimeCast(typeof(MenuFlyout))]
     private void OnFanOptionsOpening(object? sender, object e)
     {
         if (sender is not MenuFlyout menu || menu.Target is not FrameworkElement { Tag: FanViewModel fan }) return;

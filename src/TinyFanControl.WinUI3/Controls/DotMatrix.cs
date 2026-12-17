@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using TinyFanControl.WinUI3.Services;
 using Windows.UI;
+using WinRT;
 
 namespace TinyFanControl.WinUI3.Controls;
 
@@ -17,8 +18,12 @@ internal static class DotMatrix
     public static void AddCell(StringBuilder data, double left, double top, double size) =>
         data.Append(CultureInfo.InvariantCulture, $"M{left},{top}h{size}v{size}h-{size}z");
 
+    [DynamicWindowsRuntimeCast(typeof(Geometry))]
+    public static Geometry Parse(string data) =>
+        (Geometry)XamlBindingHelper.ConvertValue(typeof(Geometry), data);
+
     public static Geometry? Parse(StringBuilder data) =>
-        data.Length == 0 ? null : (Geometry)XamlBindingHelper.ConvertValue(typeof(Geometry), data.ToString());
+        data.Length == 0 ? null : Parse(data.ToString());
 
     /// <summary>The color with its alpha scaled, e.g. 2 for the lifted unlit cells of the column of now.</summary>
     public static Color WithAlpha(Color color, double opacity) =>

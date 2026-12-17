@@ -293,7 +293,10 @@ public sealed class TinyFanControlService(IDaemonClient client)
         return new ControlState(curves, fans, sensors, snapshot.Backends, snapshot.Profiles, ConnectionStatus.Connected, null, snapshot.IdentifiedFanId, snapshot.Update, snapshot.Discovery);
     }
 
+    // Never crosses the WinRT ABI.
+#pragma warning disable CsWinRT1028
     private sealed class PollingLease(TinyFanControlService owner) : IDisposable
+#pragma warning restore CsWinRT1028
     {
         private int _disposed;
 

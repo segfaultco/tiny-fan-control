@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI.ViewManagement;
+using WinRT;
 
 namespace TinyFanControl.WinUI3.Services;
 
@@ -35,6 +36,7 @@ internal static class Motion
     public static void NotifyVisibilityChanged() => ActivityChanged?.Invoke();
 
     /// <summary>Whether <paramref name="element"/> and every visual ancestor above it are visible (not Collapsed).</summary>
+    [DynamicWindowsRuntimeCast(typeof(UIElement))]
     public static bool IsEffectivelyVisible(UIElement element)
     {
         for (DependencyObject? current = element; current is not null; current = VisualTreeHelper.GetParent(current))

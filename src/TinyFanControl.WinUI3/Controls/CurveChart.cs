@@ -18,6 +18,7 @@ using TinyFanControl.WinUI3.Models;
 using TinyFanControl.WinUI3.Services;
 using TinyFanControl.WinUI3.ViewModels;
 using Windows.UI;
+using WinRT;
 
 namespace TinyFanControl.WinUI3.Controls;
 
@@ -853,6 +854,7 @@ public sealed partial class CurveChart : UserControl
     }
 
     /// <summary>Asked of every move: a point redrawn elsewhere under a still pointer raises no exit.</summary>
+    [DynamicWindowsRuntimeCast(typeof(FrameworkElement))]
     private void UpdateCursor(PointerRoutedEventArgs e)
     {
         // While dragging, the point dragged, wherever the pointer has got to.
@@ -879,8 +881,7 @@ public sealed partial class CurveChart : UserControl
 
     private static readonly InputCursor PointCursor = InputSystemCursor.Create(InputSystemCursorShape.Hand);
 
-    private Color ThemeColor(string key) =>
-        ThemeBrush(key) is SolidColorBrush brush ? brush.Color : Colors.Gray;
+    private Color ThemeColor(string key) => ThemeResources.Color(this, key);
 
     private Brush ThemeBrush(string key) => ThemeResources.Brush(this, key);
 }

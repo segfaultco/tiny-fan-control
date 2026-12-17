@@ -167,11 +167,15 @@
                                             AutomationProperties.Name="{x:Bind Title}"
                                             Background="Transparent"
                                             BorderBrush="Transparent"
-                                            Click="OnGroupHeaderClicked"
                                             Visibility="{x:Bind IsMonitorOnly}">
                                             <ToolTipService.ToolTip>
                                                 <ToolTip Content="{x:Bind Explanation}"/>
                                             </ToolTipService.ToolTip>
+                                            <Button.Flyout>
+                                                <Flyout>
+                                                    <TextBlock MaxWidth="280" Text="{x:Bind Explanation}" TextWrapping="Wrap"/>
+                                                </Flyout>
+                                            </Button.Flyout>
                                             <StackPanel Orientation="Horizontal" Spacing="8">
                                                 <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Title}"/>
                                                 <FontIcon Margin="0,3,0,0" FontSize="14" Glyph="&#xE946;"/>

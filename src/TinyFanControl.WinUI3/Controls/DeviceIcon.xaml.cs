@@ -4,7 +4,6 @@ using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
-using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using TinyFanControl.WinUI3.Models;
@@ -86,7 +85,7 @@ public sealed partial class DeviceIcon : UserControl
     private bool IsSpinning => _blades is not null;
 
     // A geometry can belong to one Path only, so each icon parses its own copy.
-    private static Geometry Parse(string data) => (Geometry)XamlBindingHelper.ConvertValue(typeof(Geometry), data);
+    private static Geometry Parse(string data) => DotMatrix.Parse(data);
 
     private void ShowKind()
     {
