@@ -14,7 +14,6 @@ using TinyFanControl.WinUI3.Controls;
 using TinyFanControl.WinUI3.Models;
 using TinyFanControl.WinUI3.Services;
 using TinyFanControl.WinUI3.ViewModels;
-using WinRT;
 using WinUIEx;
 using WinUIEx.Messaging;
 using VirtualKey = Windows.System.VirtualKey;
@@ -56,7 +55,6 @@ public sealed partial class MainWindow : WindowEx
     private bool _displayOff;
     private bool _sessionLocked;
     private bool _syncingSelection;
-    private bool _dialogOpen;
 
     public MainWindow(MainViewModel viewModel)
     {
@@ -226,29 +224,8 @@ public sealed partial class MainWindow : WindowEx
     }
 
     /// <returns>What the user chose; None when the dialog couldn't open.</returns>
-    [DynamicWindowsRuntimeCast(typeof(ContentDialog))]
-    private async Task<ContentDialogResult> ShowDialogAsync(Func<ContentDialog> create)
-    {
-        // Only one dialog can be open per window, and the curve page opens its own.
-        if (_dialogOpen ||
-            Content?.XamlRoot is not { } root ||
-            VisualTreeHelper.GetOpenPopupsForXamlRoot(root).Any(popup => popup.Child is ContentDialog))
-        {
-            return ContentDialogResult.None;
-        }
-
-        _dialogOpen = true;
-        try
-        {
-            var dialog = create();
-            dialog.XamlRoot = root;
-            return await dialog.ShowAsync();
-        }
-        finally
-        {
-            _dialogOpen = false;
-        }
-    }
+    private Task<ContentDialogResult> ShowDialogAsync(Func<ContentDialog> create) =>
+        DialogHost.ShowAsync(Content?.XamlRoot, create);
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {

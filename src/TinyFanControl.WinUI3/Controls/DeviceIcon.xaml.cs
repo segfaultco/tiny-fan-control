@@ -14,18 +14,8 @@ namespace TinyFanControl.WinUI3.Controls;
 /// <summary>Small outline picture of a fan, processor, graphics card or other sensor source.</summary>
 public sealed partial class DeviceIcon : UserControl
 {
-    public static readonly DependencyProperty KindProperty = DependencyProperty.Register(
-        nameof(Kind),
-        typeof(DeviceIconKind),
-        typeof(DeviceIcon),
-        new PropertyMetadata(DeviceIconKind.Fan, (d, _) => ((DeviceIcon)d).ShowKind()));
-
-    /// <summary>A fan's measured speed. Above zero, a fan icon's blades turn, faster for a faster fan.</summary>
-    public static readonly DependencyProperty SpinRpmProperty = DependencyProperty.Register(
-        nameof(SpinRpm),
-        typeof(double),
-        typeof(DeviceIcon),
-        new PropertyMetadata(0d, (d, _) => ((DeviceIcon)d).UpdateSpin()));
+    private DeviceIconKind _kind = DeviceIconKind.Fan;
+    private double _spinRpm;
 
     private const string RotationProperty = "RotationAngleInDegrees";
 
@@ -72,14 +62,25 @@ public sealed partial class DeviceIcon : UserControl
 
     public DeviceIconKind Kind
     {
-        get => (DeviceIconKind)GetValue(KindProperty);
-        set => SetValue(KindProperty, value);
+        get => _kind;
+        set
+        {
+            if (_kind == value) return;
+            _kind = value;
+            ShowKind();
+        }
     }
 
+    /// <summary>A fan's measured speed. Above zero, a fan icon's blades turn, faster for a faster fan.</summary>
     public double SpinRpm
     {
-        get => (double)GetValue(SpinRpmProperty);
-        set => SetValue(SpinRpmProperty, value);
+        get => _spinRpm;
+        set
+        {
+            if (_spinRpm == value) return;
+            _spinRpm = value;
+            UpdateSpin();
+        }
     }
 
     private bool IsSpinning => _blades is not null;

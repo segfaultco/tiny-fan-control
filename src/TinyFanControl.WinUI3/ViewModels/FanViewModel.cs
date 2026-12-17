@@ -63,7 +63,11 @@ public sealed partial class FanViewModel : ObservableObject
 
     /// <summary>True while the fan is left to its firmware, whatever curve lists it.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ModeToggleText))]
     public partial bool IsAuto { get; private set; }
+
+    /// <summary>Menu label offering the mode the fan isn't in now.</summary>
+    public string ModeToggleText => IsAuto ? "Follow this curve" : "Leave to firmware (Auto)";
 
     /// <summary>What the fan was last set to, e.g. "62%", "Medium", "+18%" or "Table 30–90%"; "Auto" while its firmware runs it.</summary>
     [ObservableProperty]
@@ -171,6 +175,10 @@ public sealed partial class FanViewModel : ObservableObject
             ? $"{PlacedName} runs {Format.Percent(running)}, not {Format.Percent(_info.AppliedPercentage)}"
             : null;
     }
+
+    /// <summary>Switches between following the fan's curve and leaving it to firmware (Auto).</summary>
+    [RelayCommand]
+    private Task ToggleModeAsync() => SetModeAsync(IsAuto ? FanModeDto.Curve : FanModeDto.Auto);
 
     /// <summary>Leaves the fan to its firmware (Auto), or lets its curve drive it again.</summary>
     [RelayCommand]

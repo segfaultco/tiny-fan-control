@@ -35,15 +35,8 @@ public sealed record ModelFan(string Id, FanPosition Position, int Slot, double 
 /// </remarks>
 public sealed partial class MachineModel : UserControl
 {
-    public static readonly DependencyProperty KindProperty = DependencyProperty.Register(
-        nameof(Kind), typeof(MachineKind), typeof(MachineModel),
-        new PropertyMetadata(MachineKind.Tower, (d, _) => ((MachineModel)d).OnKindChanged()));
-
-    /// <summary>Drops the fine detail (mesh, keys, the inside of the case) for small pictures.</summary>
-    public static readonly DependencyProperty IsCompactProperty = DependencyProperty.Register(
-        nameof(IsCompact), typeof(bool), typeof(MachineModel),
-        new PropertyMetadata(false, (d, _) => ((MachineModel)d).Rebuild()));
-
+    private MachineKind _kind = MachineKind.Tower;
+    private bool _isCompact;
     private IReadOnlyList<ModelFan>? _fans;
     private IReadOnlyList<FanPosition>? _openPositions;
 
@@ -155,8 +148,13 @@ public sealed partial class MachineModel : UserControl
 
     public MachineKind Kind
     {
-        get => (MachineKind)GetValue(KindProperty);
-        set => SetValue(KindProperty, value);
+        get => _kind;
+        set
+        {
+            if (_kind == value) return;
+            _kind = value;
+            OnKindChanged();
+        }
     }
 
     /// <remarks>Kept as a CLR property so <c>{x:Bind}</c> does not marshal managed arrays across the WinRT ABI.</remarks>
@@ -184,10 +182,16 @@ public sealed partial class MachineModel : UserControl
         }
     }
 
+    /// <summary>Drops the fine detail (mesh, keys, the inside of the case) for small pictures.</summary>
     public bool IsCompact
     {
-        get => (bool)GetValue(IsCompactProperty);
-        set => SetValue(IsCompactProperty, value);
+        get => _isCompact;
+        set
+        {
+            if (_isCompact == value) return;
+            _isCompact = value;
+            Rebuild();
+        }
     }
 
     private void OnKindChanged()

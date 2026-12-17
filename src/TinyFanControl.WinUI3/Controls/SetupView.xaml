@@ -264,8 +264,8 @@
                                         Width="148"
                                         VerticalAlignment="Center"
                                         AutomationProperties.Name="{x:Bind Fan.ShortName, Mode=OneWay}"
-                                        DropDownClosed="OnPositionListClosed"
-                                        DropDownOpened="OnPositionListOpened"
+                                        DropDownClosed="{x:Bind OnPositionListClosed}"
+                                        DropDownOpened="{x:Bind OnPositionListOpened}"
                                         ItemsSource="{x:Bind PositionLabels}"
                                         SelectedIndex="{x:Bind PositionIndex, Mode=TwoWay}"/>
                                 </Grid>
@@ -401,7 +401,7 @@
                                                     MinWidth="84"
                                                     VerticalAlignment="Top"
                                                     AutomationProperties.Name="{x:Bind ActionLabel}"
-                                                    Click="OnCandidateClicked"
+                                                    Click="{x:Bind RequestAction}"
                                                     Content="{x:Bind ActionText}"
                                                     Style="{x:Bind controls:SetupView.CandidateButtonStyle(IsFirst)}"/>
                                             </Grid>

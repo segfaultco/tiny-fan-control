@@ -13,7 +13,6 @@ using Microsoft.UI.Xaml.Input;
 using TinyFanControl.WinUI3.Models;
 using TinyFanControl.WinUI3.Services;
 using TinyFanControl.WinUI3.ViewModels;
-using WinRT;
 
 namespace TinyFanControl.WinUI3.Controls;
 
@@ -26,9 +25,6 @@ public sealed partial class SetupView : UserControl
 {
     private SetupPage? _shownPage;
     private int _shownStepCount;
-
-    /// <summary>A fan's place when its list of positions was opened.</summary>
-    private FanPosition _openedOn;
 
     public SetupView(MainViewModel owner, SetupViewModel viewModel)
     {
@@ -44,13 +40,17 @@ public sealed partial class SetupView : UserControl
         Stage.SlotHovered += OnModelSlotHovered;
 
         viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        viewModel.NextFanSelected += OnNextFanSelected;
         viewModel.Finder.PropertyChanged += OnFinderPropertyChanged;
         viewModel.Discovery.PropertyChanged += OnDiscoveryPropertyChanged;
+        viewModel.Discovery.CandidateActionRequested += OnCandidateRequested;
         Unloaded += (_, _) =>
         {
             viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            viewModel.NextFanSelected -= OnNextFanSelected;
             viewModel.Finder.PropertyChanged -= OnFinderPropertyChanged;
             viewModel.Discovery.PropertyChanged -= OnDiscoveryPropertyChanged;
+            viewModel.Discovery.CandidateActionRequested -= OnCandidateRequested;
         };
 
         ShowStep();
@@ -286,26 +286,14 @@ public sealed partial class SetupView : UserControl
         button.IsChecked = fan.IsSpinning; // the click checked it, whether or not the fan could be sped up
     }
 
-    /// <summary>A combo box takes the click itself and doesn't select its row.</summary>
-    private void OnPositionListOpened(object sender, object e)
+    private void OnNextFanSelected()
     {
-        if (DataContextOf<FanPlacementViewModel>(sender) is not { } fan) return;
-
-        _openedOn = fan.Position;
-        ViewModel.SelectedFan = fan;
-    }
-
-    /// <summary>Placing a fan from its list moves on to the next one to speed up, as placing it on the model does.</summary>
-    private void OnPositionListClosed(object sender, object e)
-    {
-        if (DataContextOf<FanPlacementViewModel>(sender) is not { } fan) return;
-        if (!ViewModel.Finder.IsRunning || fan != ViewModel.SelectedFan || !fan.IsPlaced || fan.Position == _openedOn) return;
-
-        ViewModel.SelectNext();
-
         // After the list gave the focus back to the fan just placed.
         DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, Crash.Guard(() =>
-            FocusControl(FanList.ContainerFromItem(ViewModel.SelectedFan))));
+        {
+            if (FanList.ContainerFromItem(ViewModel.SelectedFan) is { } container)
+                _ = FocusManager.TryFocusAsync(container, FocusState.Programmatic);
+        }));
     }
 
     private void OnModelSlotHovered(object? sender, FanPosition position) => ViewModel.HoverSlot(position);
@@ -347,7 +335,7 @@ public sealed partial class SetupView : UserControl
                 DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, Crash.Guard(() =>
                 {
                     if (!IsLoaded || ViewModel.Page != SetupPage.FindControls) return;
-                    FocusControl(FocusManager.FindFirstFocusableElement(FindStep), fallback: NextButton);
+                    _ = FocusManager.TryFocusAsync(FocusManager.FindFirstFocusableElement(FindStep) ?? NextButton, FocusState.Programmatic);
                 }));
                 break;
             default:
@@ -382,9 +370,8 @@ public sealed partial class SetupView : UserControl
     public static Style CandidateButtonStyle(bool first) =>
         ThemeResources.Style(first ? "AccentButtonStyle" : "DefaultButtonStyle");
 
-    private async void OnCandidateClicked(object sender, RoutedEventArgs e)
+    private async void OnCandidateRequested(DiscoveryCandidateItem candidate)
     {
-        if (DataContextOf<DiscoveryCandidateItem>(sender) is not { } candidate) return;
         var discovery = ViewModel.Discovery;
         if (!candidate.CanTest)
         {
@@ -393,7 +380,7 @@ public sealed partial class SetupView : UserControl
         }
 
         // A new search can replace the candidates while the dialog is open.
-        if (await CreateTestDialog(candidate).ShowAsync() == ContentDialogResult.Primary &&
+        if (await DialogHost.ShowAsync(XamlRoot, () => CreateTestDialog(candidate)) == ContentDialogResult.Primary &&
             discovery.IsReady && discovery.Candidates.Any(item => ReferenceEquals(item, candidate)))
             await discovery.TestAsync(candidate);
     }
@@ -460,14 +447,6 @@ public sealed partial class SetupView : UserControl
             DefaultButton = ContentDialogButton.Close,
         };
     }
-
-    [DynamicWindowsRuntimeCast(typeof(FrameworkElement))]
-    private static T? DataContextOf<T>(object? sender) where T : class =>
-        (sender as FrameworkElement)?.DataContext as T;
-
-    [DynamicWindowsRuntimeCast(typeof(Control))]
-    private static void FocusControl(object? target, Control? fallback = null) =>
-        (target as Control ?? fallback)?.Focus(FocusState.Programmatic);
 
     /// <summary>Debug snapshots only: shows the step at <paramref name="step"/>, counted from 1 among this machine's.</summary>
     internal void DebugShowStep(int step) =>

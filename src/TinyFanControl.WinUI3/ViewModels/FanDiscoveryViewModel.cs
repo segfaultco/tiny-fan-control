@@ -32,7 +32,10 @@ public enum DiscoveryView
 }
 
 /// <summary>A fan control the search found, to test and then use. Its words come from the service.</summary>
-public sealed partial class DiscoveryCandidateItem(DiscoveryCandidateDto dto, bool isFirst) : ObservableObject
+public sealed partial class DiscoveryCandidateItem(
+    DiscoveryCandidateDto dto,
+    bool isFirst,
+    Action<DiscoveryCandidateItem>? onAction = null) : ObservableObject
 {
     public bool IsFirst => isFirst;
     public int Index => dto.Index;
@@ -76,6 +79,8 @@ public sealed partial class DiscoveryCandidateItem(DiscoveryCandidateDto dto, bo
     public string EvidenceLabel => $"{EvidenceHeader} for {Summary}";
 
     public void ToggleEvidence() => ShowsEvidence = !ShowsEvidence;
+
+    public void RequestAction() => onAction?.Invoke(this);
 
     /// <summary>Lists use this as the item's accessible name.</summary>
     public override string ToString() => $"{Summary}, {KindText}";
@@ -258,6 +263,12 @@ public sealed partial class FanDiscoveryViewModel : ObservableObject
     /// <summary>The candidate whose test passed, which the "Use this control" action uses.</summary>
     public DiscoveryCandidateItem? PassedCandidate { get; private set; }
 
+    /// <summary>Raised when the user clicks a candidate's Test / Use button.</summary>
+    public event Action<DiscoveryCandidateItem>? CandidateActionRequested;
+
+    private void OnCandidateActionRequested(DiscoveryCandidateItem candidate) =>
+        CandidateActionRequested?.Invoke(candidate);
+
     private bool? _lastCanAct;
 
     /// <summary>Picks up the service's latest state. Called after every sync of the owner.</summary>
@@ -279,7 +290,7 @@ public sealed partial class FanDiscoveryViewModel : ObservableObject
 
         // Keep focus and open evidence across identical snapshots.
         if (Candidates.Count != status.Candidates.Count || Candidates.Where((item, i) => !item.Matches(status.Candidates[i])).Any())
-            Candidates = status.Candidates.Select((candidate, i) => new DiscoveryCandidateItem(candidate, i == 0)).ToArray();
+            Candidates = status.Candidates.Select((candidate, i) => new DiscoveryCandidateItem(candidate, i == 0, OnCandidateActionRequested)).ToArray();
         var candidates = Candidates;
 
         if (!status.Notes.SequenceEqual(Notes)) Notes = status.Notes;

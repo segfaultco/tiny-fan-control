@@ -13,12 +13,6 @@ namespace TinyFanControl.WinUI3.Controls;
 /// <remarks>Drawn with <see cref="DotMatrixLayers"/>: six Paths however many cells it has.</remarks>
 public sealed partial class CurveThumbnail : UserControl
 {
-    public static readonly DependencyProperty NowTemperatureCProperty = DependencyProperty.Register(
-        nameof(NowTemperatureC),
-        typeof(double),
-        typeof(CurveThumbnail),
-        new PropertyMetadata(double.NaN, (d, _) => ((CurveThumbnail)d).OnNowChanged()));
-
     private const int Columns = 20;
     private const int Rows = 8;
     private const double Pitch = 4;
@@ -26,6 +20,7 @@ public sealed partial class CurveThumbnail : UserControl
 
     private readonly DotMatrixLayers _cells = new(liftNowOff: false);
     private IReadOnlyList<CurvePoint>? _points;
+    private double _nowTemperatureC = double.NaN;
 
     /// <summary>The column last drawn as now, or -1 for none.</summary>
     private int _nowColumn = -1;
@@ -59,8 +54,13 @@ public sealed partial class CurveThumbnail : UserControl
     /// <summary>The current reading, or NaN for none.</summary>
     public double NowTemperatureC
     {
-        get => (double)GetValue(NowTemperatureCProperty);
-        set => SetValue(NowTemperatureCProperty, value);
+        get => _nowTemperatureC;
+        set
+        {
+            if (BitConverter.DoubleToInt64Bits(_nowTemperatureC) == BitConverter.DoubleToInt64Bits(value)) return;
+            _nowTemperatureC = value;
+            OnNowChanged();
+        }
     }
 
     /// <summary>The column the current reading falls in, or -1 without one.</summary>

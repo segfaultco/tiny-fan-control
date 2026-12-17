@@ -6,7 +6,6 @@ using TinyFanControl.Ipc;
 using TinyFanControl.WinUI3.Models;
 using TinyFanControl.WinUI3.Services;
 using TinyFanControl.WinUI3.ViewModels;
-using WinRT;
 
 namespace TinyFanControl.WinUI3.Controls;
 
@@ -157,23 +156,6 @@ public sealed partial class CurveDetailView : UserControl
         }
     }
 
-    /// <summary>Built on open, so the menu always offers the mode the fan isn't in now.</summary>
-    [DynamicWindowsRuntimeCast(typeof(MenuFlyout))]
-    private void OnFanOptionsOpening(object? sender, object e)
-    {
-        if (sender is not MenuFlyout menu || menu.Target is not FrameworkElement { Tag: FanViewModel fan }) return;
-
-        menu.Items.Clear();
-        menu.Items.Add(fan.IsAuto
-            ? new MenuFlyoutItem { Text = "Follow this curve", Command = fan.SetModeCommand, CommandParameter = FanModeDto.Curve }
-            : new MenuFlyoutItem { Text = "Leave to firmware (Auto)", Command = fan.SetModeCommand, CommandParameter = FanModeDto.Auto });
-        menu.Items.Add(new MenuFlyoutSeparator());
-
-        var remove = new MenuFlyoutItem { Text = "Remove from this curve", DataContext = fan };
-        remove.Click += OnRemoveFanClicked;
-        menu.Items.Add(remove);
-    }
-
     private void OnLeaveToFirmwareClicked(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { Tag: FanViewModel fan }) fan.SetModeCommand.Execute(FanModeDto.Auto);
@@ -181,7 +163,7 @@ public sealed partial class CurveDetailView : UserControl
 
     private void OnRemoveFanClicked(object sender, RoutedEventArgs e)
     {
-        if (Curve is { } curve && sender is FrameworkElement { DataContext: FanViewModel fan }) curve.RemoveFan(fan);
+        if (Curve is { } curve && sender is FrameworkElement { Tag: FanViewModel fan }) curve.RemoveFan(fan);
     }
 
     private async void OnRenameClicked(object sender, RoutedEventArgs e)
@@ -196,20 +178,23 @@ public sealed partial class CurveDetailView : UserControl
             SelectionStart = 0,
             SelectionLength = curve.Name.Length,
         };
-        var dialog = new ContentDialog
+        var result = await DialogHost.ShowAsync(XamlRoot, () =>
         {
-            XamlRoot = XamlRoot,
-            RequestedTheme = ActualTheme,
-            Title = "Rename curve",
-            Content = box,
-            PrimaryButtonText = "Rename",
-            CloseButtonText = "Cancel",
-            DefaultButton = ContentDialogButton.Primary,
-        };
-        box.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = !string.IsNullOrWhiteSpace(box.Text);
-        dialog.Opened += (_, _) => box.Focus(FocusState.Programmatic);
+            var dialog = new ContentDialog
+            {
+                RequestedTheme = ActualTheme,
+                Title = "Rename curve",
+                Content = box,
+                PrimaryButtonText = "Rename",
+                CloseButtonText = "Cancel",
+                DefaultButton = ContentDialogButton.Primary,
+            };
+            box.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = !string.IsNullOrWhiteSpace(box.Text);
+            dialog.Opened += (_, _) => box.Focus(FocusState.Programmatic);
+            return dialog;
+        });
 
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary) curve.Rename(box.Text);
+        if (result == ContentDialogResult.Primary) curve.Rename(box.Text);
     }
 
     private async void OnDeleteClicked(object sender, RoutedEventArgs e)
@@ -222,18 +207,17 @@ public sealed partial class CurveDetailView : UserControl
             1 => "Its fan stops following a curve and goes back to its firmware (Auto).",
             var count => $"Its {count} fans stop following a curve and go back to their firmware (Auto).",
         };
-        var dialog = new ContentDialog
+        var result = await DialogHost.ShowAsync(XamlRoot, () => new ContentDialog
         {
-            XamlRoot = XamlRoot,
             RequestedTheme = ActualTheme,
             Title = $"Delete “{curve.Name}”?",
             Content = new TextBlock { Text = fans, TextWrapping = TextWrapping.Wrap },
             PrimaryButtonText = "Delete",
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Close,
-        };
+        });
 
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        if (result != ContentDialogResult.Primary) return;
 
         try
         {

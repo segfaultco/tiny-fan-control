@@ -20,23 +20,8 @@ namespace TinyFanControl.WinUI3.Controls;
 /// </remarks>
 public sealed partial class HysteresisMeter : UserControl
 {
-    public static readonly DependencyProperty CurveProperty = DependencyProperty.Register(
-        nameof(Curve),
-        typeof(CurveViewModel),
-        typeof(HysteresisMeter),
-        new PropertyMetadata(null));
-
-    public static readonly DependencyProperty HoldProperty = DependencyProperty.Register(
-        nameof(Hold),
-        typeof(HoldBand),
-        typeof(HysteresisMeter),
-        new PropertyMetadata(null, (d, _) => ((HysteresisMeter)d).Redraw()));
-
-    public static readonly DependencyProperty UnitProperty = DependencyProperty.Register(
-        nameof(Unit),
-        typeof(string),
-        typeof(HysteresisMeter),
-        new PropertyMetadata("", (d, _) => ((HysteresisMeter)d).Redraw()));
+    private HoldBand? _hold;
+    private string _unit = "";
 
     private const int Rows = 4;
     private const double Pitch = 8;
@@ -79,24 +64,30 @@ public sealed partial class HysteresisMeter : UserControl
     }
 
     /// <summary>The curve dragging changes.</summary>
-    public CurveViewModel? Curve
-    {
-        get => (CurveViewModel?)GetValue(CurveProperty);
-        set => SetValue(CurveProperty, value);
-    }
+    public CurveViewModel? Curve { get; set; }
 
     /// <summary>The curve's band, which is what it shows.</summary>
     public HoldBand? Hold
     {
-        get => (HoldBand?)GetValue(HoldProperty);
-        set => SetValue(HoldProperty, value);
+        get => _hold;
+        set
+        {
+            if (Equals(_hold, value)) return;
+            _hold = value;
+            Redraw();
+        }
     }
 
     /// <summary>The unit its temperatures are in, which changes them.</summary>
     public string Unit
     {
-        get => (string)GetValue(UnitProperty);
-        set => SetValue(UnitProperty, value);
+        get => _unit;
+        set
+        {
+            if (string.Equals(_unit, value, StringComparison.Ordinal)) return;
+            _unit = value;
+            Redraw();
+        }
     }
 
     /// <summary>The middle of the middle column. The strip is as wide as the control.</summary>

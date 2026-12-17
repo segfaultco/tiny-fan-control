@@ -18,7 +18,6 @@ using TinyFanControl.WinUI3.Models;
 using TinyFanControl.WinUI3.Services;
 using TinyFanControl.WinUI3.ViewModels;
 using Windows.UI;
-using WinRT;
 
 namespace TinyFanControl.WinUI3.Controls;
 
@@ -37,11 +36,7 @@ namespace TinyFanControl.WinUI3.Controls;
 /// </remarks>
 public sealed partial class CurveChart : UserControl
 {
-    public static readonly DependencyProperty CurveProperty = DependencyProperty.Register(
-        nameof(Curve),
-        typeof(CurveViewModel),
-        typeof(CurveChart),
-        new PropertyMetadata(null, (d, e) => ((CurveChart)d).OnCurveSet((CurveViewModel?)e.OldValue)));
+    private CurveViewModel? _curve;
 
     /// <summary>A point: its square, the ring that sets it apart from the cells, the core a selected one has, and how big it is to the pointer.</summary>
     private const double HandleSize = 18;
@@ -117,7 +112,6 @@ public sealed partial class CurveChart : UserControl
     /// <summary>The point being dragged.</summary>
     private CurvePointViewModel? _dragged;
     private uint? _dragPointerId;
-    private InputCursor? _cursor;
 
     /// <summary>The band last drawn, which tells a step of the held speed from any other redraw.</summary>
     private (string CurveId, HoldBand Hold)? _drawnHold;
@@ -169,10 +163,17 @@ public sealed partial class CurveChart : UserControl
         }
     }
 
+    /// <remarks>Kept as a CLR property so <c>{x:Bind}</c> stays in C# instead of crossing the WinRT ABI.</remarks>
     public CurveViewModel? Curve
     {
-        get => (CurveViewModel?)GetValue(CurveProperty);
-        set => SetValue(CurveProperty, value);
+        get => _curve;
+        set
+        {
+            if (ReferenceEquals(_curve, value)) return;
+            var oldCurve = _curve;
+            _curve = value;
+            OnCurveSet(oldCurve);
+        }
     }
 
     // Snapped to device pixels so the bitmap lands on whole pixels.
@@ -741,12 +742,11 @@ public sealed partial class CurveChart : UserControl
         {
             var selected = ReferenceEquals(point, curve.SelectedPoint);
             var size = selected ? SelectedHandleSize : HandleSize;
-            var handle = new Grid
+            var handle = new CurvePointHandle(point, PointCursor)
             {
                 Width = HandleHitSize,
                 Height = HandleHitSize,
                 Background = _transparent,
-                Tag = point,
                 // Lets a touch drag move the point instead of scrolling the page.
                 ManipulationMode = ManipulationModes.All,
             };
@@ -799,13 +799,14 @@ public sealed partial class CurveChart : UserControl
 
     private void OnHandlePressed(object sender, PointerRoutedEventArgs e)
     {
-        if (sender is not FrameworkElement { Tag: CurvePointViewModel point } || Curve is not { } curve) return;
+        if (sender is not CurvePointHandle { Point: var point } || Curve is not { } curve) return;
 
         var pointer = e.GetCurrentPoint(_canvas);
         if (pointer.PointerDeviceType == PointerDeviceType.Mouse && !pointer.Properties.IsLeftButtonPressed) return;
 
         _dragged = point;
         _dragPointerId = e.Pointer.PointerId;
+        ProtectedCursor = PointCursor;
         _canvas.CapturePointer(e.Pointer);
         curve.SelectedPoint = point;
         e.Handled = true;
@@ -830,7 +831,6 @@ public sealed partial class CurveChart : UserControl
 
     private void OnPointerMoved(object sender, PointerRoutedEventArgs e)
     {
-        UpdateCursor(e);
         if (Curve is not { } curve || _dragged is null || e.Pointer.PointerId != _dragPointerId) return;
 
         var position = e.GetCurrentPoint(_canvas).Position;
@@ -851,21 +851,12 @@ public sealed partial class CurveChart : UserControl
     {
         _dragged = null;
         _dragPointerId = null;
-    }
-
-    /// <summary>Asked of every move: a point redrawn elsewhere under a still pointer raises no exit.</summary>
-    [DynamicWindowsRuntimeCast(typeof(FrameworkElement))]
-    private void UpdateCursor(PointerRoutedEventArgs e)
-    {
-        // While dragging, the point dragged, wherever the pointer has got to.
-        var over = _dragged ?? (e.OriginalSource as FrameworkElement)?.Tag;
-        var cursor = over is CurvePointViewModel ? PointCursor : null;
-        if (!ReferenceEquals(_cursor, cursor)) ProtectedCursor = _cursor = cursor;
+        ProtectedCursor = null;
     }
 
     private void OnDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
     {
-        if (Curve is not { } curve || e.OriginalSource is FrameworkElement { Tag: CurvePointViewModel }) return;
+        if (Curve is not { } curve || e.OriginalSource is CurvePointHandle) return;
 
         var position = e.GetPosition(_canvas);
         if (position.X < 0 || position.X > PlotWidth || position.Y < PlotTop || position.Y > PlotTop + PlotHeight)
@@ -884,4 +875,16 @@ public sealed partial class CurveChart : UserControl
     private Color ThemeColor(string key) => ThemeResources.Color(this, key);
 
     private Brush ThemeBrush(string key) => ThemeResources.Brush(this, key);
+}
+
+/// <summary>A draggable point handle that sets its own hover cursor through <see cref="UIElement.ProtectedCursor"/>.</summary>
+internal sealed partial class CurvePointHandle : Grid
+{
+    public CurvePointHandle(CurvePointViewModel point, InputCursor cursor)
+    {
+        Point = point;
+        ProtectedCursor = cursor;
+    }
+
+    public CurvePointViewModel Point { get; }
 }

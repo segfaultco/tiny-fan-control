@@ -20,6 +20,9 @@ public sealed record PresetChoice(CurvePreset Preset, double NowTemperatureC)
 
     /// <summary>Follows the preset's name: "· 40% now", or nothing without a reading.</summary>
     public string NowText => NowPercentage is { } percentage ? $"· {Format.Percent(percentage)} now" : "";
+
+    /// <summary>Lists and radio groups use this as the item's accessible name.</summary>
+    public override string ToString() => Preset.Name;
 }
 
 /// <summary>

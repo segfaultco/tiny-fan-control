@@ -183,6 +183,9 @@ public sealed partial class SetupViewModel : ObservableObject
         SelectNext();
     }
 
+    /// <summary>Raised when placing a fan from its combo box advances selection to the next unplaced fan.</summary>
+    public event Action? NextFanSelected;
+
     /// <summary>
     /// Moves on to the next fan that has no place yet. If the last one was sped up, so is this one, and the fans that
     /// can be come first: the others are easier once they are the ones left.
@@ -194,6 +197,12 @@ public sealed partial class SetupViewModel : ObservableObject
         else Finder.Stop();
 
         SelectedFan = next ?? Unplaced().FirstOrDefault() ?? SelectedFan;
+    }
+
+    internal void AdvanceAfterPlacement()
+    {
+        SelectNext();
+        NextFanSelected?.Invoke();
     }
 
     /// <summary>Makes <paramref name="fan"/> the one being placed and speeds it up, or stops if it is sped up already.</summary>
@@ -449,6 +458,7 @@ public sealed partial class SetupViewModel : ObservableObject
 public sealed partial class FanPlacementViewModel : ObservableObject
 {
     private readonly SetupViewModel _owner;
+    private FanPosition _openedOn;
 
     public FanPlacementViewModel(SetupViewModel owner, FanViewModel fan, FanPlace place)
     {
@@ -519,6 +529,20 @@ public sealed partial class FanPlacementViewModel : ObservableObject
         Slot = place.Slot;
         if (Position == place.Position) _owner.OnPlacementChanged(this);
         else Position = place.Position;
+    }
+
+    /// <summary>A combo box takes the click itself and doesn't select its row.</summary>
+    public void OnPositionListOpened()
+    {
+        _openedOn = Position;
+        _owner.SelectedFan = this;
+    }
+
+    /// <summary>Placing a fan from its list moves on to the next one to speed up, as placing it on the model does.</summary>
+    public void OnPositionListClosed()
+    {
+        if (!_owner.Finder.IsRunning || !ReferenceEquals(this, _owner.SelectedFan) || !IsPlaced || Position == _openedOn) return;
+        _owner.AdvanceAfterPlacement();
     }
 
     /// <summary>Lists use this as the item's accessible name.</summary>
