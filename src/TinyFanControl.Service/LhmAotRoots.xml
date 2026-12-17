@@ -1,0 +1,39 @@
+<!--
+  Runtime directives for LibreHardwareMonitorLib 0.9.6 under Native AOT:
+  - NvApi.GetDelegate<T> resolves function pointers via non-generic Marshal.GetDelegateForFunctionPointer(IntPtr, Type),
+    so every NvAPI_*Delegate needs its marshalling stub generated ahead of time.
+  - MsiCoreLiquidController.BytesToStruct<T> calls Marshal.PtrToStructure<T> on an unannotated generic type parameter,
+    so MsiFanConfigure needs constructors and marshalling metadata preserved.
+-->
+<Directives xmlns="http://schemas.microsoft.com/netfx/2013/01/metadata">
+  <Application>
+    <Assembly Name="LibreHardwareMonitorLib">
+      <Type Name="LibreHardwareMonitor.Interop.NvApi+NvAPI_InitializeDelegate" MarshalDelegate="Required All" />
+      <Type Name="LibreHardwareMonitor.Interop.NvApi+NvAPI_EnumNvidiaDisplayHandleDelegate" MarshalDelegate="Required All" />
+      <Type Name="LibreHardwareMonitor.Interop.NvApi+NvAPI_EnumPhysicalGPUsDelegate" MarshalDelegate="Required All" />
+      <Type Name="LibreHardwareMonitor.Interop.NvApi+NvAPI_GetDisplayDriverVersionDelegate" MarshalDelegate="Required All" />
+      <Type Name="LibreHardwareMonitor.Interop.NvApi+NvAPI_GetInterfaceVersionStringDelegate" MarshalDelegate="Required All" />
+      <Type Name="LibreHardwareMonitor.Interop.NvApi+NvAPI_GetPhysicalGPUsFromDisplayDelegate" MarshalDelegate="Required All" />
+      <Type Name="LibreHardwareMonitor.Interop.NvApi+NvAPI_GPU_ClientFanCoolersGetControlDelegate" MarshalDelegate="Required All" />
+      <Type Name="LibreHardwareMonitor.Interop.NvApi+NvAPI_GPU_ClientFanCoolersGetStatusDelegate" MarshalDelegate="Required All" />
+      <Type Name="LibreHardwareMonitor.Interop.NvApi+NvAPI_GPU_ClientFanCoolersSetControlDelegate" MarshalDelegate="Required All" />
+      <Type Name="LibreHardwareMonitor.Interop.NvApi+NvAPI_GPU_ClientPowerTopologyGetStatusDelegate" MarshalDelegate="Required All" />
+      <Type Name="LibreHardwareMonitor.Interop.NvApi+NvAPI_GPU_ClientVoltRailsGetStatusDelegate" MarshalDelegate="Required All" />
+      <Type Name="LibreHardwareMonitor.Interop.NvApi+NvAPI_GPU_GetAllClockFrequenciesDelegate" MarshalDelegate="Required All" />
+      <Type Name="LibreHardwareMonitor.Interop.NvApi+NvAPI_GPU_GetAllClocksDelegate" MarshalDelegate="Required All" />
+      <Type Name="LibreHardwareMonitor.Interop.NvApi+NvAPI_GPU_GetBusIdDelegate" MarshalDelegate="Required All" />
+      <Type Name="LibreHardwareMonitor.Interop.NvApi+NvAPI_GPU_GetCoolerSettingsDelegate" MarshalDelegate="Required All" />
+      <Type Name="LibreHardwareMonitor.Interop.NvApi+NvAPI_GPU_GetDynamicPstatesInfoExDelegate" MarshalDelegate="Required All" />
+      <Type Name="LibreHardwareMonitor.Interop.NvApi+NvAPI_GPU_GetFullNameDelegate" MarshalDelegate="Required All" />
+      <Type Name="LibreHardwareMonitor.Interop.NvApi+NvAPI_GPU_GetMemoryInfoDelegate" MarshalDelegate="Required All" />
+      <Type Name="LibreHardwareMonitor.Interop.NvApi+NvAPI_GPU_GetPCIIdentifiersDelegate" MarshalDelegate="Required All" />
+      <Type Name="LibreHardwareMonitor.Interop.NvApi+NvAPI_GPU_GetTachReadingDelegate" MarshalDelegate="Required All" />
+      <Type Name="LibreHardwareMonitor.Interop.NvApi+NvAPI_GPU_GetThermalSensorsDelegate" MarshalDelegate="Required All" />
+      <Type Name="LibreHardwareMonitor.Interop.NvApi+NvAPI_GPU_GetThermalSettingsDelegate" MarshalDelegate="Required All" />
+      <Type Name="LibreHardwareMonitor.Interop.NvApi+NvAPI_GPU_GetUsagesDelegate" MarshalDelegate="Required All" />
+      <Type Name="LibreHardwareMonitor.Interop.NvApi+NvAPI_GPU_SetCoolerLevelsDelegate" MarshalDelegate="Required All" />
+      <Type Name="LibreHardwareMonitor.Interop.NvApi+NvAPI_I2CReadExDelegate" MarshalDelegate="Required All" />
+      <Type Name="LibreHardwareMonitor.Hardware.Controller.MSI.MsiFanConfigure" Dynamic="Required All" MarshalStructure="Required All" />
+    </Assembly>
+  </Application>
+</Directives>

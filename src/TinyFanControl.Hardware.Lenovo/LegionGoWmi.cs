@@ -1,5 +1,3 @@
-using System.Globalization;
-using System.Management;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 
@@ -9,13 +7,15 @@ namespace TinyFanControl.Hardware.Lenovo;
 [SupportedOSPlatform("windows")]
 internal sealed class LegionGoWmi : ILegionGoFirmware
 {
-    private readonly ManagementObject gameZone;
-    private readonly ManagementObject fan;
-    private readonly ManagementObject other;
-    private ManagementBaseObject? featureInput;
+    private readonly WmiConnection connection;
+    private readonly WmiObject gameZone;
+    private readonly WmiObject fan;
+    private readonly WmiObject other;
+    private WmiParameters? featureInput;
 
-    private LegionGoWmi(ManagementObject gameZone, ManagementObject fan, ManagementObject other)
+    private LegionGoWmi(WmiConnection connection, WmiObject gameZone, WmiObject fan, WmiObject other)
     {
+        this.connection = connection;
         this.gameZone = gameZone;
         this.fan = fan;
         this.other = other;
@@ -24,24 +24,27 @@ internal sealed class LegionGoWmi : ILegionGoFirmware
     /// <summary>Gets the firmware, or <see langword="null"/> when Windows doesn't list its WMI classes.</summary>
     public static LegionGoWmi? TryOpen()
     {
-        ManagementObject? gameZone = null;
-        ManagementObject? fan = null;
-        ManagementObject? other = null;
+        WmiConnection? connection = null;
+        WmiObject? gameZone = null;
+        WmiObject? fan = null;
+        WmiObject? other = null;
         try
         {
-            gameZone = InstanceOf("LENOVO_GAMEZONE_DATA");
-            fan = gameZone is null ? null : InstanceOf("LENOVO_FAN_METHOD");
-            other = fan is null ? null : InstanceOf("LENOVO_OTHER_METHOD");
-            if (gameZone is not null && fan is not null && other is not null)
-                return new LegionGoWmi(gameZone, fan, other);
+            connection = WmiConnection.TryConnect(@"root\WMI");
+            gameZone = connection?.TryFindFirst("LENOVO_GAMEZONE_DATA");
+            fan = gameZone is null ? null : connection!.TryFindFirst("LENOVO_FAN_METHOD");
+            other = fan is null ? null : connection!.TryFindFirst("LENOVO_OTHER_METHOD");
+            if (connection is not null && gameZone is not null && fan is not null && other is not null)
+                return new LegionGoWmi(connection, gameZone, fan, other);
         }
-        catch (Exception exception) when (exception is ManagementException or COMException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is COMException or UnauthorizedAccessException)
         {
         }
 
-        gameZone?.Dispose();
-        fan?.Dispose();
         other?.Dispose();
+        fan?.Dispose();
+        gameZone?.Dispose();
+        connection?.Dispose();
         return null;
     }
 
@@ -49,74 +52,65 @@ internal sealed class LegionGoWmi : ILegionGoFirmware
     {
         try
         {
-            var input = featureInput ??= other.GetMethodParameters("GetFeatureValue");
-            input["IDs"] = id;
-            using var output = other.InvokeMethod("GetFeatureValue", input, null);
-            return Convert.ToUInt32(output["value"], CultureInfo.InvariantCulture);
+            var input = featureInput ??= other.CreateMethodParameters("GetFeatureValue")
+                ?? throw new COMException("LENOVO_OTHER_METHOD.GetFeatureValue has no input signature.");
+            input.SetUInt32("IDs", id);
+            using var output = other.Invoke("GetFeatureValue", input);
+            return output?.GetUInt32("value");
         }
-        catch (Exception exception) when (exception is ManagementException or COMException)
+        catch (COMException)
         {
             return null;
         }
     }
 
-    public uint? ReadMode() => Read(gameZone, "GetSmartFanMode", "Data");
+    public uint? ReadMode()
+    {
+        try
+        {
+            using var output = gameZone.Invoke("GetSmartFanMode", input: null);
+            return output?.GetUInt32("Data");
+        }
+        catch (COMException)
+        {
+            return null;
+        }
+    }
 
     public void SelectMode(uint mode)
     {
-        using var output = Invoke(gameZone, "SetSmartFanMode", ("Data", mode));
+        using var input = gameZone.CreateMethodParameters("SetSmartFanMode")
+            ?? throw new COMException("LENOVO_GAMEZONE_DATA.SetSmartFanMode has no input signature.");
+        input.SetUInt32("Data", mode);
+        using var output = gameZone.Invoke("SetSmartFanMode", input);
     }
 
     public uint[] ReadFanTable()
     {
-        using var output = Invoke(fan, "Fan_Get_Table", ("FanID", (byte)0), ("SensorID", (byte)0));
-        return (uint[])output["FanTable"];
+        using var input = fan.CreateMethodParameters("Fan_Get_Table")
+            ?? throw new COMException("LENOVO_FAN_METHOD.Fan_Get_Table has no input signature.");
+        input.SetByte("FanID", 0);
+        input.SetByte("SensorID", 0);
+        using var output = fan.Invoke("Fan_Get_Table", input)
+            ?? throw new COMException("LENOVO_FAN_METHOD.Fan_Get_Table returned no output.");
+        return output.GetUInt32Array("FanTable");
     }
 
     public void WriteFanTable(byte[] table)
     {
-        using var output = Invoke(fan, "Fan_Set_Table", ("FanTable", table));
+        using var input = fan.CreateMethodParameters("Fan_Set_Table")
+            ?? throw new COMException("LENOVO_FAN_METHOD.Fan_Set_Table has no input signature.");
+        input.SetByteArray("FanTable", table);
+        using var output = fan.Invoke("Fan_Set_Table", input);
     }
 
     public void Dispose()
     {
         featureInput?.Dispose();
         featureInput = null;
-        gameZone.Dispose();
-        fan.Dispose();
         other.Dispose();
-    }
-
-    private static ManagementObject? InstanceOf(string className)
-    {
-        using var searcher = new ManagementObjectSearcher(@"root\WMI", $"SELECT * FROM {className}");
-        using var instances = searcher.Get();
-        return instances.Cast<ManagementObject>().FirstOrDefault();
-    }
-
-    /// <summary>Reads one number. A reading that fails is missing, so the rest of the tick goes on.</summary>
-    private static uint? Read(ManagementObject target, string method, string result, params ReadOnlySpan<(string Name, object Value)> arguments)
-    {
-        try
-        {
-            using var output = Invoke(target, method, arguments);
-            return Convert.ToUInt32(output[result], CultureInfo.InvariantCulture);
-        }
-        catch (Exception exception) when (exception is ManagementException or COMException)
-        {
-            return null;
-        }
-    }
-
-    /// <remarks>WMI has no input to set, and takes none, for a method without arguments.</remarks>
-    private static ManagementBaseObject Invoke(ManagementObject target, string method, params ReadOnlySpan<(string Name, object Value)> arguments)
-    {
-        using var input = arguments.IsEmpty ? null : target.GetMethodParameters(method);
-        foreach (var (name, value) in arguments)
-        {
-            input![name] = value;
-        }
-
-        return target.InvokeMethod(method, input, null);
+        fan.Dispose();
+        gameZone.Dispose();
+        connection.Dispose();
     }
 }

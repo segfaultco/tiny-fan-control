@@ -92,8 +92,10 @@ internal sealed class ServiceScenario : IScenario
         if (!File.Exists(exe)) throw new UsageException($"No such file: {exe}");
 
         // A service from before the simulated machine ignores the switch to it, and would drive the real fans.
+        // Native AOT / single-file builds have no side-by-side managed .dlls at all.
+        var folder = Path.GetDirectoryName(exe)!;
         var simulation = typeof(SimulatedBackend).Assembly.GetName().Name + ".dll";
-        if (!File.Exists(Path.Combine(Path.GetDirectoryName(exe)!, simulation)))
+        if (File.Exists(Path.Combine(folder, ProcessName + ".dll")) && !File.Exists(Path.Combine(folder, simulation)))
             throw new UsageException($"{exe} can't simulate hardware: there is no {simulation} next to it.");
     }
 

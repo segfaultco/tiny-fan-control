@@ -34,22 +34,22 @@ public static class HardwareBackends
         else
         {
             services.AddSingleton<IHardwareBackend>(provider => new LhmBackend(
-                OptionsOf<LhmOptions>(configuration, LhmBackend.BackendId),
+                LhmOptionsOf(configuration),
                 provider.GetRequiredService<ILogger<LhmBackend>>()));
             services.AddSingleton<IHardwareBackend>(new LegionGoBackend(
-                OptionsOf<ExperimentalOptions>(configuration, LegionGoBackend.BackendId),
+                ExperimentalOptionsOf(configuration, LegionGoBackend.BackendId),
                 DrivenMarkPath(configuration, LegionGoBackend.BackendId)));
             services.AddSingleton<IHardwareBackend>(new AllyBackend(
-                OptionsOf<ExperimentalOptions>(configuration, AllyBackend.BackendId),
+                ExperimentalOptionsOf(configuration, AllyBackend.BackendId),
                 DrivenMarkPath(configuration, AllyBackend.BackendId)));
             services.AddSingleton<IHardwareBackend>(new DellBackend(
-                OptionsOf<ExperimentalOptions>(configuration, DellBackend.BackendId),
+                ExperimentalOptionsOf(configuration, DellBackend.BackendId),
                 DrivenMarkPath(configuration, DellBackend.BackendId)));
             services.AddSingleton<IHardwareBackend>(new FrameworkBackend(
-                OptionsOf<ExperimentalOptions>(configuration, FrameworkBackend.BackendId),
+                ExperimentalOptionsOf(configuration, FrameworkBackend.BackendId),
                 DrivenMarkPath(configuration, FrameworkBackend.BackendId)));
             services.AddSingleton<IHardwareBackend>(new EcBackend(
-                OptionsOf<ExperimentalOptions>(configuration, EcBackend.BackendId),
+                ExperimentalOptionsOf(configuration, EcBackend.BackendId),
                 DrivenMarkPath(configuration, EcBackend.BackendId),
                 DataFolder.PathOf(configuration, EcProfileFile)));
 
@@ -74,10 +74,27 @@ public static class HardwareBackends
     /// Whether the configuration asks for the simulated machine instead of the real hardware. It never is by default.
     /// </summary>
     public static bool IsSimulated(IConfiguration configuration) =>
-        configuration.GetValue<bool>($"TinyFanControl:Backends:{SimulatedBackend.BackendId}:Enabled");
+        ReadBool(configuration, $"TinyFanControl:Backends:{SimulatedBackend.BackendId}:Enabled", defaultValue: false);
 
-    private static T OptionsOf<T>(IConfiguration configuration, string backendId) where T : new() =>
-        configuration.GetSection($"TinyFanControl:Backends:{backendId}").Get<T>() ?? new T();
+    private static LhmOptions LhmOptionsOf(IConfiguration configuration)
+    {
+        var section = configuration.GetSection($"TinyFanControl:Backends:{LhmBackend.BackendId}");
+        return new LhmOptions
+        {
+            Motherboard = ReadBool(section, nameof(LhmOptions.Motherboard), defaultValue: true),
+            Cpu = ReadBool(section, nameof(LhmOptions.Cpu), defaultValue: true),
+            Gpu = ReadBool(section, nameof(LhmOptions.Gpu), defaultValue: true),
+            Controller = ReadBool(section, nameof(LhmOptions.Controller), defaultValue: true),
+        };
+    }
+
+    private static ExperimentalOptions ExperimentalOptionsOf(IConfiguration configuration, string backendId) => new()
+    {
+        Experimental = ReadBool(configuration, $"TinyFanControl:Backends:{backendId}:{nameof(ExperimentalOptions.Experimental)}", defaultValue: false),
+    };
+
+    private static bool ReadBool(IConfiguration configuration, string key, bool defaultValue) =>
+        configuration[key] is { Length: > 0 } raw ? bool.Parse(raw) : defaultValue;
 
     private static string DrivenMarkPath(IConfiguration configuration, string backendId) =>
         DataFolder.PathOf(configuration, $"{backendId}.driven");

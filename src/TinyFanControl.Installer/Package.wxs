@@ -24,8 +24,10 @@
     </StandardDirectory>
 
     <Feature Id="Main">
+      <!-- Native AOT embeds method names for stack traces and never reads .pdb files at runtime; exclude the ~58 MB native PDB from the MSI. -->
       <Files Directory="ServiceFolder" Include="$(Payload)Service\**">
         <Exclude Files="$(Payload)Service\TinyFanControl.Service.exe" />
+        <Exclude Files="$(Payload)Service\*.pdb" />
       </Files>
       <Component Directory="ServiceFolder">
         <File Source="$(Payload)Service\TinyFanControl.Service.exe" />
@@ -65,8 +67,10 @@
         </RegistryKey>
       </Component>
 
+      <!-- Native AOT embeds method names for stack traces and never reads .pdb files at runtime; exclude the ~85 MB native PDB from the MSI. -->
       <Files Directory="AppFolder" Include="$(Payload)App\**">
         <Exclude Files="$(Payload)App\TinyFanControl.WinUI3.exe" />
+        <Exclude Files="$(Payload)App\*.pdb" />
       </Files>
       <Component Directory="AppFolder">
         <File Id="App" Source="$(Payload)App\TinyFanControl.WinUI3.exe" KeyPath="yes">

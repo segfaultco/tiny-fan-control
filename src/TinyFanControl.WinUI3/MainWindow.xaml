@@ -114,12 +114,17 @@
                                     x:Name="ProfilePicker"
                                     HorizontalAlignment="Stretch"
                                     AutomationProperties.Name="Thermal profile"
-                                    DisplayMemberPath="Name"
                                     IsEnabled="{x:Bind ViewModel.IsConnected, Mode=OneWay}"
                                     ItemsSource="{x:Bind ViewModel.Profiles}"
                                     SelectedItem="{x:Bind ViewModel.ActiveProfile, Mode=OneWay}"
                                     SelectionChanged="OnProfileSelectionChanged"
-                                    ToolTipService.ToolTip="The firmware's own fan and power mode. TinyFanControl selects it again after a restart or sleep."/>
+                                    ToolTipService.ToolTip="The firmware's own fan and power mode. TinyFanControl selects it again after a restart or sleep.">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:ThermalProfileViewModel">
+                                            <TextBlock Text="{x:Bind Name, Mode=OneWay}"/>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
                                 <InfoBar
                                     IsClosable="False"
                                     IsOpen="{x:Bind ViewModel.HasProfileError, Mode=OneWay}"

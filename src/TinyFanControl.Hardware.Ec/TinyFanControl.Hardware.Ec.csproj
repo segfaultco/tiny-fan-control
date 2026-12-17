@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+
   <ItemGroup>
     <!-- PawnIO's signed modules for the embedded controller's ports, the standard ones and a ThinkPad's own: unmodified,
          from https://github.com/namazso/PawnIO.Modules/releases/tag/0.2.12. THIRD-PARTY-NOTICES.txt covers them. -->

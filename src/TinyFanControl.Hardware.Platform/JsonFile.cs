@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 
 namespace TinyFanControl.Hardware.Platform;
 
@@ -15,13 +16,6 @@ public static class JsonFile
     /// <summary>How long a replace is retried while another process holds the file open.</summary>
     private static readonly TimeSpan ReplaceRetryBudget = TimeSpan.FromSeconds(3);
 
-    /// <summary>Web casing, indented for people who look, and a missing required value fails the read.</summary>
-    public static JsonSerializerOptions Options { get; } = new(JsonSerializerDefaults.Web)
-    {
-        WriteIndented = true,
-        RespectRequiredConstructorParameters = true,
-    };
-
     /// <summary>The file called <paramref name="fileName"/> in the folder of the file at <paramref name="path"/>.</summary>
     public static string NextTo(string path, string fileName) =>
         Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, fileName);
@@ -31,7 +25,7 @@ public static class JsonFile
     /// <see langword="false"/> when there is no file. Otherwise <see langword="true"/>, with <paramref name="value"/>
     /// <see langword="null"/> when the file can't be read or doesn't hold a <typeparamref name="T"/>.
     /// </returns>
-    public static bool TryRead<T>(string path, out T? value) where T : class
+    public static bool TryRead<T>(string path, JsonTypeInfo<T> typeInfo, out T? value) where T : class
     {
         value = null;
         if (!File.Exists(path))
@@ -39,7 +33,7 @@ public static class JsonFile
 
         try
         {
-            value = JsonSerializer.Deserialize<T>(File.ReadAllBytes(path), Options);
+            value = JsonSerializer.Deserialize(File.ReadAllBytes(path), typeInfo);
         }
         catch (Exception exception) when (exception is JsonException or IOException or UnauthorizedAccessException or NotSupportedException)
         {
@@ -52,13 +46,13 @@ public static class JsonFile
     /// Writes <paramref name="value"/> to <paramref name="path"/>: to a file beside it first, flushed to the disk, which then
     /// replaces it.
     /// </summary>
-    public static void Write<T>(string path, T value)
+    public static void Write<T>(string path, T value, JsonTypeInfo<T> typeInfo)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         var temporary = path + ".tmp";
         using (var stream = File.Create(temporary))
         {
-            JsonSerializer.Serialize(stream, value, Options);
+            JsonSerializer.Serialize(stream, value, typeInfo);
             stream.Flush(flushToDisk: true);
         }
 

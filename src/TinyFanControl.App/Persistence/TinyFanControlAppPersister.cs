@@ -8,13 +8,13 @@ namespace TinyFanControl.App.Persistence;
 
 public sealed class TinyFanControlAppPersister : ITinyFanControlPersister
 {
-    private sealed record class PersistedFanCurvePoint
+    internal sealed record class PersistedFanCurvePoint
     {
         public required float TemperatureC { get; init; }
         public required int Percentage { get; init; }
     }
 
-    private sealed record class PersistedCurve
+    internal sealed record class PersistedCurve
     {
         public required Guid Id { get; init; }
         public required string Name { get; init; }
@@ -26,7 +26,7 @@ public sealed class TinyFanControlAppPersister : ITinyFanControlPersister
     }
 
     /// <summary>A per-fan curve, as written before curves had names and several fans. Read to migrate, and kept while its devices are missing.</summary>
-    private sealed record class PersistedLegacyFanCurve
+    internal sealed record class PersistedLegacyFanCurve
     {
         public required string FanId { get; init; }
         public required string SensorId { get; init; }
@@ -35,7 +35,7 @@ public sealed class TinyFanControlAppPersister : ITinyFanControlPersister
         public required IReadOnlyCollection<PersistedFanCurvePoint> Points { get; init; }
     }
 
-    private sealed record class PersistedState
+    internal sealed record class PersistedState
     {
         /// <summary>
         /// 2: device ids start with their backend's id, e.g. <c>lhm:/lpc/nct6798d/0/fan/0</c>. 3: fan modes and the
@@ -53,12 +53,6 @@ public sealed class TinyFanControlAppPersister : ITinyFanControlPersister
 
         public string? ThermalProfileId { get; init; }
     }
-
-    private static JsonSerializerOptions SerializerOptions { get; } = new(JsonSerializerDefaults.Web)
-    {
-        WriteIndented = true,
-        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
-    };
 
     private const int CurrentSchemaVersion = 3;
 
@@ -251,7 +245,7 @@ public sealed class TinyFanControlAppPersister : ITinyFanControlPersister
         var tempPath = Path.Combine(directoryPath, $".{Path.GetFileName(FilePath)}.tmp");
         await using (var stream = File.Create(tempPath))
         {
-            await JsonSerializer.SerializeAsync(stream, persistedState, SerializerOptions, cancellationToken)
+            await JsonSerializer.SerializeAsync(stream, persistedState, PersistedStateJsonContext.Default.PersistedState, cancellationToken)
                 .ConfigureAwait(false);
 
             // Make the bytes durable before the rename publishes them, so a power loss can't leave an empty state file.
@@ -315,7 +309,7 @@ public sealed class TinyFanControlAppPersister : ITinyFanControlPersister
         {
             await using var stream = File.OpenRead(FilePath);
             var persistedState = await JsonSerializer
-                .DeserializeAsync<PersistedState>(stream, SerializerOptions, cancellationToken)
+                .DeserializeAsync(stream, PersistedStateJsonContext.Default.PersistedState, cancellationToken)
                     .ConfigureAwait(false) ?? throw new JsonException("There is nothing in it.");
 
             return persistedState.SchemaVersion < 2 ? MigrateFromVersionOne(persistedState) : persistedState;
@@ -347,3 +341,12 @@ public sealed class TinyFanControlAppPersister : ITinyFanControlPersister
         };
     }
 }
+
+internal sealed class FanModeJsonConverter() : JsonStringEnumConverter<FanMode>(JsonNamingPolicy.CamelCase);
+
+[JsonSourceGenerationOptions(
+    JsonSerializerDefaults.Web,
+    WriteIndented = true,
+    Converters = [typeof(FanModeJsonConverter)])]
+[JsonSerializable(typeof(TinyFanControlAppPersister.PersistedState))]
+internal sealed partial class PersistedStateJsonContext : JsonSerializerContext;

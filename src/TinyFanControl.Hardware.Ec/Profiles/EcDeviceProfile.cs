@@ -52,7 +52,7 @@ internal sealed class EcDeviceProfileStore(string path)
     /// <summary>Gets the device's profile, or why there is none that can be used. No file is neither.</summary>
     public (EcDeviceProfile? Device, string? Problem) Load()
     {
-        if (!JsonFile.TryRead<EcDeviceProfile>(Path, out var device))
+        if (!JsonFile.TryRead(Path, EcJsonContext.Default.EcDeviceProfile, out var device))
             return (null, null);
 
         return device is { Profile: { } profile, Layout.Length: > 0 } && profile.Problem() is null
@@ -64,6 +64,6 @@ internal sealed class EcDeviceProfileStore(string path)
     public void Save(EcDeviceProfile device)
     {
         ArgumentNullException.ThrowIfNull(device);
-        JsonFile.Write(Path, device);
+        JsonFile.Write(Path, device, EcJsonContext.Default.EcDeviceProfile);
     }
 }

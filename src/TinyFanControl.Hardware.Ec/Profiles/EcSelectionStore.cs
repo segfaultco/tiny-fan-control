@@ -33,7 +33,7 @@ internal sealed class EcSelectionStore(string path)
     /// <summary>Gets the saved choice, or why there is none that can be used. No file is neither.</summary>
     public (EcSelection? Selection, string? Problem) Load()
     {
-        if (!JsonFile.TryRead<EcSelection>(Path, out var selection))
+        if (!JsonFile.TryRead(Path, EcJsonContext.Default.EcSelection, out var selection))
             return (null, null);
 
         return selection is { ProfileId.Length: > 0 }
@@ -45,6 +45,6 @@ internal sealed class EcSelectionStore(string path)
     public void Save(EcSelection selection)
     {
         ArgumentNullException.ThrowIfNull(selection);
-        JsonFile.Write(Path, selection);
+        JsonFile.Write(Path, selection, EcJsonContext.Default.EcSelection);
     }
 }

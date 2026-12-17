@@ -29,12 +29,12 @@ internal sealed class EcTestMark(string filePath)
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(FilePath))!);
         // Never overwrite the recovery information for a test that failed to restore firmware control.
         using var file = new FileStream(FilePath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-        JsonSerializer.Serialize(file, new Record(control.Register, control.AutoValue), JsonFile.Options);
+        JsonSerializer.Serialize(file, new Record(control.Register, control.AutoValue), EcJsonContext.Default.Record);
         file.Flush(flushToDisk: true);
     }
 
     /// <summary>Gets what the mark holds, or <see langword="null"/> when it is missing or can't be read.</summary>
-    public Record? Read() => JsonFile.TryRead<Record>(FilePath, out var record) ? record : null;
+    public Record? Read() => JsonFile.TryRead(FilePath, EcJsonContext.Default.Record, out var record) ? record : null;
 
     public void Clear() => File.Delete(FilePath);
 
