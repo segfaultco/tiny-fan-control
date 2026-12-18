@@ -73,7 +73,10 @@
                         TextWrapping="Wrap"/>
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Button Click="OnNewCurveClicked" Style="{StaticResource AccentButtonStyle}">
+                    <Button
+                        AutomationProperties.Name="New curve for this fan"
+                        Click="OnNewCurveClicked"
+                        Style="{StaticResource AccentButtonStyle}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon FontSize="12" Glyph="&#xE710;"/>
                             <TextBlock Text="New curve for this fan"/>

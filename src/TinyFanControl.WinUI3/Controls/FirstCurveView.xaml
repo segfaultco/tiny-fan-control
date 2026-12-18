@@ -173,6 +173,7 @@
             <StackPanel HorizontalAlignment="Center" Spacing="8">
                 <Button
                     HorizontalAlignment="Center"
+                    AutomationProperties.Name="Create a curve"
                     Click="OnCreateClicked"
                     Style="{StaticResource AccentButtonStyle}">
                     <StackPanel Orientation="Horizontal" Spacing="8">

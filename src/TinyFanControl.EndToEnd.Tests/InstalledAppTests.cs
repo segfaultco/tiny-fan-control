@@ -65,7 +65,7 @@ public sealed class InstalledAppTests : IAsyncLifetime
         Assert.Contains("== sim: Supported.", diagnostics); // the service's own report
         Assert.Contains("TinyFanControl.Service.exe.", diagnostics); // the dump
         Assert.Contains("Failed to convert configuration value", diagnostics); // the exception
-        Assert.Contains("Program.cs:line", diagnostics); // where, thanks to the symbols
+        Assert.Contains("TinyFanControl.Service.HardwareBackends.AddHardwareBackends", diagnostics); // where: Native AOT keeps method names, not line numbers
         Assert.Contains("Service Control Manager 7000", diagnostics); // and that the service failed to start
         Assert.Contains("TinyFanControl service starting", diagnostics); // the log of everything, switched on
     }
