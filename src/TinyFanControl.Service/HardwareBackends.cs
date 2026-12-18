@@ -9,6 +9,7 @@ using TinyFanControl.Hardware.Lenovo;
 using TinyFanControl.Hardware.Lhm;
 using TinyFanControl.Hardware.Platform;
 using TinyFanControl.Hardware.Simulation;
+using TinyFanControl.Persistence;
 
 namespace TinyFanControl.Service;
 
@@ -48,13 +49,14 @@ public static class HardwareBackends
             services.AddSingleton<IHardwareBackend>(new FrameworkBackend(
                 ExperimentalOptionsOf(configuration, FrameworkBackend.BackendId),
                 DrivenMarkPath(configuration, FrameworkBackend.BackendId)));
+            var ecStore = new EcStore(DataFolder.PathOf(configuration, EcProfileFile));
             services.AddSingleton<IHardwareBackend>(new EcBackend(
                 ExperimentalOptionsOf(configuration, EcBackend.BackendId),
                 DrivenMarkPath(configuration, EcBackend.BackendId),
-                DataFolder.PathOf(configuration, EcProfileFile)));
+                ecStore));
 
             // Offers a validated control to test and opt into; elsewhere it only reports firmware evidence. The simulated machine has no EC.
-            services.AddSingleton<IFanDiscovery>(new EcDiscovery(DataFolder.PathOf(configuration, EcProfileFile)));
+            services.AddSingleton<IFanDiscovery>(new EcDiscovery(ecStore));
         }
 
         services.AddSingleton<HardwareRuntime>();
@@ -68,7 +70,7 @@ public static class HardwareBackends
     /// <returns>What was done, or <see langword="null"/> when no test was cut short.</returns>
     public static EcHandBack? HandBackAfterCrashedTest(IConfiguration configuration) => IsSimulated(configuration)
         ? null
-        : EcRecovery.HandBackAfterCrash(DataFolder.PathOf(configuration, EcProfileFile));
+        : EcRecovery.HandBackAfterCrash(new EcStore(DataFolder.PathOf(configuration, EcProfileFile)));
 
     /// <summary>
     /// Whether the configuration asks for the simulated machine instead of the real hardware. It never is by default.

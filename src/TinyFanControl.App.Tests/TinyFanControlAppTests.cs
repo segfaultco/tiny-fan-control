@@ -1,13 +1,13 @@
 using System.Diagnostics.Metrics;
 using TinyFanControl.App.Control;
 using TinyFanControl.App.Hardware;
-using TinyFanControl.App.Persistence;
 using TinyFanControl.App.Tests.Control;
 using TinyFanControl.App.Tests.Hardware;
 using TinyFanControl.Core.Diagnostics;
 using TinyFanControl.Core.Hardware;
 using TinyFanControl.Core.Models;
 using TinyFanControl.Hardware.Simulation;
+using TinyFanControl.Persistence;
 using Xunit;
 
 namespace TinyFanControl.App.Tests;
@@ -783,7 +783,7 @@ public sealed class TinyFanControlAppTests : IDisposable
     public async Task ApplyCurvesAsync_HandsFansBackWhileTheirSensorsBackendFails()
     {
         var vendor = new FakeBackend("vendor");
-        using var app = new TinyFanControlApp(new HardwareRuntime([vendor, machine]), new TinyFanControlAppPersister(StatePath));
+        using var app = new TinyFanControlApp(new HardwareRuntime([vendor, machine]), new AppStateStore(StatePath));
         await app.InitAsync(Token);
         await SaveCurveAsync(app, "vendor:sensor", "sim:case");
         await SaveCurveAsync(app, "sim:cpu", "sim:gpu-fan");
@@ -844,7 +844,7 @@ public sealed class TinyFanControlAppTests : IDisposable
     }
 
     private TinyFanControlApp CreateApp(IHardwareBackend backend, TimeProvider? time = null) =>
-        new(new HardwareRuntime([backend]), new TinyFanControlAppPersister(StatePath), time);
+        new(new HardwareRuntime([backend]), new AppStateStore(StatePath), time);
 
     private async Task<TinyFanControlApp> StartAsync(IHardwareBackend? backend = null, TimeProvider? time = null)
     {

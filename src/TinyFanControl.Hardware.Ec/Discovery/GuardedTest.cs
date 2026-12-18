@@ -68,7 +68,7 @@ internal static class GuardedTest
         int candidate,
         IEmbeddedController controller,
         EcProfile profile,
-        EcTestMark mark,
+        IEcStore store,
         TimeProvider time,
         DiscoveryTimings timings,
         IProgress<DiscoveryProgress>? progress,
@@ -150,7 +150,7 @@ internal static class GuardedTest
                 return null;
             }
 
-            mark.Set(control);
+            store.PersistTestMark(new EcTestMark(control.Register, control.AutoValue));
             wrote = true;
             Report("Running the fan at full speed", 0.1f);
             var from = before;
@@ -211,7 +211,7 @@ internal static class GuardedTest
             if (wrote)
             {
                 handedBack = TryHandBack(writer);
-                if (handedBack) mark.Clear();
+                if (handedBack) store.ClearTestMark();
             }
         }
 

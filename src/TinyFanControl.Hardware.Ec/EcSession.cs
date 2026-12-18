@@ -24,7 +24,7 @@ internal sealed class EcSession : IHardwareSession
     private readonly EcProfile profile;
     private readonly EcSource source;
     private readonly DrivenMark drivenMark;
-    private readonly EcTestMark testMark;
+    private readonly IEcStore store;
     private readonly string evidence;
     private readonly EcTemperature[] temperatures;
     private readonly EcControlWriter? writer;
@@ -35,14 +35,14 @@ internal sealed class EcSession : IHardwareSession
 
     private bool disposed;
 
-    /// <param name="testMark">Set while a test's hand-back is unconfirmed: until recovery clears it, the fan isn't driven.</param>
-    public EcSession(IEmbeddedController controller, EcProfile profile, EcSource source, DrivenMark drivenMark, EcTestMark testMark, string evidence)
+    /// <param name="store">Holds the test mark while a test's hand-back is unconfirmed: until recovery clears it, the fan isn't driven.</param>
+    public EcSession(IEmbeddedController controller, EcProfile profile, EcSource source, DrivenMark drivenMark, IEcStore store, string evidence)
     {
         this.controller = controller;
         this.profile = profile;
         this.source = source;
         this.drivenMark = drivenMark;
-        this.testMark = testMark;
+        this.store = store;
         this.evidence = evidence;
 
         // A register this machine leaves empty would only ever read 0 or 0x80.
@@ -101,7 +101,7 @@ internal sealed class EcSession : IHardwareSession
         var fan = profile.Fan;
         var text = new StringBuilder();
         text.AppendLine($"Profile: {profile.Name}, {source}, {(fan.Control is null ? "monitored only" : "controlled")}");
-        if (testMark.IsSet)
+        if (store.HasTestMark)
             text.AppendLine("A fan control test's hand-back is unconfirmed: the fan isn't driven until the service recovers it at start.");
         text.AppendLine($"Found by: {evidence}");
         var control = fan.Control is { } present
@@ -282,7 +282,7 @@ internal sealed class EcSession : IHardwareSession
     /// </summary>
     private void ThrowIfRecoveryPending()
     {
-        if (testMark.IsSet)
+        if (store.HasTestMark)
             throw new InvalidOperationException("A fan control test couldn't confirm that the firmware took this fan back. Restart the service to recover it before driving it.");
     }
 

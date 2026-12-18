@@ -1,9 +1,9 @@
 using TinyFanControl.App.Hardware;
-using TinyFanControl.App.Persistence;
 using TinyFanControl.App.Tests.Hardware;
 using TinyFanControl.Core.Hardware;
 using TinyFanControl.Core.Models;
 using TinyFanControl.Hardware.Simulation;
+using TinyFanControl.Persistence;
 using Xunit;
 
 namespace TinyFanControl.App.Tests;
@@ -34,7 +34,7 @@ public sealed class TinyFanControlAppDiscoveryTests : IDisposable
     [Fact]
     public async Task Discovery_IsNullAndStartingThrowsWithoutADiscovery()
     {
-        using var app = new TinyFanControlApp(new HardwareRuntime([machine]), new TinyFanControlAppPersister(StatePath));
+        using var app = new TinyFanControlApp(new HardwareRuntime([machine]), new AppStateStore(StatePath));
         await app.InitAsync(Token);
 
         Assert.Null(app.Discovery);
@@ -333,7 +333,7 @@ public sealed class TinyFanControlAppDiscoveryTests : IDisposable
 
     private async Task<TinyFanControlApp> StartAsync(params IHardwareBackend[] backends)
     {
-        var app = new TinyFanControlApp(new HardwareRuntime(backends), new TinyFanControlAppPersister(StatePath), discovery: discovery);
+        var app = new TinyFanControlApp(new HardwareRuntime(backends), new AppStateStore(StatePath), discovery: discovery);
         await app.InitAsync(Token);
         return app;
     }

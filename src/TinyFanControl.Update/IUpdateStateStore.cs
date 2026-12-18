@@ -4,9 +4,9 @@ namespace TinyFanControl.Update;
 public interface IUpdateStateStore
 {
     /// <summary>The saved state; the default one when there is none, or none that can be read.</summary>
-    UpdateState Load();
+    UpdateState Rehydrate();
 
-    void Save(UpdateState state);
+    void Persist(UpdateState state);
 }
 
 /// <param name="AutomaticChecks">Whether to look for updates without being asked.</param>

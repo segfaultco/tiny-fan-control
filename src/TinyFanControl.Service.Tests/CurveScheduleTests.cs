@@ -3,8 +3,8 @@ using System.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
 using TinyFanControl.App;
 using TinyFanControl.App.Hardware;
-using TinyFanControl.App.Persistence;
 using TinyFanControl.Hardware.Simulation;
+using TinyFanControl.Persistence;
 using Xunit;
 
 namespace TinyFanControl.Service.Tests;
@@ -31,7 +31,7 @@ public sealed class CurveScheduleTests : IDisposable
             [new SimulatedFan("fast-fan"), new SimulatedFan("slow-fan")]);
         using var app = new TinyFanControlApp(
             new HardwareRuntime([machine]),
-            new TinyFanControlAppPersister(Path.Combine(stateDirectory, "state.json")));
+            new AppStateStore(Path.Combine(stateDirectory, "state.json")));
         await app.InitAsync(Token);
         await app.SaveFanCurveAsync(CurveOf("fast", 2500), Token);
         await app.SaveFanCurveAsync(CurveOf("slow", 3500), Token);

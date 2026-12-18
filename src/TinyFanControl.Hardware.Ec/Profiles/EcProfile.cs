@@ -10,7 +10,7 @@ namespace TinyFanControl.Hardware.Ec.Profiles;
 /// <param name="Name">What the machine is called, e.g. "ThinkPad X1 Carbon Gen 8".</param>
 /// <param name="Fan">The fan.</param>
 /// <param name="Temperatures">The temperatures, which may read absent on a given machine.</param>
-internal sealed record EcProfile(string Name, EcFanProfile Fan, IReadOnlyList<EcTemperature> Temperatures)
+public sealed record EcProfile(string Name, EcFanProfile Fan, IReadOnlyList<EcTemperature> Temperatures)
 {
     /// <summary>The same profile with <paramref name="control"/>, or with none, for a fan that is only monitored.</summary>
     public EcProfile WithControl(EcFanControl? control) => this with { Fan = Fan with { Control = control } };
@@ -44,10 +44,10 @@ internal sealed record EcProfile(string Name, EcFanProfile Fan, IReadOnlyList<Ec
 /// <param name="RpmRegister">The register the speed starts at.</param>
 /// <param name="RpmWidth">The speed's bits: 8 or 16.</param>
 /// <param name="RpmBigEndian">Whether a 16-bit speed has its high byte first.</param>
-internal sealed record EcFanProfile(EcFanControl? Control, byte RpmRegister, int RpmWidth, bool RpmBigEndian)
+public sealed record EcFanProfile(EcFanControl? Control, byte RpmRegister, int RpmWidth, bool RpmBigEndian)
 {
     /// <summary>Reads the fan's speed, or gives <see langword="null"/> when the controller doesn't answer.</summary>
-    public float? TryReadSpeed(IEmbeddedController controller) => RpmWidth == 8
+    internal float? TryReadSpeed(IEmbeddedController controller) => RpmWidth == 8
         ? EcRegisters.TryRead(controller, RpmRegister)
         : EcRegisters.TryReadWord(controller, RpmRegister, RpmBigEndian);
 
@@ -68,7 +68,7 @@ internal sealed record EcFanProfile(EcFanControl? Control, byte RpmRegister, int
 /// <param name="AutoValue">What hands the fan back to the controller's own regulation.</param>
 /// <param name="FullValue">What runs it as fast as it goes, if the controller has such a value.</param>
 /// <param name="Levels">The levels, slowest first.</param>
-internal sealed record EcFanControl(byte Register, byte AutoValue, byte? FullValue, IReadOnlyList<EcLevel> Levels)
+public sealed record EcFanControl(byte Register, byte AutoValue, byte? FullValue, IReadOnlyList<EcLevel> Levels)
 {
     /// <summary>Gets every value the control may be written: the levels' and the automatic one.</summary>
     public IReadOnlySet<byte> AllowedValues => new HashSet<byte>([AutoValue, .. Levels.Select(level => level.Value)]);
@@ -102,8 +102,8 @@ internal sealed record EcFanControl(byte Register, byte AutoValue, byte? FullVal
 /// <param name="Label">What the level is called, e.g. "3".</param>
 /// <param name="Value">What is written to the control register for it.</param>
 /// <param name="Percent">Roughly how fast the fan runs at it, in percent of full speed.</param>
-internal sealed record EcLevel(string Label, byte Value, float Percent);
+public sealed record EcLevel(string Label, byte Value, float Percent);
 
 /// <param name="Register">The register that holds the temperature, in °C.</param>
 /// <param name="Name">What the firmware calls it, e.g. "TMP0".</param>
-internal sealed record EcTemperature(byte Register, string Name);
+public sealed record EcTemperature(byte Register, string Name);

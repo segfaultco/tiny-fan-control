@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Hosting.WindowsServices;
 using TinyFanControl.App;
-using TinyFanControl.App.Persistence;
+using TinyFanControl.Persistence;
 using TinyFanControl.Service.Updates;
 
 namespace TinyFanControl.Service;
@@ -37,10 +37,10 @@ public static class Program
         // A simulated machine keeps its own state, so trying it never touches the curves of the real one.
         var stateFileName = HardwareBackends.IsSimulated(builder.Configuration)
             ? "tinyfancontrol-state.simulation.json"
-            : TinyFanControlAppPersister.StateFileName;
+            : AppStateStore.StateFileName;
         var statePath = builder.Configuration["TinyFanControl:StatePath"] ?? DataFolder.PathOf(builder.Configuration, stateFileName);
-        builder.Services.AddSingleton<ITinyFanControlPersister>(services =>
-            new TinyFanControlAppPersister(statePath, services.GetRequiredService<ILogger<TinyFanControlAppPersister>>()));
+        builder.Services.AddSingleton<IAppStateStore>(services =>
+            new AppStateStore(statePath, services.GetRequiredService<ILogger<AppStateStore>>()));
         builder.Services.AddSingleton<ITinyFanControlApp, TinyFanControlApp>();
         builder.Services.AddSingleton<ClientActivity>();
         builder.Services.AddSingleton<PowerEvents>();

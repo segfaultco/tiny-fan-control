@@ -34,6 +34,7 @@
     <ProjectReference Include="$(RepoRoot)\src\TinyFanControl.Hardware.Lhm\TinyFanControl.Hardware.Lhm.csproj" />
     <ProjectReference Include="$(RepoRoot)\src\TinyFanControl.Hardware.Simulation\TinyFanControl.Hardware.Simulation.csproj" />
     <ProjectReference Include="$(RepoRoot)\src\TinyFanControl.Ipc\TinyFanControl.Ipc.csproj" />
+    <ProjectReference Include="$(RepoRoot)\src\TinyFanControl.Persistence\TinyFanControl.Persistence.csproj" />
   </ItemGroup>
 
 </Project>

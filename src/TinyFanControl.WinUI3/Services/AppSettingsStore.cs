@@ -1,8 +1,7 @@
 using System;
 using System.IO;
-using System.Text.Json;
-using System.Text.Json.Serialization;
 using Microsoft.UI.Xaml;
+using TinyFanControl.Persistence;
 using TinyFanControl.WinUI3.Models;
 
 namespace TinyFanControl.WinUI3.Services;
@@ -31,29 +30,19 @@ public sealed class AppSettingsStore
     public static AppSettingsStore InMemory() => new(null);
 
     /// <summary>The saved settings; the default for anything missing or unreadable.</summary>
-    public AppSettings Load()
+    public AppSettings Rehydrate()
     {
-        if (_path is null) return new AppSettings();
-
-        try
-        {
-            if (!File.Exists(_path)) return new AppSettings();
-
-            using var stream = File.OpenRead(_path);
-            var stored = JsonSerializer.Deserialize(stream, AppSettingsJsonContext.Default.StoredSettings);
-            return new AppSettings(
-                Parse<ElementTheme>(stored?.Theme),
-                Parse<TemperatureUnit>(stored?.TemperatureUnit),
-                stored?.CloseToTray ?? true);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
-        {
+        if (_path is null || !StoreFile.TryRead(_path, AppStoreContext.Default.StoredSettings, out var stored))
             return new AppSettings();
-        }
+
+        return new AppSettings(
+            Parse<ElementTheme>(stored?.Theme),
+            Parse<TemperatureUnit>(stored?.TemperatureUnit),
+            stored?.CloseToTray ?? true);
     }
 
     /// <summary>Saves the settings. Throws when the file can't be written.</summary>
-    public void Save(AppSettings settings)
+    public void Persist(AppSettings settings)
     {
         if (_path is null) return;
 
@@ -64,12 +53,7 @@ public sealed class AppSettingsStore
             CloseToTray = settings.CloseToTray,
         };
 
-        Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-
-        // Write beside the file and swap it in, so a crash mid-write never leaves half a file behind.
-        var temporary = _path + ".tmp";
-        File.WriteAllText(temporary, JsonSerializer.Serialize(stored, AppSettingsJsonContext.Default.StoredSettings));
-        File.Move(temporary, _path, overwrite: true);
+        StoreFile.Write(_path, stored, AppStoreContext.Default.StoredSettings);
     }
 
     /// <summary>The named value; the first one when there is none by that name.</summary>
@@ -85,7 +69,3 @@ public sealed class AppSettingsStore
         public bool? CloseToTray { get; set; }
     }
 }
-
-[JsonSourceGenerationOptions(WriteIndented = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
-[JsonSerializable(typeof(AppSettingsStore.StoredSettings))]
-internal sealed partial class AppSettingsJsonContext : JsonSerializerContext;

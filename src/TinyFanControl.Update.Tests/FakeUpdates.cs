@@ -83,9 +83,9 @@ internal sealed class FakeUpdates : IReleaseSource, IInstaller, ITrayApp, IUpdat
         return Task.CompletedTask;
     }
 
-    UpdateState IUpdateStateStore.Load() => Saved;
+    UpdateState IUpdateStateStore.Rehydrate() => Saved;
 
-    void IUpdateStateStore.Save(UpdateState state)
+    void IUpdateStateStore.Persist(UpdateState state)
     {
         if (SaveFailure is not null)
             throw SaveFailure;

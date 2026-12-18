@@ -20,14 +20,14 @@ namespace TinyFanControl.Hardware.Ec;
 public static class EcRecovery
 {
     /// <summary>
-    /// Hands the fan back to its firmware when a test was cut short, e.g. by a crash, as the mark next to the profile at
-    /// <paramref name="profilePath"/> says. Call it at startup, before the backends open. Never throws.
+    /// Hands the fan back to its firmware when a test was cut short, e.g. by a crash, as the mark in
+    /// <paramref name="store"/> says. Call it at startup, before the backends open. Never throws.
     /// </summary>
     /// <returns>What it did, or <see langword="null"/> when no test was cut short.</returns>
-    public static EcHandBack? HandBackAfterCrash(string profilePath) =>
-        HandBackAfterCrash(profilePath, MachineIdentity.Current(), EcFirmware.OfThisMachine, PawnIoEmbeddedController.TryOpen, BuiltInProfiles.All);
+    public static EcHandBack? HandBackAfterCrash(IEcStore store) =>
+        HandBackAfterCrash(store, MachineIdentity.Current(), EcFirmware.OfThisMachine, PawnIoEmbeddedController.TryOpen, BuiltInProfiles.All);
 
-    /// <param name="profilePath">Where <see cref="EcBackend"/> looks for the user's choice; the mark sits next to it.</param>
+    /// <param name="store">Persists the test crash-recovery mark.</param>
     /// <param name="machine">The machine; tests pass one.</param>
     /// <param name="firmware">Reads what the firmware declares; tests pass one.</param>
     /// <param name="open">Opens the embedded controller, or gives <see langword="null"/>; tests pass a fake.</param>
@@ -38,17 +38,16 @@ public static class EcRecovery
     /// stays closed.
     /// </remarks>
     internal static EcHandBack? HandBackAfterCrash(
-        string profilePath,
+        IEcStore store,
         MachineIdentity machine,
         Func<EcFirmware?> firmware,
         Func<byte, IEmbeddedController?> open,
         IReadOnlyList<IBuiltInProfile> profiles)
     {
-        EcTestMark mark;
+        ArgumentNullException.ThrowIfNull(store);
         try
         {
-            mark = EcTestMark.NextTo(profilePath);
-            if (!mark.IsSet)
+            if (!store.HasTestMark)
                 return null;
         }
         catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
@@ -56,12 +55,12 @@ public static class EcRecovery
             return new EcHandBack(false, $"Whether a fan control test was cut short can't be told: {exception.Message}");
         }
 
-        if (mark.Read() is not { } record)
-            return new EcHandBack(false, $"A fan control test was cut short, but {mark.FilePath} can't be read, so its fan isn't handed back.");
+        if (store.RehydrateTestMark() is not { } record)
+            return new EcHandBack(false, $"A fan control test was cut short, but {store.TestMarkLocation} can't be read, so its fan isn't handed back.");
 
         var what = $"register 0x{record.Register:X2} of the embedded controller";
         if (!EcPolicy.MayHandBack(machine, firmware(), profiles, record.Register, record.AutoValue))
-            return new EcHandBack(false, $"A fan control test was cut short, but neither this machine's firmware nor a profile validated for it hands its fan back by writing 0x{record.AutoValue:X2} to {what}, as the mark in {mark.FilePath} asks, so the embedded controller stays closed.");
+            return new EcHandBack(false, $"A fan control test was cut short, but neither this machine's firmware nor a profile validated for it hands its fan back by writing 0x{record.AutoValue:X2} to {what}, as the mark in {store.TestMarkLocation} asks, so the embedded controller stays closed.");
 
         try
         {
@@ -72,7 +71,7 @@ public static class EcRecovery
             // Only the automatic value can be written: the hand-back takes the same allowlisted path as every other write.
             new EcControlWriter(controller, new EcFanControl(record.Register, record.AutoValue, FullValue: null, Levels: [])).Write(record.AutoValue);
 
-            mark.Clear();
+            store.ClearTestMark();
             return new EcHandBack(true, $"A fan control test was cut short: wrote 0x{record.AutoValue:X2} to {what}, which hands its fan back to the firmware.");
         }
         catch (Exception exception)
@@ -82,7 +81,7 @@ public static class EcRecovery
     }
 }
 
-/// <summary>What <see cref="EcRecovery.HandBackAfterCrash(string)"/> did.</summary>
+/// <summary>What <see cref="EcRecovery.HandBackAfterCrash(IEcStore)"/> did.</summary>
 /// <param name="HandedBack">Whether the fan is back under its firmware's control.</param>
 /// <param name="Message">What happened, for the log.</param>
 public sealed record EcHandBack(bool HandedBack, string Message);

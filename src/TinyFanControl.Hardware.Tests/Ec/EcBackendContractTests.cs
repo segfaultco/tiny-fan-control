@@ -2,6 +2,7 @@ using TinyFanControl.Core.Hardware;
 using TinyFanControl.Hardware.Ec.Profiles;
 using TinyFanControl.Hardware.Ec;
 using TinyFanControl.Hardware.Platform;
+using TinyFanControl.Persistence;
 
 namespace TinyFanControl.Hardware.Tests.Ec;
 
@@ -12,11 +13,12 @@ public sealed class EcBackendContractTests : BackendContractTests, IDisposable
 
     public EcBackendContractTests()
     {
-        new EcSelectionStore(Path.Combine(folder, "ec-profile.json")).Save(Validated.OptIn());
+        var store = new EcStore(Path.Combine(folder, "ec-profile.json"));
+        store.PersistSelection(Validated.OptIn());
         Backend = new EcBackend(
             new ExperimentalOptions(),
             Path.Combine(folder, "ec.driven"),
-            Path.Combine(folder, "ec-profile.json"),
+            store,
             FakeEc.ThinkPad,
             SyntheticAml.Firmware(SyntheticAml.ThinkPad),
             _ => device,

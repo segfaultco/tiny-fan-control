@@ -1,6 +1,6 @@
 using TinyFanControl.Core.Models;
 
-namespace TinyFanControl.App.Persistence;
+namespace TinyFanControl.App;
 
 /// <summary>
 /// What the user chose, as it is saved and restored.
@@ -13,7 +13,7 @@ public sealed record TinyFanControlState(
     IReadOnlyCollection<string> AutoFanIds,
     string? ThermalProfileId);
 
-public interface ITinyFanControlPersister
+public interface IAppStateStore
 {
     /// <summary>Saves <paramref name="state"/>. Not safe to call twice at once; the app's operations take turns.</summary>
     Task PersistAsync(TinyFanControlState state, CancellationToken cancellationToken = default);

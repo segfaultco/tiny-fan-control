@@ -2,6 +2,7 @@ using System.Text.Json;
 using TinyFanControl.Hardware.Ec.Firmware;
 using TinyFanControl.Hardware.Ec.Profiles;
 using TinyFanControl.Hardware.Platform;
+using TinyFanControl.Persistence;
 using Xunit;
 
 namespace TinyFanControl.Hardware.Tests.Ec;
@@ -10,7 +11,9 @@ public sealed class EcDeviceProfileTests : IDisposable
 {
     private readonly string folder = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
 
-    private string FilePath => Path.Combine(folder, EcDeviceProfileStore.FileName);
+    private string SelectionPath => Path.Combine(folder, "ec-profile.json");
+
+    private string FilePath => Path.Combine(folder, EcStore.DeviceProfileFileName);
 
     public void Dispose()
     {
@@ -95,11 +98,11 @@ public sealed class EcDeviceProfileTests : IDisposable
     [Fact]
     public void Store_SavesAndLoadsTheProfile()
     {
-        var store = new EcDeviceProfileStore(FilePath);
+        var store = new EcStore(SelectionPath);
         var device = Device();
 
-        store.Save(device);
-        var (loaded, problem) = store.Load();
+        store.PersistDeviceProfile(device);
+        var (loaded, problem) = store.RehydrateDeviceProfile();
 
         Assert.Null(problem);
         Assert.Equal(JsonSerializer.Serialize(device), JsonSerializer.Serialize(loaded));
@@ -113,7 +116,7 @@ public sealed class EcDeviceProfileTests : IDisposable
         Directory.CreateDirectory(folder);
         File.WriteAllText(FilePath, contents);
 
-        var (loaded, problem) = new EcDeviceProfileStore(FilePath).Load();
+        var (loaded, problem) = new EcStore(SelectionPath).RehydrateDeviceProfile();
 
         Assert.Null(loaded);
         Assert.Contains("ignored", problem);

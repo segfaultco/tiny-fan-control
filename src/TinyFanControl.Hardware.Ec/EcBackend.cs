@@ -21,9 +21,7 @@ public sealed class EcBackend : IHardwareBackend
 
     private readonly MachineIdentity machine;
     private readonly DrivenMark drivenMark;
-    private readonly EcTestMark testMark;
-    private readonly EcSelectionStore selections;
-    private readonly EcDeviceProfileStore devices;
+    private readonly IEcStore store;
     private readonly Func<EcFirmware?> firmware;
     private readonly Func<byte, IEmbeddedController?> open;
     private readonly IReadOnlyList<IBuiltInProfile> profiles;
@@ -34,15 +32,15 @@ public sealed class EcBackend : IHardwareBackend
 
     /// <param name="options">Kept for the configuration every backend has. It grants nothing here.</param>
     /// <param name="drivenMarkPath">The file that remembers, across a crash, that the fan may be driven.</param>
-    /// <param name="profilePath">What the user chose for this machine, if anything.</param>
-    public EcBackend(ExperimentalOptions options, string drivenMarkPath, string profilePath)
-        : this(options, drivenMarkPath, profilePath, MachineIdentity.Current(), EcFirmware.OfThisMachine, PawnIoEmbeddedController.TryOpen, BuiltInProfiles.All)
+    /// <param name="store">Persists the user's opt-in choice, device profile, and test crash-recovery mark.</param>
+    public EcBackend(ExperimentalOptions options, string drivenMarkPath, IEcStore store)
+        : this(options, drivenMarkPath, store, MachineIdentity.Current(), EcFirmware.OfThisMachine, PawnIoEmbeddedController.TryOpen, BuiltInProfiles.All)
     {
     }
 
     /// <param name="options">Kept for the configuration every backend has. It grants nothing here.</param>
     /// <param name="drivenMarkPath">The file that remembers, across a crash, that the fan may be driven.</param>
-    /// <param name="profilePath">What the user chose for this machine, if anything.</param>
+    /// <param name="store">Persists the user's opt-in choice, device profile, and test crash-recovery mark.</param>
     /// <param name="machine">The machine to probe; tests pass one.</param>
     /// <param name="firmware">Reads what the firmware declares; tests pass one.</param>
     /// <param name="open">Opens the embedded controller, reading the register it is given to tell; tests pass a fake.</param>
@@ -50,19 +48,18 @@ public sealed class EcBackend : IHardwareBackend
     internal EcBackend(
         ExperimentalOptions options,
         string drivenMarkPath,
-        string profilePath,
+        IEcStore store,
         MachineIdentity machine,
         Func<EcFirmware?> firmware,
         Func<byte, IEmbeddedController?> open,
         IReadOnlyList<IBuiltInProfile> profiles)
     {
         ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(store);
         Options = options;
         this.machine = machine;
         drivenMark = new DrivenMark(drivenMarkPath);
-        testMark = EcTestMark.NextTo(profilePath);
-        selections = new EcSelectionStore(profilePath);
-        devices = EcDeviceProfileStore.NextTo(profilePath);
+        this.store = store;
         this.firmware = firmware;
         this.open = open;
         this.profiles = profiles;
@@ -91,14 +88,14 @@ public sealed class EcBackend : IHardwareBackend
     {
         cancellationToken.ThrowIfCancellationRequested();
         var (authority, reason, controller) = Take() ?? Authorized();
-        return Task.FromResult<IHardwareSession>(new EcSession(controller, authority.SessionProfile, authority.Source, drivenMark, testMark, reason));
+        return Task.FromResult<IHardwareSession>(new EcSession(controller, authority.SessionProfile, authority.Source, drivenMark, store, reason));
     }
 
     /// <summary>What the service may do here, with why. A saved choice or profile that doesn't fit only adds to the why.</summary>
     private (EcAuthority? Authority, string Reason) Authorize()
     {
-        var (selection, problem) = selections.Load();
-        var (device, unusable) = devices.Load();
+        var (selection, problem) = store.RehydrateSelection();
+        var (device, unusable) = store.RehydrateDeviceProfile();
         var (authority, reason) = EcPolicy.Authorize(machine, firmware(), profiles, selection, device);
         var problems = string.Join(" ", new[] { problem, unusable }.OfType<string>());
         return (authority, problems.Length == 0 ? reason : $"{problems} {reason}");

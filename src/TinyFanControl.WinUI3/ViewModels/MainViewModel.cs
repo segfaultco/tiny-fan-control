@@ -33,7 +33,7 @@ public sealed partial class MainViewModel : ObservableObject
             if (e.PropertyName == nameof(SettingsViewModel.TemperatureUnit)) RefreshUnit();
         };
         _profiles = profiles;
-        Profile = profiles.Load();
+        Profile = profiles.Rehydrate();
         FirstCurve = new FirstCurveViewModel(this);
         var dispatcher = DispatcherQueue.GetForCurrentThread();
         var sync = Crash.Guard(Sync);
@@ -156,7 +156,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (save)
         {
             var profile = setup.ToProfile();
-            _profiles.Save(profile);
+            _profiles.Persist(profile);
             Profile = profile;
             _placementsDirty = true;
         }

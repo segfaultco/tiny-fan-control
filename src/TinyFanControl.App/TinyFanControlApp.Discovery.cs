@@ -118,7 +118,7 @@ public sealed partial class TinyFanControlApp
         await EndIdentificationAsync(cancellationToken).ConfigureAwait(false);
 
         // Saved first, so that the curves come back onto the devices the backend has once it is open again.
-        await Persister.PersistAsync(CurrentState(), cancellationToken).ConfigureAwait(false);
+        await StateStore.PersistAsync(CurrentState(), cancellationToken).ConfigureAwait(false);
         var backendId = finder.Accept(candidate);
 
         // Accepted: what follows finishes, whatever the client does.
@@ -250,7 +250,7 @@ public sealed partial class TinyFanControlApp
     /// </summary>
     private async Task RestoreChoicesAsync(CancellationToken cancellationToken)
     {
-        var state = await Persister.RehydrateAsync(Hardware.Fans, Hardware.TemperatureSensors, cancellationToken).ConfigureAwait(false);
+        var state = await StateStore.RehydrateAsync(Hardware.Fans, Hardware.TemperatureSensors, cancellationToken).ConfigureAwait(false);
         var previous = plans;
         fanCurves = [.. state.FanCurves];
         autoFanIds = new HashSet<string>(state.AutoFanIds, StringComparer.OrdinalIgnoreCase);

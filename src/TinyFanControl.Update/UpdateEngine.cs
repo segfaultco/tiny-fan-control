@@ -50,7 +50,7 @@ public sealed class UpdateEngine
         this.installed = installed;
         this.time = time;
 
-        state = store.Load();
+        state = store.Rehydrate();
         status = new UpdateStatus(state.Target is null ? UpdatePhase.Idle : UpdatePhase.Finishing, installed.Version, state.AutomaticChecks);
     }
 
@@ -227,7 +227,7 @@ public sealed class UpdateEngine
         lock (gate)
         {
             var changed = change(state);
-            store.Save(changed);
+            store.Persist(changed);
             state = changed;
         }
     }

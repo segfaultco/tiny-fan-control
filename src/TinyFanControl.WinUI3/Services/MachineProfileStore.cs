@@ -2,8 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text.Json;
-using System.Text.Json.Serialization;
+using TinyFanControl.Persistence;
 using TinyFanControl.WinUI3.Models;
 
 namespace TinyFanControl.WinUI3.Services;
@@ -30,28 +29,19 @@ public sealed class MachineProfileStore
     public static MachineProfileStore InMemory(MachineProfile? profile) => new(null, profile);
 
     /// <summary>The saved setup, or null when there is none or it can't be read (the setup then simply runs again).</summary>
-    public MachineProfile? Load()
+    public MachineProfile? Rehydrate()
     {
         if (_path is null) return _memory;
 
-        try
-        {
-            if (!File.Exists(_path)) return null;
-
-            using var stream = File.OpenRead(_path);
-            if (JsonSerializer.Deserialize(stream, MachineJsonContext.Default.StoredMachine) is not { } stored) return null;
-
-            var kind = Machines.ParseKind(stored.Kind);
-            return new MachineProfile(kind, Machines.Settle(kind, (stored.Fans ?? []).Select(entry => (entry.Key, ParsePlace(entry.Value)))));
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
-        {
+        if (!StoreFile.TryRead(_path, AppStoreContext.Default.StoredMachine, out var stored) || stored is null)
             return null;
-        }
+
+        var kind = Machines.ParseKind(stored.Kind);
+        return new MachineProfile(kind, Machines.Settle(kind, (stored.Fans ?? []).Select(entry => (entry.Key, ParsePlace(entry.Value)))));
     }
 
     /// <summary>Saves the setup. Throws when the file can't be written.</summary>
-    public void Save(MachineProfile profile)
+    public void Persist(MachineProfile profile)
     {
         if (_path is null)
         {
@@ -67,12 +57,7 @@ public sealed class MachineProfileStore
                 .ToDictionary(entry => entry.Key, entry => $"{entry.Value.Position} {entry.Value.Slot + 1}"),
         };
 
-        Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-
-        // Write beside the file and swap it in, so a crash mid-write never leaves half a file behind.
-        var temporary = _path + ".tmp";
-        File.WriteAllText(temporary, JsonSerializer.Serialize(stored, MachineJsonContext.Default.StoredMachine));
-        File.Move(temporary, _path, overwrite: true);
+        StoreFile.Write(_path, stored, AppStoreContext.Default.StoredMachine);
     }
 
     /// <summary>"Front 2" or, as it was saved before the slot was, "Front".</summary>
@@ -90,7 +75,3 @@ public sealed class MachineProfileStore
         public Dictionary<string, string>? Fans { get; set; }
     }
 }
-
-[JsonSourceGenerationOptions(WriteIndented = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
-[JsonSerializable(typeof(MachineProfileStore.StoredMachine))]
-internal sealed partial class MachineJsonContext : JsonSerializerContext;

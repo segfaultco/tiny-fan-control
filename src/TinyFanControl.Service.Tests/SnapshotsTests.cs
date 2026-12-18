@@ -1,9 +1,9 @@
 using TinyFanControl.App;
 using TinyFanControl.App.Hardware;
-using TinyFanControl.App.Persistence;
 using TinyFanControl.Core.Models;
 using TinyFanControl.Hardware.Simulation;
 using TinyFanControl.Ipc;
+using TinyFanControl.Persistence;
 using Xunit;
 
 namespace TinyFanControl.Service.Tests;
@@ -17,7 +17,7 @@ public sealed class SnapshotsTests : IAsyncLifetime
     {
         app = new TinyFanControlApp(
             new HardwareRuntime([SimulatedBackend.CreateShowcase()]),
-            new TinyFanControlAppPersister(Path.Combine(stateDirectory, "tinyfancontrol-state.json")));
+            new AppStateStore(Path.Combine(stateDirectory, "tinyfancontrol-state.json")));
     }
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;

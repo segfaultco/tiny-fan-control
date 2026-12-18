@@ -1,5 +1,6 @@
 using TinyFanControl.Hardware.Ec.Firmware;
 using TinyFanControl.Hardware.Ec.Profiles;
+using TinyFanControl.Persistence;
 using Xunit;
 
 namespace TinyFanControl.Hardware.Tests.Ec;
@@ -35,17 +36,17 @@ public sealed class EcSelectionStoreTests : IDisposable
     [Fact]
     public void Load_GivesNothingAndNoProblemWithoutAFile()
     {
-        Assert.Equal((null, null), new EcSelectionStore(FilePath).Load());
+        Assert.Equal((null, null), new EcStore(FilePath).RehydrateSelection());
     }
 
     [Fact]
     public void Save_ThenLoad_GivesTheSameChoice()
     {
-        var store = new EcSelectionStore(FilePath);
+        var store = new EcStore(FilePath);
 
-        store.Save(Validated.OptIn());
+        store.PersistSelection(Validated.OptIn());
 
-        Assert.Equal((Validated.OptIn(), null), store.Load());
+        Assert.Equal((Validated.OptIn(), null), store.RehydrateSelection());
         Assert.False(File.Exists(FilePath + ".tmp"));
     }
 
@@ -58,7 +59,7 @@ public sealed class EcSelectionStoreTests : IDisposable
         Directory.CreateDirectory(folder);
         File.WriteAllText(FilePath, content);
 
-        var (selection, problem) = new EcSelectionStore(FilePath).Load();
+        var (selection, problem) = new EcStore(FilePath).RehydrateSelection();
 
         Assert.Null(selection);
         Assert.Contains("grants nothing", problem);

@@ -2,7 +2,6 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
 using TinyFanControl.App;
 using TinyFanControl.App.Hardware;
-using TinyFanControl.App.Persistence;
 using TinyFanControl.Core.Hardware;
 using TinyFanControl.Hardware.Ec;
 using TinyFanControl.Hardware.Ec.Discovery;
@@ -10,6 +9,7 @@ using TinyFanControl.Hardware.Ec.Profiles;
 using TinyFanControl.Hardware.Ec.Transport;
 using TinyFanControl.Hardware.Lhm;
 using TinyFanControl.Hardware.Platform;
+using TinyFanControl.Persistence;
 using Xunit;
 
 namespace TinyFanControl.Service.Tests;
@@ -51,9 +51,10 @@ public sealed class RealDiscoveryWorkflowTests : IDisposable
         var machine = MachineIdentity.Current();
         Log($"{machine.Manufacturer} {machine.SystemFamily} ({machine.Product}), firmware {machine.BiosVersion}; data in {folder}");
 
-        var ec = new EcBackend(new ExperimentalOptions(), Path.Combine(folder, "ec.driven"), ProfilePath);
+        var ecStore = new EcStore(ProfilePath);
+        var ec = new EcBackend(new ExperimentalOptions(), Path.Combine(folder, "ec.driven"), ecStore);
         var runtime = new HardwareRuntime([new LhmBackend(new LhmOptions(), NullLogger.Instance), ec]);
-        using var app = new TinyFanControlApp(runtime, new TinyFanControlAppPersister(Path.Combine(folder, "state.json")), discovery: new EcDiscovery(ProfilePath));
+        using var app = new TinyFanControlApp(runtime, new AppStateStore(Path.Combine(folder, "state.json")), discovery: new EcDiscovery(ecStore));
         try
         {
             await app.InitAsync(Token);
@@ -79,8 +80,8 @@ public sealed class RealDiscoveryWorkflowTests : IDisposable
             Assert.True(outcome.Passed);
 
             await app.AcceptDiscoveryCandidateAsync(chosen.Index, Token);
-            Log("Saved: " + File.ReadAllText(Path.Combine(folder, EcDeviceProfileStore.FileName)));
-            var saved = EcDeviceProfileStore.NextTo(ProfilePath).Load().Device!.Profile;
+            Log("Saved: " + File.ReadAllText(Path.Combine(folder, EcStore.DeviceProfileFileName)));
+            var saved = ecStore.RehydrateDeviceProfile().Device!.Profile;
             Assert.NotEmpty(saved.Temperatures);
             Assert.True(saved.Fan.Control!.Levels.Count >= 3, $"Only {saved.Fan.Control.Levels.Count} levels were told apart.");
             var fan = Assert.Single(app.Fans, fan => fan.Id.StartsWith("ec:", StringComparison.Ordinal));
@@ -105,11 +106,11 @@ public sealed class RealDiscoveryWorkflowTests : IDisposable
         finally
         {
             await app.StopAsync(CancellationToken.None);
-            if (EcRecovery.HandBackAfterCrash(ProfilePath) is { } handBack)
+            if (EcRecovery.HandBackAfterCrash(ecStore) is { } handBack)
                 Log($"Recovery: handed back {handBack.HandedBack}: {handBack.Message}");
         }
 
-        var (device, problem) = EcDeviceProfileStore.NextTo(ProfilePath).Load();
+        var (device, problem) = ecStore.RehydrateDeviceProfile();
         Assert.Null(problem);
         var control = device!.Profile.Fan.Control!;
         using var controller = PawnIoEmbeddedController.TryOpen(control.Register);

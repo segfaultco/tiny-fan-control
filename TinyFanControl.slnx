@@ -21,6 +21,7 @@
     <Project Path="src/TinyFanControl.Ipc.Tests/TinyFanControl.Ipc.Tests.csproj" />
     <Project Path="src/TinyFanControl.Ipc/TinyFanControl.Ipc.csproj" />
     <Project Path="src/TinyFanControl.Perf/TinyFanControl.Perf.csproj" />
+    <Project Path="src/TinyFanControl.Persistence/TinyFanControl.Persistence.csproj" />
     <Project Path="src/TinyFanControl.Service.Tests/TinyFanControl.Service.Tests.csproj" />
     <Project Path="src/TinyFanControl.Service/TinyFanControl.Service.csproj" />
     <Project Path="src/TinyFanControl.Update.Tests/TinyFanControl.Update.Tests.csproj" />

@@ -30,6 +30,7 @@
     <ProjectReference Include="..\TinyFanControl.Hardware.Platform\TinyFanControl.Hardware.Platform.csproj" />
     <ProjectReference Include="..\TinyFanControl.Hardware.Simulation\TinyFanControl.Hardware.Simulation.csproj" />
     <ProjectReference Include="..\TinyFanControl.Ipc\TinyFanControl.Ipc.csproj" />
+    <ProjectReference Include="..\TinyFanControl.Persistence\TinyFanControl.Persistence.csproj" />
     <ProjectReference Include="..\TinyFanControl.Update\TinyFanControl.Update.csproj" />
   </ItemGroup>
 

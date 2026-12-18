@@ -10,6 +10,7 @@
     <ProjectReference Include="../TinyFanControl.Hardware.Lhm/TinyFanControl.Hardware.Lhm.csproj" />
     <ProjectReference Include="../TinyFanControl.Hardware.Platform/TinyFanControl.Hardware.Platform.csproj" />
     <ProjectReference Include="../TinyFanControl.Hardware.Simulation/TinyFanControl.Hardware.Simulation.csproj" />
+    <ProjectReference Include="../TinyFanControl.Persistence/TinyFanControl.Persistence.csproj" />
   </ItemGroup>
 
 </Project>

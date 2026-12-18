@@ -4,6 +4,7 @@ using TinyFanControl.Hardware.Ec.Profiles;
 using TinyFanControl.Hardware.Ec;
 using TinyFanControl.Hardware.Ec.Firmware;
 using TinyFanControl.Hardware.Platform;
+using TinyFanControl.Persistence;
 using Xunit;
 
 namespace TinyFanControl.Hardware.Tests.Ec;
@@ -122,7 +123,7 @@ public sealed class EcBackendTests : IDisposable
     [Fact]
     public void Probe_SaysSoWhenTheControllerCantBeReached()
     {
-        var backend = new EcBackend(new ExperimentalOptions(), MarkPath, ProfilePath, FakeEc.ThinkPad, SyntheticAml.Firmware(SyntheticAml.ThinkPad), _ => null, Validated.Control);
+        var backend = new EcBackend(new ExperimentalOptions(), MarkPath, new EcStore(ProfilePath), FakeEc.ThinkPad, SyntheticAml.Firmware(SyntheticAml.ThinkPad), _ => null, Validated.Control);
 
         Assert.Equal(ProbeResult.Unsupported, backend.Probe().Result);
     }
@@ -164,7 +165,7 @@ public sealed class EcBackendTests : IDisposable
     [Fact]
     public async Task Open_WithAnOptInForAnotherFirmware_OnlyMonitors()
     {
-        new EcSelectionStore(ProfilePath).Save(Validated.OptIn(FakeEc.ThinkPad with { BiosVersion = "N2WET50W (1.40 )" }));
+        new EcStore(ProfilePath).PersistSelection(Validated.OptIn(FakeEc.ThinkPad with { BiosVersion = "N2WET50W (1.40 )" }));
 
         using var session = await Backend(optIn: false).OpenAsync(Token);
 
@@ -465,13 +466,14 @@ public sealed class EcBackendTests : IDisposable
         bool experimental = false,
         bool optIn = true)
     {
+        var store = new EcStore(ProfilePath);
         if (optIn && !File.Exists(ProfilePath))
-            new EcSelectionStore(ProfilePath).Save(Validated.OptIn());
+            store.PersistSelection(Validated.OptIn());
 
         return new(
             new ExperimentalOptions { Experimental = experimental },
             MarkPath,
-            ProfilePath,
+            store,
             machine ?? FakeEc.ThinkPad,
             () => dsdt is null ? null : EcFirmware.Of(dsdt),
             register =>

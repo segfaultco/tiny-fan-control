@@ -19,7 +19,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     public SettingsViewModel(AppSettingsStore store)
     {
         _store = store;
-        (Theme, TemperatureUnit, CloseToTray) = store.Load();
+        (Theme, TemperatureUnit, CloseToTray) = store.Rehydrate();
         _loaded = true;
     }
 
@@ -78,7 +78,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
         try
         {
-            _store.Save(new AppSettings(Theme, TemperatureUnit, CloseToTray));
+            _store.Persist(new AppSettings(Theme, TemperatureUnit, CloseToTray));
             SaveError = null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

@@ -4,6 +4,7 @@
     <ProjectReference Include="../TinyFanControl.App/TinyFanControl.App.csproj" />
     <ProjectReference Include="../TinyFanControl.Core/TinyFanControl.Core.csproj" />
     <ProjectReference Include="../TinyFanControl.Hardware.Simulation/TinyFanControl.Hardware.Simulation.csproj" />
+    <ProjectReference Include="../TinyFanControl.Persistence/TinyFanControl.Persistence.csproj" />
   </ItemGroup>
 
 </Project>

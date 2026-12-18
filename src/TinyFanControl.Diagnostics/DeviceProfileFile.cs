@@ -7,7 +7,7 @@ namespace TinyFanControl.Diagnostics;
 /// </summary>
 public static class DeviceProfileFile
 {
-    /// <summary>The file's name in the service's data folder, as <c>EcDeviceProfileStore</c> saves it.</summary>
+    /// <summary>The file's name in the service's data folder, as <c>EcStore</c> saves it.</summary>
     public const string FileName = "ec-device-profile.json";
 
     /// <summary>A file on the desktop to export to, named for now.</summary>

@@ -5,6 +5,7 @@ using TinyFanControl.Hardware.Ec.Profiles;
 using TinyFanControl.Hardware.Ec;
 using TinyFanControl.Hardware.Platform;
 using TinyFanControl.Hardware.Tests.Lhm;
+using TinyFanControl.Persistence;
 using Xunit;
 
 namespace TinyFanControl.Hardware.Tests.Ec;
@@ -71,7 +72,7 @@ public sealed class RealFirmwareTests
         var backend = new EcBackend(
             new ExperimentalOptions(),
             Path.Combine(folder, "ec.driven"),
-            Path.Combine(folder, "ec-profile.json"),
+            new EcStore(Path.Combine(folder, "ec-profile.json")),
             machine,
             EcFirmware.OfThisMachine,
             _ =>

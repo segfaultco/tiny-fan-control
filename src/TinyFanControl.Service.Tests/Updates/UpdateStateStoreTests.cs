@@ -1,15 +1,15 @@
-using TinyFanControl.Service.Updates;
+using TinyFanControl.Persistence;
 using TinyFanControl.Update;
 using Xunit;
 
 namespace TinyFanControl.Service.Tests.Updates;
 
-public sealed class JsonUpdateStateStoreTests : IDisposable
+public sealed class UpdateStateStoreTests : IDisposable
 {
     private readonly string folder = Path.Combine(Path.GetTempPath(), "tinyfancontrol-tests", Guid.NewGuid().ToString("N"));
-    private readonly JsonUpdateStateStore store;
+    private readonly UpdateStateStore store;
 
-    public JsonUpdateStateStoreTests() => store = new JsonUpdateStateStore(FilePath);
+    public UpdateStateStoreTests() => store = new UpdateStateStore(FilePath);
 
     private string FilePath => Path.Combine(folder, "update-state.json");
 
@@ -22,10 +22,10 @@ public sealed class JsonUpdateStateStoreTests : IDisposable
     [Fact]
     public void KeepsWhatItSaved()
     {
-        store.Save(new UpdateState());
-        store.Save(new UpdateState(false, new Version(1, 3, 0), ["S-1-5-21-1", "S-1-5-21-2"]));
+        store.Persist(new UpdateState());
+        store.Persist(new UpdateState(false, new Version(1, 3, 0), ["S-1-5-21-1", "S-1-5-21-2"]));
 
-        var state = new JsonUpdateStateStore(FilePath).Load();
+        var state = new UpdateStateStore(FilePath).Rehydrate();
 
         Assert.Equal((false, new Version(1, 3, 0)), (state.AutomaticChecks, state.Target));
         Assert.Equal(["S-1-5-21-1", "S-1-5-21-2"], state.ReopenFor);
@@ -33,7 +33,7 @@ public sealed class JsonUpdateStateStoreTests : IDisposable
     }
 
     [Fact]
-    public void ChecksAreAutomaticUntilSomeoneTurnsThemOff() => Assert.Equal(new UpdateState(), store.Load());
+    public void ChecksAreAutomaticUntilSomeoneTurnsThemOff() => Assert.Equal(new UpdateState(), store.Rehydrate());
 
     [Theory]
     [InlineData("")]
@@ -46,6 +46,6 @@ public sealed class JsonUpdateStateStoreTests : IDisposable
         Directory.CreateDirectory(folder);
         File.WriteAllText(FilePath, content);
 
-        Assert.Equal(new UpdateState(), store.Load());
+        Assert.Equal(new UpdateState(), store.Rehydrate());
     }
 }

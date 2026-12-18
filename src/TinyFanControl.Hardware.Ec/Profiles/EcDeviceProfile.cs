@@ -17,7 +17,7 @@ namespace TinyFanControl.Hardware.Ec.Profiles;
 /// <param name="Evidence">What the reads under load found, one fact a line.</param>
 /// <param name="Test">How the last test of its control went.</param>
 /// <param name="Made">When it was made.</param>
-internal sealed record EcDeviceProfile(
+public sealed record EcDeviceProfile(
     EcProfile Profile,
     string Manufacturer,
     string SystemFamily,
@@ -33,37 +33,4 @@ internal sealed record EcDeviceProfile(
     public bool IsFor(MachineIdentity machine) =>
         Manufacturer.Equals(machine.Manufacturer, StringComparison.OrdinalIgnoreCase) &&
         SystemFamily.Equals(machine.SystemFamily, StringComparison.OrdinalIgnoreCase);
-}
-
-/// <summary>
-/// The device's profile as a JSON file in the service's data folder, which only administrators can write to. Even so, the
-/// policy checks it against the firmware before it grants anything (<see cref="EcPolicy"/>).
-/// </summary>
-internal sealed class EcDeviceProfileStore(string path)
-{
-    /// <summary>What the file is called; <c>TinyFanControl.Diagnostics</c> exports it by this name.</summary>
-    public const string FileName = "ec-device-profile.json";
-
-    public string Path { get; } = path;
-
-    /// <summary>The store next to the user's choice at <paramref name="selectionPath"/>.</summary>
-    public static EcDeviceProfileStore NextTo(string selectionPath) => new(JsonFile.NextTo(selectionPath, FileName));
-
-    /// <summary>Gets the device's profile, or why there is none that can be used. No file is neither.</summary>
-    public (EcDeviceProfile? Device, string? Problem) Load()
-    {
-        if (!JsonFile.TryRead(Path, EcJsonContext.Default.EcDeviceProfile, out var device))
-            return (null, null);
-
-        return device is { Profile: { } profile, Layout.Length: > 0 } && profile.Problem() is null
-            ? (device, null)
-            : (null, $"This device's fan profile in {Path} is incomplete or can't be read, and was ignored.");
-    }
-
-    /// <summary>Saves <paramref name="device"/>, replacing the one before only once it is written whole.</summary>
-    public void Save(EcDeviceProfile device)
-    {
-        ArgumentNullException.ThrowIfNull(device);
-        JsonFile.Write(Path, device, EcJsonContext.Default.EcDeviceProfile);
-    }
 }

@@ -6,6 +6,7 @@ using TinyFanControl.Hardware.Ec.Profiles;
 using TinyFanControl.Hardware.Ec.Transport;
 using TinyFanControl.Hardware.Ec;
 using TinyFanControl.Hardware.Platform;
+using TinyFanControl.Persistence;
 using Xunit;
 
 namespace TinyFanControl.Hardware.Tests.Ec;
@@ -26,9 +27,11 @@ public sealed class EcDiscoveryTests : IDisposable
 
     private string ProfilePath => Path.Combine(folder, "ec-profile.json");
 
-    private string MarkPath => Path.Combine(folder, EcTestMark.FileName);
+    private EcStore Store => new(ProfilePath);
 
-    private string DevicePath => Path.Combine(folder, EcDeviceProfileStore.FileName);
+    private string MarkPath => Path.Combine(folder, EcStore.TestMarkFileName);
+
+    private string DevicePath => Path.Combine(folder, EcStore.DeviceProfileFileName);
 
     public void Dispose()
     {
@@ -122,7 +125,7 @@ public sealed class EcDiscoveryTests : IDisposable
 
         Assert.Equal(EcBackend.BackendId, discovery.Accept(0));
 
-        var (saved, problem) = EcDeviceProfileStore.NextTo(ProfilePath).Load();
+        var (saved, problem) = Store.RehydrateDeviceProfile();
         Assert.Null(problem);
         Assert.Equal(("ThinkPad X1 Carbon Gen 8", "thinkpad v1", "ThinkPad X1 Carbon Gen 8"), (saved!.Profile.Name, saved.Confirms, saved.SystemFamily));
         Assert.Equal((FakeEc.FanControl, (byte)0x80, FakeEc.FanSpeed), (saved.Profile.Fan.Control!.Register, saved.Profile.Fan.Control.AutoValue, saved.Profile.Fan.RpmRegister));
@@ -138,7 +141,7 @@ public sealed class EcDiscoveryTests : IDisposable
     [Fact]
     public async Task Discover_WithTheDevicesProfile_OffersItAsTheUsersOwn()
     {
-        EcDeviceProfileStore.NextTo(ProfilePath).Save(EcDeviceProfileTests.Device());
+        Store.PersistDeviceProfile(EcDeviceProfileTests.Device());
 
         var report = await Discovery(dsdt: SyntheticAml.ThinkPadWithItsCode, profiles: BuiltInProfiles.All).DiscoverAsync(null, Token);
 
@@ -153,7 +156,7 @@ public sealed class EcDiscoveryTests : IDisposable
     {
         var made = EcDeviceProfileTests.Device();
         var control = made.Profile.Fan.Control!;
-        EcDeviceProfileStore.NextTo(ProfilePath).Save(made with
+        Store.PersistDeviceProfile(made with
         {
             Profile = made.Profile.WithControl(control with { Levels = [control.Levels[0], control.Levels[^1]] }),
         });
@@ -163,7 +166,7 @@ public sealed class EcDiscoveryTests : IDisposable
         Assert.True(outcome.Passed, outcome.Summary);
         Assert.Equal(EcBackend.BackendId, discovery.Accept(0));
 
-        var (saved, problem) = EcDeviceProfileStore.NextTo(ProfilePath).Load();
+        var (saved, problem) = Store.RehydrateDeviceProfile();
         Assert.Null(problem);
         Assert.Equal(9, saved!.Profile.Fan.Control!.Levels.Count);
         Assert.Equal(outcome.Summary, saved.Test);
@@ -176,7 +179,7 @@ public sealed class EcDiscoveryTests : IDisposable
     public async Task AcceptOwn_SavesEveryLevelEvenWhereTwoRunTheFanAlike()
     {
         // The lowest levels may all leave the fan stopped, and the top ones run it alike, or slower than the level below.
-        EcDeviceProfileStore.NextTo(ProfilePath).Save(EcDeviceProfileTests.Device());
+        Store.PersistDeviceProfile(EcDeviceProfileTests.Device());
         var discovery = await DiscoveredAsync(Discovery(dsdt: SyntheticAml.ThinkPadWithItsCode, profiles: BuiltInProfiles.All));
         device.BeforeRead = _ => device.FixedRpm = device.Registers[FakeEc.FanControl] switch
         {
@@ -191,7 +194,7 @@ public sealed class EcDiscoveryTests : IDisposable
         Assert.EndsWith("The test measured each of its 9 levels.", outcome.Summary);
         discovery.Accept(0);
 
-        var (saved, problem) = EcDeviceProfileStore.NextTo(ProfilePath).Load();
+        var (saved, problem) = Store.RehydrateDeviceProfile();
         Assert.Null(problem);
         var control = saved!.Profile.Fan.Control!;
         Assert.Equal(["0", "1", "2", "3", "4", "5", "6", "7", "Full"], control.Levels.Select(level => level.Label));
@@ -223,7 +226,7 @@ public sealed class EcDiscoveryTests : IDisposable
         device.IsSilent = false;
         Assert.NotEqual(0x80, device.Registers[FakeEc.FanControl]);
 
-        var handBack = EcRecovery.HandBackAfterCrash(ProfilePath, FakeEc.ThinkPad, SyntheticAml.Firmware(SyntheticAml.ThinkPadWithItsCode), Open, BuiltInProfiles.All);
+        var handBack = EcRecovery.HandBackAfterCrash(Store, FakeEc.ThinkPad, SyntheticAml.Firmware(SyntheticAml.ThinkPadWithItsCode), Open, BuiltInProfiles.All);
 
         Assert.True(handBack?.HandedBack, handBack?.Message);
         Assert.Equal(0x80, device.Registers[FakeEc.FanControl]);
@@ -236,7 +239,7 @@ public sealed class EcDiscoveryTests : IDisposable
         Directory.CreateDirectory(folder);
         File.WriteAllText(MarkPath, """{ "register": 47, "autoValue": 129 }""");
 
-        var handBack = EcRecovery.HandBackAfterCrash(ProfilePath, FakeEc.ThinkPad, SyntheticAml.Firmware(SyntheticAml.ThinkPadWithItsCode), Open, BuiltInProfiles.All);
+        var handBack = EcRecovery.HandBackAfterCrash(Store, FakeEc.ThinkPad, SyntheticAml.Firmware(SyntheticAml.ThinkPadWithItsCode), Open, BuiltInProfiles.All);
 
         Assert.False(handBack?.HandedBack);
         Assert.Contains("stays closed", handBack?.Message);
@@ -292,7 +295,8 @@ public sealed class EcDiscoveryTests : IDisposable
     [Fact]
     public async Task Discover_WhileRecoveryIsPending_OffersNothing()
     {
-        new EcTestMark(MarkPath).Set(ValidatedControl());
+        var control = ValidatedControl();
+        Store.PersistTestMark(new EcTestMark(control.Register, control.AutoValue));
 
         var report = await Discovery().DiscoverAsync(null, Token);
 
@@ -434,7 +438,7 @@ public sealed class EcDiscoveryTests : IDisposable
         Assert.False(outcome.Passed);
         Assert.False(outcome.HandedBack);
         Assert.Contains("couldn't be handed back", outcome.Summary);
-        Assert.Equal(new EcTestMark.Record(FakeEc.FanControl, 0x80), new EcTestMark(MarkPath).Read());
+        Assert.Equal(new EcTestMark(FakeEc.FanControl, 0x80), Store.RehydrateTestMark());
     }
 
     [Fact]
@@ -565,7 +569,7 @@ public sealed class EcDiscoveryTests : IDisposable
         using var session = await Backend().OpenAsync(Token);
         var controller = Assert.IsType<LevelController>(Assert.Single(session.Fans).FanController);
         Assert.Equal(9, controller.Levels.Count);
-        Assert.Equal(Validated.OptIn(), new EcSelectionStore(ProfilePath).Load().Selection);
+        Assert.Equal(Validated.OptIn(), Store.RehydrateSelection().Selection);
     }
 
     [Fact]
@@ -584,7 +588,8 @@ public sealed class EcDiscoveryTests : IDisposable
     {
         var discovery = await DiscoveredAsync();
         Assert.True((await discovery.TestAsync(0, Reference, null, Token)).Passed);
-        new EcTestMark(MarkPath).Set(ValidatedControl());
+        var control = ValidatedControl();
+        Store.PersistTestMark(new EcTestMark(control.Register, control.AutoValue));
 
         var refused = Assert.Throws<InvalidOperationException>(() => discovery.Accept(0));
 
@@ -633,9 +638,10 @@ public sealed class EcDiscoveryTests : IDisposable
     [Fact]
     public void HandBackAfterCrash_KeepsTheMarkWhenTheControllerCantBeReached()
     {
-        new EcTestMark(MarkPath).Set(ValidatedControl());
+        var control = ValidatedControl();
+        Store.PersistTestMark(new EcTestMark(control.Register, control.AutoValue));
 
-        var handBack = EcRecovery.HandBackAfterCrash(ProfilePath, FakeEc.ThinkPad, SyntheticAml.Firmware(SyntheticAml.ThinkPad), _ => null, Validated.Control);
+        var handBack = EcRecovery.HandBackAfterCrash(Store, FakeEc.ThinkPad, SyntheticAml.Firmware(SyntheticAml.ThinkPad), _ => null, Validated.Control);
 
         Assert.False(handBack?.HandedBack);
         Assert.Contains("can't reach the embedded controller", handBack?.Message);
@@ -645,7 +651,8 @@ public sealed class EcDiscoveryTests : IDisposable
     [Fact]
     public void HandBackAfterCrash_KeepsTheMarkWhenTheControllerFails()
     {
-        new EcTestMark(MarkPath).Set(ValidatedControl());
+        var control = ValidatedControl();
+        Store.PersistTestMark(new EcTestMark(control.Register, control.AutoValue));
         device.IsSilent = true;
 
         var handBack = HandBack(Validated.Control);
@@ -688,7 +695,7 @@ public sealed class EcDiscoveryTests : IDisposable
         };
         var machine = incompatible == "other machine" ? Unknown : FakeEc.ThinkPad;
 
-        var handBack = EcRecovery.HandBackAfterCrash(ProfilePath, machine, SyntheticAml.Firmware(SyntheticAml.ThinkPad), Open, profiles);
+        var handBack = EcRecovery.HandBackAfterCrash(Store, machine, SyntheticAml.Firmware(SyntheticAml.ThinkPad), Open, profiles);
 
         Assert.False(handBack?.HandedBack);
         Assert.Contains("stays closed", handBack?.Message);
@@ -720,7 +727,7 @@ public sealed class EcDiscoveryTests : IDisposable
     }
 
     private EcHandBack? HandBack(IReadOnlyList<IBuiltInProfile> profiles) =>
-        EcRecovery.HandBackAfterCrash(ProfilePath, FakeEc.ThinkPad, SyntheticAml.Firmware(SyntheticAml.ThinkPad), Open, profiles);
+        EcRecovery.HandBackAfterCrash(Store, FakeEc.ThinkPad, SyntheticAml.Firmware(SyntheticAml.ThinkPad), Open, profiles);
 
     private EcDiscovery Discovery(
         MachineIdentity? machine = null,
@@ -728,7 +735,7 @@ public sealed class EcDiscoveryTests : IDisposable
         IReadOnlyList<IBuiltInProfile>? profiles = null,
         DiscoveryTimings? timings = null) =>
         new(
-            ProfilePath,
+            Store,
             machine ?? FakeEc.ThinkPad,
             SyntheticAml.Firmware(dsdt ?? SyntheticAml.ThinkPad),
             Open,
@@ -797,7 +804,7 @@ public sealed class EcDiscoveryTests : IDisposable
     }
 
     private EcBackend Backend(Func<byte[]?>? dsdt = null, IReadOnlyList<IBuiltInProfile>? profiles = null) =>
-        new(new ExperimentalOptions(), Path.Combine(folder, "ec.driven"), ProfilePath, FakeEc.ThinkPad, SyntheticAml.Firmware(dsdt ?? SyntheticAml.ThinkPad), Open, profiles ?? Validated.Control);
+        new(new ExperimentalOptions(), Path.Combine(folder, "ec.driven"), Store, FakeEc.ThinkPad, SyntheticAml.Firmware(dsdt ?? SyntheticAml.ThinkPad), Open, profiles ?? Validated.Control);
 
     private async Task<EcDiscovery> DiscoveredAsync(EcDiscovery? discovery = null)
     {

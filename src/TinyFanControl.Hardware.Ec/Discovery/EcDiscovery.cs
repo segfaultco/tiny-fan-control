@@ -26,9 +26,7 @@ public sealed class EcDiscovery : IFanDiscovery
 
     private const string HandBackCaution = "If the firmware doesn't take over, restart your computer: the service hands the fan back when it starts.";
 
-    private readonly EcSelectionStore selections;
-    private readonly EcDeviceProfileStore devices;
-    private readonly EcTestMark mark;
+    private readonly IEcStore store;
     private readonly MachineIdentity machine;
     private readonly Func<EcFirmware?> firmware;
     private readonly Func<byte, IEmbeddedController?> open;
@@ -42,10 +40,10 @@ public sealed class EcDiscovery : IFanDiscovery
     // A client may still be showing the previous search while another client starts a new one.
     private int nextCandidateIndex;
 
-    /// <param name="profilePath">Where <see cref="EcBackend"/> looks for the user's choice.</param>
-    public EcDiscovery(string profilePath)
+    /// <param name="store">Persists the user's choice, device profile, and test crash-recovery mark.</param>
+    public EcDiscovery(IEcStore store)
         : this(
-            profilePath,
+            store,
             MachineIdentity.Current(),
             EcFirmware.OfThisMachine,
             PawnIoEmbeddedController.TryOpen,
@@ -57,7 +55,7 @@ public sealed class EcDiscovery : IFanDiscovery
     {
     }
 
-    /// <param name="profilePath">Where <see cref="EcBackend"/> looks for the user's choice.</param>
+    /// <param name="store">Persists the user's choice, device profile, and test crash-recovery mark.</param>
     /// <param name="machine">The machine; tests pass one.</param>
     /// <param name="firmware">Reads what the firmware declares, or gives <see langword="null"/>; tests pass one.</param>
     /// <param name="open">Opens the embedded controller, reading the register it is given to tell; tests pass a fake.</param>
@@ -67,7 +65,7 @@ public sealed class EcDiscovery : IFanDiscovery
     /// <param name="load">Makes the CPU work while the controller is read; tests pass a fake.</param>
     /// <param name="evidenceTimings">How long the reads under load take.</param>
     internal EcDiscovery(
-        string profilePath,
+        IEcStore store,
         MachineIdentity machine,
         Func<EcFirmware?> firmware,
         Func<byte, IEmbeddedController?> open,
@@ -77,9 +75,8 @@ public sealed class EcDiscovery : IFanDiscovery
         ICpuLoad load,
         EvidenceTimings evidenceTimings)
     {
-        selections = new EcSelectionStore(profilePath);
-        devices = EcDeviceProfileStore.NextTo(profilePath);
-        mark = EcTestMark.NextTo(profilePath);
+        ArgumentNullException.ThrowIfNull(store);
+        this.store = store;
         this.machine = machine;
         this.firmware = firmware;
         this.open = open;
@@ -101,7 +98,7 @@ public sealed class EcDiscovery : IFanDiscovery
         var (authority, reason) = Authorize(firmware);
         notes.Add(reason);
 
-        if (mark.IsSet)
+        if (store.HasTestMark)
         {
             notes.Add("A test couldn't confirm that the firmware took the fan back. Restart the computer, so the service recovers it, before testing again.");
         }
@@ -134,7 +131,7 @@ public sealed class EcDiscovery : IFanDiscovery
         ArgumentNullException.ThrowIfNull(referenceTemperature);
         var proposal = Find(candidate);
         cancellationToken.ThrowIfCancellationRequested();
-        if (mark.IsSet)
+        if (store.HasTestMark)
             throw new InvalidOperationException("A previous test couldn't confirm firmware control. Restart the computer before testing again.");
 
         if (proposal.Found is { } found)
@@ -153,7 +150,7 @@ public sealed class EcDiscovery : IFanDiscovery
 
         using var controller = open(profile.Fan.RpmRegister) ?? throw new InvalidOperationException("Windows can't reach the embedded controller.");
         var (outcome, tested) = await GuardedTest.RunAsync(
-            candidate, controller, profile, mark, time, timings, progress, cancellationToken).ConfigureAwait(false);
+            candidate, controller, profile, store, time, timings, progress, cancellationToken).ConfigureAwait(false);
 
         Action? use = (tested, authority.Source) switch
         {
@@ -169,7 +166,7 @@ public sealed class EcDiscovery : IFanDiscovery
             (_, EcSource.BuiltIn source) => () =>
             {
                 Recheck(proposal);
-                selections.Save(EcSelection.For(source, machine, control: true));
+                store.PersistSelection(EcSelection.For(source, machine, control: true));
             },
             _ => throw new InvalidOperationException($"No way to use a control from {authority.Source}."),
         };
@@ -180,7 +177,7 @@ public sealed class EcDiscovery : IFanDiscovery
     public string Accept(int candidate)
     {
         var proposal = Find(candidate);
-        if (mark.IsSet)
+        if (store.HasTestMark)
             throw new InvalidOperationException("A test couldn't confirm that the firmware took the fan back. Restart the computer, so the service recovers it, before using this control.");
 
         var use = proposal.Use ?? throw new InvalidOperationException("This control hasn't passed a test yet.");
@@ -223,7 +220,7 @@ public sealed class EcDiscovery : IFanDiscovery
 
         var (levels, confirms) = AllLevels(current, inferred.Fan, control);
         var (outcome, tested) = await GuardedTest.RunAsync(
-            candidate, controller, inferred.WithControl(levels), mark, time, timings, Scaled(progress, ReadsShare, 1f), cancellationToken).ConfigureAwait(false);
+            candidate, controller, inferred.WithControl(levels), store, time, timings, Scaled(progress, ReadsShare, 1f), cancellationToken).ConfigureAwait(false);
 
         var use = tested is null
             ? null
@@ -259,7 +256,7 @@ public sealed class EcDiscovery : IFanDiscovery
         if (EcPolicy.Unfit(made, machine, firmware()) is { } unfit)
             throw new InvalidOperationException(unfit);
 
-        devices.Save(made);
+        store.PersistDeviceProfile(made);
     };
 
     /// <summary>The control the policy lets the service test: a built-in one validated here, or this device's own profile.</summary>
@@ -345,7 +342,7 @@ public sealed class EcDiscovery : IFanDiscovery
     }
 
     private (EcAuthority? Authority, string Reason) Authorize(EcFirmware? current) =>
-        EcPolicy.Authorize(machine, current, profiles, selections.Load().Selection, devices.Load().Device);
+        EcPolicy.Authorize(machine, current, profiles, store.RehydrateSelection().Selection, store.RehydrateDeviceProfile().Device);
 
     /// <summary>The proposal's authority, checked again against the policy: what is tested or saved is only ever that.</summary>
     private EcAuthority Recheck(Proposal proposal)

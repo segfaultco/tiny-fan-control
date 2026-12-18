@@ -2,7 +2,6 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using TinyFanControl.App.Control;
 using TinyFanControl.App.Hardware;
-using TinyFanControl.App.Persistence;
 using TinyFanControl.App.UseCases;
 using TinyFanControl.Core.Diagnostics;
 using TinyFanControl.Core.Hardware;
@@ -11,13 +10,13 @@ using TinyFanControl.Core.Models;
 namespace TinyFanControl.App;
 
 /// <param name="hardware">The hardware it drives.</param>
-/// <param name="persister">Saves and restores what the user chose.</param>
+/// <param name="stateStore">Saves and restores what the user chose.</param>
 /// <param name="time">The clock; tests pass one they move.</param>
 /// <param name="logger">Where it logs.</param>
 /// <param name="discovery">Finds the fan controls of hardware no backend knows, or <see langword="null"/> where it can't.</param>
 public sealed partial class TinyFanControlApp(
     HardwareRuntime hardware,
-    ITinyFanControlPersister persister,
+    IAppStateStore stateStore,
     TimeProvider? time = null,
     ILogger<TinyFanControlApp>? logger = null,
     IFanDiscovery? discovery = null) : ITinyFanControlApp
@@ -27,7 +26,7 @@ public sealed partial class TinyFanControlApp(
 
     private TimeProvider Time { get; } = time ?? TimeProvider.System;
     private HardwareRuntime Hardware { get; } = hardware ?? throw new ArgumentNullException(nameof(hardware));
-    private ITinyFanControlPersister Persister { get; } = persister ?? throw new ArgumentNullException(nameof(persister));
+    private IAppStateStore StateStore { get; } = stateStore ?? throw new ArgumentNullException(nameof(stateStore));
     private ILogger Logger { get; } = logger ?? (ILogger)NullLogger.Instance;
     private ControlPlanner Planner { get; } = new(time ?? TimeProvider.System, logger ?? (ILogger)NullLogger.Instance);
     private ReadingHistory History { get; } = new(time);
@@ -229,7 +228,7 @@ public sealed partial class TinyFanControlApp(
             return;
 
         await Hardware.OpenAsync(cancellationToken).ConfigureAwait(false);
-        var state = await Persister.RehydrateAsync(
+        var state = await StateStore.RehydrateAsync(
             Hardware.Fans,
             Hardware.TemperatureSensors,
             cancellationToken).ConfigureAwait(false);
@@ -342,7 +341,7 @@ public sealed partial class TinyFanControlApp(
         finally
         {
             if (wasReady)
-                await Persister.PersistAsync(CurrentState(), cancellationToken).ConfigureAwait(false);
+                await StateStore.PersistAsync(CurrentState(), cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -589,14 +588,14 @@ public sealed partial class TinyFanControlApp(
     /// process crashed, was killed, or ran out of time during a Windows shutdown.
     /// </summary>
     /// <remarks>
-    /// A save that still fails after the persister's retries leaves the change in effect in memory;
+    /// A save that still fails after the store's retries leaves the change in effect in memory;
     /// <see cref="StopAsync"/> saves it again.
     /// </remarks>
     private async Task PersistChangesAsync(CancellationToken cancellationToken)
     {
         try
         {
-            await Persister.PersistAsync(CurrentState(), cancellationToken).ConfigureAwait(false);
+            await StateStore.PersistAsync(CurrentState(), cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {

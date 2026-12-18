@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Runtime.InteropServices;
+using TinyFanControl.Persistence;
 using TinyFanControl.Update;
 
 namespace TinyFanControl.Service.Updates;
@@ -43,7 +44,7 @@ internal static class UpdateServices
                 Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "App", "TinyFanControl.WinUI3.exe")),
                 DataFolder.PathOf(configuration, "update-task.xml"),
                 provider.GetRequiredService<ILogger<TrayApp>>()),
-            new JsonUpdateStateStore(DataFolder.PathOf(configuration, "update-state.json")),
+            new UpdateStateStore(DataFolder.PathOf(configuration, "update-state.json")),
             new ReleaseVerifier(keys),
             Installed(),
             TimeProvider.System)));
