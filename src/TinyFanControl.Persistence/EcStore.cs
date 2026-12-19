@@ -1,5 +1,6 @@
 using TinyFanControl.Hardware.Ec;
 using TinyFanControl.Hardware.Ec.Profiles;
+using TinyFanControl.Storage;
 
 namespace TinyFanControl.Persistence;
 

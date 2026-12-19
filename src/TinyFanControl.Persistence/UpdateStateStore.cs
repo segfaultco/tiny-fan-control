@@ -1,3 +1,4 @@
+using TinyFanControl.Storage;
 using TinyFanControl.Update;
 
 namespace TinyFanControl.Persistence;

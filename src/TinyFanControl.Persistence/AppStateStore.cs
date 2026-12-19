@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using TinyFanControl.App;
 using TinyFanControl.Core.Models;
+using TinyFanControl.Storage;
 
 namespace TinyFanControl.Persistence;
 

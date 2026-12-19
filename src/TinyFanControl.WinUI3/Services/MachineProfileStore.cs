@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using TinyFanControl.Persistence;
+using TinyFanControl.Storage;
 using TinyFanControl.WinUI3.Models;
 
 namespace TinyFanControl.WinUI3.Services;

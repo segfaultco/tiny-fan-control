@@ -1,18 +1,14 @@
-using System;
 using System.Diagnostics;
-using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
-using System.Threading;
-using System.Threading.Tasks;
 
-namespace TinyFanControl.Persistence;
+namespace TinyFanControl.Storage;
 
 /// <summary>
 /// Reads and writes small persisted files atomically: writes beside the target, flushes to disk, and retries the rename
 /// while another process (antivirus, search indexer, backup tool) briefly holds the target open.
 /// </summary>
-internal static class StoreFile
+public static class StoreFile
 {
     private const int ErrorSharingViolation = unchecked((int)0x80070020);
     private const int ErrorLockViolation = unchecked((int)0x80070021);

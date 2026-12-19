@@ -45,12 +45,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="..\TinyFanControl.Persistence\StoreFile.cs" Link="Services\StoreFile.cs" />
-  </ItemGroup>
-
-  <ItemGroup>
     <ProjectReference Include="..\TinyFanControl.Diagnostics\TinyFanControl.Diagnostics.csproj" />
     <ProjectReference Include="..\TinyFanControl.Ipc\TinyFanControl.Ipc.csproj" />
+    <ProjectReference Include="..\TinyFanControl.Storage\TinyFanControl.Storage.csproj" />
   </ItemGroup>
 
   <!-- Publish Properties -->

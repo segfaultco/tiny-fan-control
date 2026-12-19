@@ -1,7 +1,7 @@
 using System;
 using System.IO;
 using Microsoft.UI.Xaml;
-using TinyFanControl.Persistence;
+using TinyFanControl.Storage;
 using TinyFanControl.WinUI3.Models;
 
 namespace TinyFanControl.WinUI3.Services;
