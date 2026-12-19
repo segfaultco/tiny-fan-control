@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -33,7 +34,15 @@ public sealed partial class MainViewModel : ObservableObject
             if (e.PropertyName == nameof(SettingsViewModel.TemperatureUnit)) RefreshUnit();
         };
         _profiles = profiles;
-        Profile = profiles.Rehydrate();
+        try
+        {
+            Profile = profiles.Rehydrate();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            IsProfileUnread = true;
+        }
+
         FirstCurve = new FirstCurveViewModel(this);
         var dispatcher = DispatcherQueue.GetForCurrentThread();
         var sync = Crash.Guard(Sync);
@@ -48,6 +57,7 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     private readonly MachineProfileStore _profiles;
+    private Task _savingProfile = Task.CompletedTask;
     private int _syncQueued;
     private bool _isTrayFlyoutOpen;
     private bool _isHardwareFlyoutOpen;
@@ -61,6 +71,12 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(MachineKind), nameof(MachineName))]
     public partial MachineProfile? Profile { get; private set; }
+
+    /// <summary>
+    /// Whether there is a saved setup that couldn't be read when the app started. It isn't a first run then, whose setup
+    /// opens by itself and saves even when skipped.
+    /// </summary>
+    public bool IsProfileUnread { get; }
 
     /// <summary>The machine setup while it is open, otherwise null.</summary>
     [ObservableProperty]
@@ -148,15 +164,17 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     /// <summary>Closes the setup, saving it as the machine profile when <paramref name="save"/> is set.</summary>
-    /// <exception cref="System.IO.IOException">The profile couldn't be written; the setup stays open.</exception>
-    public void CloseSetup(bool save)
+    /// <remarks>Does nothing while it is being saved already.</remarks>
+    /// <exception cref="IOException">The profile couldn't be written; the setup stays open.</exception>
+    public async Task CloseSetupAsync(bool save)
     {
-        if (Setup is not { } setup) return;
+        if (Setup is not { } setup || !_savingProfile.IsCompleted) return;
 
         if (save)
         {
             var profile = setup.ToProfile();
-            _profiles.Persist(profile);
+            _savingProfile = _profiles.PersistAsync(profile);
+            await _savingProfile;
             Profile = profile;
             _placementsDirty = true;
         }
@@ -164,6 +182,13 @@ public sealed partial class MainViewModel : ObservableObject
         setup.Leave();
         Setup = null;
         Sync();
+    }
+
+    /// <summary>Waits until the settings and the setup are saved, or couldn't be. Never fails.</summary>
+    public async Task WhenSavedAsync()
+    {
+        await Settings.Saving;
+        await _savingProfile.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
     }
 
     /// <summary>Debug snapshots only: opens the setup on <paramref name="kind"/>, as on a first run when asked.</summary>

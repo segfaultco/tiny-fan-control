@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using TinyFanControl.Storage;
 using TinyFanControl.WinUI3.Models;
@@ -29,7 +30,7 @@ public sealed class AppSettingsStore
     /// <summary>For <c>--demo</c>: starts from the defaults and never touches the disk.</summary>
     public static AppSettingsStore InMemory() => new(null);
 
-    /// <summary>The saved settings; the default for anything missing or unreadable.</summary>
+    /// <summary>The saved settings; the default for anything missing or malformed. Throws when the file can't be opened.</summary>
     public AppSettings Rehydrate()
     {
         if (_path is null || !StoreFile.TryRead(_path, AppStoreContext.Default.StoredSettings, out var stored))
@@ -42,9 +43,9 @@ public sealed class AppSettingsStore
     }
 
     /// <summary>Saves the settings. Throws when the file can't be written.</summary>
-    public void Persist(AppSettings settings)
+    public Task PersistAsync(AppSettings settings)
     {
-        if (_path is null) return;
+        if (_path is null) return Task.CompletedTask;
 
         var stored = new StoredSettings
         {
@@ -53,7 +54,7 @@ public sealed class AppSettingsStore
             CloseToTray = settings.CloseToTray,
         };
 
-        StoreFile.Write(_path, stored, AppStoreContext.Default.StoredSettings);
+        return StoreFile.WriteAsync(_path, stored, AppStoreContext.Default.StoredSettings);
     }
 
     /// <summary>The named value; the first one when there is none by that name.</summary>

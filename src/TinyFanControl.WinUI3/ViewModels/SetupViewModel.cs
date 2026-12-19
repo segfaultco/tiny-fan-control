@@ -83,7 +83,7 @@ public sealed partial class SetupViewModel : ObservableObject
         Discovery = new FanDiscoveryViewModel(owner);
         Discovery.Accepting += () => _fansBeforeAccept = _owner.Service.State.Fans.Select(fan => (fan.Id, fan.IsControllable)).ToHashSet();
         Discovery.Accepted += OnControlAccepted;
-        IsFirstRun = existing is null;
+        IsFirstRun = existing is null && !owner.IsProfileUnread;
         _picked = existing?.Fans.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.OrdinalIgnoreCase)
             ?? new Dictionary<string, FanPlace>(StringComparer.OrdinalIgnoreCase);
 

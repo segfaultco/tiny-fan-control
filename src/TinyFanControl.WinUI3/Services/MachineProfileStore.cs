@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using TinyFanControl.Storage;
 using TinyFanControl.WinUI3.Models;
 
@@ -28,7 +29,10 @@ public sealed class MachineProfileStore
     /// <summary>For <c>--demo</c>: starts from <paramref name="profile"/> and never touches the disk.</summary>
     public static MachineProfileStore InMemory(MachineProfile? profile) => new(null, profile);
 
-    /// <summary>The saved setup, or null when there is none or it can't be read (the setup then simply runs again).</summary>
+    /// <summary>
+    /// The saved setup, or null when there is none or it is malformed (the setup then simply runs again).
+    /// Throws when the file can't be opened.
+    /// </summary>
     public MachineProfile? Rehydrate()
     {
         if (_path is null) return _memory;
@@ -41,12 +45,12 @@ public sealed class MachineProfileStore
     }
 
     /// <summary>Saves the setup. Throws when the file can't be written.</summary>
-    public void Persist(MachineProfile profile)
+    public Task PersistAsync(MachineProfile profile)
     {
         if (_path is null)
         {
             _memory = profile;
-            return;
+            return Task.CompletedTask;
         }
 
         var stored = new StoredMachine
@@ -57,7 +61,7 @@ public sealed class MachineProfileStore
                 .ToDictionary(entry => entry.Key, entry => $"{entry.Value.Position} {entry.Value.Slot + 1}"),
         };
 
-        StoreFile.Write(_path, stored, AppStoreContext.Default.StoredMachine);
+        return StoreFile.WriteAsync(_path, stored, AppStoreContext.Default.StoredMachine);
     }
 
     /// <summary>"Front 2" or, as it was saved before the slot was, "Front".</summary>

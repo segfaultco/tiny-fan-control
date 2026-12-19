@@ -107,6 +107,35 @@ public sealed class AppStateStoreTests
     }
 
     [Fact]
+    public async Task RehydrateAsync_SucceedsWhileABackupBrieflyHoldsTheStateFile()
+    {
+        var stateFilePath = GetTempStateFilePath();
+
+        try
+        {
+            var token = TestContext.Current.CancellationToken;
+            var store = new AppStateStore(stateFilePath);
+            var fan = ControllableFan("/gpu/fan/1");
+            var sensor = new TemperatureSensor("sensor-gpu");
+            await store.PersistAsync(new TinyFanControlState([new FanCurve(fan, sensor, [(20f, 30)])], [], null), token);
+
+            var holder = new FileStream(stateFilePath, FileMode.Open, FileAccess.Read, FileShare.None);
+            var released = Task.Run(async () =>
+            {
+                await using (holder)
+                    await Task.Delay(300, token);
+            }, token);
+
+            Assert.Single((await store.RehydrateAsync([fan], [sensor], token)).FanCurves);
+            await released;
+        }
+        finally
+        {
+            DeleteTempStateFile(stateFilePath);
+        }
+    }
+
+    [Fact]
     public async Task RehydrateAsync_RestoresNamedCurveWithItsIdAndEveryFan()
     {
         var stateFilePath = GetTempStateFilePath();

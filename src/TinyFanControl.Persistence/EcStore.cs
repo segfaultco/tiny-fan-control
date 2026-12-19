@@ -31,12 +31,20 @@ public sealed class EcStore : IEcStore
 
     public (EcSelection? Selection, string? Problem) RehydrateSelection()
     {
-        if (!StoreFile.TryRead(SelectionLocation, PersistenceContext.Default.EcSelection, out var selection))
-            return (null, null);
+        EcSelection? selection;
+        try
+        {
+            if (!StoreFile.TryRead(SelectionLocation, PersistenceContext.Default.EcSelection, out selection))
+                return (null, null);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return (null, $"The saved fan choice in {SelectionLocation} couldn't be opened, and grants nothing until it can: {exception.Message}");
+        }
 
         return selection is { ProfileId.Length: > 0 }
             ? (selection, null)
-            : (null, $"The saved fan choice in {SelectionLocation} is empty, from an earlier version or can't be read, and was ignored: it grants nothing.");
+            : (null, $"The saved fan choice in {SelectionLocation} is empty, damaged or from an earlier version, and was ignored: it grants nothing.");
     }
 
     public void PersistSelection(EcSelection selection)
@@ -47,12 +55,20 @@ public sealed class EcStore : IEcStore
 
     public (EcDeviceProfile? Device, string? Problem) RehydrateDeviceProfile()
     {
-        if (!StoreFile.TryRead(DeviceProfileLocation, PersistenceContext.Default.EcDeviceProfile, out var device))
-            return (null, null);
+        EcDeviceProfile? device;
+        try
+        {
+            if (!StoreFile.TryRead(DeviceProfileLocation, PersistenceContext.Default.EcDeviceProfile, out device))
+                return (null, null);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return (null, $"This device's fan profile in {DeviceProfileLocation} couldn't be opened, and isn't used until it can: {exception.Message}");
+        }
 
         return device is { Profile: { } profile, Layout.Length: > 0 } && profile.Problem() is null
             ? (device, null)
-            : (null, $"This device's fan profile in {DeviceProfileLocation} is incomplete or can't be read, and was ignored.");
+            : (null, $"This device's fan profile in {DeviceProfileLocation} is incomplete or damaged, and was ignored.");
     }
 
     public void PersistDeviceProfile(EcDeviceProfile device)
@@ -70,8 +86,17 @@ public sealed class EcStore : IEcStore
         StoreFile.WriteNew(TestMarkLocation, mark, PersistenceContext.Default.EcTestMark);
     }
 
-    public EcTestMark? RehydrateTestMark() =>
-        StoreFile.TryRead(TestMarkLocation, PersistenceContext.Default.EcTestMark, out var mark) ? mark : null;
+    public EcTestMark? RehydrateTestMark()
+    {
+        try
+        {
+            return StoreFile.TryRead(TestMarkLocation, PersistenceContext.Default.EcTestMark, out var mark) ? mark : null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
 
     public void ClearTestMark() => File.Delete(TestMarkLocation);
 }

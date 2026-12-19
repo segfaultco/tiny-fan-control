@@ -66,6 +66,23 @@ public sealed class EcSelectionStoreTests : IDisposable
     }
 
     [Fact]
+    public void Load_SaysThatAFileHeldOpenCouldNotBeOpened_AndLeavesItAlone()
+    {
+        var store = new EcStore(FilePath);
+        store.PersistSelection(Validated.OptIn());
+
+        using (new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            var (selection, problem) = store.RehydrateSelection();
+
+            Assert.Null(selection);
+            Assert.Contains("couldn't be opened", problem);
+        }
+
+        Assert.Equal((Validated.OptIn(), null), store.RehydrateSelection());
+    }
+
+    [Fact]
     public void Fits_OnlyTheProfileVersionMachineAndFirmwareItWasMadeFor()
     {
         var source = Assert.IsType<EcSource.BuiltIn>(Assert.IsType<EcAuthority>(EcPolicy.Authorize(FakeEc.ThinkPad, EcFirmware.Of(SyntheticAml.ThinkPad()), Validated.Control, null, null).Authority).Source);

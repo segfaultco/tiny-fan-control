@@ -347,11 +347,11 @@ public sealed partial class SetupView : UserControl
     /// <summary>On a first run, skipping keeps what was picked so far, so the setup doesn't come back on every launch.</summary>
     private void OnSkipClicked(object sender, RoutedEventArgs e) => Close(save: ViewModel.IsFirstRun);
 
-    private void Close(bool save)
+    private async void Close(bool save)
     {
         try
         {
-            Owner.CloseSetup(save);
+            await Owner.CloseSetupAsync(save);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

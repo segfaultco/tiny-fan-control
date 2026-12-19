@@ -23,6 +23,7 @@ public partial class App : Application
     private TrayIcon? _trayIcon;
     private MainWindow? _mainWindow;
     private MainViewModel? _viewModel;
+    private bool _isExiting;
 
     public App()
     {
@@ -84,8 +85,13 @@ public partial class App : Application
         _mainWindow.Activate();
     }
 
-    public void ExitApplication()
+    /// <summary>Exits once what is being saved is. That takes a moment only while another process holds the file open.</summary>
+    public async void ExitApplication()
     {
+        if (_isExiting) return;
+        _isExiting = true;
+        await ViewModel.WhenSavedAsync();
+
         AppIcon.Changed -= OnAppIconChanged;
         AppIcon.StopWatching();
 

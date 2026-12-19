@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.UI.Xaml;
 using TinyFanControl.WinUI3.Models;
@@ -16,10 +17,27 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly AppSettingsStore _store;
     private readonly bool _loaded;
 
+    /// <summary>Why the saved settings couldn't be read, or null. Nothing is saved then: it would replace them.</summary>
+    private readonly string? _readError;
+
+    /// <summary>Whether something changed since the last save began.</summary>
+    private bool _unsaved;
+
     public SettingsViewModel(AppSettingsStore store)
     {
         _store = store;
-        (Theme, TemperatureUnit, CloseToTray) = store.Rehydrate();
+        AppSettings saved;
+        try
+        {
+            saved = store.Rehydrate();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            saved = new AppSettings();
+            _readError = $"Your saved settings couldn't be read when the app started, and are left as they were. Restart the app to change them. {ex.Message}";
+        }
+
+        (Theme, TemperatureUnit, CloseToTray) = saved;
         _loaded = true;
     }
 
@@ -41,6 +59,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     public partial string? SaveError { get; private set; }
 
     public bool HasSaveError => SaveError is not null;
+
+    /// <summary>Completes once every change so far is saved, or couldn't be. Never fails.</summary>
+    public Task Saving { get; private set; } = Task.CompletedTask;
 
     // For the pickers, which list the values in their order. They report -1 while they load.
 
@@ -76,14 +97,34 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         if (!_loaded) return;
 
-        try
+        if (_readError is not null)
         {
-            _store.Persist(new AppSettings(Theme, TemperatureUnit, CloseToTray));
-            SaveError = null;
+            SaveError = _readError;
+            return;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+
+        _unsaved = true;
+        if (Saving.IsCompleted) Saving = SaveAsync();
+    }
+
+    /// <summary>One save at a time: what changes meanwhile is saved together after it.</summary>
+    private async Task SaveAsync()
+    {
+        while (_unsaved)
         {
-            SaveError = ex.Message;
+            _unsaved = false;
+            try
+            {
+                await _store.PersistAsync(new AppSettings(Theme, TemperatureUnit, CloseToTray));
+                SaveError = null;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                SaveError = ex.Message;
+            }
+            catch (Exception ex) when (Crash.With(ex))
+            {
+            }
         }
     }
 }

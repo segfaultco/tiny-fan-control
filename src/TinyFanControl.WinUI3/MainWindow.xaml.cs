@@ -157,7 +157,7 @@ public sealed partial class MainWindow : WindowEx
         };
 
         // First run: nothing is known about the machine yet, so the setup comes first.
-        if (viewModel.Profile is null) viewModel.OpenSetup();
+        if (viewModel.Profile is null && !viewModel.IsProfileUnread) viewModel.OpenSetup();
 
         ShowSelection();
         ShowSetup(animate: false);
