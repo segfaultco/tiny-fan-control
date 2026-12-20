@@ -114,9 +114,10 @@ public sealed class GitHubReleaseSourceTests : IDisposable
     [Fact]
     public async Task DeletesWhatItGotOfAPackageThatCanNotBeDownloaded()
     {
+        var impatient = SourceOf(Feed, stallPatience: TimeSpan.FromMilliseconds(100));
         server.Files[PackageUrl] = new StalledStream([1, 2, 3]);
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => DownloadAsync(Package()));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => impatient.DownloadAsync(Package(), _ => { }, Token));
         Assert.False(File.Exists(PackagePath));
 
         server.Files.Clear();
@@ -135,10 +136,11 @@ public sealed class GitHubReleaseSourceTests : IDisposable
         Assert.Equal(package, await ReadAsync());
     }
 
-    private GitHubReleaseSource SourceOf(string feedUrl, long maxPackageLength = 1_000_000) => new(feedUrl, PackagePath)
+    // Patient unless a test is about stalling: a busy machine can take longer than a short patience over any read.
+    private GitHubReleaseSource SourceOf(string feedUrl, long maxPackageLength = 1_000_000, TimeSpan? stallPatience = null) => new(feedUrl, PackagePath)
     {
         NewHandler = () => server,
-        StallPatience = TimeSpan.FromMilliseconds(100),
+        StallPatience = stallPatience ?? TimeSpan.FromMinutes(1),
         MaxPackageLength = maxPackageLength,
     };
 
