@@ -1,8 +1,8 @@
 # A release, from release-please's pull request to what installed copies update to. Each push to main has release-please
 # open or refresh a pull request with the next version and its changelog; merging it tags the commit and leaves a draft
-# release with those notes. The same run then tests and builds the MSI and attaches it to the draft, and the last job
-# publishes it once the maintainer approves the `release` environment, which holds the signing key and gives it to no
-# other job. If publishing fails, re-run that job.
+# release with those notes. The same run then tests and builds the MSI and its symbols and attaches them to the draft,
+# and the last job publishes it once the maintainer approves the `release` environment, which holds the signing key and
+# gives it to no other job. If publishing fails, re-run that job.
 #
 # One workflow, because a tag or a release made with the workflow's own token starts no other workflow.
 name: Release
@@ -45,12 +45,30 @@ jobs:
         run: dotnet test --solution TinyFanControl.slnx
       - name: Build the MSI
         run: dotnet build src/TinyFanControl.Installer
+      - name: Package the symbols
+        env:
+          VERSION: ${{ needs.release-please.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          Compress-Archive -Force -LiteralPath @(
+            'src/TinyFanControl.Installer/obj/payload/Service/TinyFanControl.Service.pdb',
+            'src/TinyFanControl.Installer/obj/payload/App/TinyFanControl.WinUI3.pdb',
+            'src/TinyFanControl.Installer/obj/payload/Cli/tinyfancontrol.pdb'
+          ) -DestinationPath "src/TinyFanControl.Installer/bin/Release/TinyFanControl-$env:VERSION-x64-symbols.zip"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: msi
           path: src/TinyFanControl.Installer/bin/Release/*.msi
           if-no-files-found: error
           retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: symbols
+          path: src/TinyFanControl.Installer/bin/Release/*-symbols.zip
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
 
   # Apart from the build, so that no code the build runs holds a token that can write.
   attach:
@@ -66,9 +84,13 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: msi
-          path: msi
-      - name: Attach the MSI to the draft
-        run: gh release upload "$TAG" msi/*
+          path: release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: symbols
+          path: release
+      - name: Attach the MSI and symbols to the draft
+        run: gh release upload "$TAG" release/*
 
   # Signs the hash of the MSI that the draft holds, which is what the maintainer approved, and runs no code from the
   # repository.

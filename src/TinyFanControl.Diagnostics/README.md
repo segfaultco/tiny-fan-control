@@ -44,8 +44,8 @@ Restart-Service TinyFanControlService
 
 ## Reading a dump
 
-In WinDbg, as for any native program: `!analyze -v`, then `~*k`. The symbols are the `.pdb` files that building the MSI
-leaves in `src/TinyFanControl.Installer/obj/payload`. The MSI doesn't install them.
+In WinDbg, as for any native program: `!analyze -v`, then `~*k`. The symbols are in `TinyFanControl-<version>-x64-symbols.zip`
+on the GitHub release (or in `src/TinyFanControl.Installer/obj/payload` for a local build). The MSI doesn't install them.
 
 ## What it costs
 
