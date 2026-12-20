@@ -132,7 +132,8 @@ public sealed partial class TinyFanControlApp(
             definition,
             Fans,
             TemperatureSensors,
-            FanCurves));
+            FanCurves,
+            Time));
 
         fanCurves = [.. output.FanCurves];
         await ReplanAsync(cancellationToken).ConfigureAwait(false);

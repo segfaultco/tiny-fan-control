@@ -222,6 +222,31 @@ public sealed class AppStateStoreTests
     }
 
     [Fact]
+    public async Task RehydrateAsync_SlowsDownACurveSavedWithAShorterIntervalThanIsAcceptedNow()
+    {
+        var stateFilePath = GetTempStateFilePath();
+
+        try
+        {
+            var token = TestContext.Current.CancellationToken;
+            var store = new AppStateStore(stateFilePath);
+            var sensor = new TemperatureSensor("sensor-cpu");
+            await store.PersistAsync(new TinyFanControlState([new FanCurve("CPU", sensor, [], [(20f, 30)], probeIntervalMs: 1500)], [], null), token);
+            var saved = await File.ReadAllTextAsync(stateFilePath, token);
+            Assert.Contains("1500", saved);
+            await File.WriteAllTextAsync(stateFilePath, saved.Replace("1500", "100"), token);
+
+            var restored = Assert.Single((await store.RehydrateAsync([], [sensor], token)).FanCurves);
+
+            Assert.Equal(("CPU", FanCurve.MinimumProbeIntervalMs), (restored.Name, restored.ProbeIntervalMs));
+        }
+        finally
+        {
+            DeleteTempStateFile(stateFilePath);
+        }
+    }
+
+    [Fact]
     public async Task RehydrateAsync_RestoresFanModesAndTheThermalProfile()
     {
         var stateFilePath = GetTempStateFilePath();

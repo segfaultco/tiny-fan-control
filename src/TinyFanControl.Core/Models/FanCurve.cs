@@ -1,5 +1,3 @@
-using System.Diagnostics;
-
 namespace TinyFanControl.Core.Models;
 
 /// <summary>
@@ -13,6 +11,11 @@ public sealed class FanCurve : IEquatable<FanCurve>
     /// Default sensor probe interval, in milliseconds, used when no explicit value is provided.
     /// </summary>
     public const int DefaultProbeIntervalMs = 2000;
+
+    /// <summary>
+    /// Shortest accepted sensor probe interval, in milliseconds.
+    /// </summary>
+    public const int MinimumProbeIntervalMs = 1000;
 
     /// <summary>
     /// Default temperature hysteresis, in °C, used to suppress small oscillating updates.
@@ -84,7 +87,7 @@ public sealed class FanCurve : IEquatable<FanCurve>
         get
         {
             var lastProbe = Interlocked.Read(ref lastProbeTimestamp);
-            return lastProbe == 0 || Stopwatch.GetElapsedTime(lastProbe).TotalMilliseconds >= ProbeIntervalMs * DueFraction;
+            return lastProbe == NeverProbed || time.GetElapsedTime(lastProbe).TotalMilliseconds >= ProbeIntervalMs * DueFraction;
         }
     }
 
@@ -101,15 +104,10 @@ public sealed class FanCurve : IEquatable<FanCurve>
         get
         {
             var lastProbe = Interlocked.Read(ref lastProbeTimestamp);
-            if (lastProbe == 0)
+            if (lastProbe == NeverProbed)
                 return TimeSpan.Zero;
 
-            var elapsed = Stopwatch.GetElapsedTime(lastProbe);
-            var interval = TimeSpan.FromMilliseconds(ProbeIntervalMs);
-            if (elapsed <= TimeSpan.Zero)
-                return interval;
-
-            var remaining = interval - elapsed;
+            var remaining = TimeSpan.FromMilliseconds(ProbeIntervalMs) - time.GetElapsedTime(lastProbe);
             return remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero;
         }
     }
@@ -121,10 +119,14 @@ public sealed class FanCurve : IEquatable<FanCurve>
     public float? TargetTemperatureC { get; private set; }
 
     /// <summary>
-    /// Timestamp for the last sensor probe attempt, or 0 when the curve has not been probed since creation or <see cref="Reset"/>.
+    /// Timestamp for the last sensor probe attempt, or <see cref="NeverProbed"/> since creation or <see cref="Reset"/>.
     /// Accessed via <see cref="Interlocked"/> so the daemon can read <see cref="TimeUntilNextProbe"/> outside the app's gate.
     /// </summary>
-    private long lastProbeTimestamp;
+    private long lastProbeTimestamp = NeverProbed;
+
+    private const long NeverProbed = long.MinValue;
+
+    private readonly TimeProvider time;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="FanCurve"/> class.
@@ -144,6 +146,7 @@ public sealed class FanCurve : IEquatable<FanCurve>
     /// Optional probe interval in milliseconds used to throttle sensor refreshes.
     /// </param>
     /// <param name="id">The curve's identity, or <see langword="null"/> for a new curve.</param>
+    /// <param name="time">The clock; tests pass one they move.</param>
     /// <exception cref="ArgumentNullException">
     /// Thrown when <paramref name="sensor"/>, <paramref name="fans"/>, or <paramref name="points"/> is <see langword="null"/>.
     /// </exception>
@@ -153,7 +156,7 @@ public sealed class FanCurve : IEquatable<FanCurve>
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Thrown when <paramref name="temperatureHysteresisC"/> is negative or non-finite,
-    /// or when <paramref name="probeIntervalMs"/> is less than or equal to zero.
+    /// or when <paramref name="probeIntervalMs"/> is less than <see cref="MinimumProbeIntervalMs"/>.
     /// </exception>
     public FanCurve(
             string name,
@@ -162,7 +165,8 @@ public sealed class FanCurve : IEquatable<FanCurve>
             IEnumerable<(float TemperatureC, int Percentage)> points,
             float temperatureHysteresisC = DefaultTemperatureHysteresisC,
             int probeIntervalMs = DefaultProbeIntervalMs,
-            Guid? id = null)
+            Guid? id = null,
+            TimeProvider? time = null)
     {
         ArgumentNullException.ThrowIfNull(sensor);
         ArgumentNullException.ThrowIfNull(fans);
@@ -178,8 +182,8 @@ public sealed class FanCurve : IEquatable<FanCurve>
         if (float.IsNaN(temperatureHysteresisC) || float.IsInfinity(temperatureHysteresisC) || temperatureHysteresisC < 0)
             throw new ArgumentOutOfRangeException(nameof(temperatureHysteresisC), "Temperature hysteresis must be a finite value greater than or equal to 0.");
 
-        if (probeIntervalMs <= 0)
-            throw new ArgumentOutOfRangeException(nameof(probeIntervalMs), "Probe interval must be greater than 0 milliseconds.");
+        if (probeIntervalMs < MinimumProbeIntervalMs)
+            throw new ArgumentOutOfRangeException(nameof(probeIntervalMs), $"Probe interval must be at least {MinimumProbeIntervalMs} milliseconds.");
 
         var fanList = fans.ToArray();
         if (fanList.Any(fan => fan is null))
@@ -195,6 +199,7 @@ public sealed class FanCurve : IEquatable<FanCurve>
         Fans = fanList;
         TemperatureHysteresisC = temperatureHysteresisC;
         ProbeIntervalMs = probeIntervalMs;
+        this.time = time ?? TimeProvider.System;
         Points = NormalizePoints(points);
     }
 
@@ -226,7 +231,7 @@ public sealed class FanCurve : IEquatable<FanCurve>
     /// Returns a copy of this curve, with the same identity and settings, that drives <paramref name="fans"/> instead.
     /// </summary>
     public FanCurve WithFans(IEnumerable<FanDevice> fans) =>
-        new(Name, Sensor, fans, Points, TemperatureHysteresisC, ProbeIntervalMs, Id);
+        new(Name, Sensor, fans, Points, TemperatureHysteresisC, ProbeIntervalMs, Id, time);
 
     /// <summary>
     /// Reads the sensor when a probe is due and sets <see cref="TargetPercentage"/> to the curve's value at the
@@ -248,7 +253,7 @@ public sealed class FanCurve : IEquatable<FanCurve>
         if (!IsProbeDue)
             return;
 
-        var probeTimestamp = Stopwatch.GetTimestamp();
+        var probeTimestamp = time.GetTimestamp();
         if (refreshSensor)
             await Sensor.Refresh(cancellationToken).ConfigureAwait(false);
         Interlocked.Exchange(ref lastProbeTimestamp, probeTimestamp);
@@ -276,7 +281,7 @@ public sealed class FanCurve : IEquatable<FanCurve>
     {
         TargetPercentage = null;
         TargetTemperatureC = null;
-        Interlocked.Exchange(ref lastProbeTimestamp, 0);
+        Interlocked.Exchange(ref lastProbeTimestamp, NeverProbed);
     }
 
     /// <summary>

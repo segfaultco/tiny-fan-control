@@ -132,11 +132,11 @@ public sealed class TinyFanControlCliTests
     {
         Assert.Equal(0, await RunAsync(
             "attach-curve", "--fan-id", "sim:case", "--fan-id", "sim:exhaust", "--sensor-id", "sim:cpu", "--name", "[Case]",
-            "--points", "30:25,50.5:70", "--hysteresis-c", "1.5", "--probe-interval-ms", "500"));
+            "--points", "30:25,50.5:70", "--hysteresis-c", "1.5", "--probe-interval-ms", "1000"));
 
         var curve = Assert.IsType<SaveFanCurveMessage>(Assert.Single(service.Sent));
         Assert.True(Guid.TryParse(curve.CurveId, out _));
-        Assert.Equal(("[Case]", "sim:cpu", 1.5f, 500), (curve.Name, curve.SensorId, curve.TemperatureHysteresisC, curve.ProbeIntervalMs));
+        Assert.Equal(("[Case]", "sim:cpu", 1.5f, 1000), (curve.Name, curve.SensorId, curve.TemperatureHysteresisC, curve.ProbeIntervalMs));
         Assert.Equal(["sim:case", "sim:exhaust"], curve.FanIds);
         Assert.Equal([new CurvePointDto(30f, 25), new CurvePointDto(50.5f, 70)], curve.Points);
         Assert.Contains($"Created curve [Case] ({curve.CurveId}) for fans sim:case, sim:exhaust using sensor sim:cpu", output.ToString());
@@ -149,6 +149,18 @@ public sealed class TinyFanControlCliTests
 
         var curve = Assert.IsType<SaveFanCurveMessage>(Assert.Single(service.Sent));
         Assert.Equal((0f, 2000), (curve.TemperatureHysteresisC, curve.ProbeIntervalMs));
+    }
+
+    [Theory]
+    [InlineData("999")]
+    [InlineData("soon")]
+    public async Task AttachCurve_RejectsAProbeIntervalTheServiceWould(string interval)
+    {
+        Assert.NotEqual(0, await RunAsync(
+            "attach-curve", "--fan-id", "sim:case", "--sensor-id", "sim:cpu", "--points", "30:25", "--probe-interval-ms", interval));
+
+        Assert.Empty(service.Sent);
+        Assert.Contains("--probe-interval-ms must be a whole number of at least 1000.", error.ToString());
     }
 
     [Fact]

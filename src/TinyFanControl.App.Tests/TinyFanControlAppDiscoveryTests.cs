@@ -350,7 +350,7 @@ public sealed class TinyFanControlAppDiscoveryTests : IDisposable
     }
 
     private static Task<FanCurve> SaveCurveAsync(TinyFanControlApp app, string sensorId, string fanId) =>
-        app.SaveFanCurveAsync(new FanCurveDefinition(null, "Curve", sensorId, [fanId], [(20f, 30), (60f, 90)], ProbeIntervalMs: 1), Token);
+        app.SaveFanCurveAsync(new FanCurveDefinition(null, "Curve", sensorId, [fanId], [(20f, 30), (60f, 90)]), Token);
 
     /// <summary>Waits for what a run in the background does, within five seconds.</summary>
     private static async Task UntilAsync(Func<bool> condition)

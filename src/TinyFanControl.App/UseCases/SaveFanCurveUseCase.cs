@@ -56,7 +56,8 @@ public static class SaveFanCurveUseCase
                 definition.Points,
                 definition.TemperatureHysteresisC,
                 definition.ProbeIntervalMs,
-                definition.Id);
+                definition.Id,
+                input.Time);
 
         var fanIds = new HashSet<string>(fans.Select(fan => fan.Id), StringComparer.OrdinalIgnoreCase);
         var replaced = false;
@@ -93,7 +94,8 @@ public sealed record SaveFanCurveInput(
             FanCurveDefinition Definition,
             IReadOnlyCollection<FanDevice> Fans,
             IReadOnlyCollection<TemperatureSensor> TemperatureSensors,
-            IReadOnlyCollection<FanCurve> FanCurves);
+            IReadOnlyCollection<FanCurve> FanCurves,
+            TimeProvider? Time = null);
 
 public sealed record SaveFanCurveOutput(
             FanCurve FanCurve,

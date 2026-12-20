@@ -51,7 +51,12 @@ public sealed class AppStateStore : IAppStateStore
     /// <summary>The name of the state file the real hardware's choices are saved to.</summary>
     public const string StateFileName = "tinyfancontrol-state.json";
 
-    public AppStateStore(string filePath, ILogger<AppStateStore>? logger = null)
+    private readonly TimeProvider? time;
+
+    /// <param name="filePath">The state file.</param>
+    /// <param name="logger">Where it logs.</param>
+    /// <param name="time">The clock of the curves it restores; tests pass one they move.</param>
+    public AppStateStore(string filePath, ILogger<AppStateStore>? logger = null, TimeProvider? time = null)
     {
         if (string.IsNullOrWhiteSpace(filePath))
         {
@@ -60,6 +65,7 @@ public sealed class AppStateStore : IAppStateStore
 
         FilePath = filePath;
         Logger = logger;
+        this.time = time;
     }
 
     public async Task<TinyFanControlState> RehydrateAsync(
@@ -121,8 +127,10 @@ public sealed class AppStateStore : IAppStateStore
                     ClaimFans(persistedCurve.FanIds ?? []).ToArray(),
                     ToTuples(persistedCurve.Points),
                     persistedCurve.TemperatureHysteresisC,
-                    persistedCurve.ProbeIntervalMs,
-                    persistedCurve.Id);
+                    // Older versions accepted shorter intervals: such a curve is slowed down, not lost.
+                    Math.Max(persistedCurve.ProbeIntervalMs, FanCurve.MinimumProbeIntervalMs),
+                    persistedCurve.Id,
+                    time);
                 if (curveIds.Add(curve.Id))
                 {
                     curves.Add(curve);

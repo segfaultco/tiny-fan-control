@@ -1,3 +1,4 @@
+using TinyFanControl.App.Tests.Control;
 using TinyFanControl.Core.Models;
 using Xunit;
 
@@ -107,6 +108,15 @@ public sealed class FanCurveTests
                     invalidHysteresis));
     }
 
+    [Fact]
+    public void Constructor_RejectsAProbeIntervalUnderASecond()
+    {
+        var sensor = new TemperatureSensor("sensor-1");
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => new FanCurve("Case", sensor, [], [(20f, 30)], probeIntervalMs: 999));
+        Assert.Equal(1000, new FanCurve("Case", sensor, [], [(20f, 30)], probeIntervalMs: 1000).ProbeIntervalMs);
+    }
+
     [Theory]
     [InlineData(20f, 30d)]
     [InlineData(50f, 75d)]
@@ -204,25 +214,21 @@ public sealed class FanCurveTests
             RefreshHandler = _ => ValueTask.FromResult<float?>(nextTemperature)
         };
 
-        var curve = new FanCurve(
-                    fan,
-                    sensor,
-                     [(20f, 30), (50f, 75)],
-                     temperatureHysteresisC: 2f,
-                     probeIntervalMs: 1);
+        var time = new ManualTime();
+        var curve = new FanCurve("Case", sensor, [fan], [(20f, 30), (50f, 75)], temperatureHysteresisC: 2f, time: time);
 
         await curve.UpdateTargetAsync(TestContext.Current.CancellationToken);
         Assert.Equal(30f, curve.TargetPercentage);
 
         nextTemperature = 21.5f;
-        await Task.Delay(5, TestContext.Current.CancellationToken);
+        time.Advance(TimeSpan.FromMilliseconds(FanCurve.DefaultProbeIntervalMs));
         await sensor.Refresh(TestContext.Current.CancellationToken);
         await curve.UpdateTargetAsync(TestContext.Current.CancellationToken);
         Assert.Equal(30f, curve.TargetPercentage);
         Assert.Equal(20f, curve.TargetTemperatureC);
 
         nextTemperature = 22.1f;
-        await Task.Delay(5, TestContext.Current.CancellationToken);
+        time.Advance(TimeSpan.FromMilliseconds(FanCurve.DefaultProbeIntervalMs));
         await sensor.Refresh(TestContext.Current.CancellationToken);
         await curve.UpdateTargetAsync(TestContext.Current.CancellationToken);
 
@@ -270,8 +276,8 @@ public sealed class FanCurveTests
     [Fact]
     public async Task UpdateTargetAsync_UpdatesOnEveryTickOfATimerWithTheSamePeriod()
     {
-        // The 10% early-tick allowance (25 ms here) must exceed Windows timer granularity (~15.6 ms).
-        const int periodMs = 250;
+        const int periodMs = FanCurve.MinimumProbeIntervalMs;
+        var time = new ManualTime();
         var distinctTargets = new HashSet<float>();
         var temperature = 20f;
         var fan = new FanDevice("fan-1")
@@ -285,25 +291,23 @@ public sealed class FanCurveTests
         {
             RefreshHandler = _ => ValueTask.FromResult<float?>(temperature += 5)
         };
-        var curve = new FanCurve(fan, sensor, [(0f, 0), (1000f, 100)], 0f, periodMs);
+        var curve = new FanCurve("Case", sensor, [fan], [(0f, 0), (1000f, 100)], 0f, periodMs, time: time);
 
         await curve.UpdateTargetAsync(TestContext.Current.CancellationToken);
         if (curve.TargetPercentage is { } initialTarget)
             distinctTargets.Add(initialTarget);
 
-        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(periodMs));
         for (var tick = 0; tick < 8; tick++)
         {
-            await timer.WaitForNextTickAsync(TestContext.Current.CancellationToken);
+            // Windows timers fire up to 16 ms early.
+            time.Advance(TimeSpan.FromMilliseconds(periodMs + (tick % 2 == 0 ? -16 : 16)));
             await curve.UpdateTargetAsync(TestContext.Current.CancellationToken);
             if (curve.TargetPercentage is { } target)
                 distinctTargets.Add(target);
         }
 
-        // A thread-pool stall under parallel test load can deliver a late tick and then an on-time one back to
-        // back, so allow one skip. The old strict elapsed >= interval check updated on only about half the ticks.
         // Every probe moves the temperature, so every probe that ran left its own target.
-        Assert.InRange(distinctTargets.Count, 8, 9);
+        Assert.Equal(9, distinctTargets.Count);
     }
 
     [Fact]
@@ -331,13 +335,12 @@ public sealed class FanCurveTests
         {
             RefreshHandler = _ => ValueTask.FromResult<float?>(temperature)
         };
-        var curve = new FanCurve("Case", sensor, [], [(20f, 30), (60f, 90)], temperatureHysteresisC: 1f, probeIntervalMs: 1);
+        var curve = new FanCurve("Case", sensor, [], [(20f, 30), (60f, 90)], temperatureHysteresisC: 1f);
 
         await curve.UpdateTargetAsync(TestContext.Current.CancellationToken);
         curve.Reset();
 
         temperature = 50.5f;
-        await Task.Delay(5, TestContext.Current.CancellationToken);
         await curve.UpdateTargetAsync(TestContext.Current.CancellationToken);
 
         Assert.NotNull(curve.TargetPercentage);
@@ -385,12 +388,15 @@ public sealed class FanCurveTests
     public async Task TimeUntilNextProbe_CountsDownFromTheLastProbe()
     {
         var sensor = new TemperatureSensor("sensor-1") { RefreshHandler = _ => ValueTask.FromResult<float?>(40f) };
-        var curve = new FanCurve("Case", sensor, [], [(20f, 30)], probeIntervalMs: 60_000);
+        var time = new ManualTime();
+        var curve = new FanCurve("Case", sensor, [], [(20f, 30)], probeIntervalMs: 60_000, time: time);
 
         await curve.UpdateTargetAsync(TestContext.Current.CancellationToken);
-        await Task.Delay(200, TestContext.Current.CancellationToken);
+        Assert.Equal(TimeSpan.FromSeconds(60), curve.TimeUntilNextProbe);
 
-        Assert.InRange(curve.TimeUntilNextProbe.TotalMilliseconds, 1, 60_000 - 150);
+        time.Advance(TimeSpan.FromSeconds(20));
+
+        Assert.Equal(TimeSpan.FromSeconds(40), curve.TimeUntilNextProbe);
     }
 
     [Fact]

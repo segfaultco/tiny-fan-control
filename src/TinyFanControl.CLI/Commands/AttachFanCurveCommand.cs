@@ -40,8 +40,9 @@ public sealed class AttachFanCurveCommand : Command
 
     private Option<int> ProbeIntervalOption { get; } = new("--probe-interval-ms")
     {
-        Description = "Sensor probe interval in milliseconds",
-        DefaultValueFactory = _ => SaveFanCurveMessage.DefaultProbeIntervalMs
+        Description = $"How often the curve reads its sensor, in milliseconds. At least {SaveFanCurveMessage.MinimumProbeIntervalMs}",
+        DefaultValueFactory = _ => SaveFanCurveMessage.DefaultProbeIntervalMs,
+        CustomParser = ParseProbeInterval
     };
 
     public AttachFanCurveCommand(IDaemonClient client, IAnsiConsole console)
@@ -71,6 +72,16 @@ public sealed class AttachFanCurveCommand : Command
             console.MarkupLineInterpolated(
                 $"[green]Created[/] curve [blue]{snapshot.FindCurve(curve.CurveId)?.Name}[/] ({curve.CurveId}) for fans [blue]{string.Join(", ", fanIds)}[/] using sensor [blue]{curve.SensorId}[/] with probe interval [blue]{curve.ProbeIntervalMs} ms[/].");
         });
+    }
+
+    private static int ParseProbeInterval(ArgumentResult result)
+    {
+        if (!int.TryParse(result.Tokens[0].Value, out var milliseconds) || milliseconds < SaveFanCurveMessage.MinimumProbeIntervalMs)
+        {
+            result.AddError($"--probe-interval-ms must be a whole number of at least {SaveFanCurveMessage.MinimumProbeIntervalMs}.");
+        }
+
+        return milliseconds;
     }
 
     private static CurvePointDto[]? ParsePoints(ArgumentResult result)

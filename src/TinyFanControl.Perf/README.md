@@ -29,7 +29,7 @@ waking a sleeping dGPU, Defender and indexer file locks, and a busy idle window.
 dotnet build src\TinyFanControl.Perf -c Release
 $tfcperf = 'src\TinyFanControl.Perf\bin\Release\net11.0-windows\tfcperf.exe'
 
-& $tfcperf ticks --count 50
+& $tfcperf ticks --count 20
 & $tfcperf hw --ticks 20 --spacing-ms 300 --filter intelcpu
 & $tfcperf idle-tick --warmup-s 60 --seconds 60
 & $tfcperf idle-tick --warmup-s 60 --seconds 60 --groups gpu --sensor sim  # the GPU group while nothing reads it

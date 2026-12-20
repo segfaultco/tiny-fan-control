@@ -4,6 +4,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:TinyFanControl.WinUI3.Controls"
+    xmlns:models="using:TinyFanControl.WinUI3.Models"
     xmlns:vm="using:TinyFanControl.WinUI3.ViewModels">
 
     <UserControl.Resources>
@@ -246,7 +247,7 @@
                     Header="Read every ms"
                     LargeChange="1000"
                     Maximum="60000"
-                    Minimum="100"
+                    Minimum="{x:Bind models:FanCurve.MinimumProbeIntervalMs}"
                     SmallChange="250"
                     Style="{StaticResource CompactNumberBoxStyle}"
                     ToolTipService.ToolTip="How often the service reads the sensor for this curve."

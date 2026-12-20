@@ -1,4 +1,5 @@
 using TinyFanControl.App;
+using TinyFanControl.Core.Models;
 using TinyFanControl.Ipc;
 using Xunit;
 
@@ -16,5 +17,12 @@ public sealed class ReadingHistoryContractTests
         Assert.Equal(BackgroundDaemon.TickInterval, TimeSpan.FromMilliseconds(ReadingHistory.SlotMs));
         Assert.Equal(CurrentSnapshotMessage.HistoryIntervalMs, ReadingHistory.SlotMs);
         Assert.Equal(CurrentSnapshotMessage.HistoryLength, ReadingHistory.Length);
+    }
+
+    [Fact]
+    public void ClientsOfferTheProbeIntervalsACurveAccepts()
+    {
+        Assert.Equal(FanCurve.DefaultProbeIntervalMs, SaveFanCurveMessage.DefaultProbeIntervalMs);
+        Assert.Equal(FanCurve.MinimumProbeIntervalMs, SaveFanCurveMessage.MinimumProbeIntervalMs);
     }
 }

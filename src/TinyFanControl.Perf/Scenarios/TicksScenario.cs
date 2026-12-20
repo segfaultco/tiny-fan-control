@@ -10,14 +10,14 @@ internal sealed class TicksScenario : IScenario
 {
     public string Name => "ticks";
 
-    public string Usage => "[--period-ms 200] [--count 50]";
+    public string Usage => "[--period-ms 1000] [--count 20]";
 
     public string Description => "Curve applies per timer tick when probe interval == tick period. Healthy: 100%.";
 
     public async Task<int> RunAsync(Options options, Report report)
     {
-        var periodMs = options.Int("period-ms", 200);
-        var count = options.Int("count", 50);
+        var periodMs = options.Int("period-ms", FanCurve.MinimumProbeIntervalMs);
+        var count = options.Int("count", 20);
 
         var reads = 0;
         var high = false;
