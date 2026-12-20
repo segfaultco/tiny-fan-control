@@ -1,0 +1,61 @@
+# TinyFanControl
+
+Read @README.md first: the project layout and the patterns the code follows. This file adds what to do and what not to.
+
+## Commands
+
+```powershell
+dotnet test --solution TinyFanControl.slnx                                       # builds and tests everything but the MSI
+dotnet test --project src/TinyFanControl.App.Tests --filter-class '*SomeTests*'  # one class
+dotnet build src/TinyFanControl.WinUI3 -r win-x64                                # the app; needs the -r
+dotnet build src/TinyFanControl.Installer                                        # the MSI: slow, publishes with Native AOT
+```
+
+- Tests run on Microsoft.Testing.Platform with xunit.v3, so VSTest's `--filter` doesn't work.
+- `TinyFanControl.EndToEnd.Tests` installs the MSI in Windows Sandbox. Its tests are explicit and take minutes; run them
+  only when asked: `dotnet test --project src/TinyFanControl.EndToEnd.Tests -- --explicit only`.
+- `tfcperf verify` takes about 45 minutes and needs an idle machine: see `src/TinyFanControl.Perf/README.md`.
+
+## Don't touch the real fans
+
+The developer's machine may have TinyFanControl installed and running, with real curves.
+
+- Don't stop the installed service, or send it commands that change something, without asking.
+- Run the service on simulated hardware, and only while the installed one is stopped, because both use the same pipe:
+  `dotnet run --project src/TinyFanControl.Service -- --TinyFanControl:Backends:sim:Enabled=true`.
+- The app has made-up hardware of its own: `--demo`, or `--demo-laptop` for finding fan controls. A copy that is already
+  running takes over a new launch, except for a snapshot.
+- To see the UI, take a snapshot: a Debug build with `--demo` and `TINYFANCONTROL_SNAPSHOT=<path.png>` renders the window
+  to that file and exits. `src/TinyFanControl.WinUI3/Services/DebugSnapshot.cs` lists the variables that pick what it shows.
+
+## Rules
+
+- The app and the CLI never reference `Core`, `App` or `Hardware.*`. The app saves only its own settings, such as where the
+  fans are.
+- Don't add retries or catch-alls to backends: let the service crash.
+- A backend decides which controller drives a fan. Never save pairings.
+- Never load backends from a folder: the service runs as SYSTEM.
+- Mark untested hardware `Experimental`, and cite the protocol's source in `.issue/hw/`.
+- Don't copy code or data from GPL tools (NBFC, G-Helper, LLT, HandheldCompanion) or Linux drivers. Use them as protocol
+  documentation only; `TODO.md` says when that changes.
+- An idle tick costs nothing: no allocations, one wakeup. Information events stay out of the event log.
+
+## Native AOT
+
+What ships is AOT, but the tests, Debug builds and `tfcperf` run on the JIT, so they don't catch what AOT breaks. Some of it
+gives no build warning either. After changing bindings, serialization or interop, run the published exe.
+
+- JSON goes through a source-generated `JsonSerializerContext`.
+- Options bound from configuration need `set`: the generated binder silently skips `init`.
+- In XAML, use `x:Bind`; `DisplayMemberPath` renders blank.
+- `System.Management` throws. Use `WmiConnection` (`Hardware.Lenovo`) or `WmiInterface` (`Hardware.Dell`) as a model.
+
+## Conventions
+
+- Warnings are errors. Fix them rather than suppress them.
+- Comments say why, in plain words, and only where the code can't.
+- UI work follows `DESIGN.md` and `PRODUCT.md`. Every control needs a keyboard path and a screen reader name, and works in
+  light and dark.
+- Conventional Commits, with a scope where one fits: `fix(service): …`. release-please makes the version and the changelog
+  from them, so never edit `version.txt` or `.release-please-manifest.json`.
+- `TODO.md` holds only open work. When something is done, delete its entry or plan instead of marking it done.

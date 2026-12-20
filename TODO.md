@@ -1,9 +1,7 @@
-# Open issues
+# To do
 
-Only what is still open lives here. A fixed issue's file is deleted; git history keeps it, and the numbers 001–014 are taken.
-Finished plans are deleted the same way: the code and its docs say what was built.
-
-## Open
+Only what is still open. When something is done, delete its entry: the code says what was built, and git history keeps the rest.
+The numbers 001–014 are taken by old issues.
 
 - **Updates.** The updater is off because no key is trusted (`TrustedKeys` in `UpdateServices.cs`), which needs the
   repository to be public. To go live:
@@ -21,20 +19,20 @@ Finished plans are deleted the same way: the code and its docs say what was buil
      `.github/workflows/release.yml`. Copies installed before that have no updater: they install it by hand once.
 - **Duty read-back on a desktop board.** Confirm on a Super I/O chip that a lost write is written again, that a fan that
   keeps losing it shows as degraded, and that a takeover starts at 100 %.
-- **Handhelds on a device.** `lenovo-wmi` (Legion Go) and `asus-atk` (ROG Ally) are built from [hw/handhelds.md](hw/handhelds.md)
+- **Handhelds on a device.** `lenovo-wmi` (Legion Go) and `asus-atk` (ROG Ally) are built from [.issue/hw/handhelds.md](.issue/hw/handhelds.md)
   and tested on fakes only, so they ship `Experimental`.
-- **Legion laptops.** Not started: needs a spike on a device first, written up as `hw/lenovo.md`.
+- **Legion laptops.** Not started: needs a spike on a device first, written up as `.issue/hw/lenovo.md`.
 - **Alienware and G series** (`dell-awcc`). Not started: needs a device.
 - **ThinkPad EC validation.** `ec` reaches the embedded controller through signed PawnIO modules, LibreHardwareMonitor's or
   the ThinkPad one it embeds, so it needs no new driver or signing. On the X1 Carbon Gen 8 the whole discovery workflow ran with writes
   (2026-12-13): the reads under load found the fan's speed and temperatures, the guarded test drove each level and handed
   the fan back, and the device-private profile it saved drove the fan from curves at once, without a restart
-  ([hw/thinkpad.md](hw/thinkpad.md), [hw/ec-discovery.md](hw/ec-discovery.md)). Still open: the built-in `thinkpad`
+  ([.issue/hw/thinkpad.md](.issue/hw/thinkpad.md), [.issue/hw/ec-discovery.md](.issue/hw/ec-discovery.md)). Still open: the built-in `thinkpad`
   profile has no `EcValidation` for this BIOS, so other ThinkPad owners still go through discovery, and the questions
-  in [hw/thinkpad.md](hw/thinkpad.md#still-open). The "Find fan controls" setup step is seen only against the demo
+  in [.issue/hw/thinkpad.md](.issue/hw/thinkpad.md#still-open). The "Find fan controls" setup step is seen only against the demo
   (`--demo-laptop`).
 - **Framework laptops on a device.** `framework-ec` drives their ChromeOS EC through Framework's CrosEC driver, from
-  published sources ([hw/framework.md](hw/framework.md)), tested on fakes only, so it ships `Experimental`. That file
+  published sources ([.issue/hw/framework.md](.issue/hw/framework.md)), tested on fakes only, so it ships `Experimental`. That file
   lists what a Framework has to answer.
 - **Other driver-backed backends** (Dell SMM, EC handhelds). SMI access still waits for a PawnIO spike; EC access can
   build on `ec`.
@@ -51,9 +49,3 @@ Open-source fan tools (LLT, HandheldCompanion, G-Helper, NBFC) are GPL-family. T
 GPL (decided December 2026, licence file not added yet): once it is, their GPL-3-compatible code and data, such as NBFC's
 configs, may be used with attribution. Until then, and for the GPL-2.0-only Linux drivers always, they are protocol
 documentation only.
-
-## Reference
-
-- [hw/](hw): the fan protocols of [Dell laptops](hw/dell.md), [ThinkPads](hw/thinkpad.md), [Framework laptops](hw/framework.md) and [handhelds](hw/handhelds.md),
-  which the backends cite, and how [a fan is found in an unknown EC](hw/ec-discovery.md).
-- [measurements/](measurements/README.md): the performance baselines, one per machine.
