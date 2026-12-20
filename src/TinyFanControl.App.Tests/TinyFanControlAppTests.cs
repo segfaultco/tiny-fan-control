@@ -99,7 +99,32 @@ public sealed class TinyFanControlAppTests : IDisposable
     }
 
     [Fact]
-    public async Task NextUnwatchedTickDelay_CountsFromTheLastProbe()
+    public async Task NextTickDelay_IsTheIntervalOfACurveFasterThanTheDefault()
+    {
+        using var app = await StartAsync();
+        await SaveCurveAsync(app, "sim:gpu", "sim:gpu-fan", probeIntervalMs: 2_000);
+        await SaveCurveAsync(app, "sim:cpu", "sim:case", probeIntervalMs: 1_000);
+        Assert.Equal(TimeSpan.FromSeconds(1), app.NextTickDelay); // not probed yet
+
+        await app.ApplyCurvesAsync(Token);
+
+        Assert.Equal(TimeSpan.FromSeconds(1), app.NextTickDelay);
+    }
+
+    [Fact]
+    public async Task NextTickDelay_IsTheLongestWhileNoCurveDrivesAFan()
+    {
+        using var app = await StartAsync();
+        Assert.Equal(TimeSpan.MaxValue, app.NextTickDelay);
+
+        await SaveCurveAsync(app, "sim:cpu", "sim:case");
+        await app.SetFanModeAsync("sim:case", FanMode.Auto, Token);
+
+        Assert.Equal(TimeSpan.MaxValue, app.NextTickDelay);
+    }
+
+    [Fact]
+    public async Task NextTickDelay_CountsFromTheLastProbe()
     {
         using var app = await StartAsync();
         await SaveCurveAsync(app, "sim:cpu", "sim:case", probeIntervalMs: 60_000);
@@ -108,11 +133,11 @@ public sealed class TinyFanControlAppTests : IDisposable
         // As when something else wakes the daemon halfway: the rest of the interval is left, not all of it again.
         time.Advance(TimeSpan.FromSeconds(30));
 
-        Assert.Equal(TimeSpan.FromSeconds(30), app.NextUnwatchedTickDelay);
+        Assert.Equal(TimeSpan.FromSeconds(30), app.NextTickDelay);
     }
 
     [Fact]
-    public async Task NextUnwatchedTickDelay_PicksTheEarliestDueCurveRatherThanTheShortestInterval()
+    public async Task NextTickDelay_PicksTheEarliestDueCurveRatherThanTheShortestInterval()
     {
         using var app = await StartAsync();
         await SaveCurveAsync(app, "sim:cpu", "sim:case", probeIntervalMs: 5_200);
@@ -124,47 +149,45 @@ public sealed class TinyFanControlAppTests : IDisposable
         await SaveCurveAsync(app, "sim:gpu", "sim:gpu-fan", probeIntervalMs: 5_000);
         await app.ApplyCurvesAsync(Token);
 
-        Assert.Equal(TimeSpan.FromMilliseconds(4_850), app.NextUnwatchedTickDelay);
+        Assert.Equal(TimeSpan.FromMilliseconds(4_850), app.NextTickDelay);
     }
 
     [Fact]
-    public async Task NextUnwatchedTickDelay_RetriesAFailingLongIntervalCurveAtDefaultPace()
+    public async Task NextTickDelay_RetriesAFailingLongIntervalCurveAtDefaultPace()
     {
         cpu.Temperature = null;
         using var app = await StartAsync();
         await SaveCurveAsync(app, "sim:cpu", "sim:case", probeIntervalMs: 60_000);
 
-        // A failing curve resets its timestamp on every tick; falling back to the 2 s timer avoids a tight spin loop.
+        // A failing curve resets its timestamp on every tick; waiting 2 s avoids a tight spin loop.
         await Assert.ThrowsAsync<FanCurvesFailedException>(() => app.ApplyCurvesAsync(Token));
-        Assert.Null(app.NextUnwatchedTickDelay);
+        Assert.Equal(TimeSpan.FromSeconds(2), app.NextTickDelay);
 
         await Assert.ThrowsAsync<FanCurvesFailedException>(() => app.ApplyCurvesAsync(Token));
-        Assert.Null(app.NextUnwatchedTickDelay);
+        Assert.Equal(TimeSpan.FromSeconds(2), app.NextTickDelay);
 
         cpu.Temperature = 40f;
         await app.ApplyCurvesAsync(Token);
-        Assert.NotNull(app.NextUnwatchedTickDelay);
-        Assert.InRange(app.NextUnwatchedTickDelay.Value.TotalMilliseconds, 30_000, 60_000);
+        Assert.InRange(app.NextTickDelay.TotalMilliseconds, 30_000, 60_000);
     }
 
     [Fact]
-    public async Task NextUnwatchedTickDelay_RetriesAnAsleepLongIntervalCurveAtDefaultPace()
+    public async Task NextTickDelay_RetriesAnAsleepLongIntervalCurveAtDefaultPace()
     {
         gpu.IsAsleep = true;
         using var app = await StartAsync();
         await SaveCurveAsync(app, "sim:gpu", "sim:case", probeIntervalMs: 60_000);
 
-        // A curve whose sensor is asleep never records a probe; falling back to the 2 s timer avoids a tight spin loop.
+        // A curve whose sensor is asleep never records a probe; waiting 2 s avoids a tight spin loop.
         await app.ApplyCurvesAsync(Token);
-        Assert.Null(app.NextUnwatchedTickDelay);
+        Assert.Equal(TimeSpan.FromSeconds(2), app.NextTickDelay);
 
         await app.ApplyCurvesAsync(Token);
-        Assert.Null(app.NextUnwatchedTickDelay);
+        Assert.Equal(TimeSpan.FromSeconds(2), app.NextTickDelay);
 
         gpu.IsAsleep = false;
         await app.ApplyCurvesAsync(Token);
-        Assert.NotNull(app.NextUnwatchedTickDelay);
-        Assert.InRange(app.NextUnwatchedTickDelay.Value.TotalMilliseconds, 30_000, 60_000);
+        Assert.InRange(app.NextTickDelay.TotalMilliseconds, 30_000, 60_000);
     }
 
     [Fact]
@@ -193,6 +216,7 @@ public sealed class TinyFanControlAppTests : IDisposable
         await fan.Refresh(Token);
         Assert.Null(fan.CurrentSpeed);
 
+        time.Advance(DutyStrategy.SettleTime);
         await NextTickAsync(app);
         await fan.Refresh(Token);
         Assert.Equal(1000f, fan.CurrentSpeed);
@@ -244,6 +268,23 @@ public sealed class TinyFanControlAppTests : IDisposable
     }
 
     [Fact]
+    public async Task ApplyCurvesAsync_KeepsTheSpeedARefreshReadInTheSameSlot()
+    {
+        caseFan.Rpm = 1000f;
+        using var app = await StartAsync();
+        await SaveCurveAsync(app, "sim:cpu", "sim:case");
+        time.Advance(TimeSpan.FromMilliseconds(ReadingHistory.SlotMs));
+        await app.RefreshAsync(Token);
+
+        // A curve that ticks faster than a client's refresh runs between two of them, without reading its fan.
+        cpu.Temperature = 55f;
+        await NextTickAsync(app);
+
+        Assert.Equal(55f, app.RecentReadings("sim:cpu")[^1]);
+        Assert.Equal(1000f, app.RecentReadings("sim:case")[^1]);
+    }
+
+    [Fact]
     public async Task ApplyCurvesAsync_WritesADutyAgainThatTheFanLost()
     {
         using var app = await StartAsync();
@@ -275,6 +316,7 @@ public sealed class TinyFanControlAppTests : IDisposable
         time.Advance(DutyStrategy.CheckInterval);
 
         await NextTickAsync(app);
+        time.Advance(DutyStrategy.SettleTime);
         await NextTickAsync(app);
 
         Assert.Equal(60f, controller.RunningDuty);

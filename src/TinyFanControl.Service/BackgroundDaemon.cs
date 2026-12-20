@@ -14,7 +14,20 @@ public sealed class BackgroundDaemon(
     ClientActivity clientActivity,
     ILogger<BackgroundDaemon> logger) : BackgroundService
 {
-    internal static readonly TimeSpan TickInterval = TimeSpan.FromSeconds(2);
+    /// <summary>How often every reading is refreshed while a client watches. The curves set the pace of the other ticks.</summary>
+    internal static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(2);
+
+    /// <summary>The shortest wait between two ticks, for curves at different intervals that come due moments apart.</summary>
+    internal static readonly TimeSpan MinimumTickInterval = TimeSpan.FromMilliseconds(100);
+
+    /// <summary>
+    /// How far off, as a fraction of the delay, the timer may fire and still be left alone. With the 16 ms that Windows
+    /// timers fire early, less than the tenth of its interval by which a curve may be probed early.
+    /// </summary>
+    private const double TimerTolerance = 0.08;
+
+    /// <summary>When every reading was last refreshed.</summary>
+    private long refreshedTimestamp;
 
     /// <summary>A third of how long a tick may take, or opening the hardware, which is slow while Windows starts.</summary>
     internal TimeSpan WatchdogPeriod { get; init; } = TimeSpan.FromSeconds(20);
@@ -33,6 +46,13 @@ public sealed class BackgroundDaemon(
 
     private bool IsDiscovering => App.Discovery?.State is DiscoveryState.Discovering or DiscoveryState.Testing;
 
+    /// <summary>
+    /// Whether anyone needs the readings no curve does. Fan RPMs and unbound sensors are only shown to clients, and reading
+    /// them wakes hardware, e.g. a sleeping laptop dGPU for each GPU temperature query. Discovery reads the CPU's
+    /// temperatures as they are, so they are read for it.
+    /// </summary>
+    private bool NeedsEveryReading => ClientActivity.IsWatched || IsDiscovering;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         try
@@ -47,7 +67,7 @@ public sealed class BackgroundDaemon(
 
     private async Task RunAsync(CancellationToken stoppingToken)
     {
-        Logger.LogInformation("TinyFanControl service starting with interval {Interval}.", TickInterval);
+        Logger.LogInformation("TinyFanControl service starting.");
 
         using var watchdog = new Watchdog(WatchdogPeriod, () => FailFast("The TinyFanControl service hangs.", null));
         using var wakeSignal = new SemaphoreSlim(0, 1);
@@ -90,16 +110,15 @@ public sealed class BackgroundDaemon(
     private async Task RunLoopAsync(Watchdog watchdog, SemaphoreSlim wakeSignal, CancellationToken stoppingToken)
     {
         PeriodicTimer? timer = null;
+        var firedTimestamp = 0L;
         try
         {
             while (!stoppingToken.IsCancellationRequested)
             {
-                var readEverything = ClientActivity.IsWatched || IsDiscovering;
-                var customDelay = readEverything ? null : App.NextUnwatchedTickDelay;
-
-                if (customDelay is not null)
+                var delay = NextTickDelay();
+                if (delay > RefreshInterval)
                 {
-                    // Dispose the 2s PeriodicTimer while waiting on a custom delay or sleeping indefinitely so its OS timer never fires.
+                    // A long wait can be woken. Without the timer, whose OS timer would fire meanwhile.
                     timer?.Dispose();
                     timer = null;
 
@@ -107,17 +126,21 @@ public sealed class BackgroundDaemon(
                 }
                 else
                 {
-                    timer ??= new PeriodicTimer(TickInterval);
+                    // Waiting on one timer allocates nothing. It is left alone while it fires at about the right time
+                    // anyway, as with curves that all probe as often: setting it again costs a second wakeup.
+                    if (timer is null)
+                        timer = new PeriodicTimer(delay);
+                    else if ((timer.Period - Stopwatch.GetElapsedTime(firedTimestamp) - delay).Duration() > delay * TimerTolerance)
+                        timer.Period = delay;
+
                     if (!await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false))
                         break;
 
+                    firedTimestamp = Stopwatch.GetTimestamp();
                     watchdog.Feed();
                 }
 
-                // Fan RPMs and unbound sensors are only shown to clients. Reading them anyway wakes hardware every
-                // tick, e.g. a sleeping laptop dGPU for each GPU temperature query. With nobody watching, read only
-                // the sensors the curves need. Discovery reads the CPU's temperatures as they are, so they are read for it.
-                await TickAsync(readEverything: ClientActivity.IsWatched || IsDiscovering, stoppingToken).ConfigureAwait(false);
+                await TickAsync(readEverything: NeedsEveryReading && UntilRefresh() == TimeSpan.Zero, stoppingToken).ConfigureAwait(false);
             }
         }
         finally
@@ -126,18 +149,40 @@ public sealed class BackgroundDaemon(
         }
     }
 
+    /// <summary>
+    /// How long until the first curve is due, or the readings a client watches; <see cref="TimeSpan.MaxValue"/> when nothing
+    /// is until something wakes the daemon.
+    /// </summary>
+    private TimeSpan NextTickDelay()
+    {
+        var delay = App.NextTickDelay;
+        if (NeedsEveryReading && UntilRefresh() is var refresh && refresh < delay)
+            delay = refresh;
+
+        return delay < MinimumTickInterval ? MinimumTickInterval : delay;
+    }
+
+    /// <summary>
+    /// How long until every reading is due to be refreshed. Like a curve's probe, it is due a little early, because timers
+    /// fire early.
+    /// </summary>
+    private TimeSpan UntilRefresh()
+    {
+        var elapsed = Stopwatch.GetElapsedTime(refreshedTimestamp);
+        return elapsed >= RefreshInterval * 0.9 ? TimeSpan.Zero : RefreshInterval - elapsed;
+    }
+
     private async Task SleepAsync(Watchdog watchdog, SemaphoreSlim wakeSignal, CancellationToken stoppingToken)
     {
         // Drain any stale wake signal before sleeping, then recheck conditions so no wake is lost.
         while (wakeSignal.Wait(0)) { }
 
-        var readEverything = ClientActivity.IsWatched || IsDiscovering;
-        var delay = readEverything ? TimeSpan.Zero : App.NextUnwatchedTickDelay ?? TimeSpan.Zero;
-        if (delay == TimeSpan.Zero)
+        var delay = NextTickDelay();
+        if (delay <= RefreshInterval)
             return;
 
         watchdog.Pause();
-        if (delay == Timeout.InfiniteTimeSpan)
+        if (delay == TimeSpan.MaxValue)
             await wakeSignal.WaitAsync(stoppingToken).ConfigureAwait(false);
         else
             await wakeSignal.WaitAsync(delay, stoppingToken).ConfigureAwait(false);
@@ -166,6 +211,10 @@ public sealed class BackgroundDaemon(
 
             curvesFailing = true;
         }
+
+        // After the tick, so that how long the reading took doesn't change the delay to the next one.
+        if (readEverything)
+            refreshedTimestamp = Stopwatch.GetTimestamp();
 
         TinyFanControlMetrics.TickDuration.Record(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
     }

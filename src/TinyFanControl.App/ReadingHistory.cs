@@ -5,13 +5,13 @@ namespace TinyFanControl.App;
 /// opens sees how the temperatures went instead of starting blank; the speeds are mostly read while one watches.
 /// </summary>
 /// <remarks>
-/// Time is cut into slots of one tick. A reading goes into the slot it was taken in, replacing any taken earlier in the
-/// same slot, and a slot nothing was read in stays empty, so an extra read or a skipped tick never stretches the time
-/// axis. Thread-safe: ticks record while clients read.
+/// Time is cut into slots, however often the curves tick. A reading goes into the slot it was taken in, replacing any
+/// taken earlier in the same slot, and a slot nothing was read in stays empty, so an extra read or a skipped tick never
+/// stretches the time axis. Thread-safe: ticks record while clients read.
 /// </remarks>
 public sealed class ReadingHistory(TimeProvider? time = null)
 {
-    /// <summary>How long a slot lasts: one tick of the service.</summary>
+    /// <summary>How long a slot lasts: as long as the service takes to read everything again while a client watches.</summary>
     public const int SlotMs = 2000;
 
     /// <summary>How many slots are kept: 30 s.</summary>

@@ -24,6 +24,9 @@ public sealed partial class TinyFanControlApp(
     /// <summary>The longest a fan runs at full speed to be identified, whether or not the client that asked is still there.</summary>
     internal static readonly TimeSpan IdentifyLimit = TimeSpan.FromSeconds(60);
 
+    /// <summary>How soon an overdue curve is tried again, unless it probes more often than that.</summary>
+    private static readonly TimeSpan RetryInterval = TimeSpan.FromMilliseconds(FanCurve.DefaultProbeIntervalMs);
+
     private TimeProvider Time { get; } = time ?? TimeProvider.System;
     private HardwareRuntime Hardware { get; } = hardware ?? throw new ArgumentNullException(nameof(hardware));
     private IAppStateStore StateStore { get; } = stateStore ?? throw new ArgumentNullException(nameof(stateStore));
@@ -73,42 +76,34 @@ public sealed partial class TinyFanControlApp(
 
     public event Action? WakeRequested;
 
-    public TimeSpan? NextUnwatchedTickDelay
+    public TimeSpan NextTickDelay
     {
         get
         {
             if (!MayDrive)
-                return Timeout.InfiniteTimeSpan;
+                return TimeSpan.MaxValue;
 
-            if (identification is not null)
-                return null;
-
-            var currentPlans = plans;
-            var defaultInterval = TimeSpan.FromMilliseconds(FanCurve.DefaultProbeIntervalMs);
-            var earliest = Timeout.InfiniteTimeSpan;
-            var anyOverdue = false;
-            foreach (var plan in currentPlans)
+            // A tick ends an identification that ran its time.
+            var earliest = identification is null ? TimeSpan.MaxValue : RetryInterval;
+            foreach (var plan in plans)
             {
                 if (plan.Strategies.Length == 0)
                     continue;
 
-                if (plan.Curve.ProbeIntervalMs <= FanCurve.DefaultProbeIntervalMs)
-                    return null;
-
                 var remaining = plan.Curve.TimeUntilNextProbe;
                 if (remaining <= TimeSpan.Zero)
                 {
-                    // A failing or asleep curve stays overdue after every tick; retry it at the normal 2 s pace
-                    // instead of returning zero and spinning the daemon.
-                    anyOverdue = true;
-                    remaining = defaultInterval;
+                    // Not at once: a curve that fails or whose sensor sleeps is overdue after every tick, and would spin
+                    // the daemon. A new curve waits for the others' next tick, and stays in step with them.
+                    var interval = TimeSpan.FromMilliseconds(plan.Curve.ProbeIntervalMs);
+                    remaining = interval < RetryInterval ? interval : RetryInterval;
                 }
 
-                if (earliest == Timeout.InfiniteTimeSpan || remaining < earliest)
+                if (remaining < earliest)
                     earliest = remaining;
             }
 
-            return anyOverdue && earliest == defaultInterval ? null : earliest;
+            return earliest;
         }
     }
 
@@ -292,8 +287,10 @@ public sealed partial class TinyFanControlApp(
         var fans = curve.Fans;
         for (var i = 0; i < fans.Count; i++)
         {
+            // A fan this tick didn't read leaves the slot as it is: an earlier tick in the same slot may have read it.
             var fan = fans[i];
-            History.Record(fan.Id, fansRead is null || fansRead.Contains(fan.Id) ? fan.CurrentSpeed : null);
+            if (fansRead is null || fansRead.Contains(fan.Id))
+                History.Record(fan.Id, fan.CurrentSpeed);
         }
     }
 

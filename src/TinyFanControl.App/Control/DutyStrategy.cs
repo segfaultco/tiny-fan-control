@@ -22,6 +22,10 @@ namespace TinyFanControl.App.Control;
 /// check sets right.
 /// </para>
 /// <para>
+/// "The next tick" is never sooner than <see cref="SettleTime"/>: hardware takes a moment to report a new duty, and a
+/// curve may tick every second.
+/// </para>
+/// <para>
 /// A fan whose reading moves toward the duty written is ramping, and is left to get there. One that runs another duty
 /// lost a write: it is written again and checked on the next tick. When that check still finds another duty, the fan
 /// is degraded (<see cref="DutyController.RunningDuty"/>): it is still written again at every interval, and clients
@@ -40,6 +44,15 @@ internal sealed class DutyStrategy(DutyController controller, TimeProvider time,
     /// <summary>The longest a fan goes without a check when a check costs a read of its chip.</summary>
     internal static readonly TimeSpan CheckInterval = TimeSpan.FromSeconds(10);
 
+    /// <summary>
+    /// How long after a write, or after the last reading it judged, a reading tells something: shorter than the default
+    /// tick, so that at that pace every reading counts.
+    /// </summary>
+    internal static readonly TimeSpan SettleTime = TimeSpan.FromSeconds(1.5);
+
+    /// <summary>When the duty was last written, or a reading last judged; a new plan waits too, as the old one may just have written.</summary>
+    private long settlingSince = time.GetTimestamp();
+
     /// <summary>When the last check found nothing pressing, or <see langword="null"/> when the next tick checks.</summary>
     private long? checkedTimestamp;
 
@@ -55,7 +68,10 @@ internal sealed class DutyStrategy(DutyController controller, TimeProvider time,
     public bool NeedsReadBack =>
         controller.ReadBackHandler is not null &&
         controller.Duty is not null &&
+        HasSettled &&
         (checkedTimestamp is not { } since || time.GetElapsedTime(since) >= CheckInterval);
+
+    private bool HasSettled => time.GetElapsedTime(settlingSince) >= SettleTime;
 
     public async ValueTask ApplyAsync(float targetPercentage, CancellationToken cancellationToken)
     {
@@ -77,6 +93,7 @@ internal sealed class DutyStrategy(DutyController controller, TimeProvider time,
 
         await controller.AcquireAsync(cancellationToken).ConfigureAwait(false);
         await controller.SetDutyAsync(output, cancellationToken).ConfigureAwait(false);
+        settlingSince = time.GetTimestamp();
     }
 
     /// <summary>
@@ -86,9 +103,10 @@ internal sealed class DutyStrategy(DutyController controller, TimeProvider time,
     /// <returns>Whether the hardware lost the duty, so that it is written again.</returns>
     private bool WasLost(float? reading, float written)
     {
-        if (reading is not { } reported)
+        if (reading is not { } reported || !HasSettled)
             return false;
 
+        settlingSince = time.GetTimestamp();
         var gap = MathF.Abs(reported - written);
         var ramping = lastReported is { } previous && gap < MathF.Abs(previous - written) - Tolerance;
         lastReported = reported;

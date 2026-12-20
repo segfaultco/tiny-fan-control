@@ -202,6 +202,26 @@ public sealed class DutyStrategyTests
     }
 
     [Fact]
+    public async Task ApplyAsync_GivesTheHardwareTimeToReportADutyWhenTheCurveTicksFast()
+    {
+        // Still reports the old duty a second after the write, when the fastest curve ticks again.
+        var fan = new Fan { AlwaysRead = true, Report = _ => 0f };
+        var strategy = new DutyStrategy(fan.Controller, time, log);
+        var tick = TimeSpan.FromSeconds(1);
+        await TickAsync(fan, strategy, 50, tick);
+        Assert.False(strategy.NeedsReadBack);
+        await TickAsync(fan, strategy, 50, tick);
+
+        fan.Report = runs => runs;
+        await TickAsync(fan, strategy, 50, tick);
+        await TickAsync(fan, strategy, 50, tick);
+
+        Assert.Equal([50f], fan.Writes);
+        Assert.False(fan.Controller.IsDegraded);
+        Assert.Empty(log.Levels);
+    }
+
+    [Fact]
     public async Task ApplyAsync_MarksDegradedAFanThatLosesItsDutyWrittenAgain()
     {
         var fan = new Fan { Lost = int.MaxValue };
@@ -262,12 +282,12 @@ public sealed class DutyStrategyTests
     }
 
     /// <summary>Runs one tick as the app does: the update reads the fan when the strategy asks, then the strategy applies.</summary>
-    private async Task TickAsync(Fan fan, DutyStrategy strategy, float target)
+    private async Task TickAsync(Fan fan, DutyStrategy strategy, float target, TimeSpan? tick = null)
     {
         fan.Read = fan.AlwaysRead || strategy.NeedsReadBack;
         await strategy.ApplyAsync(target, Token);
         fan.Step();
-        time.Advance(Tick);
+        time.Advance(tick ?? Tick);
     }
 
     /// <summary>Takes the fan over, then checks it twice: a fan that doesn't take its duty is degraded by then.</summary>
@@ -325,8 +345,8 @@ public sealed class DutyStrategyTests
         /// <summary>Gets or sets whether this tick's update read the fan.</summary>
         public bool Read { get; set; }
 
-        /// <summary>Gets what the hardware reports for the duty it runs.</summary>
-        public Func<float, float> Report { get; init; } = runs => runs;
+        /// <summary>Gets or sets what the hardware reports for the duty it runs.</summary>
+        public Func<float, float> Report { get; set; } = runs => runs;
 
         public List<float> Writes { get; } = [];
 
