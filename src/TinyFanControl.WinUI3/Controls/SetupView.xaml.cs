@@ -253,6 +253,7 @@ public sealed partial class SetupView : UserControl
             MachineKind.Laptop => "Left and right as you face the screen.",
             MachineKind.Handheld => "Left and right as you hold it.",
             MachineKind.SmallFormFactor => "Front, top and bottom as you face the case.",
+            MachineKind.MiniPc => "Top is under the lid, bottom is by the feet.",
             _ => "Front, top and rear as you face the case.",
         };
 

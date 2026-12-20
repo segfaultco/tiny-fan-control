@@ -23,8 +23,8 @@ namespace TinyFanControl.WinUI3.Controls;
 public sealed record ModelFan(string Id, FanPosition Position, int Slot, double Rpm, bool IsSelected);
 
 /// <summary>
-/// The user's machine drawn in the app icon's isometric style: a tower or a small case with a glass side panel, an
-/// open laptop or a handheld. Placed fans sit where the user put them and turn at their live speed. While a fan is
+/// The user's machine drawn in the app icon's isometric style: a tower or a small case with a glass side panel, a
+/// mini PC, an open laptop or a handheld. Placed fans sit where the user put them and turn at their live speed. While a fan is
 /// being placed, each place with room for it shows an open slot that can be clicked.
 /// </summary>
 /// <remarks>
@@ -77,6 +77,13 @@ public sealed partial class MachineModel : UserControl
     /// <summary>How far a fan on the outside of a case stands out of its mesh; the rest of it is sunk in.</summary>
     private const double OuterLift = 7;
 
+    // Mini PC: a square box, as wide as it is deep, on a foot set in from its edges.
+    private const double MiniWidth = 130;
+    private const double MiniHeight = 52;
+    private const double MiniRound = 24;
+    private const double MiniFoot = 6;
+    private const double MiniTop = MiniFoot + MiniHeight;
+
     // Laptop base and lid.
     private const double LaptopWidth = 330;
     private const double LaptopDepth = 230;
@@ -84,8 +91,11 @@ public sealed partial class MachineModel : UserControl
     private const double LidLength = 215;
     private const double LidTiltDegrees = 14;
 
-    /// <summary>The radius of the deck's opening over each fan: its throat, and a little of the frame round it.</summary>
-    private const double LaptopOpening = 23.5;
+    /// <summary>
+    /// The radius of the opening in a laptop's deck or a mini PC's lid over a fan, for each mm of the fan's size: its
+    /// throat, and a little of the frame round it.
+    /// </summary>
+    private const double Opening = 0.47;
 
     // Handheld body, lying flat with its top edge away from the viewer.
     private const double HandheldDepth = 118;
@@ -253,6 +263,9 @@ public sealed partial class MachineModel : UserControl
                 break;
             case MachineKind.SmallFormFactor:
                 DrawSmallCase(shown);
+                break;
+            case MachineKind.MiniPc:
+                DrawMiniPc(shown);
                 break;
             default:
                 DrawTower(shown);
@@ -586,6 +599,174 @@ public sealed partial class MachineModel : UserControl
         Stroke(Line(new(x1, y0 + 19, groove - 1.5), new(x1, y1 - 17, groove - 1.5)), p.BoardEdge, 1);
     }
 
+    /// <summary>
+    /// A mini PC: a closed metal box with its ports at the front. It opens only where a fan is or could go: the lid over
+    /// the one under it, the side onto the one at the bottom.
+    /// </summary>
+    private void DrawMiniPc(HashSet<string> shown)
+    {
+        const double w = MiniWidth, h = MiniHeight, round = MiniRound, top = MiniTop;
+        var p = _palette;
+
+        FloorShadow(0, 0, w, w, 20);
+        RaisedRect(new Plane(new(0, 0, 0), new(1, 0, 0), new(0, 1, 0)), 4, 4, w - 4, w - 4, round - 4, MiniFoot, p.Foot, p.FootLight, p.ShroudDark);
+
+        var lid = new Plane(new(0, 0, top), new(1, 0, 0), new(0, 1, 0));
+        var down = Recede(lid, 1);
+        var outline = RoundedOutline(0, 0, w, w, round, 10);
+        var side = new Plane(new(w, 0, top), new(0, 1, 0), new(0, 0, -1));
+        if (!IsCompact && Opens(FanPosition.Bottom))
+        {
+            const double y0 = round, y1 = w - round, v0 = 9, v1 = h - 5;
+            MiniInside(y0, y1, top - v0);
+            FansAt(shown, FanPosition.Bottom);
+
+            // The window's sill and far jamb, as thick as the shell.
+            const double thick = 2.5, sill = top - v1;
+            Face(p.Top, null, new(w, y0, sill), new(w, y1, sill), new(w - thick, y1, sill), new(w - thick, y0, sill));
+            Face(p.Right, null, new(w, y0, sill), new(w - thick, y0, sill), new(w - thick, y0, top - v0), new(w, y0, top - v0));
+
+            var window = RoundedOutline(y0, v0, y1, v1, 5, 5).Select(point => new P2(w, point.X) + (down * point.Y)).ToList();
+            Sides(null, lid, 1, outline, down * h, p.ShellLight, p.ShellDark, window);
+            var glass = OnPlane(side, 1);
+            var pane = Shape(Rect(y0, v0, y1, v1, 5), p.Glass, null, 0);
+            pane.Opacity = p.GlassOpacity;
+            glass.Children.Add(pane);
+            glass.Children.Add(Shape(Rect(y0, v0, y1, v1, 5), Reflection(), p.Edge, 1));
+        }
+        else
+        {
+            Sides(null, lid, 1, outline, down * h, p.ShellLight, p.ShellDark);
+            if (!IsCompact)
+            {
+                var vents = new StringBuilder();
+                for (var y = round + 4; y < w - round - 4; y += 7) vents.Append(Rect(y, 18, y + 3.2, h - 12, 1.6));
+                Cutouts(OnPlane(side, 1), vents.ToString());
+            }
+        }
+
+        // The joint between the lid and the body, held in so its ends don't stick out past the sides.
+        if (!IsCompact) Seam(OnPlane(lid, 1), RoundedOutline(0.8, 0.8, w - 0.8, w - 0.8, round - 0.8, 10), down * 5);
+
+        // Front, from the left: two USB-A with their tongues, a USB-C, an audio jack and the power button. In a
+        // thumbnail the USB-A and the button stay, larger: they are what makes the box read as a computer.
+        const double row = 29;
+        var front = new Plane(new(w, w, top), new(-1, 0, 0), new(0, 0, -1));
+        var panel = OnPlane(front, 1);
+        if (IsCompact)
+        {
+            panel.Children.Add(Shape(Rect(26, row - 5, 44, row + 5, 1) + Rect(52, row - 5, 70, row + 5, 1), p.Mesh, null, 0));
+            panel.Children.Add(Shape(Circle(94, row, 8), p.Mesh, null, 0));
+            panel.Children.Add(Shape(Circle(94, row, 4.5), Brush(p.Accent), null, 0));
+        }
+        else
+        {
+            var ports = new StringBuilder();
+            var tongues = new StringBuilder();
+            foreach (var x in new[] { 26.0, 44.0 })
+            {
+                ports.Append(Rect(x, row - 3, x + 14, row + 3, 0.8));
+                tongues.Append(Rect(x + 1.6, row - 1.6, x + 12.4, row + 0.2));
+            }
+
+            ports.Append(Rect(62, row - 1.8, 72, row + 1.8, 1.8)).Append(Circle(79, row, 2.1));
+            Cutouts(panel, ports.ToString());
+            panel.Children.Add(Shape(tongues.ToString(), p.PartShade, null, 0));
+
+            // The button stands in a well of its own.
+            var power = new P2(97, row);
+            Cutouts(panel, Circle(power.X, power.Y, 5.6));
+            var button = Raised(front, CircleOutline(power, 4.5, 32), 0.8, p.Button, p.PartLight, p.PartDark);
+            button.Children.Add(Shape(Circle(power.X, power.Y, 1.5), Brush(p.Accent), null, 0));
+        }
+
+        var opening = "";
+        P2 middle = default;
+        var radius = 0.0;
+        if (Opens(FanPosition.Top))
+        {
+            var fan = Mount(FanPosition.Top, 0)!.Value;
+            middle = new P2(fan.Surface.Origin.X, fan.Surface.Origin.Y);
+            radius = fan.Size * Opening;
+            opening = Circle(middle.X, middle.Y, radius);
+            OnPlane(lid, 1).Children.Add(Shape(opening, p.KeySide, null, 0));
+        }
+
+        FansUnder(
+            shown,
+            () =>
+            {
+                // Path markup fills even-odd, so the opening is cut out of the lid and the fan shows through it.
+                var cover = OnPlane(lid, 1);
+                cover.Children.Add(Shape(RoundedRectPath(0, 0, w, w, round) + opening, p.Top, null, 0));
+                cover.Children.Add(Shape(RoundedRectPath(0, 0, w, w, round), null, p.Highlight, 1.2));
+                if (IsCompact) return;
+
+                // A soft chamfer just inside the edge, catching the light.
+                var chamfer = Shape(RoundedRectPath(3, 3, w - 3, w - 3, round - 3), null, p.Highlight, 0.9);
+                chamfer.Opacity = 0.45;
+                cover.Children.Add(chamfer);
+                if (opening.Length == 0) return;
+
+                // The lid's thickness, seen on the far side of the opening: what its lower edge leaves uncovered. An open
+                // slot goes without: its dashed edge lies there, and wouldn't show on aluminium.
+                if ((Fans ?? []).Any(fan => fan.Position == FanPosition.Top))
+                {
+                    var wall = Shape(Circle(0, 0, radius) + Lens(radius, down * 2), p.Left, null, 0);
+                    Place(wall, middle);
+                    cover.Children.Add(wall);
+                }
+
+                OpeningLips(cover, opening);
+            },
+            FanPosition.Top);
+
+        // Left with air round it, so it looks smaller than the small case; less in a thumbnail, which has none to spare.
+        var room = IsCompact ? 270 : 320;
+        Reserve(room, room);
+    }
+
+    /// <summary>
+    /// What shows of a mini PC's inside through its side, between <paramref name="y0"/> and <paramref name="y1"/> and up
+    /// to <paramref name="top"/>: the floor and the back wall, darker where they meet and under the lid. No further than
+    /// the view reaches, so nothing sticks out past the rounded shell.
+    /// </summary>
+    private void MiniInside(double y0, double y1, double top)
+    {
+        const double w = MiniWidth, z0 = MiniFoot, deep = 50;
+        var p = _palette;
+        var near = w - y0;
+        Face(p.Floor, null, new(w, y0, z0), new(near, 0, z0), new(deep, 0, z0), new(deep, y1, z0), new(w, y1, z0));
+        Face(p.Wall, null, new(near, 0, z0), new(deep, 0, z0), new(deep, 0, top), new(near, 0, top));
+        Occlude(new Plane(new(deep, 0, z0), new(1, 0, 0), new(0, 1, 0)), 0, near - deep, 0, 34);
+        Occlude(new Plane(new(deep, 0, z0), new(1, 0, 0), new(0, 0, 1)), 0, near - deep, 0, 16);
+        Occlude(new Plane(new(w, 0, top), new(0, 1, 0), new(0, 0, -1)), y0, y1, 0, 20);
+    }
+
+    /// <summary>Holes in a face, as path markup, each with its lower edge lit.</summary>
+    private void Cutouts(Canvas face, string holes)
+    {
+        var lips = Shape(holes, null, _palette.Highlight, 0.9);
+        lips.Opacity = 0.5;
+        Place(lips, new P2(0.4, 0.5));
+        face.Children.Add(lips);
+        face.Children.Add(Shape(holes, _palette.Mesh, null, 0));
+    }
+
+    /// <summary>Whether a place has a fan to show, or offers a slot for one.</summary>
+    private bool Opens(FanPosition position) =>
+        (Fans ?? []).Any(fan => fan.Position == position) || (!IsCompact && (OpenPositions ?? []).Contains(position));
+
+    /// <summary>The edges of round openings cut in a lid: the near lip is lit, the far one falls into shadow.</summary>
+    private void OpeningLips(Canvas lid, string openings)
+    {
+        var lip = Shape(openings, null, _palette.Highlight, 1.2);
+        lip.Opacity = 0.6;
+        Place(lip, new P2(0.5, 0.6));
+        lid.Children.Add(lip);
+        lid.Children.Add(Shape(openings, null, new SolidColorBrush(_palette.Occlusion) { Opacity = 0.5 }, 0.8));
+    }
+
     private void DrawLaptop(HashSet<string> shown)
     {
         const double w = LaptopWidth, d = LaptopDepth, h = LaptopBase;
@@ -623,8 +804,8 @@ public sealed partial class MachineModel : UserControl
         // A round opening over each fan's bay, the same size as a fan's throat, dark down to the floor of the base.
         var openings = string.Concat(Machines.Positions(MachineKind.Laptop).Select(position =>
         {
-            var center = Mount(position, 0)!.Value.Surface.Origin;
-            return Circle(center.X, center.Y, LaptopOpening);
+            var fan = Mount(position, 0)!.Value;
+            return Circle(fan.Surface.Origin.X, fan.Surface.Origin.Y, fan.Size * Opening);
         }));
         if (!IsCompact) body.Children.Add(Shape(openings, p.KeySide, null, 0));
 
@@ -636,15 +817,7 @@ public sealed partial class MachineModel : UserControl
                 var top = OnPlane(deck, 1);
                 top.Children.Add(Shape(RoundedRectPath(0, 0, w, d, 18) + (IsCompact ? "" : openings), p.Top, null, 0));
                 top.Children.Add(Shape(RoundedRectPath(0, 0, w, d, 18), null, p.Highlight, 1.2));
-                if (!IsCompact)
-                {
-                    // Each opening's near lip is lit; its far one falls into shadow.
-                    var lip = Shape(openings, null, p.Highlight, 1.2);
-                    lip.Opacity = 0.6;
-                    Place(lip, new P2(0.5, 0.6));
-                    top.Children.Add(lip);
-                    top.Children.Add(Shape(openings, null, new SolidColorBrush(p.Occlusion) { Opacity = 0.5 }, 0.8));
-                }
+                if (!IsCompact) OpeningLips(top, openings);
 
                 RaisedRect(deck, 28, hinge - 3, w - 28, hinge + 5, 4, 4, p.Left, p.PartLight, p.PartDark);
                 if (!IsCompact) DrawKeyboard(deck);
@@ -820,6 +993,8 @@ public sealed partial class MachineModel : UserControl
             (MachineKind.SmallFormFactor, FanPosition.Bottom) => (new(92, 238, z0), flat, 118, caseFan, caseFan),
             (MachineKind.SmallFormFactor, FanPosition.CpuCooler) => (new(56, 104, z0 + 184), front, 84, 15, 15),
             (MachineKind.SmallFormFactor, FanPosition.GraphicsCard) => (new(63, 43 + (slot * 72), z0 + 78), flat, 66, 6, 6),
+            (MachineKind.MiniPc, FanPosition.Top) => (new(MiniWidth / 2, MiniWidth / 2, MiniTop), flat, 88, 8, 0),
+            (MachineKind.MiniPc, FanPosition.Bottom) => (new(MiniWidth - 30, 42, MiniFoot + 1), flat, 48, 9, 9),
             (MachineKind.Laptop, FanPosition.Left) => (new(237, 48, LaptopBase), flat, 50, 5, 0),
             (MachineKind.Laptop, FanPosition.Center) => (new(165, 48, LaptopBase), flat, 50, 5, 0),
             (MachineKind.Laptop, FanPosition.Right) => (new(93, 48, LaptopBase), flat, 50, 5, 0),
@@ -880,7 +1055,7 @@ public sealed partial class MachineModel : UserControl
     /// shade of the accent reads there.
     /// </summary>
     private bool IsInside(FanPosition position) =>
-        Kind is MachineKind.Handheld or MachineKind.Laptop
+        Kind is MachineKind.Handheld or MachineKind.Laptop or MachineKind.MiniPc
         || position is FanPosition.Rear or FanPosition.Bottom or FanPosition.Side or FanPosition.CpuCooler or FanPosition.GraphicsCard;
 
     /// <summary>
@@ -1062,10 +1237,10 @@ public sealed partial class MachineModel : UserControl
         var arm = size * 0.1;
         return () =>
         {
-            // A laptop's deck hides the slot's square; its round opening takes the dashed edge instead.
-            if (Kind == MachineKind.Laptop)
+            // A laptop's deck and a mini PC's lid hide the slot's square; the round opening takes the dashed edge instead.
+            if (Kind == MachineKind.Laptop || (Kind == MachineKind.MiniPc && position == FanPosition.Top))
             {
-                var rim = Shape(Circle(0, 0, LaptopOpening - 1.2), null, Brush(accent), 1.8);
+                var rim = Shape(Circle(0, 0, (size * Opening) - 1.2), null, Brush(accent), 1.8);
                 rim.StrokeDashArray = [3, 2];
                 OnPlane(plane, 1).Children.Add(rim);
             }

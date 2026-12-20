@@ -9,6 +9,7 @@ public enum MachineKind
 {
     Tower,
     SmallFormFactor,
+    MiniPc,
     Laptop,
     Handheld,
 }
@@ -54,11 +55,12 @@ public sealed record MachineProfile(MachineKind Kind, IReadOnlyDictionary<string
 
 public static class Machines
 {
-    public static IReadOnlyList<MachineKind> All { get; } = (MachineKind[])[MachineKind.Tower, MachineKind.SmallFormFactor, MachineKind.Laptop, MachineKind.Handheld];
+    public static IReadOnlyList<MachineKind> All { get; } = (MachineKind[])[MachineKind.Tower, MachineKind.SmallFormFactor, MachineKind.MiniPc, MachineKind.Laptop, MachineKind.Handheld];
 
     public static string Name(MachineKind kind) => kind switch
     {
         MachineKind.SmallFormFactor => "Small form factor",
+        MachineKind.MiniPc => "Mini PC",
         MachineKind.Laptop => "Laptop",
         MachineKind.Handheld => "Handheld",
         _ => "Full tower",
@@ -67,6 +69,7 @@ public static class Machines
     public static string Description(MachineKind kind) => kind switch
     {
         MachineKind.SmallFormFactor => "A compact case, with room for one fan at the front, two on top and one at the bottom.",
+        MachineKind.MiniPc => "Like a NUC or Mac mini, with a fan under the lid and sometimes one at the bottom.",
         MachineKind.Laptop => "Built-in fans, usually one each for the processor and graphics.",
         MachineKind.Handheld => "A gaming handheld, with one or two fans behind the screen.",
         _ => "A tall case, with room for three fans each at the front, on top and at the bottom.",
@@ -76,6 +79,7 @@ public static class Machines
     public static IReadOnlyList<FanPosition> Positions(MachineKind kind) => kind switch
     {
         MachineKind.Laptop or MachineKind.Handheld => (FanPosition[])[FanPosition.Left, FanPosition.Center, FanPosition.Right],
+        MachineKind.MiniPc => (FanPosition[])[FanPosition.Top, FanPosition.Bottom],
         MachineKind.SmallFormFactor => (FanPosition[])
         [
             FanPosition.Front,

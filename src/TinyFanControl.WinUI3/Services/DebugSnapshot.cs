@@ -44,7 +44,7 @@ namespace TinyFanControl.WinUI3.Services;
 /// <item><c>TINYFANCONTROL_SNAPSHOT_NONE</c>: 1 to clear the selection, as on a first run.</item>
 /// <item><c>TINYFANCONTROL_SNAPSHOT_WIZARD</c>: 1, 2 or 3 to render the new-curve wizard at that step instead.</item>
 /// <item><c>TINYFANCONTROL_SNAPSHOT_SETUP</c>: 1 to 3 to open the machine setup at that step of the machine's: the demo laptop has three.</item>
-/// <item><c>TINYFANCONTROL_SNAPSHOT_MACHINE</c>: Tower, SmallFormFactor, Laptop or Handheld, the machine the setup starts on.</item>
+/// <item><c>TINYFANCONTROL_SNAPSHOT_MACHINE</c>: Tower, SmallFormFactor, MiniPc, Laptop or Handheld, the machine the setup starts on.</item>
 /// <item><c>TINYFANCONTROL_SNAPSHOT_FIRSTRUN</c>: 1, with SETUP, to start as if nothing were saved yet.</item>
 /// <item><c>TINYFANCONTROL_SNAPSHOT_PLACED</c>: with SETUP, how many fans to place before the picture, or where to place them in turn, e.g. Top,Front 3.</item>
 /// <item><c>TINYFANCONTROL_SNAPSHOT_FIND</c>: with SETUP at 2, how many seconds to spin up the fan being placed before the picture.</item>
@@ -175,6 +175,7 @@ internal static class DebugSnapshot
                         {
                             MachineKind.Tower => [FanPosition.CpuCooler, FanPosition.Front, FanPosition.Front, FanPosition.Rear, FanPosition.Top],
                             MachineKind.SmallFormFactor => [FanPosition.CpuCooler, FanPosition.Front, FanPosition.Top, FanPosition.Top, FanPosition.Bottom],
+                            MachineKind.MiniPc => [FanPosition.Top, FanPosition.Bottom],
                             _ => [FanPosition.Left, FanPosition.Right, FanPosition.Center],
                         };
                         var picks = int.TryParse(places, out var placed)
