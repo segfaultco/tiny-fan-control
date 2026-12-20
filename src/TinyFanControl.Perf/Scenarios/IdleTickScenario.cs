@@ -23,7 +23,7 @@ namespace TinyFanControl.Perf.Scenarios;
 /// </remarks>
 internal sealed class IdleTickScenario : IScenario
 {
-    /// <summary>The daemon's fixed tick.</summary>
+    /// <summary>How often the service ticks with default curves.</summary>
     private static readonly TimeSpan Tick = TimeSpan.FromSeconds(2);
 
     public string Name => "idle-tick";

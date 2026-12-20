@@ -24,7 +24,7 @@ internal sealed partial class AppScenario : IScenario
 
     private const uint WmClose = 0x0010;
 
-    /// <summary>The daemon's fixed tick.</summary>
+    /// <summary>How often the service ticks with default curves.</summary>
     private static readonly TimeSpan Tick = TimeSpan.FromSeconds(2);
 
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);

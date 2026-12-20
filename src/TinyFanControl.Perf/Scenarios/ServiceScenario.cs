@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO.Pipes;
+using TinyFanControl.Core.Models;
 using TinyFanControl.Hardware.Simulation;
 using TinyFanControl.Ipc;
 
@@ -18,14 +19,14 @@ internal sealed class ServiceScenario : IScenario
     /// <summary>Waiting for the service to be ready counts as watching it, which its ClientActivity remembers for 10 s.</summary>
     internal const int MinWarmupSeconds = 15;
 
-    /// <summary>The daemon's fixed tick.</summary>
+    /// <summary>How often the service ticks with default curves. With --probe-ms, "per tick" still means per 2 s.</summary>
     private static readonly TimeSpan Tick = TimeSpan.FromSeconds(2);
 
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
 
     public string Name => "service";
 
-    public string Usage => $"--exe <{ProcessName}.exe> [--warmup-s 60] [--seconds 60] [--watched] [--poll-ms 2000] [-- <service args, as --key=value>]";
+    public string Usage => $"--exe <{ProcessName}.exe> [--warmup-s 60] [--seconds 60] [--watched] [--poll-ms 2000] [--probe-ms 2000[,...]] [-- <service args, as --key=value>]";
 
     public string Description => "CPU per tick and memory of the service on simulated hardware. --watched polls it like the app.";
 
@@ -36,6 +37,7 @@ internal sealed class ServiceScenario : IScenario
         var window = TimeSpan.FromSeconds(options.Int("seconds", 60));
         var pollMs = options.Int("poll-ms", 2000);
         TimeSpan? pollInterval = options.Flag("watched") ? TimeSpan.FromMilliseconds(pollMs) : null;
+        var probeIntervals = options.Ints("probe-ms", FanCurve.DefaultProbeIntervalMs, min: FanCurve.MinimumProbeIntervalMs);
 
         CheckCanSimulate(exe);
 
@@ -53,7 +55,7 @@ internal sealed class ServiceScenario : IScenario
         var statePath = AppFactory.TempStatePath();
         try
         {
-            var curves = await WriteStateAsync(statePath);
+            var curves = await WriteStateAsync(statePath, probeIntervals);
             using var service = Start(exe, options.PassThrough, statePath);
             try
             {
@@ -98,9 +100,9 @@ internal sealed class ServiceScenario : IScenario
     }
 
     /// <summary>Saves the showcase machine with one curve per fan it can drive, and gets how many curves that is.</summary>
-    internal static async Task<int> WriteStateAsync(string statePath)
+    internal static async Task<int> WriteStateAsync(string statePath, params int[] probeIntervals)
     {
-        using var app = await AppFactory.CreateWithCurvesAsync(statePath, SimulatedBackend.CreateShowcase());
+        using var app = await AppFactory.CreateWithCurvesAsync(statePath, SimulatedBackend.CreateShowcase(), probeIntervals);
         return app.FanCurves.Count;
     }
 

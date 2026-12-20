@@ -2,6 +2,7 @@ using System.Globalization;
 using TinyFanControl.App;
 using TinyFanControl.App.Hardware;
 using TinyFanControl.Core.Hardware;
+using TinyFanControl.Core.Models;
 using TinyFanControl.Hardware.Simulation;
 using TinyFanControl.Persistence;
 
@@ -45,16 +46,17 @@ internal sealed class Options
 
     public string[] PassThrough { get; }
 
-    public int Int(string name, int defaultValue, int min = 1)
-    {
-        if (!_values.TryGetValue(name, out var raw)) return defaultValue;
-        if (!int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) || value < min)
-        {
-            throw new UsageException($"--{name} needs an integer >= {min}.");
-        }
+    public int Int(string name, int defaultValue, int min = 1) =>
+        _values.TryGetValue(name, out var raw) ? Parse(name, raw, min) : defaultValue;
 
-        return value;
-    }
+    /// <summary>One integer or more, with commas between them.</summary>
+    public int[] Ints(string name, int defaultValue, int min = 1) =>
+        _values.TryGetValue(name, out var raw) ? [.. (raw ?? "").Split(',').Select(part => Parse(name, part, min))] : [defaultValue];
+
+    private static int Parse(string name, string? raw, int min) =>
+        int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) && value >= min
+            ? value
+            : throw new UsageException($"--{name} needs an integer >= {min}.");
 
     public string? String(string name) => _values.TryGetValue(name, out var raw) ? raw : null;
 
@@ -92,7 +94,8 @@ internal static class AppFactory
         new(new HardwareRuntime(backends), new AppStateStore(statePath));
 
     /// <summary>The app, opened on <paramref name="machine"/> with one curve per fan it can drive, all on its first sensor.</summary>
-    public static async Task<TinyFanControlApp> CreateWithCurvesAsync(string statePath, SimulatedBackend machine)
+    /// <param name="probeIntervals">The curves' probe intervals in milliseconds, taken in turn; the default when empty.</param>
+    public static async Task<TinyFanControlApp> CreateWithCurvesAsync(string statePath, SimulatedBackend machine, params int[] probeIntervals)
     {
         var app = Create(statePath, machine);
         await app.InitAsync();
@@ -101,7 +104,8 @@ internal static class AppFactory
         foreach (var fan in machine.Fans.Where(fan => fan.Control is not SimulatedControl.None))
         {
             var fanId = $"{SimulatedBackend.BackendId}:{fan.LocalId}";
-            await app.SaveFanCurveAsync(new FanCurveDefinition(null, fan.LocalId, sensorId, [fanId], [(30f, 10), (80f, 100)]));
+            var probeIntervalMs = probeIntervals.Length == 0 ? FanCurve.DefaultProbeIntervalMs : probeIntervals[app.FanCurves.Count % probeIntervals.Length];
+            await app.SaveFanCurveAsync(new FanCurveDefinition(null, fan.LocalId, sensorId, [fanId], [(30f, 10), (80f, 100)], ProbeIntervalMs: probeIntervalMs));
         }
 
         return app;

@@ -37,6 +37,7 @@ $tfcperf = 'src\TinyFanControl.Perf\bin\Release\net11.0-windows\tfcperf.exe'
 & $tfcperf unclean-exit
 & $tfcperf sim-tick --watched
 & $tfcperf service --exe src\TinyFanControl.Service\bin\Release\net11.0\TinyFanControl.Service.exe --watched
+& $tfcperf service --exe src\TinyFanControl.Service\bin\Release\net11.0\TinyFanControl.Service.exe --probe-ms 1000,2000  # the curves' intervals, taken in turn; metrics stay per 2 s
 & $tfcperf app --service src\TinyFanControl.Service\bin\Release\net11.0\TinyFanControl.Service.exe --exe src\TinyFanControl.WinUI3\bin\x64\Release\net11.0-windows10.0.26100.0\win-x64\TinyFanControl.WinUI3.exe --tray
 & $tfcperf app --service src\TinyFanControl.Service\bin\Release\net11.0\TinyFanControl.Service.exe --exe src\TinyFanControl.WinUI3\bin\x64\Release\net11.0-windows10.0.26100.0\win-x64\TinyFanControl.WinUI3.exe --cycles 20
 & $tfcperf gui --exe src\TinyFanControl.WinUI3\bin\x64\Release\net11.0-windows10.0.26100.0\win-x64\TinyFanControl.WinUI3.exe --seconds 20 -- --demo
