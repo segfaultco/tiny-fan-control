@@ -10,7 +10,7 @@ internal sealed class TicksScenario : IScenario
 {
     public string Name => "ticks";
 
-    public string Usage => "[--period-ms 1000] [--count 20]";
+    public string Usage => "[--period-ms 1500] [--count 20]";
 
     public string Description => "Curve applies per timer tick when probe interval == tick period. Healthy: 100%.";
 

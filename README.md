@@ -37,7 +37,7 @@ Elsewhere: [TODO.md](TODO.md) is what is open, [.issue/hw](.issue/hw) the fan pr
 - **One owner.** Only the service drives fans and saves curves. Clients know nothing but `IDaemonClient`: the pipe, or the
   demo's made-up hardware.
 - **The curves set the tick.** `BackgroundDaemon` sleeps until the next curve is due (each has its own interval, 2 s by
-  default and never under 1 s), reads the sensors of the curves due, and writes what changed. While a client watches, it
+  default and never under 1.5 s), reads the sensors of the curves due, and writes what changed. While a client watches, it
   also reads everything every 2 s.
 - **Backends.** An `IHardwareBackend` probes the machine, then opens an `IHardwareSession` with its fans and sensors. They
   are compiled in and registered in `HardwareBackends`. One not tested on the device is `Experimental`, off by default.

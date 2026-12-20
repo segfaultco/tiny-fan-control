@@ -103,12 +103,12 @@ public sealed class TinyFanControlAppTests : IDisposable
     {
         using var app = await StartAsync();
         await SaveCurveAsync(app, "sim:gpu", "sim:gpu-fan", probeIntervalMs: 2_000);
-        await SaveCurveAsync(app, "sim:cpu", "sim:case", probeIntervalMs: 1_000);
-        Assert.Equal(TimeSpan.FromSeconds(1), app.NextTickDelay); // not probed yet
+        await SaveCurveAsync(app, "sim:cpu", "sim:case", probeIntervalMs: 1_500);
+        Assert.Equal(TimeSpan.FromSeconds(1.5), app.NextTickDelay); // not probed yet
 
         await app.ApplyCurvesAsync(Token);
 
-        Assert.Equal(TimeSpan.FromSeconds(1), app.NextTickDelay);
+        Assert.Equal(TimeSpan.FromSeconds(1.5), app.NextTickDelay);
     }
 
     [Fact]
@@ -216,7 +216,6 @@ public sealed class TinyFanControlAppTests : IDisposable
         await fan.Refresh(Token);
         Assert.Null(fan.CurrentSpeed);
 
-        time.Advance(DutyStrategy.SettleTime);
         await NextTickAsync(app);
         await fan.Refresh(Token);
         Assert.Equal(1000f, fan.CurrentSpeed);
@@ -316,7 +315,6 @@ public sealed class TinyFanControlAppTests : IDisposable
         time.Advance(DutyStrategy.CheckInterval);
 
         await NextTickAsync(app);
-        time.Advance(DutyStrategy.SettleTime);
         await NextTickAsync(app);
 
         Assert.Equal(60f, controller.RunningDuty);

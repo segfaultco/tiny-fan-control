@@ -13,9 +13,10 @@ public sealed class FanCurve : IEquatable<FanCurve>
     public const int DefaultProbeIntervalMs = 2000;
 
     /// <summary>
-    /// Shortest accepted sensor probe interval, in milliseconds.
+    /// Shortest accepted sensor probe interval, in milliseconds. It is 96 ticks of Windows' 15.625 ms clock, which timers
+    /// fire on, as <see cref="DefaultProbeIntervalMs"/> is 128.
     /// </summary>
-    public const int MinimumProbeIntervalMs = 1000;
+    public const int MinimumProbeIntervalMs = 1500;
 
     /// <summary>
     /// Default temperature hysteresis, in °C, used to suppress small oscillating updates.

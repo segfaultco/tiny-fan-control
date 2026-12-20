@@ -109,12 +109,12 @@ public sealed class FanCurveTests
     }
 
     [Fact]
-    public void Constructor_RejectsAProbeIntervalUnderASecond()
+    public void Constructor_RejectsAProbeIntervalUnderTheMinimum()
     {
         var sensor = new TemperatureSensor("sensor-1");
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => new FanCurve("Case", sensor, [], [(20f, 30)], probeIntervalMs: 999));
-        Assert.Equal(1000, new FanCurve("Case", sensor, [], [(20f, 30)], probeIntervalMs: 1000).ProbeIntervalMs);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new FanCurve("Case", sensor, [], [(20f, 30)], probeIntervalMs: 1499));
+        Assert.Equal(1500, new FanCurve("Case", sensor, [], [(20f, 30)], probeIntervalMs: 1500).ProbeIntervalMs);
     }
 
     [Theory]

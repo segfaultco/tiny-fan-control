@@ -20,7 +20,7 @@ public sealed class SaveFanCurveUseCaseTests
         var sensor = new TemperatureSensor("sensor-1");
 
         var output = SaveFanCurveUseCase.Execute(new SaveFanCurveInput(
-            new FanCurveDefinition(null, "  Case fans ", "sensor-1", ["fan-1", "fan-2"], [(30f, 25), (60f, 90)], 1.5f, 1000),
+            new FanCurveDefinition(null, "  Case fans ", "sensor-1", ["fan-1", "fan-2"], [(30f, 25), (60f, 90)], 1.5f, 1500),
             [fan1, fan2],
             [sensor],
             []));

@@ -23,7 +23,7 @@ public sealed class CurveScheduleTests : IDisposable
             Directory.Delete(stateDirectory, recursive: true);
     }
 
-    /// <summary>Every case at once, each on a machine of its own: they wait on the real clock, for 8.5 s instead of 24.5 s.</summary>
+    /// <summary>Every case at once, each on a machine of its own, because they wait on the real clock.</summary>
     [Fact]
     public Task EveryCurveIsReadWhenItIsDue() => Task.WhenAll(
         ASlowCurveIsReadWhenItIsDue(2500, 3500, 8.5, 4.3), // sleeping for the shortest interval of any curve would read it every 5 s
@@ -45,15 +45,16 @@ public sealed class CurveScheduleTests : IDisposable
 
     private async Task ACurveFasterThanTheDefaultSetsThePace(bool watched)
     {
-        using var app = await StartAsync(fastMs: 1000, slowMs: 60_000);
+        using var app = await StartAsync(fastMs: 1500, slowMs: 60_000);
         var activity = new ClientActivity();
         if (watched)
             activity.RecordRequest();
 
-        var reads = await ReadsWhileRunningAsync(app, "fast", activity, TimeSpan.FromSeconds(5.5));
+        var reads = await ReadsWhileRunningAsync(app, "fast", activity, TimeSpan.FromSeconds(7.8));
 
-        // 6 reads, the first at once; a tick every 2 s would make 3. The slack is for a busy machine.
-        Assert.InRange(reads.Length, 5, 6);
+        // 6 reads, the first at once, and 2 more in between while a client has every sensor read each 2 s. A tick every
+        // 2 s would make 4 in all. The slack is for a busy machine.
+        Assert.InRange(reads.Length, 5, watched ? 8 : 6);
     }
 
     private async Task<TinyFanControlApp> StartAsync(int fastMs, int slowMs)
