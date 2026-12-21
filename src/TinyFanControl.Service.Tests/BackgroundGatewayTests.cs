@@ -222,6 +222,31 @@ public sealed class BackgroundGatewayTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task PassesEachHeaderCheckRequestOnAndAnswersWithWhatTheCheckShows()
+    {
+        app.HeaderCheck = new App.HeaderCheckStatus(
+            App.HeaderCheckState.Checking,
+            [new App.HeaderCheckResult("sim:fan-4", App.HeaderCheckOutcome.NoSpeedSignal), new App.HeaderCheckResult("sim:fan-5", App.HeaderCheckOutcome.Checking)]);
+
+        var answers = new[]
+        {
+            await RequestAsync(new StartHeaderCheckMessage()),
+            await RequestAsync(new CancelHeaderCheckMessage()),
+        };
+
+        Assert.Equal(["start", "cancel"], app.HeaderCheckCalls);
+        foreach (var answer in answers)
+        {
+            AssertComplete(answer);
+            var check = ((CurrentSnapshotMessage)answer).HeaderCheck!;
+            Assert.Equal(HeaderCheckStateDto.Checking, check.State);
+            Assert.Equal(
+                [new HeaderCheckFanDto("sim:fan-4", HeaderCheckOutcomeDto.NoSpeedSignal), new HeaderCheckFanDto("sim:fan-5", HeaderCheckOutcomeDto.Checking)],
+                check.Fans);
+        }
+    }
+
+    [Fact]
     public async Task TellsAClientWhereNoDiscoveryCanRun()
     {
         Assert.Null(Assert.IsType<CurrentSnapshotMessage>(await RequestAsync(new RequestSnapshotMessage())).Discovery);

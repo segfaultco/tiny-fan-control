@@ -19,7 +19,7 @@ THESIS: The user's own machine, drawn in the app icon's isometric graphite, is t
 
 OWN-WORLD: Mica shell, Fluent controls, system accent. The model uses the icon's material: graphite gradients on light theme, pale aluminium on dark theme, the icon's own blade shape, the accent only for the selected fan and open slots.
 
-STORY: Pick tower, small form factor, laptop or handheld and watch the model become it. On a machine with no fan to control, look for its control: watch the phases, read the evidence, agree to a test, see each level's measured speed, and use it; the found fan appears on the model, spinning at its live speed, and the setup moves on with it picked. Then match each reported fan to a place; it appears on the model, spinning at its live speed. Finish, and the sidebar keeps the little model.
+STORY: Pick tower, small form factor, laptop or handheld and watch the model become it. On a machine with no fan to control, look for its control: watch the phases, read the evidence, agree to a test, see each level's measured speed, and use it; the found fan appears on the model, spinning at its live speed, and the setup moves on with it picked. Then match each reported fan to a place; it appears on the model, spinning at its live speed. A fan reading 0 RPM joins the list only after it spins in a quiet check run on arrival; empty headers never show. Finish, and the sidebar keeps the little model.
 
 FIRST VIEWPORT: The questions occupy 400 DIPs on the left. This column shows one bar per step, the step count, title, help, choices and navigation. During discovery the progress or result replaces the introduction. The remaining width holds the isometric model with a name plate below.
 

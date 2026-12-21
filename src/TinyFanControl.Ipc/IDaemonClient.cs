@@ -56,6 +56,16 @@ public interface IDaemonClient
     Task<CurrentSnapshotMessage> CancelDiscoveryAsync(CancellationToken cancellationToken);
 
     /// <summary>
+    /// Starts checking the fan headers, in the background; the snapshot's <see cref="CurrentSnapshotMessage.HeaderCheck"/>
+    /// tells how it goes. Each fan that can be driven but reads 0 RPM runs at full speed for up to six seconds, one at a
+    /// time, then goes back to its curve.
+    /// </summary>
+    Task<CurrentSnapshotMessage> StartHeaderCheckAsync(CancellationToken cancellationToken);
+
+    /// <summary>Stops a check of the fan headers, once the fan it runs is handed back.</summary>
+    Task<CurrentSnapshotMessage> CancelHeaderCheckAsync(CancellationToken cancellationToken);
+
+    /// <summary>
     /// What the service tells about itself and the hardware, as text for someone to diagnose a problem with. It reads all
     /// the hardware for this, which can take seconds. The one call that doesn't answer with a snapshot.
     /// </summary>

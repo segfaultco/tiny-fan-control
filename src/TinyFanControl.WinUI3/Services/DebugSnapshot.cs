@@ -53,6 +53,9 @@ namespace TinyFanControl.WinUI3.Services;
 /// idle, discovering, ready, empty, testing, passed, failed, handedback, error; consent for ready with the test's dialog open;
 /// accepted to accept the passed control, which moves on to the fans.</item>
 /// <item><c>TINYFANCONTROL_SNAPSHOT_EVIDENCE</c>: 1, with DISCOVERY, to open the first candidate's evidence.</item>
+/// <item><c>TINYFANCONTROL_SNAPSHOT_HEADERS</c>: with SETUP at the fans step (2 on the tower), the state to show the check of the fans
+/// that read 0 RPM in: checking, second (the second fan's turn), done or cancelled. Without it the check starts by itself,
+/// as it does for real, but stays at its first answer: a snapshot's window doesn't count as shown, so nothing polls the demo.</item>
 /// <item><c>TINYFANCONTROL_SNAPSHOT_NOCURVES</c>: 1 to start the tower demo with no curves, as on a first run. Also without a snapshot.</item>
 /// </list>
 /// </summary>
@@ -158,6 +161,12 @@ internal static class DebugSnapshot
                 if (discovery is { Length: > 0 } && viewModel.Service.Client is DemoDaemonClient demo)
                 {
                     demo.DebugSetDiscovery(discovery);
+                    await viewModel.Service.RefreshAsync();
+                }
+
+                if (Environment.GetEnvironmentVariable("TINYFANCONTROL_SNAPSHOT_HEADERS") is { Length: > 0 } headers && viewModel.Service.Client is DemoDaemonClient checking)
+                {
+                    checking.DebugSetHeaderCheck(headers);
                     await viewModel.Service.RefreshAsync();
                 }
 

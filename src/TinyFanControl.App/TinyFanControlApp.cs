@@ -186,21 +186,31 @@ public sealed partial class TinyFanControlApp(
         using var turn = await TakeTurnWhenReadyAsync("identifying a fan", cancellationToken).ConfigureAwait(false);
 
         var fan = fanId is null ? null : Fans.GetControllable(fanId);
+
+        // A client ends only its own: the check of the headers hands its fan back itself.
+        if (fan is null && identification is { ByCheck: true })
+            return;
         if (fan is not null && suspended)
             throw new InvalidOperationException("The machine is going to sleep.");
         if (fan is not null && discoveryHoldsFans)
             throw new InvalidOperationException("A fan control is being tested; nothing else may drive a fan meanwhile.");
 
-        // One at a time: two fans at full speed tell nobody which is which.
+        // One at a time: two fans at full speed tell nobody which is which. A client's goes first, and ends the check.
         await EndIdentificationAsync(cancellationToken).ConfigureAwait(false);
         if (fan?.FanController is not { } controller)
             return;
 
-        SetIdentification(new Identification(fan.Id, controller, Time.GetTimestamp()));
+        await RunAtFullSpeedAsync(new Identification(fan.Id, controller, Time.GetTimestamp()), cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Runs the fan of <paramref name="running"/> at full speed, out of its curve, until it is handed back.</summary>
+    private async Task RunAtFullSpeedAsync(Identification running, CancellationToken cancellationToken)
+    {
+        SetIdentification(running);
         try
         {
-            await controller.AcquireAsync(cancellationToken).ConfigureAwait(false);
-            await controller.RunAtMaximumAsync(cancellationToken).ConfigureAwait(false);
+            await running.Controller.AcquireAsync(cancellationToken).ConfigureAwait(false);
+            await running.Controller.RunAtMaximumAsync(cancellationToken).ConfigureAwait(false);
         }
         catch
         {
@@ -609,7 +619,8 @@ public sealed partial class TinyFanControlApp(
         gate.Dispose();
     }
 
-    private sealed record Identification(string FanId, FanController Controller, long Timestamp);
+    /// <param name="ByCheck">Whether the check of the headers runs it, rather than a client.</param>
+    private sealed record Identification(string FanId, FanController Controller, long Timestamp, bool ByCheck = false);
 
     /// <summary>The right to run one operation, until it is disposed.</summary>
     private readonly struct Turn(SemaphoreSlim gate) : IDisposable

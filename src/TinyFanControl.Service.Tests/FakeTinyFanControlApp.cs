@@ -74,6 +74,23 @@ internal sealed class FakeTinyFanControlApp : ITinyFanControlApp
 
     public Task CancelDiscoveryAsync(CancellationToken cancellationToken = default) => Discovered("cancel");
 
+    public HeaderCheckStatus HeaderCheck { get; set; } = HeaderCheckStatus.Initial;
+
+    /// <summary>The header check calls, in order: "start" or "cancel".</summary>
+    public List<string> HeaderCheckCalls { get; } = [];
+
+    public Task StartHeaderCheckAsync(CancellationToken cancellationToken = default)
+    {
+        HeaderCheckCalls.Add("start");
+        return Task.CompletedTask;
+    }
+
+    public Task CancelHeaderCheckAsync(CancellationToken cancellationToken = default)
+    {
+        HeaderCheckCalls.Add("cancel");
+        return Task.CompletedTask;
+    }
+
     public Task<string> DescribeHardwareAsync(CancellationToken cancellationToken = default) =>
         DescribeFailure is null ? Task.FromResult("A fake chip.") : Task.FromException<string>(DescribeFailure);
 

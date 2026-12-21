@@ -15,6 +15,9 @@ public static class Snapshots
     /// </summary>
     private static readonly ConditionalWeakTable<DiscoveryStatus, DiscoveryDto> Discoveries = new();
 
+    /// <summary>Each header check status's DTO, mapped once for the same reason.</summary>
+    private static readonly ConditionalWeakTable<HeaderCheckStatus, HeaderCheckDto> HeaderChecks = new();
+
     /// <summary>Static controller capabilities never change after creation, so map each once.</summary>
     private static readonly ConditionalWeakTable<FanController, FanControlDto> Controls = new();
 
@@ -103,7 +106,16 @@ public static class Snapshots
             }
         }
 
-        return new CurrentSnapshotMessage(backends, sensors, fanCurves, fans, profiles, app.IdentifiedFanId, update, DiscoveryOf(app.Discovery));
+        return new CurrentSnapshotMessage(
+            backends,
+            sensors,
+            fanCurves,
+            fans,
+            profiles,
+            app.IdentifiedFanId,
+            update,
+            DiscoveryOf(app.Discovery),
+            HeaderChecks.GetValue(app.HeaderCheck, Map));
     }
 
     private static CurrentSnapshotMessage.BackendDto[] MapBackends(IReadOnlyCollection<BackendStatus> source)
@@ -161,6 +173,11 @@ public static class Snapshots
                 : null,
             status.AcceptedCandidate,
             status.Error);
+
+    private static HeaderCheckDto Map(HeaderCheckStatus status) =>
+        new(
+            (HeaderCheckStateDto)status.State,
+            status.Fans.Select(fan => new HeaderCheckFanDto(fan.FanId, (HeaderCheckOutcomeDto)fan.Outcome)).ToArray());
 
     private static FanControlDto? ControlOf(FanController? controller) => controller is null ? null : Controls.GetValue(controller, MapControl);
 

@@ -239,6 +239,8 @@ public sealed class BackgroundGateway(
                 TestDiscoveryCandidateMessage test => App.TestDiscoveryCandidateAsync(test.Candidate, cancellationToken),
                 AcceptDiscoveryCandidateMessage accept => App.AcceptDiscoveryCandidateAsync(accept.Candidate, cancellationToken),
                 CancelDiscoveryMessage => App.CancelDiscoveryAsync(cancellationToken),
+                StartHeaderCheckMessage => App.StartHeaderCheckAsync(cancellationToken),
+                CancelHeaderCheckMessage => App.CancelHeaderCheckAsync(cancellationToken),
                 _ => throw new InvalidDataException($"Unsupported IPC message type: {message.Identifier}."),
             }).ConfigureAwait(false);
         }

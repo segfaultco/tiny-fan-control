@@ -218,6 +218,42 @@ public sealed class ProtocolTests
     }
 
     [Fact]
+    public async Task ReadAsync_ShouldDispatch_HeaderCheckMessages()
+    {
+        Assert.IsType<StartHeaderCheckMessage>(await RoundTripAsync(new StartHeaderCheckMessage()));
+        Assert.IsType<CancelHeaderCheckMessage>(await RoundTripAsync(new CancelHeaderCheckMessage()));
+    }
+
+    [Fact]
+    public async Task ReadAsync_CurrentSnapshotMessage_CarriesTheHeaderCheck()
+    {
+        HeaderCheckFanDto[] fans =
+        [
+            new("lhm:fan-1", HeaderCheckOutcomeDto.Spins),
+            new("lhm:fan-4", HeaderCheckOutcomeDto.NoSpeedSignal),
+            new("lhm:gpu-fan", HeaderCheckOutcomeDto.NotChecked),
+        ];
+        var check = new HeaderCheckDto(HeaderCheckStateDto.Done, fans);
+        var discovery = new DiscoveryDto(DiscoveryStateDto.Idle, null, [], [], null, null, null);
+
+        var typed = Assert.IsType<CurrentSnapshotMessage>(
+            await RoundTripAsync(new CurrentSnapshotMessage([], [], [], [], [], Discovery: discovery, HeaderCheck: check)));
+
+        var received = Assert.IsType<HeaderCheckDto>(typed.HeaderCheck);
+        Assert.Equal(check.State, received.State);
+        Assert.Equal(fans, received.Fans);
+        Assert.Equal(DiscoveryStateDto.Idle, typed.Discovery!.State);
+    }
+
+    [Fact]
+    public async Task ReadAsync_CurrentSnapshotMessage_HasNoHeaderCheckWhenNoneIsSent()
+    {
+        var typed = Assert.IsType<CurrentSnapshotMessage>(await RoundTripAsync(new CurrentSnapshotMessage([], [], [], [], [])));
+
+        Assert.Null(typed.HeaderCheck);
+    }
+
+    [Fact]
     public void Identifiers_RunFromZeroWithoutGaps()
     {
         var identifiers = Enum.GetValues<IMessage.IpcMessageType>().Select(identifier => (int)identifier).Order();
@@ -338,7 +374,7 @@ public sealed class ProtocolTests
     }
 
     [Theory]
-    [InlineData(18)]
+    [InlineData(20)]
     [InlineData(99)]
     public async Task ReadAsync_ShouldThrow_WhenIdentifierIsUnknown(byte identifier)
     {

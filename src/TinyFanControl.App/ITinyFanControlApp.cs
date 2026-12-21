@@ -108,6 +108,22 @@ public interface ITinyFanControlApp : IDisposable
         /// </summary>
         Task CancelDiscoveryAsync(CancellationToken cancellationToken = default);
 
+        /// <summary>Gets what checking the fan headers is doing, and what the last check found.</summary>
+        HeaderCheckStatus HeaderCheck { get; }
+
+        /// <summary>
+        /// Starts checking, in the background, the controllable fans that read 0 RPM: each in turn runs at full speed for
+        /// a few seconds, to tell a fan that stopped from a header nothing reports a speed on. <see cref="HeaderCheck"/>
+        /// tells how it goes. Fans that turn aren't touched.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">
+        /// Thrown when a check, a search or a test of fan controls is running, or the machine is going to sleep.
+        /// </exception>
+        Task StartHeaderCheckAsync(CancellationToken cancellationToken = default);
+
+        /// <summary>Stops a check of the fan headers, and waits for its fan to be handed back. Does nothing when none runs.</summary>
+        Task CancelHeaderCheckAsync(CancellationToken cancellationToken = default);
+
         /// <summary>
         /// Describes the hardware, for someone to diagnose a problem with. Reads every chip again, which can take seconds
         /// and holds up the next tick meanwhile.

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
+using TinyFanControl.Ipc;
 using TinyFanControl.WinUI3.Controls;
 using TinyFanControl.WinUI3.Models;
 
@@ -71,6 +72,9 @@ public sealed partial class SetupViewModel : ObservableObject
     /// <summary>The fan the accepted control brought, until the list has it.</summary>
     private string? _acceptedFanId;
 
+    /// <summary>The fans seen spinning in this setup: one that stops for a while stays listed.</summary>
+    private readonly HashSet<string> _known = new(StringComparer.OrdinalIgnoreCase);
+
     public SetupViewModel(MainViewModel owner, MachineProfile? existing, MachineKind guess)
     {
         _owner = owner;
@@ -83,6 +87,7 @@ public sealed partial class SetupViewModel : ObservableObject
         Discovery = new FanDiscoveryViewModel(owner);
         Discovery.Accepting += () => _fansBeforeAccept = _owner.Service.State.Fans.Select(fan => (fan.Id, fan.IsControllable)).ToHashSet();
         Discovery.Accepted += OnControlAccepted;
+        HeaderCheck = new HeaderCheckViewModel(owner);
         IsFirstRun = existing is null && !owner.IsProfileUnread;
         _picked = existing?.Fans.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.OrdinalIgnoreCase)
             ?? new Dictionary<string, FanPlace>(StringComparer.OrdinalIgnoreCase);
@@ -95,7 +100,10 @@ public sealed partial class SetupViewModel : ObservableObject
 
     public IReadOnlyList<MachineChoice> Choices { get; }
 
-    /// <summary>The fans that can be controlled, then those that can only be monitored.</summary>
+    /// <summary>
+    /// The fans that can be controlled, then those that can only be monitored. One that can be controlled but reads 0 RPM
+    /// joins once the check saw it spin: until then it may be a header with nothing on it.
+    /// </summary>
     public List<FanPlacementViewModel> Fans { get; } = [];
 
     /// <summary><see cref="Fans"/>, as the list shows them.</summary>
@@ -107,6 +115,9 @@ public sealed partial class SetupViewModel : ObservableObject
 
     /// <summary>Speeds up the fan being placed, to tell which one it is.</summary>
     public FanFinderViewModel Finder { get; }
+
+    /// <summary>Checks the fans that read 0 RPM by itself, once the fans step shows.</summary>
+    public HeaderCheckViewModel HeaderCheck { get; }
 
     /// <summary>True when no profile was saved before: the setup then offers to skip rather than cancel.</summary>
     public bool IsFirstRun { get; }
@@ -206,6 +217,7 @@ public sealed partial class SetupViewModel : ObservableObject
     }
 
     /// <summary>Makes <paramref name="fan"/> the one being placed and speeds it up, or stops if it is sped up already.</summary>
+    /// <remarks>The user comes first: the service ends a check of the fans that read 0 RPM for it, which starts again once the finder is idle.</remarks>
     public void ToggleSpinUp(FanPlacementViewModel fan)
     {
         if (Finder.SpinningFan == fan.Fan)
@@ -214,18 +226,33 @@ public sealed partial class SetupViewModel : ObservableObject
             return;
         }
 
-        Finder.Start(fan.Fan);
         SelectedFan = fan;
+        HeaderCheck.GiveWay();
+        Finder.Start(fan.Fan);
     }
 
     public void SelectFan(string fanId) =>
         SelectedFan = Fans.FirstOrDefault(fan => string.Equals(fan.Fan.Id, fanId, StringComparison.OrdinalIgnoreCase)) ?? SelectedFan;
 
-    /// <summary>The setup as a profile to save.</summary>
-    public MachineProfile ToProfile() => new(
-        Kind,
-        Fans.Where(fan => fan.Position != FanPosition.None)
-            .ToDictionary(fan => fan.Fan.Id, fan => fan.Place, StringComparer.OrdinalIgnoreCase));
+    /// <summary>
+    /// The setup as a profile to save. A fan the check hasn't reached yet keeps the place it had; one it set apart loses it.
+    /// </summary>
+    public MachineProfile ToProfile()
+    {
+        var places = Fans.Where(fan => fan.Position != FanPosition.None)
+            .ToDictionary(fan => fan.Fan.Id, fan => fan.Place, StringComparer.OrdinalIgnoreCase);
+        var state = _owner.Service.State;
+        foreach (var fan in _owner.Fans)
+        {
+            if (Fans.All(listed => listed.Fan != fan) && !IsSetApart(state, fan.Id) &&
+                _picked.TryGetValue(fan.Id, out var place) && Machines.Fits(Kind, place.Position))
+            {
+                places[fan.Id] = place;
+            }
+        }
+
+        return new(Kind, places);
+    }
 
     /// <summary>Picks up fans that came or went and new readings. Called after every sync of the owner.</summary>
     public void RefreshLive()
@@ -233,6 +260,7 @@ public sealed partial class SetupViewModel : ObservableObject
         Finder.RefreshLive();
         Discovery.RefreshLive();
         UpdatePages();
+        if (Page == SetupPage.Fans) StartHeaderCheck();
 
         var reported = ReportedFans().Select(fan => (fan.Id, fan.IsControllable));
         if (!reported.SequenceEqual(Fans.Select(fan => (fan.Fan.Id, fan.IsControllable))))
@@ -290,6 +318,7 @@ public sealed partial class SetupViewModel : ObservableObject
     {
         Finder.Stop();
         Discovery.Leave();
+        HeaderCheck.Leave();
     }
 
     /// <summary>
@@ -302,7 +331,20 @@ public sealed partial class SetupViewModel : ObservableObject
     partial void OnPageChanged(SetupPage value)
     {
         Finder.Stop();
+        if (value == SetupPage.Fans) StartHeaderCheck();
+        else HeaderCheck.Pause();
         UpdateModel();
+    }
+
+    /// <summary>
+    /// Arriving at the fans checks the ones that read 0 RPM, without a click: the list leaves them out until they spin,
+    /// and the finder would only spin each up one by one to find out. It waits while the user finds a fan.
+    /// </summary>
+    private void StartHeaderCheck()
+    {
+        if (Finder.IsRunning || !HeaderCheck.IsNeeded()) return;
+
+        HeaderCheck.Start();
     }
 
     partial void OnSelectedFanChanged(FanPlacementViewModel? value)
@@ -319,7 +361,30 @@ public sealed partial class SetupViewModel : ObservableObject
         return Fans.Skip(after).Concat(Fans.Take(after)).Where(fan => fan != SelectedFan && fan.Position == FanPosition.None);
     }
 
-    private IEnumerable<FanViewModel> ReportedFans() => _owner.Fans.OrderBy(fan => fan.IsControllable ? 0 : 1);
+    /// <summary>
+    /// The fans the setup lists, controllable first. A board reports every header its chip has, and an empty one reads
+    /// 0 RPM like a fan that stopped: a fan that can be controlled is listed once it was seen spinning, now or in the
+    /// check, or has no speed reading to doubt. Monitor-only fans are listed as they are.
+    /// </summary>
+    private IEnumerable<FanViewModel> ReportedFans()
+    {
+        var state = _owner.Service.State;
+        var doubted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var info in state.Fans)
+        {
+            var outcome = HeaderCheckViewModel.OutcomeOf(state, info.Id);
+            if (info.Rpm is >= 1f || outcome == HeaderCheckOutcomeDto.Spins) _known.Add(info.Id);
+            if (outcome == HeaderCheckOutcomeDto.NoSpeedSignal || (info.Rpm is < 1f && !_known.Contains(info.Id))) doubted.Add(info.Id);
+        }
+
+        return _owner.Fans
+            .Where(fan => !fan.IsControllable || !doubted.Contains(fan.Id))
+            .OrderBy(fan => fan.IsControllable ? 0 : 1);
+    }
+
+    /// <summary>A header the check ran at full duty that sent no speed.</summary>
+    private static bool IsSetApart(ControlState state, string fanId) =>
+        HeaderCheckViewModel.OutcomeOf(state, fanId) == HeaderCheckOutcomeDto.NoSpeedSignal;
 
     private void RebuildFans()
     {
@@ -423,6 +488,9 @@ public sealed partial class SetupViewModel : ObservableObject
         var found = _owner.Service.State.Fans.Where(fan => !before.Contains((fan.Id, fan.IsControllable))).OrderBy(fan => fan.IsControllable ? 0 : 1).FirstOrDefault();
         _fansBeforeAccept = null;
         _acceptedFanId = found?.Id;
+
+        // Its test measured it spinning, so it is listed even while it stands still.
+        if (found is not null) _known.Add(found.Id);
         if (!ShowAcceptedFan()) Page = SetupPage.Fans;
     }
 

@@ -96,6 +96,12 @@ public sealed partial class PipeDaemonClient : IDaemonClient, IDisposable
     public Task<CurrentSnapshotMessage> CancelDiscoveryAsync(CancellationToken cancellationToken) =>
         SendAsync(new CancelDiscoveryMessage(), cancellationToken);
 
+    public Task<CurrentSnapshotMessage> StartHeaderCheckAsync(CancellationToken cancellationToken) =>
+        SendAsync(new StartHeaderCheckMessage(), cancellationToken);
+
+    public Task<CurrentSnapshotMessage> CancelHeaderCheckAsync(CancellationToken cancellationToken) =>
+        SendAsync(new CancelHeaderCheckMessage(), cancellationToken);
+
     public async Task<string> GetDiagnosticsAsync(CancellationToken cancellationToken) =>
         (await AskAsync<DiagnosticsMessage>(new RequestDiagnosticsMessage(), cancellationToken).ConfigureAwait(false)).Report;
 
@@ -115,7 +121,7 @@ public sealed partial class PipeDaemonClient : IDaemonClient, IDisposable
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var answerTimeout = message is RequestDiagnosticsMessage or AcceptDiscoveryCandidateMessage or CancelDiscoveryMessage
+            var answerTimeout = message is RequestDiagnosticsMessage or AcceptDiscoveryCandidateMessage or CancelDiscoveryMessage or CancelHeaderCheckMessage
                 ? SlowAnswerTimeout
                 : AnswerTimeout;
 

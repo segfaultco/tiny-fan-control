@@ -83,6 +83,7 @@ public sealed record SensorInfo(
 /// <param name="IdentifiedFanId">The fan running at full speed to be identified, or null.</param>
 /// <param name="Update">How the service keeps itself up to date, or null when it doesn't.</param>
 /// <param name="Discovery">What looking for fan controls is doing, or null when the service can't look on this machine.</param>
+/// <param name="HeaderCheck">What checking the fan headers is doing, or null when the service doesn't check them.</param>
 public sealed record ControlState(
     IReadOnlyList<CurveInfo> Curves,
     IReadOnlyList<FanInfo> Fans,
@@ -93,7 +94,8 @@ public sealed record ControlState(
     string? Error,
     string? IdentifiedFanId = null,
     UpdateStatusDto? Update = null,
-    DiscoveryDto? Discovery = null)
+    DiscoveryDto? Discovery = null,
+    HeaderCheckDto? HeaderCheck = null)
 {
     public static ControlState Initial { get; } = new([], [], [], [], [], ConnectionStatus.Connecting, null);
 }

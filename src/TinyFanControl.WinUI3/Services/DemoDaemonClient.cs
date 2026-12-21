@@ -52,8 +52,16 @@ public sealed partial class DemoDaemonClient : IDaemonClient
         ("demo:fan-3", Board, HardwareKindDto.Motherboard, "Fan #3", Boost, 1500f),
         ("demo:fan-4", Board, HardwareKindDto.Motherboard, "Fan #4", Levels, 1400f),
         ("demo:fan-5", Board, HardwareKindDto.Motherboard, "Fan #5", null, 1200f),
+        ("demo:fan-6", Board, HardwareKindDto.Motherboard, "Fan #6", Duty, 1300f),
+        ("demo:fan-7", Board, HardwareKindDto.Motherboard, "Fan #7", Duty, 0f),
         ("demo:fan-gpu", Gpu, HardwareKindDto.Gpu, "Fan", FirmwareCurve, 3000f),
     ];
+
+    /// <summary>
+    /// Fans that stop below a duty, in percent, as many do to be quiet: Fan #6 reads 0 RPM at the duty the firmware gives
+    /// it. Fan #7 is a header with nothing on it, which reads 0 RPM at any duty.
+    /// </summary>
+    private static readonly Dictionary<string, float> StopsBelow = new(StringComparer.OrdinalIgnoreCase) { ["demo:fan-6"] = 50f };
 
     private static readonly (string Id, string Hardware, HardwareKindDto Kind, string Name, float BaseTemperatureC)[] TowerSensors =
     [
@@ -240,6 +248,7 @@ public sealed partial class DemoDaemonClient : IDaemonClient
         {
             _identifiedFanId = fanId;
             _identifiedAt = Environment.TickCount64;
+            if (fanId is not null) EndCheckUnderGate();
         }
 
         return Snapshot();
@@ -301,6 +310,8 @@ public sealed partial class DemoDaemonClient : IDaemonClient
         HashSet<string> autoFanIds;
         string activeProfileId;
         string? identifiedFanId;
+        HeaderCheckDto headerCheck;
+        string? checkingFanId;
 
         lock (_gate)
         {
@@ -328,6 +339,8 @@ public sealed partial class DemoDaemonClient : IDaemonClient
 
             if (Environment.TickCount64 - _identifiedAt >= IdentifyLimitMs) _identifiedFanId = null;
             identifiedFanId = _identifiedFanId;
+            headerCheck = HeaderCheckUnderGate();
+            checkingFanId = CheckingFanUnderGate();
         }
 
         var fans = FansNow().Select(fan =>
@@ -359,9 +372,9 @@ public sealed partial class DemoDaemonClient : IDaemonClient
                 }
             }
 
-            if (fan.Id == identifiedFanId) percentage = 100f;
+            if (fan.Id == identifiedFanId || fan.Id == checkingFanId) percentage = 100f;
 
-            var rpm = SpinToward(fan.Id, fan.MaxRpm * percentage / 100f);
+            var rpm = SpinToward(fan.Id, percentage < StopsBelow.GetValueOrDefault(fan.Id) ? 0f : fan.MaxRpm * percentage / 100f);
             var recent = boundIds.Contains(fan.Id) ? Recent(seconds, at => RpmAt(fan, driven ? curve : null, at, seconds, rpm)) : [];
 
             return new CurrentSnapshotMessage.FanDeviceDto(
@@ -400,8 +413,7 @@ public sealed partial class DemoDaemonClient : IDaemonClient
             .Select(profile => new CurrentSnapshotMessage.ThermalProfileDto(profile.Id, profile.Name, profile.Id == activeProfileId))
             .ToArray();
 
-
-        return new CurrentSnapshotMessage(backends, sensors, curves, fans, profiles, identifiedFanId, update, discovery);
+        return new CurrentSnapshotMessage(backends, sensors, curves, fans, profiles, identifiedFanId, update, discovery, headerCheck);
     }
 
     /// <summary>
@@ -460,6 +472,8 @@ public sealed partial class DemoDaemonClient : IDaemonClient
         {
             percentage = RunningPercentage(control, (float)CurveMath.Evaluate(curve.Points, TemperatureAt(sensorIndex, at)));
         }
+
+        if (percentage < StopsBelow.GetValueOrDefault(fan.Id)) return 0f;
 
         var jitter = 1 + (0.015 * Math.Sin(at * 7.1));
         return (float)(fan.MaxRpm * percentage / 100 * jitter);

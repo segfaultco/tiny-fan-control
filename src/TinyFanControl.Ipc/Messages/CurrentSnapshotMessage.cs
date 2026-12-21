@@ -3,6 +3,7 @@ namespace TinyFanControl.Ipc;
 /// <param name="IdentifiedFanId">The fan running at full speed to be identified, or null.</param>
 /// <param name="Update">How the service keeps itself up to date, or null when it doesn't.</param>
 /// <param name="Discovery">What finding the machine's fan controls is doing, or null when the service can't look for them.</param>
+/// <param name="HeaderCheck">What checking the fan headers is doing, or null when the service doesn't check them.</param>
 public sealed record CurrentSnapshotMessage(
     IReadOnlyList<CurrentSnapshotMessage.BackendDto> Backends,
     IReadOnlyList<CurrentSnapshotMessage.TemperatureSensorDto> Sensors,
@@ -11,7 +12,8 @@ public sealed record CurrentSnapshotMessage(
     IReadOnlyList<CurrentSnapshotMessage.ThermalProfileDto> Profiles,
     string? IdentifiedFanId = null,
     UpdateStatusDto? Update = null,
-    DiscoveryDto? Discovery = null) : IMessage
+    DiscoveryDto? Discovery = null,
+    HeaderCheckDto? HeaderCheck = null) : IMessage
 {
     /// <param name="Id">The backend's id, e.g. <c>lhm</c>; every device id it reports starts with it and a colon.</param>
     /// <param name="Probe">Whether this machine has the backend's hardware; a supported backend is open.</param>
@@ -167,8 +169,9 @@ public sealed record CurrentSnapshotMessage(
         var identifiedFanId = WireFormat.ReadNullableString(reader);
         var update = WireFormat.ReadNullableUpdateStatus(reader);
         var discovery = DiscoveryDto.ReadNullable(reader);
+        var headerCheck = HeaderCheckDto.ReadNullable(reader);
 
-        return new CurrentSnapshotMessage(backends, sensors, fanCurves, fans, profiles, identifiedFanId, update, discovery);
+        return new CurrentSnapshotMessage(backends, sensors, fanCurves, fans, profiles, identifiedFanId, update, discovery, headerCheck);
     }
 
     public void WritePayload(BinaryWriter writer)
@@ -234,5 +237,6 @@ public sealed record CurrentSnapshotMessage(
         WireFormat.WriteNullableString(writer, IdentifiedFanId);
         WireFormat.WriteNullableUpdateStatus(writer, Update);
         DiscoveryDto.WriteNullable(writer, Discovery);
+        HeaderCheckDto.WriteNullable(writer, HeaderCheck);
     }
 }

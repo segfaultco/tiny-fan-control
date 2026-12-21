@@ -50,6 +50,10 @@ internal sealed class FakeDaemonClient : IDaemonClient
 
     public Task<CurrentSnapshotMessage> CancelDiscoveryAsync(CancellationToken cancellationToken) => AnswerAsync(new CancelDiscoveryMessage());
 
+    public Task<CurrentSnapshotMessage> StartHeaderCheckAsync(CancellationToken cancellationToken) => AnswerAsync(new StartHeaderCheckMessage());
+
+    public Task<CurrentSnapshotMessage> CancelHeaderCheckAsync(CancellationToken cancellationToken) => AnswerAsync(new CancelHeaderCheckMessage());
+
     public Task<string> GetDiagnosticsAsync(CancellationToken cancellationToken) =>
         Failure is null ? Task.FromResult("What the service says.") : Task.FromException<string>(Failure);
 

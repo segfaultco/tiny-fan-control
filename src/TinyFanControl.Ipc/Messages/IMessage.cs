@@ -26,6 +26,8 @@ public interface IMessage
         TestDiscoveryCandidate = 15,
         AcceptDiscoveryCandidate = 16,
         CancelDiscovery = 17,
+        StartHeaderCheck = 18,
+        CancelHeaderCheck = 19,
     }
 
     IpcMessageType Identifier { get; }

@@ -245,6 +245,9 @@ public sealed partial class DemoDaemonClient
 
     private void RequireIdle()
     {
+        if (HeaderCheckUnderGate().State == HeaderCheckStateDto.Checking)
+            throw new DaemonException("The fan headers are being checked; wait for the check to end, or cancel it.");
+
         if (_running != DiscoveryStateDto.Idle)
             throw new DaemonException("A search or a test of fan controls is running; wait for it to end, or cancel it.");
     }

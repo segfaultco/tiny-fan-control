@@ -42,7 +42,7 @@ Curve-first: a curve reads one sensor and drives a set of fans, and fans that no
 
 ## Evidence on Hand
 
-- Demo hardware in `src/TinyFanControl.WinUI3/Services/DemoDaemonClient.cs` (synthetic: Ryzen 7 7700X, RX 9070 XT, Nuvoton board, six fans); with `--demo-laptop`, a ThinkPad-like laptop with no fan it can control, whose search, test and outcomes are made up in `DemoDaemonClient.Discovery.cs`.
+- Demo hardware in `src/TinyFanControl.WinUI3/Services/DemoDaemonClient.cs` (synthetic: Ryzen 7 7700X, RX 9070 XT, Nuvoton board, eight fans: Fan #6 stops below 50 % and Fan #7 is an empty header, so both read 0 RPM and the setup checks them); with `--demo-laptop`, a ThinkPad-like laptop with no fan it can control, whose search, test and outcomes are made up in `DemoDaemonClient.Discovery.cs`.
 - No testimonials, benchmarks or user research exist; do not invent them.
 
 ## Product Principles

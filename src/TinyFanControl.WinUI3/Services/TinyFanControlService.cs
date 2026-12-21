@@ -154,6 +154,17 @@ public sealed class TinyFanControlService(IDaemonClient client)
         RunCommandAsync(client.CancelDiscoveryAsync(CancellationToken.None));
 
     /// <summary>
+    /// Starts checking the fan headers: each fan that can be driven but reads 0 RPM runs at full speed for a few seconds,
+    /// one at a time. The snapshots that follow show how far it is. Throws while a search or test of fan controls runs.
+    /// </summary>
+    public Task StartHeaderCheckAsync() =>
+        RunCommandAsync(client.StartHeaderCheckAsync(CancellationToken.None));
+
+    /// <summary>Stops a check of the fan headers, handing the fan it runs back to its curve.</summary>
+    public Task CancelHeaderCheckAsync() =>
+        RunCommandAsync(client.CancelHeaderCheckAsync(CancellationToken.None));
+
+    /// <summary>
     /// Saves a zip on the desktop with what it takes to diagnose a problem, whether or not the service answers. Throws
     /// when it can't be written.
     /// </summary>
@@ -290,7 +301,7 @@ public sealed class TinyFanControlService(IDaemonClient client)
                 fan.Recent))
             .ToArray();
 
-        return new ControlState(curves, fans, sensors, snapshot.Backends, snapshot.Profiles, ConnectionStatus.Connected, null, snapshot.IdentifiedFanId, snapshot.Update, snapshot.Discovery);
+        return new ControlState(curves, fans, sensors, snapshot.Backends, snapshot.Profiles, ConnectionStatus.Connected, null, snapshot.IdentifiedFanId, snapshot.Update, snapshot.Discovery, snapshot.HeaderCheck);
     }
 
     // Never crosses the WinRT ABI.

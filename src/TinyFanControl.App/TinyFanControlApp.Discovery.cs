@@ -144,20 +144,32 @@ public sealed partial class TinyFanControlApp
         }
     }
 
-    public async Task CancelDiscoveryAsync(CancellationToken cancellationToken = default)
+    public Task CancelDiscoveryAsync(CancellationToken cancellationToken = default) =>
+        CancelRunAsync(headerCheck: false, cancellationToken);
+
+    /// <summary>
+    /// Cancels the background run and waits for it, if it is a check of the headers when <paramref name="headerCheck"/>
+    /// is set, or a search or a test when it isn't: each has its own cancel.
+    /// </summary>
+    private async Task CancelRunAsync(bool headerCheck, CancellationToken cancellationToken)
     {
-        // A running search or test works without the gate: cancel it straight away.
+        if (IsHeaderCheckRunning() != headerCheck)
+            return;
+
+        // A running one works without the gate: cancel it straight away.
         var run = Volatile.Read(ref discoveryRun);
         if (run is null)
         {
-            // A test may still be releasing the fans under the gate, before its run has been published.
+            // It may still be starting under the gate, before its run has been published.
             using var turn = await TakeTurnAsync(cancellationToken).ConfigureAwait(false);
             run = discoveryRun;
         }
 
-        if (run is not null)
+        if (run is not null && IsHeaderCheckRunning() == headerCheck)
             await run.CancelAndWaitAsync(cancellationToken).ConfigureAwait(false);
     }
+
+    private bool IsHeaderCheckRunning() => headerCheckStatus.State is HeaderCheckState.Checking;
 
     /// <summary>Stops discovery and takes the gate with no run left that could drive a fan during sleep or shutdown.</summary>
     private async ValueTask<Turn> TakeTurnAfterDiscoveryAsync(CancellationToken cancellationToken)
@@ -183,7 +195,9 @@ public sealed partial class TinyFanControlApp
     private void RequireDiscoveryIdle()
     {
         if (discoveryRun is not null)
-            throw new InvalidOperationException("A search or a test of fan controls is running; wait for it to end, or cancel it.");
+            throw new InvalidOperationException(IsHeaderCheckRunning()
+                ? "The fan headers are being checked; wait for the check to end, or cancel it."
+                : "A search or a test of fan controls is running; wait for it to end, or cancel it.");
         if (suspended)
             throw new InvalidOperationException("The machine is going to sleep.");
     }
@@ -200,7 +214,18 @@ public sealed partial class TinyFanControlApp
     }
 
     /// <summary>Runs a search or a test in the background. Called under the gate, while none runs.</summary>
-    private void StartRun(Func<CancellationToken, Task<DiscoveryStatus>> work)
+    private void StartRun(Func<CancellationToken, Task<DiscoveryStatus>> work) => StartBackground(async token =>
+    {
+        var result = await work(token).ConfigureAwait(false);
+        return () => SetDiscovery(result);
+    });
+
+    /// <summary>
+    /// Runs a search, a test or a check of the fan headers in the background: one at a time, and each is stopped and
+    /// waited for before the machine sleeps or the service stops. Called under the gate, while none runs.
+    /// </summary>
+    /// <param name="work">Does the work, and gives what tells clients how it went, which runs under the gate once it is over.</param>
+    private void StartBackground(Func<CancellationToken, Task<Action>> work)
     {
         var run = new DiscoveryRun();
         Volatile.Write(ref discoveryRun, run);
@@ -208,19 +233,19 @@ public sealed partial class TinyFanControlApp
         {
             try
             {
-                var result = await work(run.Token).ConfigureAwait(false);
+                var publish = await work(run.Token).ConfigureAwait(false);
                 using var turn = await TakeTurnAsync(CancellationToken.None).ConfigureAwait(false);
                 if (discoveryHoldsFans)
                     await GiveFansBackToCurvesAsync().ConfigureAwait(false);
 
-                // Once clients see Ready, the next request must be able to use the result immediately.
+                // Once clients see it ended, the next request must be able to use the result immediately.
                 Volatile.Write(ref discoveryRun, null);
-                SetDiscovery(result);
+                publish();
             }
             catch (Exception exception)
             {
                 Interlocked.CompareExchange(ref discoveryRun, null, run);
-                Logger.LogError(exception, "A search or a test of fan controls ended unexpectedly.");
+                Logger.LogError(exception, "A search, a test of fan controls or a check of the fan headers ended unexpectedly.");
             }
             finally
             {

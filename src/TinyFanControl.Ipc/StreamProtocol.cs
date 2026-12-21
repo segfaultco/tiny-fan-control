@@ -92,6 +92,8 @@ public sealed class StreamProtocol
                 IMessage.IpcMessageType.InstallUpdate => new InstallUpdateMessage(),
                 IMessage.IpcMessageType.StartDiscovery => new StartDiscoveryMessage(),
                 IMessage.IpcMessageType.CancelDiscovery => new CancelDiscoveryMessage(),
+                IMessage.IpcMessageType.StartHeaderCheck => new StartHeaderCheckMessage(),
+                IMessage.IpcMessageType.CancelHeaderCheck => new CancelHeaderCheckMessage(),
                 _ => ReadPayload(identifier, new BinaryReader(Stream.Null)),
             };
         }
@@ -330,6 +332,8 @@ public sealed class StreamProtocol
         IMessage.IpcMessageType.TestDiscoveryCandidate => TestDiscoveryCandidateMessage.ReadPayload(reader),
         IMessage.IpcMessageType.AcceptDiscoveryCandidate => AcceptDiscoveryCandidateMessage.ReadPayload(reader),
         IMessage.IpcMessageType.CancelDiscovery => new CancelDiscoveryMessage(),
+        IMessage.IpcMessageType.StartHeaderCheck => new StartHeaderCheckMessage(),
+        IMessage.IpcMessageType.CancelHeaderCheck => new CancelHeaderCheckMessage(),
         _ => throw new InvalidDataException($"Unknown message type: {identifier}."),
     };
 }
