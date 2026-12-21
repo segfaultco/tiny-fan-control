@@ -22,6 +22,7 @@ public sealed class EcDiscoveryTests : IDisposable
     private readonly FakeCpuLoad load = new();
     private readonly List<byte> openedWith = [];
     private int referenceReads;
+    private float? cpuTemperature = 50f;
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -172,7 +173,7 @@ public sealed class EcDiscoveryTests : IDisposable
         Assert.Equal(outcome.Summary, saved.Test);
         Assert.NotEqual(made.Made, saved.Made);
         Assert.False(File.Exists(ProfilePath));
-        Assert.Equal(0, referenceReads);
+        Assert.Equal(0, load.Starts);
     }
 
     [Fact]
@@ -525,6 +526,44 @@ public sealed class EcDiscoveryTests : IDisposable
         Assert.Equal(0x80, device.Registers[FakeEc.FanControl]);
     }
 
+    [Theory]
+    [InlineData(95f, "The CPU reached 95 °C, so the test stopped.")]
+    [InlineData(null, "The CPU's temperature couldn't be read, so the test stopped.")]
+    public async Task Test_StopsAndHandsTheFanBackWhenTheCpuGetsTooHotOrCantBeRead(float? temperature, string why)
+    {
+        var discovery = await DiscoveredAsync();
+        var progress = new Reporter(report =>
+        {
+            if (report.Text == "Measuring level 0")
+                cpuTemperature = temperature;
+        });
+
+        var outcome = await discovery.TestAsync(0, Reference, progress, Token);
+
+        Assert.False(outcome.Passed);
+        Assert.True(outcome.HandedBack);
+        Assert.StartsWith(why, outcome.Summary);
+        Assert.Equal([0x40, 0, 0x80], device.Written.Select(write => write.Value)); // full speed, level 0, and back at once
+        Assert.False(File.Exists(MarkPath));
+        Assert.Throws<InvalidOperationException>(() => discovery.Accept(0));
+    }
+
+    [Theory]
+    [InlineData(95f)]
+    [InlineData(null)]
+    public async Task Test_WritesNothingWhenTheCpuIsTooHotOrCantBeRead(float? temperature)
+    {
+        var discovery = await DiscoveredAsync();
+        cpuTemperature = temperature;
+
+        var outcome = await discovery.TestAsync(0, Reference, null, Token);
+
+        Assert.False(outcome.Passed);
+        Assert.Contains("Nothing was written", outcome.Summary);
+        Assert.Equal(0, device.Writes);
+        Assert.False(File.Exists(MarkPath));
+    }
+
     [Fact]
     public async Task Test_RefusesACandidateThatDoesNotExist()
     {
@@ -813,11 +852,11 @@ public sealed class EcDiscoveryTests : IDisposable
         return discovery;
     }
 
-    /// <summary>A reference temperature: only the reads under load of a control found in the firmware need one, so reading it is counted.</summary>
+    /// <summary>The CPU's temperature: only a test needs it, so reading it is counted.</summary>
     private ValueTask<float?> Reference(CancellationToken token)
     {
         referenceReads++;
-        return ValueTask.FromResult<float?>(50f);
+        return ValueTask.FromResult(cpuTemperature);
     }
 
     /// <summary>Makes the controller stop answering at the step called <paramref name="text"/>.</summary>

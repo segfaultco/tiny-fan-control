@@ -150,7 +150,7 @@ public sealed class EcDiscovery : IFanDiscovery
 
         using var controller = open(profile.Fan.RpmRegister) ?? throw new InvalidOperationException("Windows can't reach the embedded controller.");
         var (outcome, tested) = await GuardedTest.RunAsync(
-            candidate, controller, profile, store, time, timings, progress, cancellationToken).ConfigureAwait(false);
+            candidate, controller, profile, referenceTemperature, store, time, timings, progress, cancellationToken).ConfigureAwait(false);
 
         Action? use = (tested, authority.Source) switch
         {
@@ -220,7 +220,7 @@ public sealed class EcDiscovery : IFanDiscovery
 
         var (levels, confirms) = AllLevels(current, inferred.Fan, control);
         var (outcome, tested) = await GuardedTest.RunAsync(
-            candidate, controller, inferred.WithControl(levels), store, time, timings, Scaled(progress, ReadsShare, 1f), cancellationToken).ConfigureAwait(false);
+            candidate, controller, inferred.WithControl(levels), referenceTemperature, store, time, timings, Scaled(progress, ReadsShare, 1f), cancellationToken).ConfigureAwait(false);
 
         var use = tested is null
             ? null
@@ -325,19 +325,20 @@ public sealed class EcDiscovery : IFanDiscovery
         var limit = GuardedTest.Describe(timings.TestLimit);
         const string Pause = "Your curves pause, and every fan goes back to its firmware.";
         const string Levels = "requests full speed, then tries each level until the fan's speed settles. The fan may get loud, or stop for a while at its lowest level.";
+        var end = $"if the CPU reaches {GuardedTest.MaxCpuTemperatureC:0} °C, or when you cancel, TinyFanControl asks the firmware to take over and checks that it did.";
         return findsTheFanFirst
             ?
             [
                 Pause,
                 "TinyFanControl makes the CPU work and reads the fan's sensors until the fan speeds up, for a few minutes at most. Nothing is written yet.",
                 $"If it finds the fan, it {Levels}",
-                $"After at most {limit} more, or when you cancel, TinyFanControl asks the firmware to take over and checks that it did.",
+                $"After at most {limit} more, {end}",
             ]
             :
             [
                 Pause,
                 $"TinyFanControl {Levels}",
-                $"After at most {limit}, or when you cancel, TinyFanControl asks the firmware to take over and checks that it did.",
+                $"After at most {limit}, {end}",
             ];
     }
 

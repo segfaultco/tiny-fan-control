@@ -39,9 +39,18 @@ internal sealed record DiscoveryTimings(
 /// measures the speed it settles at. Once a write was attempted it always tries to restore firmware control.
 /// It writes only through <see cref="EcControlWriter"/>.
 /// </summary>
-/// <remarks>Nothing else may drive the fan while it runs, or the speeds it measures mean nothing.</remarks>
+/// <remarks>
+/// Nothing else may drive the fan while it runs, or the speeds it measures mean nothing. So nothing else cools the laptop
+/// either, and the lowest level can stop the fan: the test ends once the CPU gets too hot, or its temperature can't be read.
+/// </remarks>
 internal static class GuardedTest
 {
+    /// <summary>
+    /// The CPU temperature, in °C, that ends a test: about where CPUs start to slow themselves down, and far above what one
+    /// that idles reaches.
+    /// </summary>
+    public const float MaxCpuTemperatureC = 95f;
+
     private const double MinRiseRatio = 1.2;
     private const double MinRiseRpm = 400;
 
@@ -63,11 +72,13 @@ internal static class GuardedTest
     private const double SteadyRpm = 60;
     private const double SteadyShare = 0.04;
 
+    /// <param name="cpuTemperature">Reads the hottest CPU temperature, in °C, or <see langword="null"/> when it can't.</param>
     /// <returns>How it went, and the profile with the measured levels when it passed.</returns>
     public static async Task<(DiscoveryTestOutcome Outcome, EcProfile? Tested)> RunAsync(
         int candidate,
         IEmbeddedController controller,
         EcProfile profile,
+        Func<CancellationToken, ValueTask<float?>> cpuTemperature,
         IEcStore store,
         TimeProvider time,
         DiscoveryTimings timings,
@@ -88,6 +99,17 @@ internal static class GuardedTest
                 throw new TestLimitException();
 
             await Task.Delay(delay, time, cancellationToken).ConfigureAwait(false);
+            await ThrowIfTooHotAsync().ConfigureAwait(false);
+        }
+
+        // After every wait, so also right before the first write.
+        async Task ThrowIfTooHotAsync()
+        {
+            var consequence = wrote ? "so the test stopped." : "so the test didn't start. Nothing was written.";
+            if (await cpuTemperature(cancellationToken).ConfigureAwait(false) is not { } temperature)
+                throw new TestFailedException($"The CPU's temperature couldn't be read, {consequence}");
+            if (temperature >= MaxCpuTemperatureC)
+                throw new TestFailedException($"The CPU reached {temperature:0} °C, {consequence} Let the laptop cool down before you test again.");
         }
 
         void Report(string text, float done) =>

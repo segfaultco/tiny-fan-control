@@ -31,7 +31,7 @@ public interface IFanDiscovery
     /// </summary>
     /// <param name="candidate">The candidate's <see cref="DiscoveryCandidate.Index"/>.</param>
     /// <param name="referenceTemperature">A temperature that follows the CPU's work, such as its package temperature, or
-    /// <see langword="null"/> when there is none. A test may leave it unread.</param>
+    /// <see langword="null"/> when there is none. A test writes nothing without one, and ends when it gets too high.</param>
     /// <param name="progress">Told what is being done, if not <see langword="null"/>.</param>
     /// <param name="cancellationToken">Stops the test. A failed restoration still returns an outcome.</param>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when there is no such candidate.</exception>

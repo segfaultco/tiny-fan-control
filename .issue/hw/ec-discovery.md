@@ -89,7 +89,9 @@ Anything short of all this gives no authority, and `open` is never called.
     their median. A fan takes seconds to slow down or speed up, and the X1 Carbon's controller lowers it in steps it
     holds for seconds, so a fixed wait, or a few reads alike, measured a step on the way (level 0, which stops the fan,
     read 3,663 RPM, and later still 1,820 RPM after three reads alike). Reads above 10,000 RPM (a torn read gave 65,535) don't count;
-  - then requests firmware control and reads it back. It stops after 12 minutes.
+  - then requests firmware control and reads it back. It stops after 12 minutes, and as soon as the hottest CPU
+    temperature reaches 95 °C or can't be read: the curves are paused meanwhile, and the lowest level can stop the fan.
+    It checks every second, before the first write too, what the service last refreshed (every 2 s).
   Every level is kept, each at its share of the fastest speed; one that measured no faster than the level below sits
   0.1 % above it, since the percentages must rise. (Keeping only the levels that raised the speed let one level read too
   fast hide the ones above it: the X1 Carbon kept 4 of its 9.) Testing and accepting check the
