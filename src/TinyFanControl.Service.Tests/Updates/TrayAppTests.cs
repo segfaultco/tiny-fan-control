@@ -1,4 +1,6 @@
+using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Xml.Linq;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -73,6 +75,14 @@ public sealed class TrayAppTests : IDisposable
     }
 
     [Fact]
+    public void FindsAnAppThatHasOnlyJustStarted()
+    {
+        StartSuspended(AppPath);
+
+        Assert.Equal([CurrentUser], CreateTrayApp().GetUsers());
+    }
+
+    [Fact]
     public void IsOpenedAgainAsTheUserAndWithoutTheirAdministratorRights()
     {
         Directory.CreateDirectory(folder);
@@ -100,16 +110,63 @@ public sealed class TrayAppTests : IDisposable
     private TrayApp CreateTrayApp(TimeSpan? patience = null) =>
         new(AppPath, Path.Combine(folder, "task.xml"), NullLogger<TrayApp>.Instance) { Patience = patience ?? TimeSpan.FromMilliseconds(50) };
 
+    private static void CopyPing(string path)
+    {
+        if (File.Exists(path))
+            return;
+
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.Copy(Path.Combine(Environment.SystemDirectory, "ping.exe"), path);
+    }
+
     private Process Start(string path, int pings = 100)
     {
-        if (!File.Exists(path))
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.Copy(Path.Combine(Environment.SystemDirectory, "ping.exe"), path);
-        }
+        CopyPing(path);
 
         var process = Process.Start(new ProcessStartInfo(path, ["-n", $"{pings}", "127.0.0.1"]) { CreateNoWindow = true, RedirectStandardOutput = true })!;
         started.Add(process);
         return process;
+    }
+
+    /// <summary>Starts it without letting it run, so it stays as every process is at first: with none of its modules loaded.</summary>
+    private void StartSuspended(string path)
+    {
+        const uint createSuspended = 0x4, createNoWindow = 0x08000000;
+        CopyPing(path);
+
+        var startup = new StartupInfo { Size = Marshal.SizeOf<StartupInfo>() };
+        if (!CreateProcess(path, 0, 0, 0, false, createSuspended | createNoWindow, 0, null, in startup, out var process))
+            throw new Win32Exception();
+
+        started.Add(Process.GetProcessById(process.ProcessId));
+        CloseHandle(process.Thread);
+        CloseHandle(process.Process);
+    }
+
+    [DllImport("kernel32.dll", EntryPoint = "CreateProcessW", ExactSpelling = true, CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CreateProcess(
+        string application, nint commandLine, nint processAttributes, nint threadAttributes, [MarshalAs(UnmanagedType.Bool)] bool inheritHandles,
+        uint flags, nint environment, string? directory, in StartupInfo startup, out ProcessInformation process);
+
+    [DllImport("kernel32.dll", ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CloseHandle(nint handle);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct StartupInfo
+    {
+        public int Size;
+        public nint Reserved, Desktop, Title;
+        public int X, Y, Width, Height, Columns, Rows, Fill, Flags;
+        public short ShowWindow, Reserved2Size;
+        public nint Reserved2, Input, Output, Error;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ProcessInformation
+    {
+        public nint Process, Thread;
+        public int ProcessId, ThreadId;
     }
 }

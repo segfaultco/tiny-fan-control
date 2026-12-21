@@ -116,8 +116,12 @@ internal sealed class TrayApp(string exePath, string taskPath, ILogger<TrayApp> 
     {
         try
         {
-            _ = app.SafeHandle; // keeps Windows from giving its id to another process
-            return string.Equals(app.MainModule?.FileName, exePath, StringComparison.OrdinalIgnoreCase);
+            // Taking its handle also keeps Windows from giving its id to another process. Its main module has the path too,
+            // but not until the process has loaded, and an app that has only just started must be found as well.
+            var path = new char[short.MaxValue];
+            var length = path.Length;
+            return QueryFullProcessImageName(app.SafeHandle, 0, path, ref length)
+                && path.AsSpan(0, length).Equals(exePath, StringComparison.OrdinalIgnoreCase);
         }
         catch (Exception exception) when (exception is Win32Exception or InvalidOperationException)
         {
@@ -135,6 +139,10 @@ internal sealed class TrayApp(string exePath, string taskPath, ILogger<TrayApp> 
         using (var identity = new WindowsIdentity(token.DangerousGetHandle()))
             return identity.User is { } user && user.IsAccountSid() ? user.Value : null;
     }
+
+    [DllImport("kernel32.dll", EntryPoint = "QueryFullProcessImageNameW", ExactSpelling = true, CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool QueryFullProcessImageName(SafeProcessHandle process, uint flags, [Out] char[] path, ref int length);
 
     [DllImport("advapi32.dll", ExactSpelling = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
