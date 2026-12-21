@@ -44,6 +44,13 @@ The numbers 001–014 are taken by old issues.
   (`SetCoolerLevels`) and modern (`ClientFanCoolersGetControl`/`SetControl`) duty-write and hand-back structs cleanly
   against native stubs. Still open: confirm real fan RPM reads, duty writes, and handing control back on a desktop NVIDIA
   GPU whose driver exposes fans (the laptop's EC owns its fans, so cooler/tachometer queries return `NotSupported`).
+- **AMD RDNA 4 GPU fan control (RX 9070 XT) likely does nothing.** LibreHardwareMonitor 0.9.6's `AmdGpu` writes a duty
+  only through `ADL2_Overdrive5_FanSpeed_Set` and ignores what it returns. A tester's diagnostics (ASRock B550M-ITX/ac,
+  RX 9070 XT, 2026-12-21) show the card on Overdrive version 8, where the Overdrive 5 calls answer `ADL_ERR`, so the app
+  offers a control that is never taken. Confirm on the card: when the fan reads 0 RPM at idle, the setup's header
+  check runs it at full duty, and leaves it out of the list if it still reports no speed; the identify button shows
+  the same by hand. Then either stop offering control for Overdrive 8 cards (monitor only) or write through Overdrive 8 /
+  OverdriveN ourselves, from AMD's ADL docs.
 
 Open-source fan tools (LLT, HandheldCompanion, G-Helper, NBFC) are GPL-family. The project is to be licensed under the
 GPL (decided December 2026, licence file not added yet): once it is, their GPL-3-compatible code and data, such as NBFC's
