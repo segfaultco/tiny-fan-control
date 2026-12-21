@@ -35,7 +35,8 @@ The developer's machine may have TinyFanControl installed and running, with real
 - Don't add retries or catch-alls to backends: let the service crash.
 - A backend decides which controller drives a fan. Never save pairings.
 - Never load backends from a folder: the service runs as SYSTEM.
-- Mark untested hardware `Experimental`, and cite the protocol's source in `.issue/hw/`.
+- Mark untested hardware `Experimental`, and cite the protocol's source in `.issue/hw/`. GPU fans driven through their
+  driver (NVIDIA's NvApi, AMD's ADLX) are the exception: the GPU's firmware still protects it.
 - Don't copy code or data from GPL tools (NBFC, G-Helper, LLT, HandheldCompanion) or Linux drivers. Use them as protocol
   documentation only; `TODO.md` says when that changes.
 - An idle tick costs nothing: no allocations, one wakeup. Information events stay out of the event log.

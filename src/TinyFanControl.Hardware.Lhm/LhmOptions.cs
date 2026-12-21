@@ -24,4 +24,15 @@ public sealed record LhmOptions
     /// found.
     /// </summary>
     public bool Controller { get; set; } = true;
+
+    /// <summary>
+    /// Gets a value indicating whether to drive Radeon GPU fans through AMD's ADLX, on the GPUs whose driver tunes their
+    /// fan there and ignores the writes LibreHardwareMonitor makes, such as RDNA 4's. Off, ADLX isn't even loaded,
+    /// and LibreHardwareMonitor's own fan control is offered, as it was before.
+    /// </summary>
+    /// <remarks>
+    /// On by default although nobody has tried it on a GPU yet, as GPU fans through LibreHardwareMonitor are: the GPU's
+    /// firmware still throttles a GPU that gets too hot, and a curve's speed never goes below the GPU's own minimum.
+    /// </remarks>
+    public bool Adlx { get; set; } = true;
 }

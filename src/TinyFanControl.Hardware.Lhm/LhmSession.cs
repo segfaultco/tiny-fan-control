@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using TinyFanControl.Core.Diagnostics;
 using TinyFanControl.Core.Hardware;
 using TinyFanControl.Core.Models;
+using TinyFanControl.Hardware.Lhm.Adlx;
 
 namespace TinyFanControl.Hardware.Lhm;
 
@@ -25,6 +26,10 @@ internal sealed class LhmSession : IHardwareSession
     private readonly Action close;
     private readonly Func<HardwareType, bool> isGpuOff;
     private readonly TimeProvider time;
+    private readonly RadeonFans? radeonFans;
+
+    /// <summary>The Radeon fans driven through ADLX, with their controller's id and the chip their sensors are on.</summary>
+    private readonly (string Id, RadeonFanDriver Driver, HardwareGroup Group)[] radeonDrivers;
 
     /// <summary>One chip that owns exposed sensors, with cached id and per-tick flags so updates allocate nothing.</summary>
     private sealed class HardwareGroup(IHardware hardware, string id, bool isGpu, string[] deviceIds)
@@ -48,12 +53,14 @@ internal sealed class LhmSession : IHardwareSession
     /// <param name="isGpuOff">Whether the GPUs of a type are powered off, asked without waking them. Never for other hardware.</param>
     /// <param name="time">The clock; tests pass their own.</param>
     /// <param name="logger">Told about the chips left out because their first update failed.</param>
-    public LhmSession(IEnumerable<IHardware> hardware, Action close, Func<HardwareType, bool> isGpuOff, TimeProvider time, ILogger logger)
+    /// <param name="radeonFans">The Radeon fans AMD's ADLX tunes, or <see langword="null"/> when there are none. Disposed with the session.</param>
+    public LhmSession(IEnumerable<IHardware> hardware, Action close, Func<HardwareType, bool> isGpuOff, TimeProvider time, ILogger logger, RadeonFans? radeonFans = null)
     {
         this.hardware = hardware;
         this.close = close;
         this.isGpuOff = isGpuOff;
         this.time = time;
+        this.radeonFans = radeonFans;
 
         // Most chips create their sensors, and give them their first values, on the first update. A chip that fails it
         // is left out, so that it can't fail the reads of the chips that work.
@@ -93,13 +100,30 @@ internal sealed class LhmSession : IHardwareSession
 
         groups = groupList.ToArray();
 
-        var controllers = exposedSensors
-            .Where(sensor => sensor.SensorType == SensorType.Control)
-            .Select(sensor => CreateController(sensor, groupsByHardware[sensor.Hardware]))
-            .ToArray();
+        var controllers = new List<DutyController>();
+        var drivers = new List<(string, RadeonFanDriver, HardwareGroup)>();
+        foreach (var sensor in exposedSensors.Where(sensor => sensor.SensorType == SensorType.Control))
+        {
+            var group = groupsByHardware[sensor.Hardware];
+            if (radeonFans?.FanOf(sensor.Hardware) is not { } radeonFan)
+            {
+                controllers.Add(CreateController(sensor, group));
+            }
+            else if (radeonFans.Drive)
+            {
+                var driver = radeonFans.DriverOf(radeonFan);
+                var controller = CreateController(sensor, driver);
+                controllers.Add(controller);
+                drivers.Add((controller.Id, driver, group));
+            }
+
+            // Otherwise the fan is only read: LibreHardwareMonitor's own control writes nothing this GPU takes.
+        }
+
+        radeonDrivers = [.. drivers];
         var controllersById = controllers.ToDictionary(controller => controller.Id, StringComparer.OrdinalIgnoreCase);
 
-        FanControllers = controllers;
+        FanControllers = [.. controllers];
         Fans = exposedSensors
             .Where(sensor => sensor.SensorType == SensorType.Fan)
             .Select(sensor => CreateFan(sensor, groupsByHardware[sensor.Hardware], controllersById))
@@ -185,6 +209,14 @@ internal sealed class LhmSession : IHardwareSession
             TinyFanControlMetrics.RecordHardwareUpdate(group.Id);
         }
 
+        for (var i = 0; i < radeonDrivers.Length; i++)
+        {
+            var (id, driver, group) = radeonDrivers[i];
+            driver.Forget();
+            if (group.IsRead && scope.Includes(id))
+                driver.ReadBack();
+        }
+
         return ValueTask.CompletedTask;
     }
 
@@ -217,6 +249,9 @@ internal sealed class LhmSession : IHardwareSession
             }
         }
 
+        if (radeonFans is not null)
+            text.Append(radeonFans.Describe());
+
         return text.ToString();
     }
 
@@ -228,7 +263,15 @@ internal sealed class LhmSession : IHardwareSession
         }
 
         disposed = true;
-        close();
+        // ADLX first: it reaches the GPU through the same ADL that closing LibreHardwareMonitor ends.
+        try
+        {
+            radeonFans?.Dispose();
+        }
+        finally
+        {
+            close();
+        }
     }
 
     private bool IsOff(HardwareGroup group)
@@ -319,6 +362,30 @@ internal sealed class LhmSession : IHardwareSession
         },
         ReadBackHandler = _ => ValueTask.FromResult(group.IsRead ? sensor.Value : null),
     };
+
+    /// <summary>A Radeon fan's controller, which drives the fan through ADLX rather than the control's own writes.</summary>
+    /// <remarks>Its read-back is the speed of the curve the driver holds, read only while the fan is driven.</remarks>
+    private DutyController CreateController(ISensor sensor, RadeonFanDriver driver)
+    {
+        var range = driver.SpeedRange;
+        var minimum = Math.Clamp(range.Min, 0, 100);
+        return new(DeviceIdOf(sensor.Identifier), minimum, Math.Clamp(range.Max, minimum, 100), Math.Max(range.Step, 1))
+        {
+            SetDutyHandler = (speed, _) =>
+            {
+                ObjectDisposedException.ThrowIf(disposed, this);
+                driver.SetDuty(speed);
+                return Task.CompletedTask;
+            },
+            ReleaseHandler = _ =>
+            {
+                ObjectDisposedException.ThrowIf(disposed, this);
+                driver.Release();
+                return Task.CompletedTask;
+            },
+            ReadBackHandler = _ => ValueTask.FromResult(driver.ReadSpeed),
+        };
+    }
 
     /// <summary>Gets the lowest duty <paramref name="control"/> takes, or 0 when it doesn't say anything sensible.</summary>
     private static float MinimumOf(IControl? control) =>

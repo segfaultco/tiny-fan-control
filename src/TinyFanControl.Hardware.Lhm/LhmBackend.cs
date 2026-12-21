@@ -2,6 +2,7 @@ using LibreHardwareMonitor.Hardware;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using TinyFanControl.Core.Hardware;
+using TinyFanControl.Hardware.Lhm.Adlx;
 
 namespace TinyFanControl.Hardware.Lhm;
 
@@ -20,12 +21,15 @@ public sealed class LhmBackend : IHardwareBackend
     }
 
     /// <param name="logger">Told about the hardware groups and chips left out because LibreHardwareMonitor failed on them.</param>
-    public LhmBackend(LhmOptions options, ILogger logger)
+    /// <param name="drivenMarkPath">
+    /// The file that remembers, across a crash, that a Radeon fan may be driven through ADLX; without one, none is.
+    /// </param>
+    public LhmBackend(LhmOptions options, ILogger logger, string? drivenMarkPath = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(logger);
         Options = options;
-        open = () => OpenComputer(options, logger);
+        open = () => OpenComputer(options, logger, drivenMarkPath);
     }
 
     /// <param name="open">Opens the session; tests pass one over fake hardware.</param>
@@ -76,8 +80,10 @@ public sealed class LhmBackend : IHardwareBackend
     /// rest, and leaves those it opened open, since <see cref="Computer.Close"/> then does nothing. So the computer is
     /// opened with no group, and each group is turned on after, which opens it there and then.
     /// </remarks>
-    private static LhmSession OpenComputer(LhmOptions options, ILogger logger)
+    private static LhmSession OpenComputer(LhmOptions options, ILogger logger, string? drivenMarkPath)
     {
+        var gpuPower = GpuPower.Find();
+        var radeonFans = options.Gpu && options.Adlx && gpuPower.Has(HardwareType.GpuAmd) ? RadeonFans.Open(drivenMarkPath, logger) : null;
         var computer = new Computer(new LhmSettings());
         computer.Open();
 
@@ -92,10 +98,11 @@ public sealed class LhmBackend : IHardwareBackend
                 ("fan controller", options.Controller, () => computer.IsControllerEnabled = true),
             ], logger);
 
-            return new LhmSession(computer.Hardware, computer.Close, GpuPower.Find().IsOff, TimeProvider.System, logger);
+            return new LhmSession(computer.Hardware, computer.Close, gpuPower.IsOff, TimeProvider.System, logger, radeonFans);
         }
         catch
         {
+            radeonFans?.Dispose();
             computer.Close();
             throw;
         }
