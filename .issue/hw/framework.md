@@ -7,7 +7,7 @@ Protocol sources, both permissively licensed, so their layouts may be followed c
 
 - Chromium EC's `include/ec_commands.h` (BSD-style, "The ChromiumOS Authors"): the memory map and the host commands.
 - Framework's `framework-system` (`framework_lib/src/chromium_ec/`, BSD-3-Clause): the Windows driver's interface, the
-  only published client of it, and the LPC transports.
+  only published client of it.
 
 ## The controller
 
@@ -30,10 +30,7 @@ The result is the controller's: 0 is success, anything else a refusal (1 invalid
 denied, 6 invalid version...). The response is what the driver returned less the 20-byte header. The driver refuses
 flash writes and PD firmware updates.
 
-**Port I/O**, which `framework_tool` uses on Linux and in UEFI: host command protocol 3 at ports 0x200 (data), 0x204
-(command and status, write 0xDA) and 0x800 (packet). The memory map is at 0xE00 on the NPCX models, and through the
-MEC's EMI window (address at 0x802, data at 0x804) at offset 0x100 on the MEC. No signed driver here offers those ports:
-PawnIO's `LpcACPIEC` module reaches only 0x62/0x66. Not implemented.
+**Port I/O**, which `framework_tool` uses on Linux and in UEFI, isn't an option: no signed driver here offers those ports.
 
 ## Memory map
 
@@ -60,15 +57,6 @@ One read of 0x24 bytes gives every reading:
 
 Also there, not used: `0x0020`/`0x0021` get and set a fan's target RPM, `0x0050`/`0x0051` the thermal thresholds
 (warn, high, halt, fan off, fan max, in kelvin), and Framework's own `0x3E00`–`0x3E2C`, none of them about fans.
-
-## What the backend does
-
-- Probes for SMBIOS manufacturer "Framework", then opens the driver and checks "EC" at 0x20. Writes nothing.
-- Lists the fans and temperatures the map has, named by `0x0070`.
-- Reads the map once a tick.
-- Drives a fan with `0x0024`, hands it back with `0x0052`. Each fan alone when the controller takes version 1 of both;
-  with version 0 only, a single fan is driven, and two (the Framework 16) are read only, since v0 drives them together.
-- Keeps a driven mark, so that the run after a crash hands every fan back once.
 
 ## To verify on a Framework
 

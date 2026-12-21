@@ -4,15 +4,15 @@
 
 ## Platform
 
-windows (native WinUI 3 desktop app; none of web, ios, android or adaptive applies)
+windows (native WinUI 3 desktop app)
 
 ## Users
 
-PC enthusiasts (confirmed 2026-12-06): people who built or tune their own machine, know what a fan header is, and want precise control over noise and cooling. Copy can be terse and technical. Laptop and gaming-handheld owners are also supported, but the voice is written for the enthusiast.
+PC enthusiasts: people who built or tune their own machine, know what a fan header is, and want precise control over noise and cooling. Copy can be terse and technical. Laptop and gaming-handheld owners are also supported, but the voice is written for the enthusiast.
 
 ## Product Purpose
 
-TinyFanControl drives a Windows PC's fans from its temperature sensors. A background service owns the hardware (through LibreHardwareMonitor) and runs named fan curves; the WinUI app and a CLI talk to it over a named pipe. Success: fans follow curves the user set, quietly, without the user thinking about it again.
+TinyFanControl drives a Windows PC's fans from its temperature sensors. Success: fans follow curves the user set, quietly, without the user thinking about it again.
 
 ## Positioning
 
@@ -26,13 +26,11 @@ Curve-first: a curve reads one sensor and drives a set of fans, and fans that no
 
 ## Capabilities and Constraints
 
-- Curves: create, edit points, presets, hysteresis, probe interval; apply to the service.
 - Fans can be controllable or monitor-only. Graphics-card fans report as GPU hardware.
-- The first-boot machine setup (device kind and fan positions) is stored by the WinUI app in its local settings, not in the service; the CLI does not know the layout (decided 2026-12-06).
-- The service can run one fan at full speed so the user can find it; it hands the fan back when told to, or after 60 seconds. Some firmware (Dell) speeds up all of its fans at once, and monitor-only fans can't be sped up, so live RPM still matters.
-- When the service reports no controllable fan, setup offers an optional "Find fan controls" step. The search reads only the firmware's tables. Testing a control the firmware points to first watches the embedded controller under CPU load for about a minute, writing nothing, and writes only once that found the fan. Users explicitly test a proposed control before accepting it; the confirmation dialog defaults to Cancel. A passed, accepted test saves a profile private to this device, which drives the fan at once. Any signed-in user may test and accept, including through `tinyfancontrol discover` (decided 2026-12-12).
-- Tests pause curves for up to twelve minutes and attempt to restore firmware control on every exit. The service reports an unconfirmed return and retries recovery on startup after an interrupted test.
-- Unpackaged, self-contained WinUI 3 app (Windows App SDK 2.7, .NET 11), Debug snapshot harness via `TINYFANCONTROL_SNAPSHOT` + `--demo`.
+- The machine setup (device kind and fan positions) is the app's own setting: the service and the CLI don't know it.
+- The service can run one fan at full speed so the user can find it, for up to 60 seconds. Some firmware (Dell) speeds up all of its fans at once, and monitor-only fans can't be sped up, so live RPM still matters.
+- When the service finds no controllable fan, setup offers an optional "Find fan controls" step. The search only reads the firmware's tables. The user must ask for a test before anything is written, and accept its result before a curve can drive the fan. Any signed-in user may do both.
+- A test pauses the curves for up to twelve minutes. It tries to hand the fan back on every exit, and says so when it couldn't confirm that.
 
 ## Brand Commitments
 
@@ -42,8 +40,7 @@ Curve-first: a curve reads one sensor and drives a set of fans, and fans that no
 
 ## Evidence on Hand
 
-- Demo hardware in `src/TinyFanControl.WinUI3/Services/DemoDaemonClient.cs` (synthetic: Ryzen 7 7700X, RX 9070 XT, Nuvoton board, eight fans: Fan #6 stops below 50 % and Fan #7 is an empty header, so both read 0 RPM and the setup checks them); with `--demo-laptop`, a ThinkPad-like laptop with no fan it can control, whose search, test and outcomes are made up in `DemoDaemonClient.Discovery.cs`.
-- No testimonials, benchmarks or user research exist; do not invent them.
+Only the demo's made-up hardware. No testimonials, benchmarks or user research exist; do not invent them.
 
 ## Product Principles
 

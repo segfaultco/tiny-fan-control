@@ -8,7 +8,7 @@ How sure each fact is:
 - **[high]** the device's own firmware dump says so, or independent projects agree.
 - **[medium]** one project that runs on the device says so, or we inferred it from firmware code.
 - **[low]** one user report, an unexplained comment, or sources that disagree.
-- **[device]** only a real device can settle it. All of these are collected in [Open questions](#open-questions).
+- **[device]** only a real device can settle it. All of these are collected in [Open questions](#3-open-questions).
 
 "Firmware" below means the decompiled ACPI tables (DSDT) in hhd-dev/hwinfo. They show exactly what the BIOS does with
 a call, up to the point where it writes a register of the embedded controller (EC). What the EC then does is not public.
@@ -23,7 +23,6 @@ So a [high] on a byte layout is not a [high] on how the fan behaves.
 | Curve read-back | stored values only | has a write side effect | none |
 | Read current mode | yes | yes | no |
 | Release | select a normal mode again | unproven | write the mode again |
-| Suggested first release | Experimental, all controls | reads and profiles only | Experimental, all controls |
 
 ---
 
@@ -36,7 +35,7 @@ So a [high] on a byte layout is not a [high] on how the fan behaves.
 | Legion Go | 83E1 | vendor `LENOVO`, version `Legion Go 8APU1`, board `LNVNB161216`, BIOS `N3CNxxWW` [high: [dmi][lgo-dmi]] |
 | Legion Go S, Z2 Go | 83L3 | BIOS `QCCNxxWW` [high: [dmi][lgos-dmi]] |
 | Legion Go S, Z1 Extreme | 83N6, 83Q2, 83Q3 | no public firmware dump found [medium: [HC IDevice][hc-idevice]] |
-| Legion Go 2 | 83N0, 83N1 | out of scope, see 1.8 [medium: [HC IDevice][hc-idevice]] |
+| Legion Go 2 | 83N0, 83N1 | left out, see 1.8 [medium: [HC IDevice][hc-idevice]] |
 
 Match on the product, not on the board name: `LNVNB161216` may not be specific to the handheld [low: our caution].
 
@@ -44,8 +43,7 @@ Match on the product, not on the board name: `LNVNB161216` may not be specific t
 
 ACPI-WMI on device `\_SB.GZFD` (PNP0C14), namespace `root\WMI`. The class definitions (MOF) sit in the firmware, so
 Windows' own WMI driver should publish them with no Lenovo driver [medium: [MOF][lgo-mof], [firmware][lgo-39]].
-LenovoLegionToolkit asks laptop users to install Lenovo's gaming feature driver, so check on a device [device]
-([LLT readme][llt]).
+Check on a device [device].
 
 | Class | GUID | Method | Id | Arguments |
 |---|---|---|---|---|
@@ -208,9 +206,7 @@ Require **BIOS 29 or later**. LegionGoRemapper accepts 28 [medium: [LGR][lgr]].
 Ship it with **readings and thermal profiles only**. Leave Custom out of its profiles until a device is tested. The
 Z1 Extreme models (83N6, 83Q2, 83Q3) have no public dump: assume the same, at lower confidence.
 
-**Legion Go 2 (83N0, 83N1):** leave out. Users report that its firmware ignores the WMI curve while full speed works;
-HandheldCompanion drives its EC directly, which needs a kernel driver [medium: [forum][ub-11666],
-[LeGo2 tool][lego2], [HC Go 2][hc-lgo2]].
+**Legion Go 2 (83N0, 83N1):** left out. Users report that its firmware ignores the WMI curve [medium: [forum][ub-11666]].
 
 ---
 
@@ -340,68 +336,26 @@ Leave these alone: 0x00110022 and 0x00110023 (fan range, G-Helper's fallback for
 
 ---
 
-## 3. Implications for our backend contract
+## 3. Open questions
 
-Neither device has a duty or level register we should use, so **`DutyController` and `LevelController` are not used**.
+Only a device can answer these. They are the test list for the first person who has one. What the backends do
+meanwhile, and why, is in their comments.
 
-| Our type | `lenovo-wmi`: Legion Go | `asus-atk`: Ally, Ally X |
+| Device | Question | Decides |
 |---|---|---|
-| `FanDevice` | 1 | 2 |
-| `TemperatureSensor` | CPU | CPU |
-| `FirmwareCurveController` | one; `FirmwareCurveShape([10, 20, … 100])` | two; `FirmwareCurveShape([30, 40, … 100])` |
-| `FirmwareCurveShape.SensorId` | `null` (unknown) | `null` (unknown) |
-| `AcquireHandler` | none; do not switch to Custom | none |
-| `UploadHandler` | `Fan_Set_Table`, 64 bytes | `DEVS` curve, 16-byte payload |
-| `ReadBackHandler` | `Fan_Get_Table`; proves storage only | `null` |
-| `ReleaseHandler` | select the current mode again; from Custom, go through Performance and back | write the mode again; affects both fans |
-| `BoostController` | not used; a fan has one controller and the curve is worth more | not used |
-| `ThermalProfileControl` | Quiet, Balanced, Performance, Custom; `RefreshHandler` reads it | Silent, Performance, Turbo; `RefreshHandler` is `null` |
-| Probe | product 83E1 (the curve needs BIOS 29 or later), and the WMI classes exist | RC71L or RC72L, and `\\.\ATKACPI` opens |
-
-Legion Go S: fan, temperature and profiles without Custom; no controller. Probe must never call `Fan_Get_Table`.
-
-### How the contract covers it
-
-1. **Firmware drops a curve silently:** on a profile change, a hotkey, the charger or the vendor's app.
-   `FirmwareCurveStrategy` uploads the table again every 30 s, so no backend has to notice.
-2. **A profile write is the only release, and every fan is released at every start.** `DrivenMark`, a file that exists
-   while a table may be running, remembers it across a crash. Without the mark nothing is written. With it, the Legion
-   Go selects the mode it reads; the Ally selects the one last chosen in the app, or Performance.
-3. **Ally release is for both fans at once.** The other fan gets its curve back with the next 30 s upload.
-4. **Minimums differ per step:** `FirmwareCurveShape.MinPercents`. Both devices have our own. The Legion Go's are 20 up
-   to 50 °C, then 30, 45, 60, 80, 100: Legion Space's are louder than any quiet curve below 90 °C. The Ally's are
-   0, 0, 0, 0, 20, 40, 60, 80, not the ones its firmware reports in 0x00110026 and 0x00110027.
-5. **Acquiring a Legion Go doesn't switch to Custom,** which would raise the power limit (from 8 W in Quiet to 30 W).
-   The evidence that a table needs it is split.
-6. **Not covered: vendor software.** `ProbeResult` has no Conflict, so the user has to close it.
-
-### Open questions
-
-Only a device can answer these. They are the test list for the first person who has one.
-
-| Device | Question | Why it matters |
-|---|---|---|
-| Legion Go | Does a curve at our minimums keep it cool under load? | point 4 |
-| Legion Go | Does the table run outside Custom mode? | decides point 5 |
-| Legion Go | When does `_Q3C` fire, and does the hotkey raise the mode event? | how often to upload again |
+| Legion Go | Does a curve at our minimums keep it cool under load? | the minimums, which are lower than Legion Space's |
+| Legion Go | Does the table run outside Custom mode? | whether taking the fan must switch to Custom, which raises the power limit |
+| Legion Go | When does `_Q3C` fire, and does the hotkey raise the mode event? | how often to upload again; now every 30 s |
 | Legion Go | Does the table survive sleep, hibernation, reboot? | startup release |
 | Legion Go | Are the WMI classes there on a clean Windows without Lenovo drivers? | probe |
 | Legion Go | Is 100 the fan's maximum? Does the EC step or interpolate? Which sensor? | curve accuracy |
 | Legion Go S | Percent or levels? Does a mode change end the custom table? | whether to offer a curve at all |
 | Ally | Does the firmware honour the curve below 55–60 °C? Does it enforce 0x00110026/27? | what the UI may promise |
-| Ally | Is 100 % safe, or cap at 99? | `maxPercent` |
+| Ally | Is 100 % safe? | the cap, now 99 |
 | Ally | Does a mode write really reset both curves? Is 100 ms enough? | release safety |
 | Ally | What does 0x00120097 measure? Which sensor drives the GPU fan? | sensor names |
 | Ally | Does the curve survive sleep? Does the full-speed bit work? | resume, boost |
-| Both | With the vendor app stopped, does anything else write the fans? | conflict list |
-
-### How sure overall
-
-| Device | Interface and bytes | Control really works | Release |
-|---|---|---|---|
-| Legion Go | high | medium | medium |
-| Legion Go S | medium | low | low |
-| ROG Ally, Ally X | high | medium | high |
+| Both | With the vendor app stopped, does anything else write the fans? | conflict list; now the user has to close such apps |
 
 ---
 
@@ -418,9 +372,7 @@ Links are pinned to the commit we read where the host allows it. Kernel sources 
 | [aarron-lee/LegionGoRemapper][lgr] (LGR) | BSD-3-Clause | Legion Go on Linux |
 | [terrornoize/LegionGoControl][lgc] | none stated | Legion Go on Windows; fan speeds measured on a device |
 | [LenovoLegionToolkit][llt] (LLT) | GPL-3.0, archived | Lenovo laptops; shows what differs |
-| [corando98/LLG_Dev_scripts][llg] | unclear | same notes as hwinfo's readme |
 | Linux kernel | GPL-2.0-or-later | ASUS and Lenovo drivers and docs |
-| [Rodpad/LeGo2-Fan-Control][lego2] | GPL-3.0 | Legion Go 2 |
 
 [hwinfo]: https://github.com/hhd-dev/hwinfo/tree/d9508123
 [lgo-notes]: https://github.com/hhd-dev/hwinfo/blob/d9508123/devices/legion_go/readme.md
@@ -449,7 +401,6 @@ Links are pinned to the commit we read where the host allows it. Kernel sources 
 [hc]: https://github.com/Valkirie/HandheldCompanion/tree/ed6bc515
 [hc-idevice]: https://github.com/Valkirie/HandheldCompanion/blob/ed6bc515/HandheldCompanion/Devices/IDevice.cs
 [hc-lgo]: https://github.com/Valkirie/HandheldCompanion/blob/ed6bc515/HandheldCompanion/Devices/Lenovo/LegionGo.cs
-[hc-lgo2]: https://github.com/Valkirie/HandheldCompanion/blob/ed6bc515/HandheldCompanion/Devices/Lenovo/LegionGoTablet2.cs
 [hc-fantable]: https://github.com/Valkirie/HandheldCompanion/blob/ed6bc515/HandheldCompanion/Devices/Lenovo/FanTable.cs
 [hc-ally]: https://github.com/Valkirie/HandheldCompanion/blob/ed6bc515/HandheldCompanion/Devices/ASUS/ROGAlly.cs
 [hc-asus]: https://github.com/Valkirie/HandheldCompanion/blob/ed6bc515/HandheldCompanion/Devices/ASUS/AsusACPI.cs
@@ -467,12 +418,10 @@ Links are pinned to the commit we read where the host allows it. Kernel sources 
 [lgc-cal]: https://github.com/terrornoize/LegionGoControl/blob/33ef5679/FAN_CALIBRATION.md
 [llt]: https://github.com/BartoszCichecki/LenovoLegionToolkit/tree/63c17302
 [llt-fan]: https://github.com/BartoszCichecki/LenovoLegionToolkit/blob/63c17302/LenovoLegionToolkit.Lib/System/Management/WMI.LenovoFanMethod.cs
-[llg]: https://github.com/corando98/LLG_Dev_scripts/blob/main/wmi_interface.md
 [k-asus]: https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/plain/drivers/platform/x86/asus-wmi.c
 [k-gamezone]: https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/plain/drivers/platform/x86/lenovo/wmi-gamezone.c
 [k-gamezone-doc]: https://docs.kernel.org/wmi/devices/lenovo-wmi-gamezone.html
 [k-other-doc]: https://docs.kernel.org/wmi/devices/lenovo-wmi-other.html
-[lego2]: https://github.com/Rodpad/LeGo2-Fan-Control
 [ub-3265]: https://universal-blue.discourse.group/t/why-is-my-custom-fan-curve-not-working/3265
 [ub-11666]: https://universal-blue.discourse.group/t/legion-go-2-fan-control/11666
 [lkml]: https://lkml.iu.edu/hypermail/linux/kernel/2605.1/10865.html

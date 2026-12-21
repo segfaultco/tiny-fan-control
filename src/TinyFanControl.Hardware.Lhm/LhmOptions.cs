@@ -31,7 +31,7 @@ public sealed record LhmOptions
     /// and LibreHardwareMonitor's own fan control is offered, as it was before.
     /// </summary>
     /// <remarks>
-    /// On by default although nobody has tried it on a GPU yet, as GPU fans through LibreHardwareMonitor are: the GPU's
+    /// On by default although only an RX 9070 XT was tried, as GPU fans through LibreHardwareMonitor are: the GPU's
     /// firmware still throttles a GPU that gets too hot, and a curve's speed never goes below the GPU's own minimum.
     /// </remarks>
     public bool Adlx { get; set; } = true;

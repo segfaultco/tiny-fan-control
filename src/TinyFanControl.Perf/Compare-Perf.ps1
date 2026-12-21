@@ -12,14 +12,14 @@
     Outputs go to artifacts/perf/ (git-ignored). Works in Windows PowerShell 5.1 and PowerShell 7.
 
 .EXAMPLE
-    .\src\TinyFanControl.Perf\Compare-Perf.ps1 -Base origin/v2 -Scenario 'ticks'
+    .\src\TinyFanControl.Perf\Compare-Perf.ps1 -Base origin/main -Scenario 'ticks'
 
 .EXAMPLE
-    .\src\TinyFanControl.Perf\Compare-Perf.ps1 -Base origin/v2 -Scenario 'idle-tick --warmup-s 30 --seconds 30' -Paired
+    .\src\TinyFanControl.Perf\Compare-Perf.ps1 -Base origin/main -Scenario 'idle-tick --warmup-s 30 --seconds 30' -Paired
 
 .EXAMPLE
     # {root} is replaced by each side's checkout; -BuildApp builds the WinUI app in both first.
-    .\src\TinyFanControl.Perf\Compare-Perf.ps1 -Base origin/v2 -BuildApp -Scenario 'gui --exe {root}\src\TinyFanControl.WinUI3\bin\x64\Release\net11.0-windows10.0.26100.0\win-x64\TinyFanControl.WinUI3.exe --seconds 20 -- --demo'
+    .\src\TinyFanControl.Perf\Compare-Perf.ps1 -Base origin/main -BuildApp -Scenario 'gui --exe {root}\src\TinyFanControl.WinUI3\bin\x64\Release\net11.0-windows10.0.26100.0\win-x64\TinyFanControl.WinUI3.exe --seconds 20 -- --demo'
 #>
 [CmdletBinding()]
 param(

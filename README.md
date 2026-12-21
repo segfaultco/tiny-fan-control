@@ -29,7 +29,7 @@ WinUI3, CLI ──► Ipc ◄── Service ──► App ──► Core ◄─�
 | `*.Tests` | Next to what they test. `EndToEnd.Tests` drives the installed MSI in Windows Sandbox |
 
 Elsewhere: [TODO.md](TODO.md) is what is open, [.issue/hw](.issue/hw) the fan protocols the backends cite,
-[.issue/measurements](.issue/measurements/README.md) the performance baselines, [PRODUCT.md](PRODUCT.md) and
+[.issue/measurements](.issue/measurements/baselines) the performance baselines, [PRODUCT.md](PRODUCT.md) and
 [DESIGN.md](DESIGN.md) what the UI follows, [AGENTS.md](AGENTS.md) the instructions for agents.
 
 ## Patterns

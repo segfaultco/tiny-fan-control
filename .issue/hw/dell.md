@@ -66,35 +66,9 @@ result is 0 on success.
 - **Select:** input 1 is 1, input 2 is the mode, with the acoustic mode << 8.
 - **Modes:** 1 Balanced, 2 Cool, 4 Quiet, 8 Performance.
 
-## Cost of a call
+A mode limits the CPU's power whoever runs the fans. With all 12 threads busy for 150 s, plugged in:
 
-| Call | CPU | Longest pause on other threads |
-|---|---:|---:|
-| Fan command | 2 ms | 0.8 ms |
-| Thermal mode | 4 ms | 2.6 ms |
-| Fan list | 5 ms | none |
-| Temperature list | 27 ms | none |
-
-A tick that only reads a curve's sensor costs the service 3 ms of CPU, and one with the app's window open 47 ms.
-
-## What a thermal mode does to the CPU
-
-The mode limits the CPU's power whoever runs the fans. Measured with all 12 threads busy for 150 s, plugged in; averages of the
-last 60 s. "Inside" is the mean of the four ambient sensors, the nearest there is to how warm the case feels. Speed is relative
-to the first row. Temperatures carry over from row to row, in this order, so small differences mean nothing.
-
-| Mode | Fans | CPU power | CPU | Inside | Speed | Fan RPM |
-|---|---|---:|---:|---:|---:|---:|
-| Balanced | BIOS | 32 W | 94 °C | 52 °C | 100 % | 3200, 3500 |
-| Quiet | BIOS | 33 W | 89 °C | 51 °C | 102 % | 3700, 4000 |
-| Performance | BIOS | 36 W | 97 °C | 53 °C | 106 % | 3500, 3800 |
-| Balanced | High | 42 W | 97 °C | 51 °C | 114 % | 4800, 5100 |
-| Quiet | High | 35 W | 85 °C | 49 °C | 107 % | 4800, 5100 |
-| **Cool** | **High** | **18 W** | **57 °C** | **42 °C** | **68 %** | 4800, 5100 |
-| Performance | High | 48 W | 99 °C | 50 °C | 119 % | 4800, 5100 |
-
-- **Cool is the low-power mode.** It dropped the CPU to 10 W within seconds, then let it climb as the case cooled. It was still
-  climbing, at 20 W, when its run ended.
-- **Quiet isn't.** It only ends the 60 W burst that a load starts with sooner, then holds 35 W.
-- **High is faster than the BIOS goes by itself** for a CPU load.
-- **Windows' power mode** made no difference (Quiet, High: 35 W in "Best power efficiency" and in "Balanced").
+- **Cool is the low-power mode:** 18 W with the fans on high, 68 % of Balanced's speed.
+- **Quiet isn't:** it holds 33–35 W, near Balanced's 32 W, and only ends the 60 W burst that a load starts with sooner.
+- **The fans' high level cools better than the BIOS does by itself:** in Balanced, 42 W instead of 32 W, 14 % faster.
+- **Windows' power mode** made no difference.
