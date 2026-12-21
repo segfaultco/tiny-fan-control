@@ -20,9 +20,11 @@ public sealed class ReadingHistoryContractTests
     }
 
     [Fact]
-    public void ClientsOfferTheProbeIntervalsACurveAccepts()
+    public void ClientsOfferWhatACurveAccepts()
     {
         Assert.Equal(FanCurve.DefaultProbeIntervalMs, SaveFanCurveMessage.DefaultProbeIntervalMs);
         Assert.Equal(FanCurve.MinimumProbeIntervalMs, SaveFanCurveMessage.MinimumProbeIntervalMs);
+        Assert.Equal(FanCurve.MaximumProbeIntervalMs, SaveFanCurveMessage.MaximumProbeIntervalMs);
+        Assert.Equal(FanCurve.MaximumTemperatureHysteresisC, SaveFanCurveMessage.MaximumTemperatureHysteresisC);
     }
 }

@@ -34,13 +34,13 @@ public sealed class AttachFanCurveCommand : Command
 
     private Option<float> HysteresisOption { get; } = new("--hysteresis-c")
     {
-        Description = "Optional temperature hysteresis in °C",
+        Description = $"Optional temperature hysteresis in °C, at most {SaveFanCurveMessage.MaximumTemperatureHysteresisC}",
         DefaultValueFactory = _ => 0f
     };
 
     private Option<int> ProbeIntervalOption { get; } = new("--probe-interval-ms")
     {
-        Description = $"How often the curve reads its sensor, in milliseconds. At least {SaveFanCurveMessage.MinimumProbeIntervalMs}",
+        Description = $"How often the curve reads its sensor, in milliseconds, from {SaveFanCurveMessage.MinimumProbeIntervalMs} to {SaveFanCurveMessage.MaximumProbeIntervalMs}",
         DefaultValueFactory = _ => SaveFanCurveMessage.DefaultProbeIntervalMs,
         CustomParser = ParseProbeInterval
     };
@@ -76,9 +76,10 @@ public sealed class AttachFanCurveCommand : Command
 
     private static int ParseProbeInterval(ArgumentResult result)
     {
-        if (!int.TryParse(result.Tokens[0].Value, out var milliseconds) || milliseconds < SaveFanCurveMessage.MinimumProbeIntervalMs)
+        if (!int.TryParse(result.Tokens[0].Value, out var milliseconds)
+            || milliseconds is < SaveFanCurveMessage.MinimumProbeIntervalMs or > SaveFanCurveMessage.MaximumProbeIntervalMs)
         {
-            result.AddError($"--probe-interval-ms must be a whole number of at least {SaveFanCurveMessage.MinimumProbeIntervalMs}.");
+            result.AddError($"--probe-interval-ms must be a whole number from {SaveFanCurveMessage.MinimumProbeIntervalMs} to {SaveFanCurveMessage.MaximumProbeIntervalMs}.");
         }
 
         return milliseconds;

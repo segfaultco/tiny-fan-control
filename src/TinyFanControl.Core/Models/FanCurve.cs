@@ -19,9 +19,20 @@ public sealed class FanCurve : IEquatable<FanCurve>
     public const int MinimumProbeIntervalMs = 1500;
 
     /// <summary>
+    /// Longest accepted sensor probe interval, in milliseconds: between two probes the fans don't follow the temperature.
+    /// </summary>
+    public const int MaximumProbeIntervalMs = 60_000;
+
+    /// <summary>
     /// Default temperature hysteresis, in °C, used to suppress small oscillating updates.
     /// </summary>
     public const float DefaultTemperatureHysteresisC = 1f;
+
+    /// <summary>
+    /// Largest accepted temperature hysteresis, in °C: one wider than the temperatures a sensor reads would hold the first
+    /// target for good.
+    /// </summary>
+    public const float MaximumTemperatureHysteresisC = 20f;
 
     /// <summary>
     /// Longest accepted curve name, in characters.
@@ -156,8 +167,9 @@ public sealed class FanCurve : IEquatable<FanCurve>
     /// non-finite, or two points share the same temperature.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// Thrown when <paramref name="temperatureHysteresisC"/> is negative or non-finite,
-    /// or when <paramref name="probeIntervalMs"/> is less than <see cref="MinimumProbeIntervalMs"/>.
+    /// Thrown when <paramref name="temperatureHysteresisC"/> is not between 0 and <see cref="MaximumTemperatureHysteresisC"/>,
+    /// or <paramref name="probeIntervalMs"/> not between <see cref="MinimumProbeIntervalMs"/> and
+    /// <see cref="MaximumProbeIntervalMs"/>.
     /// </exception>
     public FanCurve(
             string name,
@@ -180,11 +192,11 @@ public sealed class FanCurve : IEquatable<FanCurve>
         if (name.Length > MaxNameLength)
             throw new ArgumentException($"Fan curve names can be at most {MaxNameLength} characters.", nameof(name));
 
-        if (float.IsNaN(temperatureHysteresisC) || float.IsInfinity(temperatureHysteresisC) || temperatureHysteresisC < 0)
-            throw new ArgumentOutOfRangeException(nameof(temperatureHysteresisC), "Temperature hysteresis must be a finite value greater than or equal to 0.");
+        if (temperatureHysteresisC is not (>= 0f and <= MaximumTemperatureHysteresisC))
+            throw new ArgumentOutOfRangeException(nameof(temperatureHysteresisC), $"Temperature hysteresis must be between 0 and {MaximumTemperatureHysteresisC} °C.");
 
-        if (probeIntervalMs < MinimumProbeIntervalMs)
-            throw new ArgumentOutOfRangeException(nameof(probeIntervalMs), $"Probe interval must be at least {MinimumProbeIntervalMs} milliseconds.");
+        if (probeIntervalMs is < MinimumProbeIntervalMs or > MaximumProbeIntervalMs)
+            throw new ArgumentOutOfRangeException(nameof(probeIntervalMs), $"Probe interval must be between {MinimumProbeIntervalMs} and {MaximumProbeIntervalMs} milliseconds.");
 
         var fanList = fans.ToArray();
         if (fanList.Any(fan => fan is null))

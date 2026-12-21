@@ -246,7 +246,7 @@
                     AutomationProperties.HelpText="How often the service reads the sensor for this curve."
                     Header="Read every ms"
                     LargeChange="1000"
-                    Maximum="60000"
+                    Maximum="{x:Bind models:FanCurve.MaximumProbeIntervalMs}"
                     Minimum="{x:Bind models:FanCurve.MinimumProbeIntervalMs}"
                     SmallChange="250"
                     Style="{StaticResource CompactNumberBoxStyle}"

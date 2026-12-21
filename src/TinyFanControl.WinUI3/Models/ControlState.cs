@@ -31,6 +31,7 @@ public sealed record FanCurve(
     public const float DefaultHysteresisC = 1f;
     public const int DefaultProbeIntervalMs = SaveFanCurveMessage.DefaultProbeIntervalMs;
     public const int MinimumProbeIntervalMs = SaveFanCurveMessage.MinimumProbeIntervalMs;
+    public const int MaximumProbeIntervalMs = SaveFanCurveMessage.MaximumProbeIntervalMs;
     public const int MaxNameLength = SaveFanCurveMessage.MaxNameLength;
 }
 

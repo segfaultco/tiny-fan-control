@@ -153,6 +153,7 @@ public sealed class TinyFanControlCliTests
 
     [Theory]
     [InlineData("1499")]
+    [InlineData("60001")]
     [InlineData("soon")]
     public async Task AttachCurve_RejectsAProbeIntervalTheServiceWould(string interval)
     {
@@ -160,7 +161,7 @@ public sealed class TinyFanControlCliTests
             "attach-curve", "--fan-id", "sim:case", "--sensor-id", "sim:cpu", "--points", "30:25", "--probe-interval-ms", interval));
 
         Assert.Empty(service.Sent);
-        Assert.Contains("--probe-interval-ms must be a whole number of at least 1500.", error.ToString());
+        Assert.Contains("--probe-interval-ms must be a whole number from 1500 to 60000.", error.ToString());
     }
 
     [Fact]

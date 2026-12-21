@@ -16,6 +16,8 @@ public sealed record SaveFanCurveMessage(
     // Same as TinyFanControl.Core.Models.FanCurve's.
     public const int DefaultProbeIntervalMs = 2000;
     public const int MinimumProbeIntervalMs = 1500;
+    public const int MaximumProbeIntervalMs = 60_000;
+    public const float MaximumTemperatureHysteresisC = 20f;
     public const int MaxNameLength = 64;
 
     public IMessage.IpcMessageType Identifier => IMessage.IpcMessageType.SaveFanCurve;

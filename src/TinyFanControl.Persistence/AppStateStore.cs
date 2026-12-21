@@ -126,9 +126,9 @@ public sealed class AppStateStore : IAppStateStore
                     sensor,
                     ClaimFans(persistedCurve.FanIds ?? []).ToArray(),
                     ToTuples(persistedCurve.Points),
-                    persistedCurve.TemperatureHysteresisC,
-                    // Older versions accepted shorter intervals: such a curve is slowed down, not lost.
-                    Math.Max(persistedCurve.ProbeIntervalMs, FanCurve.MinimumProbeIntervalMs),
+                    // Older versions accepted more: such a curve is brought within the limits, not lost.
+                    Math.Min(persistedCurve.TemperatureHysteresisC, FanCurve.MaximumTemperatureHysteresisC),
+                    Math.Clamp(persistedCurve.ProbeIntervalMs, FanCurve.MinimumProbeIntervalMs, FanCurve.MaximumProbeIntervalMs),
                     persistedCurve.Id,
                     time);
                 if (curveIds.Add(curve.Id))

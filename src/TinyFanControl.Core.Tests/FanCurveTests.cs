@@ -87,6 +87,7 @@ public sealed class FanCurveTests
 
     [Theory]
     [InlineData(-0.1f)]
+    [InlineData(20.1f)]
     [InlineData(float.NaN)]
     [InlineData(float.PositiveInfinity)]
     [InlineData(float.NegativeInfinity)]
@@ -109,12 +110,18 @@ public sealed class FanCurveTests
     }
 
     [Fact]
-    public void Constructor_RejectsAProbeIntervalUnderTheMinimum()
+    public void Constructor_AcceptsTheMaximumTemperatureHysteresis() =>
+        Assert.Equal(20f, new FanCurve("Case", new TemperatureSensor("sensor-1"), [], [(20f, 30)], temperatureHysteresisC: 20f).TemperatureHysteresisC);
+
+    [Theory]
+    [InlineData(1499, 1500)]
+    [InlineData(60_001, 60_000)]
+    public void Constructor_RejectsAProbeIntervalPastTheLimits(int rejected, int accepted)
     {
         var sensor = new TemperatureSensor("sensor-1");
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => new FanCurve("Case", sensor, [], [(20f, 30)], probeIntervalMs: 1499));
-        Assert.Equal(1500, new FanCurve("Case", sensor, [], [(20f, 30)], probeIntervalMs: 1500).ProbeIntervalMs);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new FanCurve("Case", sensor, [], [(20f, 30)], probeIntervalMs: rejected));
+        Assert.Equal(accepted, new FanCurve("Case", sensor, [], [(20f, 30)], probeIntervalMs: accepted).ProbeIntervalMs);
     }
 
     [Theory]

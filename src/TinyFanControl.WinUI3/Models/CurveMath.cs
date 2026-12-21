@@ -8,7 +8,7 @@ public static class CurveMath
 {
     public const double MinTemperatureC = 0;
     public const double MaxTemperatureC = 100;
-    public const double MaxHysteresisC = 20;
+    public const double MaxHysteresisC = SaveFanCurveMessage.MaximumTemperatureHysteresisC;
 
     /// <summary>Closest two points may get; the service rejects curves with duplicate temperatures.</summary>
     public const double MinimumGapC = 1;
