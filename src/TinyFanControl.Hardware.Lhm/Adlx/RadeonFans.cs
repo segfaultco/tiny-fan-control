@@ -102,7 +102,7 @@ internal sealed class RadeonFans : IDisposable
     public string Describe() =>
         adlx is null ? $"\n-- AMD ADLX\n{whyNone}\n"
         : $"\n-- AMD ADLX\n{adlx.Describe()}" + (Drive
-            ? "Radeon fans that ADLX tunes are driven through it. Not tested on a GPU yet; TinyFanControl:Backends:lhm:Adlx set to false turns it off.\n"
+            ? "Radeon fans that ADLX tunes are driven through it. Tested on one RX 9070 XT; TinyFanControl:Backends:lhm:Adlx set to false turns it off.\n"
             : "Radeon fans that ADLX tunes are only read here.\n");
 
     public void Dispose() => adlx?.Dispose();

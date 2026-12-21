@@ -1,39 +1,38 @@
 # Radeon GPU fans through AMD's ADLX
 
-No fan has been driven through ADLX on a Radeon GPU yet; starting it has run twice on a tester's GPU, badly both times
-(see "Living with LibreHardwareMonitor's ADL"). The rest comes from AMD's published SDK, and `lhm`'s Radeon fan
-control is tested on fakes only (see "To verify on a GPU"). It is on anyway, as GPU fans through LibreHardwareMonitor
+One Radeon fan has been driven through ADLX: an RX 9070 XT (display driver 32.0.32029.2010, `amdadlx64.dll`
+1.5.0.124, 2026-12-21), by `RadeonFanDriver` in a process of its own as a user, not yet in the service. ADLX starts
+with `ADLX_OK` in the same process as LibreHardwareMonitor. It finds the GPU's manual fan tuning: speeds from 30 to
+100 % in steps of 1, five points, zero RPM, and the defaults. LibreHardwareMonitor still reads the GPU's temperatures
+and fan. What it showed is under "To verify on a GPU". It is on by default, as GPU fans through LibreHardwareMonitor
 are: the GPU's firmware still throttles a GPU that gets too hot, and the curve's speed never goes below the GPU's own
-minimum. `TinyFanControl:Backends:lhm:Adlx` set to `false` turns it off: ADLX isn't loaded, and LibreHardwareMonitor's
-own control, which those GPUs ignore, is offered as before.
+minimum. `TinyFanControl:Backends:lhm:Adlx` set to `false` turns it off: ADLX
+isn't loaded, and LibreHardwareMonitor's own control, which those GPUs ignore, is offered as before.
 
-## Living with LibreHardwareMonitor's ADL
+## The first runs, and the wrong index
 
-LibreHardwareMonitor reads the GPU through AMD's ADL (`atiadlxx.dll`, an `ADL2` context of its own); ADLX reaches the
-same driver through ADL too, in the same process. On the tester's RX 9070 XT (driver's `amdadlx64.dll` 32.0.33002.161,
-2026-12-21), with ADLX started after LibreHardwareMonitor had opened the GPU:
+The first builds called `IADLXSystem`'s method 7 for the GPU tuning services. Method 7 is `Get3DSettingsServices`, and
+`GetGPUTuningServices` is method 8. So the 3D settings services were asked about the fan. Their method 10, taken for
+`IsSupportedManualFanTuning`, is `GetAntiAliasing`: it writes a pointer into the single byte meant for the answer, and
+returns an object that is never released. Their method 16, taken for `GetManualFanTuning`, is
+`Get3DSettingsChangedHandling`: it writes its pointer over the GPU object.
 
-- `ADLXInitialize` answered `ADLX_ALREADY_INITIALIZED` in a process that had never started it. `ADLX_SUCCEEDED`
-  counts that answer as success. Taking it for a failure, the service unloaded `amdadlx64.dll` without `ADLXTerminate`.
-- From then on every ADL call of LibreHardwareMonitor's answered `ADL_ERR_INVALID_ADL_IDX`, the PMLog included, so the
-  GPU had no sensors: no temperature, no fan.
-- Stopping the service crashed it in `amdadlx64.dll` (access violation reading 0x8), after LibreHardwareMonitor had
-  closed its ADL.
+On a tester's RX 9070 XT (driver's `amdadlx64.dll` 32.0.33002.161), those builds found no manual fan tuning. The
+service crashed in `amdadlx64.dll` at start and when it stopped. LibreHardwareMonitor's ADL answered
+`ADL_ERR_INVALID_ADL_IDX` to every call, so the GPU had no sensors. `ADLXInitialize` answered
+`ADLX_ALREADY_INITIALIZED`, which `ADLX_SUCCEEDED` counts as success.
 
-So ADLX is started before LibreHardwareMonitor opens the GPUs, which one of Windows' device lists tells without asking
-the GPU, and ended before LibreHardwareMonitor closes them. Its library is never unloaded once ADLX was asked to start.
-That did not help. On the same GPU and driver, with ADLX started first:
+On the RX 9070 XT above, method 7 either found no manual fan tuning or crashed in the GPU's `Release`, depending on
+where the pointer landed. Method 8 does neither. The lost sensors and `ADLX_ALREADY_INITIALIZED` didn't happen there
+with either index, so they still have to be checked on the tester's driver, in the service, as SYSTEM.
 
-- `ADLXInitialize` again answered `ADLX_ALREADY_INITIALIZED`, now taken for success.
-- ADLX found the RX 9070 XT but answered that it has no manual fan tuning: `IsSupportedManualFanTuning` false.
-- LibreHardwareMonitor's ADL still answered `ADL_ERR_INVALID_ADL_IDX` to everything, so the GPU still had no sensors.
-- The service crashed eight times in `amdadlx64.dll` (the same place as before) within a second of starting, before
-  one start lived.
+`RealHardwareTests` (`TINYFANCONTROL_HARDWARE_TESTS=1`) checks this on a machine with a Radeon: ADLX starts, says
+whether it tunes each GPU's fan without refusing the question, and the GPU keeps its temperatures. With method 7, the
+test process crashes.
 
-So ADLX in the same process as LibreHardwareMonitor's ADL is unusable on this driver, and would not drive this fan
-anyway. `Adlx` set to `false` brings the temperatures back. What is left to try: `ADLXInitializeWithCallerAdl`, which
-AMD made for a process that uses both, with an `ADL2` context of the service's own; or no ADLX at all, writing the fan
-through ADL's Overdrive 8 settings.
+ADLX is still started before LibreHardwareMonitor opens the GPUs, which one of Windows' device lists tells without
+asking the GPU, and ended before LibreHardwareMonitor closes them. Its library is never unloaded once ADLX was asked
+to start, since ADLX may have started threads of its own in it.
 
 Protocol source, permissively licensed, so its layouts may be followed closely:
 
@@ -69,7 +68,7 @@ An interface's id is its name, such as `L"IADLXManualFanTuning"`. Every list sta
 
 | Interface | Index: method |
 |---|---|
-| `IADLXSystem` | 1 `GetGPUs(IADLXGPUList**)`, 7 `GetGPUTuningServices(IADLXGPUTuningServices**)` |
+| `IADLXSystem` | 1 `GetGPUs(IADLXGPUList**)`, 8 `GetGPUTuningServices(IADLXGPUTuningServices**)` (7 is `Get3DSettingsServices`) |
 | `IADLXGPU` | 7 `Name(const char**)`, 9 `PNPString(const char**)` |
 | `IADLXGPUTuningServices` | 5 `ResetToFactory(gpu)`, 10 `IsSupportedManualFanTuning(gpu, adlx_bool*)`, 16 `GetManualFanTuning(gpu, IADLXInterface**)` |
 | `IADLXManualFanTuning` | 3 `GetFanTuningRanges(ADLX_IntRange* speed, ADLX_IntRange* temperature)`, 4 `GetFanTuningStates(list**)`, 5 `GetEmptyFanTuningStates(list**)`, 6 `IsValidFanTuningStates(list*, int* errorIndex)`, 7 `SetFanTuningStates(list*)`, 8 `IsSupportedZeroRPM(adlx_bool*)`, 9 `GetZeroRPMState(adlx_bool*)`, 10 `SetZeroRPMState(adlx_bool)`, then minimum acoustic limit (11–14), minimum fan speed (15–18) and target fan speed (19–22) |
@@ -101,13 +100,19 @@ a curve someone else wrote, the speed furthest from the duty, so the write is ma
 
 ## To verify on a GPU
 
-On an RX 9070 XT:
+Shown on the RX 9070 XT above, through `RadeonFanDriver` outside the service:
 
-1. The diagnostics zip's hardware description lists, under "AMD ADLX", the driver's ADLX version and the GPU with manual
-   fan tuning, its speed range, zero RPM and "defaults known". If it says ADLX didn't start, it may refuse a service: it runs
-   as SYSTEM, in session 0.
-2. The identify button and a fixed duty change the fan's speed, at 30 %, 60 % and 100 %, read in the fan's RPM.
-3. Closing the app, or stopping the service, gives back the curve AMD Software showed before, and zero RPM.
-4. Killing the service while it drives the fan, then starting it, gives back AMD Software's default curve.
-5. Whether a curve written through ADLX outlives a reboot, or AMD Software puts its own back when it starts.
-6. A curve at the bottom of the speed range: whether the fan runs or stops.
+- A fixed duty sets a flat curve and turns zero RPM off. The fan ran about 895 RPM at 30 %, 2185 RPM at 60 % and
+  3375 RPM at 100 %, steady within 3 s, and the read-back gave the duty each time. 30 %, the bottom of the range, runs
+  the fan: it does not stop.
+- Handing back put back the curve and zero RPM found, and cleared the driven mark. The fan stopped again at 32 °C.
+- A process killed while it drove the fan at 60 % left the flat curve and zero RPM off. The next one owed a hand-back,
+  wrote the defaults, which here are the curve found, and cleared the mark.
+
+Still to check, on an RX 9070 XT:
+
+1. In the installed service, as SYSTEM in session 0: the diagnostics zip's hardware description lists, under "AMD ADLX",
+   the driver's ADLX version and the GPU with manual fan tuning, its speed range, zero RPM and "defaults known". The
+   GPU keeps its sensors, and `ADLXInitialize` doesn't answer `ADLX_ALREADY_INITIALIZED`, on the tester's driver too.
+2. The identify button, closing the app and stopping the service do through the service what the driver did above.
+3. Whether a curve written through ADLX outlives a reboot, or AMD Software puts its own back when it starts.

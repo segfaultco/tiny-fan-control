@@ -24,7 +24,7 @@ internal sealed unsafe class AdlxLibrary : IAdlx
 
     // IADLXSystem
     private const int SystemGetGpus = 1;
-    private const int SystemGetGpuTuningServices = 7;
+    private const int SystemGetGpuTuningServices = 8;
 
     // IADLXList, which every list extends, and IADLXGPUList
     private const int ListSize = 3;
@@ -109,8 +109,7 @@ internal sealed unsafe class AdlxLibrary : IAdlx
     /// <returns>ADLX, or <see langword="null"/> when the driver has none; <paramref name="why"/> then says why.</returns>
     /// <remarks>
     /// Once ADLX was asked to start, its library stays loaded until the process ends, whatever it answered: ADLX may
-    /// have started threads of its own in it, and on a tester's RX 9070 XT, unloading it after an answer taken for a
-    /// failure left the GPU's ADL broken for LibreHardwareMonitor, and the service crashed in it when it stopped.
+    /// have started threads of its own in it.
     /// </remarks>
     public static AdlxLibrary? TryOpen(out string why)
     {

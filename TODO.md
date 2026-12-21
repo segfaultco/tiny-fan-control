@@ -46,11 +46,11 @@ The numbers 001–014 are taken by old issues.
   GPU whose driver exposes fans (the laptop's EC owns its fans, so cooler/tachometer queries return `NotSupported`).
 - **Radeon fans through ADLX on a GPU.** On GPUs whose fan AMD's ADLX tunes, such as the tester's RX 9070 XT, `lhm`
   drives the fan through ADLX's fan curve instead of LibreHardwareMonitor's Overdrive 5 writes, which those drivers
-  ignore. Built from AMD's SDK ([.issue/hw/amd-adlx.md](.issue/hw/amd-adlx.md)) and tested on fakes only, yet on by
-  default, as NVIDIA's fans through LibreHardwareMonitor are. That file lists what to check on a GPU. **Broken on
-  the tester's RX 9070 XT:** with ADLX loaded, LibreHardwareMonitor's ADL loses the GPU (no temperature, no fan),
-  the service crashes in `amdadlx64.dll` at start, and ADLX reports no manual fan tuning for the card. Decide whether
-  it stays on by default; try `ADLXInitializeWithCallerAdl` or ADL's Overdrive 8 fan settings instead.
+  ignore. Built from AMD's SDK ([.issue/hw/amd-adlx.md](.issue/hw/amd-adlx.md)), yet on by default, as NVIDIA's fans
+  through LibreHardwareMonitor are. A wrong `IADLXSystem` index crashed the service and hid the fan tuning; with it
+  fixed, an RX 9070 XT's fan follows fixed duties and is handed back, also after a crash, outside the service. That
+  file lists what is left, starting with the installed service on the tester's driver: sensors back, and no
+  `ADLX_ALREADY_INITIALIZED`.
 
 Open-source fan tools (LLT, HandheldCompanion, G-Helper, NBFC) are GPL-family. The project is to be licensed under the
 GPL (decided December 2026, licence file not added yet): once it is, their GPL-3-compatible code and data, such as NBFC's

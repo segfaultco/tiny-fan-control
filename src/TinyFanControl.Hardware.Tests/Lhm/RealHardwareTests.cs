@@ -1,4 +1,5 @@
 using TinyFanControl.Core.Hardware;
+using TinyFanControl.Core.Models;
 using TinyFanControl.Hardware.Lhm;
 using Xunit;
 
@@ -58,6 +59,32 @@ public sealed class RealHardwareTests : IClassFixture<RealHardware>
             await sensor.Refresh(Token);
             Assert.True(sensor.CurrentTemperature is null or (> -40f and < 150f), $"{sensor.Id} reads {sensor.CurrentTemperature} °C.");
         }
+    }
+
+    /// <remarks>
+    /// ADLX shares AMD's ADL with LibreHardwareMonitor in the process, and a wrong index into its tables once hid the
+    /// GPU's fan tuning and crashed the service: <c>.issue/hw/amd-adlx.md</c>.
+    /// </remarks>
+    [Fact]
+    public async Task RadeonGpu_KeepsItsTemperaturesWithAdlxOpen()
+    {
+        var description = session.Describe();
+        Assert.SkipUnless(description.Contains("-- AMD ADLX", StringComparison.Ordinal), "This machine has no Radeon GPU.");
+        Assert.SkipWhen(description.Contains("amdadlx64.dll isn't installed", StringComparison.Ordinal), "The Radeon's driver has no ADLX.");
+
+        Assert.Contains(", started: ", description, StringComparison.Ordinal);
+        Assert.DoesNotMatch(@"no manual fan tuning \(ADLX_", description);
+
+        await session.UpdateAsync(ReadScope.All, Token);
+        var temperatures = new List<float>();
+        foreach (var sensor in session.TemperatureSensors.Where(sensor => sensor.HardwareKind == HardwareKind.Gpu))
+        {
+            await sensor.Refresh(Token);
+            if (sensor.CurrentTemperature is { } temperature)
+                temperatures.Add(temperature);
+        }
+
+        Assert.NotEmpty(temperatures);
     }
 }
 
