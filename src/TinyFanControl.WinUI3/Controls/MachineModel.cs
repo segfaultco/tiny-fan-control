@@ -314,7 +314,7 @@ public sealed partial class MachineModel : UserControl
         const double z0 = Feet;
         var p = _palette;
 
-        FloorShadow(0, 0, w, d, foot * 0.85);
+        FloorShadow(w, d, round, foot * 0.85);
 
         // Feet, the two at the back first.
         var floor = new Plane(new(0, 0, 0), new(1, 0, 0), new(0, 1, 0));
@@ -325,6 +325,8 @@ public sealed partial class MachineModel : UserControl
 
         // Inside, seen through the glass: floor, back wall and the motherboard tray, darker where they meet.
         // Held in from the shell's rounded corners, which would not cover theirs, but no further than its rim does.
+        // One piece lies behind all three, or what is behind the machine would show as a hairline where they meet.
+        Face(p.Floor, null, new(w - rim, 0, z0), new(w - rim, d - rim, z0), new(0, d - rim, z0), new(0, d - rim, top - rim), new(0, 0, top - rim), new(w - rim, 0, top - rim));
         Face(p.Floor, null, new(0, 0, z0), new(w - rim, 0, z0), new(w - rim, d - rim, z0), new(0, d - rim, z0));
         Face(p.Wall, null, new(0, 0, z0), new(w - rim, 0, z0), new(w - rim, 0, top - rim), new(0, 0, top - rim));
         Face(p.Tray, null, new(0, 0, z0), new(0, d - rim, z0), new(0, d - rim, top - rim), new(0, 0, top - rim));
@@ -366,7 +368,9 @@ public sealed partial class MachineModel : UserControl
         FansAt(shown, FanPosition.Front);
 
         // Top, with a vent and, in front of it, the power button.
-        OnPlane(lid, 1).Children.Add(Shape(RoundedRectPath(0, 0, w, d, round), p.Top, p.Highlight, 1.2));
+        var cover = OnPlane(lid, 1);
+        cover.Children.Add(Shape(RoundedRectPath(0, 0, w, d, round), p.Top, null, 0));
+        cover.Children.Add(Rim(w, d, round, 1.2));
         var flat = new Plane(new(0, 0, top), new(0, 1, 0), new(1, 0, 0));
         var ventEnd = d - (margin * 2.3);
         Inset(flat, margin, margin, ventEnd, w - margin, corner);
@@ -551,7 +555,14 @@ public sealed partial class MachineModel : UserControl
         if (IsCompact) return;
 
         var p = _palette;
-        foreach (var y in new[] { y0, y1 }) Box(new(1, y, z0), new(34, y + 6, z1), p.Ram, p.RamSide, p.RamSide);
+        foreach (var y in new[] { y0, y1 })
+        {
+            Box(new(1, y, z0), new(34, y + 6, z1), p.Ram, p.RamSide, p.RamSide);
+
+            // The heat spreader's edge along the top of the stick, and the groove down its face.
+            Stroke(Line(new(34, y + 3, z0 + 4), new(34, y + 3, z1 - 4)), p.Ram, 1.4);
+            Stroke(Line(new(26, y + 6, z0 + 6), new(26, y + 6, z1 - 6)), p.BoardEdge, 1);
+        }
     }
 
     /// <summary>
@@ -561,7 +572,7 @@ public sealed partial class MachineModel : UserControl
     private void CpuCooler(V3 min, V3 max)
     {
         var p = _palette;
-        if (!IsCompact) Occlude(new Plane(new(1.5, min.Y, min.Z), new(0, 1, 0), new(0, 0, -1)), 0, max.Y - min.Y, 0, 36);
+        if (!IsCompact) TrayShadow(min.Y, max.Y, min.Z, max.Z);
         Box(min, max, p.Heatsink, p.HeatsinkSide, p.HeatsinkFront);
         if (IsCompact) return;
 
@@ -576,6 +587,13 @@ public sealed partial class MachineModel : UserControl
         Stroke(fronts.ToString(), p.BoardEdge, 1);
     }
 
+    /// <summary>The soft shadow a part standing on the tray throws on it: below it, and a little toward the back.</summary>
+    private void TrayShadow(double y0, double y1, double z0, double z1)
+    {
+        var tray = OnPlane(new Plane(new(1.5, 0, 0), new(0, 1, 0), new(0, 0, 1)), 1);
+        SoftShadow(tray, Math.Max(y0 - 8, 14), z0 - 14, y1 - 10, z1 - 10, 8, 14, _palette.Occlusion.A);
+    }
+
     /// <summary>
     /// A graphics card, held to the back of the case by its bracket: a long shroud, rounded at its ends, with a groove
     /// down its side.
@@ -586,7 +604,7 @@ public sealed partial class MachineModel : UserControl
         var p = _palette;
         if (!IsCompact)
         {
-            Occlude(new Plane(new(1.5, y0, z), new(0, 1, 0), new(0, 0, -1)), 0, y1 - y0, 0, 40);
+            TrayShadow(y0, y1, z, z + height);
             Box(new(6, 1, z - 5), new(x1 + 6, y0, z + height + 5), p.HeatsinkSide, p.HeatsinkFront, p.HeatsinkFront);
         }
 
@@ -608,7 +626,7 @@ public sealed partial class MachineModel : UserControl
         const double w = MiniWidth, h = MiniHeight, round = MiniRound, top = MiniTop;
         var p = _palette;
 
-        FloorShadow(0, 0, w, w, 20);
+        FloorShadow(w, w, round, 20);
         RaisedRect(new Plane(new(0, 0, 0), new(1, 0, 0), new(0, 1, 0)), 4, 4, w - 4, w - 4, round - 4, MiniFoot, p.Foot, p.FootLight, p.ShroudDark);
 
         var lid = new Plane(new(0, 0, top), new(1, 0, 0), new(0, 1, 0));
@@ -645,8 +663,8 @@ public sealed partial class MachineModel : UserControl
             }
         }
 
-        // The joint between the lid and the body, held in so its ends don't stick out past the sides.
-        if (!IsCompact) Seam(OnPlane(lid, 1), RoundedOutline(0.8, 0.8, w - 0.8, w - 0.8, round - 0.8, 10), down * 5);
+        // The joint between the lid and the body.
+        if (!IsCompact) Seam(OnPlane(lid, 1), outline, down * 5);
 
         // Front, from the left: two USB-A with their tongues, a USB-C, an audio jack and the power button. In a
         // thumbnail the USB-A and the button stay, larger: they are what makes the box read as a computer.
@@ -699,7 +717,7 @@ public sealed partial class MachineModel : UserControl
                 // Path markup fills even-odd, so the opening is cut out of the lid and the fan shows through it.
                 var cover = OnPlane(lid, 1);
                 cover.Children.Add(Shape(RoundedRectPath(0, 0, w, w, round) + opening, p.Top, null, 0));
-                cover.Children.Add(Shape(RoundedRectPath(0, 0, w, w, round), null, p.Highlight, 1.2));
+                cover.Children.Add(Rim(w, w, round, 1.2));
                 if (IsCompact) return;
 
                 // A soft chamfer just inside the edge, catching the light.
@@ -736,6 +754,9 @@ public sealed partial class MachineModel : UserControl
         const double w = MiniWidth, z0 = MiniFoot, deep = 50;
         var p = _palette;
         var near = w - y0;
+
+        // Behind both, so what is behind the machine doesn't show as a hairline where they meet.
+        Face(p.Floor, null, new(w, y0, z0), new(near, 0, z0), new(near, 0, top), new(deep, 0, top), new(deep, y1, z0), new(w, y1, z0));
         Face(p.Floor, null, new(w, y0, z0), new(near, 0, z0), new(deep, 0, z0), new(deep, y1, z0), new(w, y1, z0));
         Face(p.Wall, null, new(near, 0, z0), new(deep, 0, z0), new(deep, 0, top), new(near, 0, top));
         Occlude(new Plane(new(deep, 0, z0), new(1, 0, 0), new(0, 1, 0)), 0, near - deep, 0, 34);
@@ -771,33 +792,16 @@ public sealed partial class MachineModel : UserControl
     {
         const double w = LaptopWidth, d = LaptopDepth, h = LaptopBase;
         var p = _palette;
-        var tilt = LidTiltDegrees * Math.PI / 180;
         const double hinge = 12;
 
-        FloorShadow(0, 0, w, d, 34);
-
-        // Lid: a thin rounded slab leaning back from the hinge, its screen toward the viewer. It runs on below the
-        // deck, which covers its lower corners.
-        var up = new V3(0, -Math.Sin(tilt), Math.Cos(tilt));
-        var lid = new Plane(new V3(w, hinge, h) + (up * LidLength), new(-1, 0, 0), up * -1);
-        const double below = LidLength + 4, thick = 7;
-        var panel = OnPlane(lid, 1);
-        Sides(panel, lid, 1, RoundedOutline(0, 0, w, below, 12, 6), Recede(lid, 1) * thick, p.LidLight, p.LidDark);
-        panel.Children.Add(Shape(RoundedRectPath(0, 0, w, below, 12), p.Right, p.Edge, 1));
-
-        // The display inside its bezel, with a soft sheen across the glass, and the camera above it.
-        panel.Children.Add(Shape(RoundedRectPath(9, 9, w - 9, LidLength - 14, 6), p.Screen, p.KeySide, 1.4));
-        panel.Children.Add(Shape(RoundedRectPath(9.8, 9.8, w - 9.8, LidLength - 14.8, 5.2), Reflection(), null, 0));
-        if (!IsCompact)
-        {
-            panel.Children.Add(Shape(Circle(w / 2, 4.6, 1.7), p.KeySide, null, 0));
-            panel.Children.Add(Shape(Circle((w / 2) - 0.5, 4.1, 0.5), p.Highlight, null, 0));
-        }
+        FloorShadow(w, d, 18, 34);
 
         // Base, its sides first. The deck goes on over the fans, which turn under a grille near the hinge.
         var deck = new Plane(new(0, 0, h), new(1, 0, 0), new(0, 1, 0));
         var body = OnPlane(deck, 1);
-        var outline = RoundedOutline(0, 0, w, d, 18, 8);
+
+        // Rounder toward the user than at the hinge, where the lid is as wide as the base.
+        var outline = RoundedOutline(0, 0, w, d, 18, 8, farRadius: 6);
         Sides(body, deck, 1, outline, Recede(deck, 1) * h, p.ShellLight, p.ShellDark);
         Seam(body, outline, Recede(deck, 1) * (h * 0.62));
 
@@ -815,11 +819,18 @@ public sealed partial class MachineModel : UserControl
             {
                 // Path markup fills even-odd, so the openings are cut out of the deck and the fans show through them.
                 var top = OnPlane(deck, 1);
-                top.Children.Add(Shape(RoundedRectPath(0, 0, w, d, 18) + (IsCompact ? "" : openings), p.Top, null, 0));
-                top.Children.Add(Shape(RoundedRectPath(0, 0, w, d, 18), null, p.Highlight, 1.2));
-                if (!IsCompact) OpeningLips(top, openings);
+                top.Children.Add(Shape(Outline(outline) + (IsCompact ? "" : openings), p.Top, null, 0));
+                top.Children.Add(Shape(Outline(RoundedOutline(0.6, 0.6, w - 0.6, d - 0.6, 17.4, 8, farRadius: 5.4)), null, p.Highlight, 1.2));
+                if (!IsCompact)
+                {
+                    OpeningLips(top, openings);
+                    Occlude(new Plane(new(0, hinge, h), new(1, 0, 0), new(0, 1, 0)), 0.6, w - 0.6, 0, 14);
+                }
 
-                RaisedRect(deck, 28, hinge - 3, w - 28, hinge + 5, 4, 4, p.Left, p.PartLight, p.PartDark);
+                // The lid stands on the deck, in front of the strip behind the hinge.
+                DrawLid(hinge);
+
+                RaisedRect(deck, 28, hinge, w - 28, hinge + 7, 4, 4, p.Left, p.PartLight, p.PartDark);
                 if (!IsCompact) DrawKeyboard(deck);
             },
             FanPosition.Left,
@@ -832,30 +843,66 @@ public sealed partial class MachineModel : UserControl
         var side = OnPlane(new Plane(new(w, 0, h), new(0, 1, 0), new(0, 0, -1)), 1);
         var slits = new StringBuilder();
         for (var y = 24.0; y < 110; y += 9) slits.Append(Rect(y, 4, y + 5, 9, 1));
-        side.Children.Add(Shape(slits.ToString(), p.Mesh, null, 0));
-        side.Children.Add(Shape(Rect(128, 5.4, 137, 8.6, 1.6) + Rect(146, 4.4, 160, 9.6, 0.6) + Circle(172, 7, 1.9), p.Mesh, null, 0));
+        Cutouts(side, slits + Rect(128, 5.4, 137, 8.6, 1.6) + Rect(146, 4.4, 160, 9.6, 0.6) + Circle(172, 7, 1.9));
         side.Children.Add(Shape(Rect(147.5, 5.6, 158.5, 7.2), p.PartShade, null, 0));
     }
 
-    /// <summary>Keys standing in a shallow well on the deck, in the chart's dot rhythm, and the touchpad set into it.</summary>
+    /// <summary>A laptop's lid: a thin rounded slab leaning back from the hinge, its screen toward the viewer.</summary>
+    private void DrawLid(double hinge)
+    {
+        const double w = LaptopWidth;
+        var p = _palette;
+        var tilt = LidTiltDegrees * Math.PI / 180;
+        var up = new V3(0, -Math.Sin(tilt), Math.Cos(tilt));
+        var lid = new Plane(new V3(w, hinge, LaptopBase) + (up * LidLength), new(-1, 0, 0), up * -1);
+        const double thick = 7;
+        var panel = OnPlane(lid, 1);
+        var outline = RoundedOutline(0, 0, w, LidLength, 3, 6, farRadius: 12);
+        Sides(panel, lid, 1, outline, Recede(lid, 1) * thick, p.LidLight, p.LidDark);
+        panel.Children.Add(Shape(Outline(outline), p.Right, p.Edge, 1));
+
+        // The display inside its bezel, with a soft sheen across the glass, and the camera above it.
+        panel.Children.Add(Shape(RoundedRectPath(9, 9, w - 9, LidLength - 14, 6), p.Screen, p.KeySide, 1.4));
+        panel.Children.Add(Shape(RoundedRectPath(9.8, 9.8, w - 9.8, LidLength - 14.8, 5.2), Reflection(), null, 0));
+        if (!IsCompact)
+        {
+            panel.Children.Add(Shape(Circle(w / 2, 4.6, 1.7), p.KeySide, null, 0));
+            panel.Children.Add(Shape(Circle((w / 2) - 0.5, 4.1, 0.5), p.Highlight, null, 0));
+        }
+    }
+
+    /// <summary>
+    /// Keys standing in a shallow well on the deck, in the rows of a real keyboard, and the touchpad set into it.
+    /// </summary>
     private void DrawKeyboard(Plane deck)
     {
         var p = _palette;
-        OnPlane(deck, 1).Children.Add(Shape(Rect(32, 80, 303, 180, 5), p.KeyWell, null, 0));
-        var keys = new StringBuilder();
-        for (var row = 0; row < 5; row++)
-        {
-            for (var column = 0; column < 14; column++)
-            {
-                // The space bar takes the middle of the near row.
-                if (row == 4 && column is > 4 and < 10) continue;
-                var x = 38 + (column * 18.5);
-                var y = 84 + (row * 18.5);
-                keys.Append(Rect(x, y, x + 15, y + 15, 2.5));
-            }
-        }
+        OnPlane(deck, 1).Children.Add(Shape(Rect(32, 78, 304, 171, 5), p.KeyWell, null, 0));
 
-        keys.Append(Rect(38 + (5 * 18.5), 84 + (4 * 18.5), 38 + (9 * 18.5) + 15, 84 + (4 * 18.5) + 15, 2.5));
+        // Each row's keys from the left, which is where x is largest, in widths of a letter key; all rows add up to 15.
+        const double left = 300, unit = 17.8, gap = 3;
+        (double Height, double[] Widths)[] rows =
+        [
+            (8, [.. Enumerable.Repeat(15 / 14d, 14)]),
+            (12.4, [.. Enumerable.Repeat(1d, 13), 2]),
+            (12.4, [1.5, .. Enumerable.Repeat(1d, 12), 1.5]),
+            (12.4, [1.75, .. Enumerable.Repeat(1d, 11), 2.25]),
+            (12.4, [2.25, .. Enumerable.Repeat(1d, 10), 2.75]),
+            (12.4, [1.25, 1.25, 1.25, 6.25, 1.25, 1.25, 1.25, 1.25]),
+        ];
+        var keys = new StringBuilder();
+        var y = 82.0;
+        foreach (var (height, widths) in rows)
+        {
+            var x = left;
+            foreach (var width in widths)
+            {
+                keys.Append(Rect(x - (width * unit) + gap, y, x, y + height, 2.2));
+                x -= width * unit;
+            }
+
+            y += height + gap;
+        }
 
         var keyTops = deck with { Origin = deck.Origin + new V3(0, 0, 1.6) };
         var keyboard = OnPlane(keyTops, 1);
@@ -869,7 +916,7 @@ public sealed partial class MachineModel : UserControl
         glints.Opacity = 0.35;
         Place(glints, new P2(0, -0.4));
         keyboard.Children.Add(glints);
-        Inset(deck, 115, 188, 215, 222, 5);
+        Inset(deck, 110, 178, 226, 223, 5);
     }
 
     private void DrawHandheld(HashSet<string> shown)
@@ -877,22 +924,30 @@ public sealed partial class MachineModel : UserControl
         const double depth = HandheldDepth, width = HandheldWidth, t = HandheldThickness;
         var p = _palette;
 
-        FloorShadow(0, 0, depth, width, 30);
+        FloorShadow(depth, width, 48, 30);
 
-        // The shoulder buttons, on the far edge behind the sticks: only their backs show past the body.
-        var shoulder = new Plane(new(0, 0, t * 0.42), new(1, 0, 0), new(0, 1, 0));
-        foreach (var (y0, y1) in new[] { (30.0, 80.0), (210.0, 260.0) })
+        // The shoulder buttons, on the far edge behind the sticks: only their backs show past the body, whose corners
+        // they follow, tapering into it at both ends.
+        const double round = 48, proud = 5;
+        var shoulder = new Plane(new(0, 0, t * 0.3), new(1, 0, 0), new(0, 1, 0));
+        var bumper = Enumerable.Range(0, 6)
+            .Select(i => (Angle: (180 + (4 * i)) * Math.PI / 180, Radius: round + proud - (1.7 * Math.Max(0, i - 2))))
+            .Select(at => new P2(round, round) + (new P2(Math.Cos(at.Angle), Math.Sin(at.Angle)) * at.Radius))
+            .Concat((P2[])[new(round, 30), new(round, 80), new(0, 88), new(-proud + 1.5, 86), new(-proud, 82)])
+            .ToList();
+        foreach (var button in new[] { bumper, bumper.Select(point => point with { Y = width - point.Y }).ToList() })
         {
-            RaisedRect(shoulder, -4.5, y0, 20, y1, 4, t * 0.46, p.Key, p.PartLight, p.PartDark);
+            Raised(shoulder, button, t * 0.6, p.Key, p.PartLight, p.PartDark);
         }
 
         // A rounded slab of two halves, the seam between them running round its side.
         var top = new Plane(new(0, 0, t), new(1, 0, 0), new(0, 1, 0));
-        var outline = RoundedOutline(0, 0, depth, width, 48, 14);
+        var outline = RoundedOutline(0, 0, depth, width, round, 14);
         Sides(null, top, 1, outline, Recede(top, 1) * t, p.ShellLight, p.ShellDark);
         var face = OnPlane(top, 1);
         Seam(face, outline, Recede(top, 1) * (t * 0.55));
-        face.Children.Add(Shape(RoundedRectPath(0, 0, depth, width, 48), p.Top, p.Highlight, 1.4));
+        face.Children.Add(Shape(RoundedRectPath(0, 0, depth, width, round), p.Top, null, 0));
+        face.Children.Add(Rim(depth, width, round, 1.4));
 
         // A soft chamfer just inside the edge, catching the light.
         var chamfer = Shape(RoundedRectPath(3.5, 3.5, depth - 3.5, width - 3.5, 44.5), null, p.Highlight, 0.9);
@@ -904,6 +959,15 @@ public sealed partial class MachineModel : UserControl
 
         if (!IsCompact)
         {
+            // The speakers, in the edge toward the user.
+            var slots = new StringBuilder();
+            foreach (var start in new[] { 58.0, 208.0 })
+            {
+                for (var i = 0; i < 6; i++) slots.Append(Rect(start + (i * 4.6), 3.2, start + (i * 4.6) + 2, 8, 1));
+            }
+
+            Cutouts(OnPlane(new Plane(new(depth, 0, t), new(0, 1, 0), new(0, 0, -1)), 1), slots.ToString());
+
             // The view and menu buttons, by the screen's ends.
             foreach (var y in new[] { 52.0, 238.0 })
             {
@@ -913,7 +977,7 @@ public sealed partial class MachineModel : UserControl
 
         // Sticks, d-pad and face buttons, standing off the face: kept even in a thumbnail, they are what makes it
         // read as a handheld.
-        foreach (var (x, y) in new[] { (34.0, 32.0), (84.0, 258.0) })
+        foreach (var (x, y) in new[] { (38.0, 34.0), (84.0, 258.0) })
         {
             face.Children.Add(Shape(Circle(x, y, 15), p.Key, null, 0));
             face.Children.Add(Shape(Circle(x - 1, y - 1, 13), new SolidColorBrush(p.Occlusion) { Opacity = 0.35 }, null, 0));
@@ -942,9 +1006,9 @@ public sealed partial class MachineModel : UserControl
             shown,
             () =>
             {
-                var glass = OnPlane(new Plane(new(0, 0, t + 1), new(1, 0, 0), new(0, 1, 0)), 1);
+                var glass = OnPlane(top, 1);
                 var screen = Shape(RoundedRectPath(12, 66, 106, 224, 5), p.Screen, null, 0);
-                screen.Opacity = 0.62;
+                screen.Opacity = p.ScreenOpacity;
                 glass.Children.Add(screen);
                 glass.Children.Add(Shape(RoundedRectPath(12.6, 66.6, 105.4, 223.4, 4.4), Reflection(), null, 0));
             },
@@ -998,9 +1062,11 @@ public sealed partial class MachineModel : UserControl
             (MachineKind.Laptop, FanPosition.Left) => (new(237, 48, LaptopBase), flat, 50, 5, 0),
             (MachineKind.Laptop, FanPosition.Center) => (new(165, 48, LaptopBase), flat, 50, 5, 0),
             (MachineKind.Laptop, FanPosition.Right) => (new(93, 48, LaptopBase), flat, 50, 5, 0),
-            (MachineKind.Handheld, FanPosition.Left) => (new(36, 92, HandheldThickness - 2), flat, 40, 2, 0),
-            (MachineKind.Handheld, FanPosition.Center) => (new(36, 145, HandheldThickness - 2), flat, 40, 2, 0),
-            (MachineKind.Handheld, FanPosition.Right) => (new(36, 198, HandheldThickness - 2), flat, 40, 2, 0),
+
+            // These lie below the glass, so they look 5 mm further along than they are.
+            (MachineKind.Handheld, FanPosition.Left) => (new(36, 87, HandheldThickness - 2), flat, 40, 2, 0),
+            (MachineKind.Handheld, FanPosition.Center) => (new(36, 140, HandheldThickness - 2), flat, 40, 2, 0),
+            (MachineKind.Handheld, FanPosition.Right) => (new(36, 193, HandheldThickness - 2), flat, 40, 2, 0),
             _ => null,
         };
 
@@ -1034,7 +1100,7 @@ public sealed partial class MachineModel : UserControl
                 for (var slot = 0; Mount(position, slot) is { } mount; slot++)
                 {
                     if (fans.Any(fan => fan.Position == position && fan.Slot == slot)) continue;
-                    pluses.Add(DrawSlot(mount.Surface with { Origin = mount.Surface.Origin + (Normal(mount.Surface) * 0.5) }, mount.Size, new FanPlace(position, slot)));
+                    pluses.Add(DrawSlot(mount.Surface, mount.Size, new FanPlace(position, slot), isCovered: cover is not null));
                 }
             }
         }
@@ -1198,20 +1264,27 @@ public sealed partial class MachineModel : UserControl
     }
 
     /// <summary>
-    /// An open slot: a dashed outline lying on its face. Returns the drawing of its plus, upright over the center,
-    /// for the caller to paint once anything that covers the slot is down.
+    /// An open slot: a dashed outline lying on its face. Returns the drawing of its plus, upright over the center, and
+    /// of the outline too if the slot <paramref name="isCovered"/>, for the caller to paint once what covers it is down.
     /// </summary>
-    private Action DrawSlot(Plane plane, double size, FanPlace place)
+    private Action DrawSlot(Plane plane, double size, FanPlace place, bool isCovered)
     {
         var p = _palette;
         var position = place.Position;
         var accent = p.AccentOn(darkSurface: !p.IsLight || IsInside(position));
         var group = OnPlane(plane, size / FanUnits);
         var fill = new SolidColorBrush(accent) { Opacity = 0.16 };
-        var outline = Shape(RoundedRectPath(-50, -50, 50, 50, 14), fill, Brush(accent), 4);
-        outline.StrokeDashArray = [3, 2];
-        outline.IsHitTestVisible = true;
-        group.Children.Add(outline);
+        var area = Shape(RoundedRectPath(-50, -50, 50, 50, 14), fill, null, 0);
+        area.IsHitTestVisible = true;
+        group.Children.Add(area);
+
+        // A laptop's deck and a mini PC's lid hide the slot's square; the round opening takes the dashed edge instead.
+        var isRound = Kind == MachineKind.Laptop || (Kind == MachineKind.MiniPc && position == FanPosition.Top);
+        var weight = Math.Max(1.8, size * (isRound ? 0.024 : 0.032));
+        var edge = isRound
+            ? CircleOutline(new P2(0, 0), (size * Opening) - (weight * 1.4), 64)
+            : RoundedOutline(-size * 0.48, -size * 0.48, size * 0.48, size * 0.48, size * 0.12, 8);
+        if (!isCovered) Dashed(plane, edge, accent, weight);
 
         group.IsHitTestVisible = true;
         group.PointerEntered += (_, _) =>
@@ -1237,14 +1310,7 @@ public sealed partial class MachineModel : UserControl
         var arm = size * 0.1;
         return () =>
         {
-            // A laptop's deck and a mini PC's lid hide the slot's square; the round opening takes the dashed edge instead.
-            if (Kind == MachineKind.Laptop || (Kind == MachineKind.MiniPc && position == FanPosition.Top))
-            {
-                var rim = Shape(Circle(0, 0, (size * Opening) - 1.2), null, Brush(accent), 1.8);
-                rim.StrokeDashArray = [3, 2];
-                OnPlane(plane, 1).Children.Add(rim);
-            }
-
+            if (isCovered) Dashed(plane, edge, accent, weight);
             var plus = AddShape(
                 $"M{N(center.X - arm)},{N(center.Y)} H{N(center.X + arm)} M{N(center.X)},{N(center.Y - arm)} V{N(center.Y + arm)}",
                 null,
@@ -1252,6 +1318,22 @@ public sealed partial class MachineModel : UserControl
                 size * 0.038);
             plus.StrokeStartLineCap = plus.StrokeEndLineCap = PenLineCap.Round;
         };
+    }
+
+    /// <summary>
+    /// A dashed line round an outline on a plane. Drawn flat to the screen, so it weighs the same on every side, with a
+    /// whole number of dashes, so none is cut short where the line closes.
+    /// </summary>
+    private void Dashed(Plane plane, List<P2> outline, Color color, double weight)
+    {
+        var points = outline.Select(point => OnScreen(plane, 1, point)).ToList();
+        var length = points.Select((point, i) => new P2(point.X - points[(i + 1) % points.Count].X, point.Y - points[(i + 1) % points.Count].Y).Length).Sum();
+        var period = length / Math.Round(length / (weight * 5)) / weight;
+        var line = AddShape(Polygon(points), null, Brush(color), weight);
+
+        // The round caps add half the line's weight to each end of a dash.
+        line.StrokeDashArray = [period * 0.42, period * 0.58];
+        line.StrokeDashCap = PenLineCap.Round;
     }
 
     // ---- Solids ----------------------------------------------------------------------------------------------------
@@ -1282,13 +1364,15 @@ public sealed partial class MachineModel : UserControl
         var back = Drawn(through) - Drawn(new P2(0, 0));
         var across = new P2(-back.Y, back.X).Unit;
         var edges = VisibleEdges(outline, through);
-        var step = edges.Min(edge => edge.Length) / 2;
         var stops = new List<(double At, double Lit)>();
-        foreach (var (a, b, normal, length) in edges)
+        for (var i = 0; i < edges.Count; i++)
         {
-            // A flat side keeps its shade up to its ends; the short steps of a corner blend into one turn.
+            // A flat side keeps its shade up to its ends; the short steps of a corner blend into one turn. The corners
+            // can differ in size, so each edge goes by the ones next to it.
+            var (a, b, normal, length) = edges[i];
+            var step = Math.Min(length, Math.Min(edges[(i + 1) % edges.Count].Length, edges[(i + edges.Count - 1) % edges.Count].Length)) / 2;
             var lit = ((plane.U * normal.X) + (plane.V * normal.Y)).Unit.Dot(Light);
-            var ease = (b - a) * Math.Min(0.5, step / length);
+            var ease = (b - a) * (step / length);
             stops.Add((Drawn(a + ease).Dot(across), lit));
             stops.Add((Drawn(b - ease).Dot(across), lit));
         }
@@ -1340,7 +1424,12 @@ public sealed partial class MachineModel : UserControl
     private void Seam(Canvas group, List<P2> outline, P2 depth)
     {
         var across = new P2(-depth.Y, depth.X).Unit;
-        var points = VisibleEdges(outline, depth).SelectMany(edge => new[] { edge.A, edge.B }).OrderBy(point => point.Dot(across)).Select(point => point + depth).ToList();
+        var points = VisibleEdges(outline, depth).SelectMany(edge => new[] { edge.A, edge.B }).OrderBy(point => point.Dot(across)).ToList();
+        if (points.Count < 2) return;
+
+        // Short of both ends, where the line turns to follow the edge of the sides and would stick out past them.
+        var (from, to) = (points[0].Dot(across) + 0.6, points[^1].Dot(across) - 0.6);
+        points = points.Where(point => point.Dot(across) > from && point.Dot(across) < to).Select(point => point + depth).ToList();
         if (points.Count < 2) return;
 
         var data = new StringBuilder();
@@ -1364,13 +1453,20 @@ public sealed partial class MachineModel : UserControl
         var plane = surface with { Origin = surface.Origin + (Normal(surface) * height) };
         var group = OnPlane(plane, 1);
         Sides(group, plane, 1, outline, Recede(plane, 1) * height, light, dark);
-        group.Children.Add(Shape(Polygon(outline.Select(point => point.ToPoint()).ToList()), face, edge, edge is null ? 0 : 0.8));
+        group.Children.Add(Shape(Outline(outline), face, edge, edge is null ? 0 : 0.8));
         return group;
     }
 
     /// <summary>A rounded box standing on a surface.</summary>
     private Canvas RaisedRect(Plane surface, double x0, double y0, double x1, double y1, double r, double height, Brush face, Color light, Color dark, Brush? edge = null) =>
         Raised(surface, RoundedOutline(x0, y0, x1, y1, r, 6), height, face, light, dark, edge);
+
+    /// <summary>The lit edge of a rounded face, all of it within the face so it doesn't stick out past the sides.</summary>
+    private Path Rim(double width, double height, double round, double weight)
+    {
+        var inset = weight / 2;
+        return Shape(RoundedRectPath(inset, inset, width - inset, height - inset, round - inset), null, _palette.Highlight, weight);
+    }
 
     /// <summary>A shallow recess in a face: its floor, in the shadow of its upper edge, and a lit lower one.</summary>
     private void Inset(Plane plane, double u0, double v0, double u1, double v1, double r)
@@ -1388,10 +1484,15 @@ public sealed partial class MachineModel : UserControl
     {
         const double pitch = 9, r = 2.9, row = pitch * Cos30;
         var data = new StringBuilder();
-        var odd = false;
-        for (var v = v0 + r; v + r <= v1; v += row, odd = !odd)
+
+        // As many as fit, in the middle of the face; every other row is one hole shorter, so both ends match.
+        var columns = (int)((u1 - u0 - (2 * r)) / pitch) + 1;
+        var rows = (int)((v1 - v0 - (2 * r)) / row) + 1;
+        var (left, first) = ((u0 + u1 - ((columns - 1) * pitch)) / 2, (v0 + v1 - ((rows - 1) * row)) / 2);
+        for (var i = 0; i < rows; i++)
         {
-            for (var u = u0 + r + (odd ? pitch / 2 : 0); u + r <= u1; u += pitch) data.Append(Circle(u, v, r));
+            var odd = i % 2;
+            for (var j = 0; j < columns - odd; j++) data.Append(Circle(left + ((j + (odd * 0.5)) * pitch), first + (i * row), r));
         }
 
         OnPlane(plane, 1).Children.Add(Shape(data.ToString(), _palette.Mesh, null, 0));
@@ -1403,14 +1504,22 @@ public sealed partial class MachineModel : UserControl
     /// </summary>
     private void SoftShadow(Canvas layer, double u0, double v0, double u1, double v1, double r, double spread, byte alpha)
     {
-        var steps = IsCompact ? 6 : 28;
+        var steps = IsCompact ? 6 : 36;
         var limit = Math.Min(u1 - u0, v1 - v0) / 2;
+        var owed = 0.0;
         for (var i = 0; i < steps; i++)
         {
             var t = (double)i / (steps - 1);
             var grow = (spread * t * 1.35) - (spread * 0.35);
             var radius = Math.Clamp(r + grow, 1, limit + grow);
-            var shade = Color.FromArgb((byte)Math.Max(1, Math.Round(alpha * 1.8 * (1 - (t * 0.85)) / steps)), 0, 0, 0);
+
+            // Each layer fainter than the last, so the edge fades out rather than ending.
+            // What rounding a layer to a whole alpha loses goes to the next, and one that has none is left out.
+            owed += alpha * 2.4 * Math.Pow(1 - (t * 0.95), 1.4) / steps;
+            var whole = Math.Round(owed);
+            if (whole < 1) continue;
+            owed -= whole;
+            var shade = Color.FromArgb((byte)Math.Min(255, whole), 0, 0, 0);
             layer.Children.Add(Shape(RoundedRectPath(u0 - grow, v0 - grow, u1 + grow, v1 + grow, radius), Brush(shade), null, 0));
         }
     }
@@ -1681,13 +1790,13 @@ public sealed partial class MachineModel : UserControl
         Face(top, edge, new(min.X, min.Y, max.Z), new(max.X, min.Y, max.Z), new(max.X, max.Y, max.Z), new(min.X, max.Y, max.Z));
     }
 
-    /// <summary>The shadow under a machine standing on the rectangle from (x0, y0) to (x1, y1).</summary>
-    private void FloorShadow(double x0, double y0, double x1, double y1, double spread)
+    /// <summary>The shadow under a machine with a <paramref name="width"/> by <paramref name="depth"/> footprint, its corners as round.</summary>
+    private void FloorShadow(double width, double depth, double round, double spread)
     {
-        Extend(Project(new V3(x1 + (spread * 0.5), y0, 0)));
-        Extend(Project(new V3(x1, y1 + (spread * 0.5), 0)));
-        Extend(Project(new V3(x1 + (spread * 0.5), y1 + (spread * 0.5), 0)));
-        SoftShadow(OnPlane(new Plane(new(0, 0, 0), new(1, 0, 0), new(0, 1, 0)), 1), x0, y0, x1, y1, 24, spread, _palette.ShadowAlpha);
+        // The far end of the shadow is too faint to make room for.
+        var reach = spread * 0.6;
+        foreach (var point in RoundedOutline(-reach, -reach, width + reach, depth + reach, round + reach, 8)) Extend(Project(new V3(point.X, point.Y, 0)));
+        SoftShadow(OnPlane(new Plane(new(0, 0, 0), new(1, 0, 0), new(0, 1, 0)), 1), 0, 0, width, depth, round, spread, _palette.ShadowAlpha);
     }
 
     /// <summary>
@@ -1728,7 +1837,10 @@ public sealed partial class MachineModel : UserControl
 
     private void Stroke(string data, Brush stroke, double thickness) => AddShape(data, null, stroke, thickness);
 
-    /// <summary>A canvas whose contents are drawn in the plane's own units, mapped onto it.</summary>
+    /// <summary>
+    /// A canvas whose contents are drawn in the plane's own units, mapped onto it. It doesn't widen the drawing's bounds:
+    /// the solids do, and what is drawn on them stays within.
+    /// </summary>
     private Canvas OnPlane(Plane plane, double scale)
     {
         var u = Direction(plane.U);
@@ -1742,12 +1854,6 @@ public sealed partial class MachineModel : UserControl
                 Matrix = new Microsoft.UI.Xaml.Media.Matrix(u.X * scale, u.Y * scale, v.X * scale, v.Y * scale, origin.X, origin.Y),
             },
         };
-
-        // Bounds: the fan-sized square round the origin covers what any plane draws near it.
-        foreach (var (du, dv) in new[] { (-50.0, -50.0), (50.0, -50.0), (50.0, 50.0), (-50.0, 50.0) })
-        {
-            Extend(new Point(origin.X + (((u.X * du) + (v.X * dv)) * scale), origin.Y + (((u.Y * du) + (v.Y * dv)) * scale)));
-        }
 
         _scene.Children.Add(canvas);
         return canvas;
@@ -1781,6 +1887,8 @@ public sealed partial class MachineModel : UserControl
         return data.Append(" Z ").ToString();
     }
 
+    private static string Outline(List<P2> points) => Polygon(points.Select(point => point.ToPoint()).ToList());
+
     private static string Line(V3 a, V3 b)
     {
         var (p, q) = (Project(a), Project(b));
@@ -1798,12 +1906,16 @@ public sealed partial class MachineModel : UserControl
     private static string Circle(double x, double y, double r) =>
         $"M{N(x - r)},{N(y)} A{N(r)},{N(r)} 0 1 0 {N(x + r)},{N(y)} A{N(r)},{N(r)} 0 1 0 {N(x - r)},{N(y)} Z ";
 
-    /// <summary>Points round a rounded rectangle, for hulls.</summary>
-    private static List<P2> RoundedOutline(double x0, double y0, double x1, double y1, double r, int stepsPerCorner)
+    /// <summary>
+    /// Points round a rounded rectangle, for hulls. The corners at <paramref name="y0"/> can have a
+    /// <paramref name="farRadius"/> of their own.
+    /// </summary>
+    private static List<P2> RoundedOutline(double x0, double y0, double x1, double y1, double radius, int stepsPerCorner, double? farRadius = null)
     {
         var points = new List<P2>();
-        var corners = new[] { (x1 - r, y1 - r, 0.0), (x0 + r, y1 - r, 90.0), (x0 + r, y0 + r, 180.0), (x1 - r, y0 + r, 270.0) };
-        foreach (var (cx, cy, start) in corners)
+        var far = farRadius ?? radius;
+        var corners = new[] { (x1 - radius, y1 - radius, radius, 0.0), (x0 + radius, y1 - radius, radius, 90.0), (x0 + far, y0 + far, far, 180.0), (x1 - far, y0 + far, far, 270.0) };
+        foreach (var (cx, cy, r, start) in corners)
         {
             for (var i = 0; i <= stepsPerCorner; i++)
             {
@@ -1848,7 +1960,7 @@ public sealed partial class MachineModel : UserControl
         Brush Floor, Brush Wall, Brush Tray, Brush Board, Brush BoardEdge, Brush Ram, Brush RamSide,
         Brush Heatsink, Brush HeatsinkSide, Brush HeatsinkFront, Brush Fin,
         Brush Shroud, Color ShroudLight, Color ShroudDark,
-        Brush Glass, double GlassOpacity, Brush Recess, Brush Mesh, Brush Button, Brush Screen, Brush Key, Brush KeyCap, Brush KeySide, Brush KeyWell, Brush Foot, Color FootLight,
+        Brush Glass, double GlassOpacity, Brush Recess, Brush Mesh, Brush Button, Brush Screen, double ScreenOpacity, Brush Key, Brush KeyCap, Brush KeySide, Brush KeyWell, Brush Foot, Color FootLight,
         Brush FanFrame, Brush FanEdge, Brush Throat, Color BladeTip, Color BladeRoot, Brush Hub, Brush HubCenter,
         Color FanSideLight, Color FanSideDark, Brush Screw, Color WallDeep, Color WallLit, Color FloorLit, Color FloorDeep,
         Brush BladeShadow, Color HubSideLight, Color HubSideDark, Brush HubCap,
@@ -1879,7 +1991,7 @@ public sealed partial class MachineModel : UserControl
             Heatsink: Solid("#6a6a72"), HeatsinkSide: Solid("#4a4a52"), HeatsinkFront: Solid("#3a3a41"), Fin: Solid("#2a2a30"),
             Shroud: Gradient("#45454d", "#32323a"), ShroudLight: Parse("#34343b"), ShroudDark: Parse("#16161a"),
             Glass: Solid("#9a9aa2"), GlassOpacity: 0.10, Recess: Solid("#131316", 0.6), Mesh: Solid("#08080a"), Button: Solid("#62626a"),
-            Screen: Gradient("#202026", "#0c0c0e"), Key: Solid("#26262b"), KeyCap: Solid("#2a2a30"), KeySide: Solid("#0e0e11"), KeyWell: Solid("#1a1a1e"), Foot: Solid("#0e0e10"), FootLight: Parse("#1d1d21"),
+            Screen: Gradient("#202026", "#0c0c0e"), ScreenOpacity: 0.4, Key: Solid("#26262b"), KeyCap: Solid("#2a2a30"), KeySide: Solid("#0e0e11"), KeyWell: Solid("#1a1a1e"), Foot: Solid("#0e0e10"), FootLight: Parse("#1d1d21"),
             FanFrame: Gradient("#3a3a41", "#212126"), FanEdge: Solid("#62626a", 0.6), Throat: Solid("#08080a"),
             BladeTip: Parse("#a2a2aa"), BladeRoot: Parse("#5c5c64"), Hub: Gradient("#7a7a82", "#4e4e55"), HubCenter: Solid("#2a2a2f"),
             FanSideLight: Parse("#4b4b52"), FanSideDark: Parse("#111114"), Screw: Solid("#45454c"),
@@ -1896,7 +2008,7 @@ public sealed partial class MachineModel : UserControl
             Heatsink: Solid("#f4f4f6"), HeatsinkSide: Solid("#c4c4cc"), HeatsinkFront: Solid("#5f5f69"), Fin: Solid("#8a8a94"),
             Shroud: Gradient("#5a5a64", "#484851"), ShroudLight: Parse("#4a4a53"), ShroudDark: Parse("#222227"),
             Glass: Solid("#ffffff"), GlassOpacity: 0.09, Recess: Solid("#8a8a96", 0.22), Mesh: Solid("#6e6e79"), Button: Solid("#c4c4cc"),
-            Screen: Gradient("#2a2a30", "#151518"), Key: Solid("#d2d2d9"), KeyCap: Solid("#55555f"), KeySide: Solid("#24242a"), KeyWell: Solid("#b4b4bd"), Foot: Solid("#3a3a41"), FootLight: Parse("#55555e"),
+            Screen: Gradient("#2a2a30", "#151518"), ScreenOpacity: 0.55, Key: Solid("#d2d2d9"), KeyCap: Solid("#55555f"), KeySide: Solid("#24242a"), KeyWell: Solid("#b4b4bd"), Foot: Solid("#3a3a41"), FootLight: Parse("#55555e"),
             FanFrame: Gradient("#f4f4f6", "#c4c4cc"), FanEdge: Solid("#ffffff", 0.8), Throat: Solid("#26262b"),
             BladeTip: Parse("#f6f6f8"), BladeRoot: Parse("#9c9ca6"), Hub: Gradient("#e3e3e8", "#b4b4bd"), HubCenter: Solid("#55555e"),
             FanSideLight: Parse("#ececf1"), FanSideDark: Parse("#83838e"), Screw: Solid("#d2d2d9"),
