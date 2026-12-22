@@ -35,4 +35,11 @@ public sealed record LhmOptions
     /// firmware still throttles a GPU that gets too hot, and a curve's speed never goes below the GPU's own minimum.
     /// </remarks>
     public bool Adlx { get; set; } = true;
+
+    /// <summary>
+    /// Gets a value indicating whether to read the temperatures of Intel and Zen CPUs and of an NVIDIA GPU directly, instead
+    /// of having LibreHardwareMonitor update the whole chip for them. A chip that doesn't read the same both ways when it is
+    /// opened stays with LibreHardwareMonitor.
+    /// </summary>
+    public bool DirectReads { get; set; } = true;
 }

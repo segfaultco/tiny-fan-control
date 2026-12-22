@@ -27,6 +27,8 @@ Only what is still open. When something is done, delete its entry: git history k
   takeover starts at 100 %.
 - **NVIDIA desktop GPU.** The published service reads the fan's speed, drives it and hands it back. Under Native AOT this
   is only checked against native stubs: the test laptop's driver exposes no fan.
+- **Ryzen.** The diagnostics say "Read directly from" the CPU, and no warning says its readings differ. Tested on fakes only:
+  [cpu-temperatures.md](.issue/hw/cpu-temperatures.md#amd-zen-families-17h-19h-1ah).
 - **Radeon.** The installed service on the tester's RX 9070 XT: [amd-adlx.md](.issue/hw/amd-adlx.md#still-open).
 - **Legion Go and ROG Ally.** Tested on fakes only: [handhelds.md](.issue/hw/handhelds.md#3-open-questions).
 - **Framework.** Tested on fakes only: [framework.md](.issue/hw/framework.md#to-verify-on-a-framework).

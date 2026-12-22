@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using TinyFanControl.Core.Hardware;
 using TinyFanControl.Hardware.Lhm.Adlx;
+using TinyFanControl.Hardware.Lhm.Direct;
 
 namespace TinyFanControl.Hardware.Lhm;
 
@@ -98,7 +99,7 @@ public sealed class LhmBackend : IHardwareBackend
                 ("fan controller", options.Controller, () => computer.IsControllerEnabled = true),
             ], logger);
 
-            return new LhmSession(computer.Hardware, computer.Close, gpuPower.IsOff, TimeProvider.System, logger, radeonFans);
+            return new LhmSession(computer.Hardware, computer.Close, gpuPower.IsOff, TimeProvider.System, logger, radeonFans, options.DirectReads ? DirectReaders.TryOpen : null);
         }
         catch
         {

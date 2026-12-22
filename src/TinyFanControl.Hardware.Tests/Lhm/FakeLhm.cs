@@ -39,9 +39,14 @@ internal sealed class FakeHardware(HardwareType type, string name, params string
     /// Adds a sensor, named <paramref name="name"/> or else "<paramref name="kind"/> #<paramref name="index"/>". A
     /// <see cref="SensorType.Control"/> sensor also gets a <see cref="FakeControl"/>.
     /// </summary>
-    public FakeSensor AddSensor(SensorType sensorType, string kind, int index, float? value, string? name = null)
+    /// <param name="tjMax">For an Intel CPU's sensors: the temperature the reading counts down from.</param>
+    public FakeSensor AddSensor(SensorType sensorType, string kind, int index, float? value, string? name = null, float? tjMax = null)
     {
-        var sensor = new FakeSensor(this, sensorType, new Identifier(Identifier, kind, $"{index}"), name ?? $"{kind} #{index}", value);
+        var sensor = new FakeSensor(this, sensorType, new Identifier(Identifier, kind, $"{index}"), name ?? $"{kind} #{index}", value)
+        {
+            Index = index,
+            Parameters = tjMax is { } limit ? [new FakeParameter("TjMax [°C]", limit), new FakeParameter("TSlope [°C]", 1)] : [],
+        };
         sensors.Add(sensor);
         return sensor;
     }
@@ -86,7 +91,7 @@ internal sealed class FakeSensor : ISensor
 
     public Identifier Identifier { get; }
 
-    public int Index => 0;
+    public int Index { get; init; }
 
     public bool IsDefaultHidden => false;
 
@@ -96,7 +101,7 @@ internal sealed class FakeSensor : ISensor
 
     public string Name { get; set; }
 
-    public IReadOnlyList<IParameter> Parameters => [];
+    public IReadOnlyList<IParameter> Parameters { get; init; } = [];
 
     public SensorType SensorType { get; }
 
@@ -111,6 +116,27 @@ internal sealed class FakeSensor : ISensor
     public void ResetMax() => throw new NotSupportedException();
 
     public void ClearValues() => throw new NotSupportedException();
+
+    public void Accept(IVisitor visitor) => throw new NotSupportedException();
+
+    public void Traverse(IVisitor visitor) => throw new NotSupportedException();
+}
+
+internal sealed class FakeParameter(string name, float value) : IParameter
+{
+    public string Name => name;
+
+    public float Value { get; set; } = value;
+
+    public float DefaultValue => Value;
+
+    public string Description => string.Empty;
+
+    public Identifier Identifier => throw new NotSupportedException();
+
+    public bool IsDefault { get; set; } = true;
+
+    public ISensor Sensor => throw new NotSupportedException();
 
     public void Accept(IVisitor visitor) => throw new NotSupportedException();
 

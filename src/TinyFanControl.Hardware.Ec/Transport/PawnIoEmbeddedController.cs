@@ -55,7 +55,7 @@ internal static class PawnIoEmbeddedController
         if (ports is null)
             return null;
 
-        var controller = new EcProtocol(ports, EcBusMutex.Create(), Wait);
+        var controller = new EcProtocol(ports, new EcBusMutex(), Wait);
         try
         {
             controller.Read(register);

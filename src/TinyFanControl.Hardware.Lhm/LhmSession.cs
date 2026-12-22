@@ -5,6 +5,7 @@ using TinyFanControl.Core.Diagnostics;
 using TinyFanControl.Core.Hardware;
 using TinyFanControl.Core.Models;
 using TinyFanControl.Hardware.Lhm.Adlx;
+using TinyFanControl.Hardware.Lhm.Direct;
 
 namespace TinyFanControl.Hardware.Lhm;
 
@@ -32,19 +33,44 @@ internal sealed class LhmSession : IHardwareSession
     private readonly (string Id, RadeonFanDriver Driver, HardwareGroup Group)[] radeonDrivers;
 
     /// <summary>One chip that owns exposed sensors, with cached id and per-tick flags so updates allocate nothing.</summary>
-    private sealed class HardwareGroup(IHardware hardware, string id, bool isGpu, string[] deviceIds)
+    private sealed class HardwareGroup(IHardware hardware, string id, bool isGpu)
     {
         public IHardware Hardware { get; } = hardware;
         public string Id { get; } = id;
         public bool IsGpu { get; } = isGpu;
-        public string[] DeviceIds { get; } = deviceIds;
+
+        /// <summary>The devices on the chip.</summary>
+        public Source[] Sources = [];
+
         public bool IsDue;
+
+        /// <summary>Whether the last update of the session updated the whole chip.</summary>
         public bool IsRead;
+
         public long? OffSince;
+
+        /// <summary>Reads some of the chip's sensors without updating it all, or <see langword="null"/>.</summary>
+        public IDirectReader? DirectReader;
+
+        /// <summary>The readings of <see cref="DirectReader"/>. Their values are the newest, also after an update of the whole chip.</summary>
+        public DirectReading[] DirectReadings => DirectReader?.Readings ?? [];
+
+        /// <summary>Whether a sensor in scope is one the <see cref="DirectReader"/> doesn't read.</summary>
+        public bool NeedsUpdate;
+    }
+
+    /// <summary>Where a device's readings come from.</summary>
+    private sealed class Source(string id, HardwareGroup group)
+    {
+        public string Id { get; } = id;
+        public HardwareGroup Group { get; } = group;
+
+        /// <summary>The device's direct reading, or <see langword="null"/> when only an update of the chip reads it.</summary>
+        public DirectReading? Direct { get; set; }
     }
 
     private readonly HardwareGroup[] groups;
-    private readonly Dictionary<string, HardwareGroup> groupByDeviceId;
+    private readonly Dictionary<string, Source> sources;
 
     private bool disposed;
 
@@ -54,7 +80,15 @@ internal sealed class LhmSession : IHardwareSession
     /// <param name="time">The clock; tests pass their own.</param>
     /// <param name="logger">Told about the chips left out because their first update failed.</param>
     /// <param name="radeonFans">The Radeon fans AMD's ADLX tunes, or <see langword="null"/> when there are none. Disposed with the session.</param>
-    public LhmSession(IEnumerable<IHardware> hardware, Action close, Func<HardwareType, bool> isGpuOff, TimeProvider time, ILogger logger, RadeonFans? radeonFans = null)
+    /// <param name="openDirectReader">Opens what reads a chip's temperatures without updating all of it, where there is such a thing.</param>
+    public LhmSession(
+        IEnumerable<IHardware> hardware,
+        Action close,
+        Func<HardwareType, bool> isGpuOff,
+        TimeProvider time,
+        ILogger logger,
+        RadeonFans? radeonFans = null,
+        Func<IHardware, IDirectReader?>? openDirectReader = null)
     {
         this.hardware = hardware;
         this.close = close;
@@ -83,22 +117,24 @@ internal sealed class LhmSession : IHardwareSession
 
         var groupsByHardware = new Dictionary<IHardware, HardwareGroup>();
         var groupList = new List<HardwareGroup>();
-        groupByDeviceId = new Dictionary<string, HardwareGroup>(exposedSensors.Length, StringComparer.OrdinalIgnoreCase);
+        sources = new Dictionary<string, Source>(exposedSensors.Length, StringComparer.OrdinalIgnoreCase);
 
         foreach (var byHardware in exposedSensors.GroupBy(sensor => sensor.Hardware))
         {
             var chip = byHardware.Key;
-            var ids = byHardware.Select(sensor => DeviceIdOf(sensor.Identifier)).ToArray();
-            var group = new HardwareGroup(chip, chip.Identifier.ToString(), IsGpuHardware(chip.HardwareType), ids);
+            var group = new HardwareGroup(chip, chip.Identifier.ToString(), IsGpuHardware(chip.HardwareType));
+            group.Sources = [.. byHardware.Select(sensor => new Source(DeviceIdOf(sensor.Identifier), group))];
             groupsByHardware[chip] = group;
             groupList.Add(group);
-            foreach (var id in ids)
+            foreach (var source in group.Sources)
             {
-                groupByDeviceId[id] = group;
+                sources[source.Id] = source;
             }
         }
 
         groups = groupList.ToArray();
+        if (openDirectReader is not null)
+            OpenDirectReaders(openDirectReader, logger);
 
         var controllers = new List<DutyController>();
         var drivers = new List<(string, RadeonFanDriver, HardwareGroup)>();
@@ -130,7 +166,7 @@ internal sealed class LhmSession : IHardwareSession
             .ToArray();
         TemperatureSensors = exposedSensors
             .Where(IsTemperatureReading)
-            .Select(sensor => CreateTemperatureSensor(sensor, groupsByHardware[sensor.Hardware]))
+            .Select(sensor => CreateTemperatureSensor(sensor, sources[DeviceIdOf(sensor.Identifier)]))
             .ToArray();
     }
 
@@ -145,7 +181,8 @@ internal sealed class LhmSession : IHardwareSession
     /// <remarks>
     /// <see cref="IHardware.Update"/> re-reads every sensor on a chip: Super I/O port reads, per-core MSR reads, a
     /// GPU driver query. Each chip with a device in scope is therefore updated once, however many of its devices
-    /// are in scope. A GPU that is off is left alone: reading it would wake it, which can take over half a second.
+    /// are in scope. A GPU that is off is left alone: reading it would wake it, which can take over half a second. A chip
+    /// whose sensors in scope can all be read directly isn't updated, unless one of them gives nothing.
     /// </remarks>
     public ValueTask UpdateAsync(ReadScope scope, CancellationToken cancellationToken)
     {
@@ -158,39 +195,28 @@ internal sealed class LhmSession : IHardwareSession
             var group = groups[i];
             group.IsDue = false;
             group.IsRead = false;
+            group.NeedsUpdate = false;
+            foreach (var reading in group.DirectReadings)
+                reading.IsDue = false;
         }
 
-        if (scope.IsAll)
-        {
-            for (var i = 0; i < groups.Length; i++)
-            {
-                groups[i].IsDue = true;
-            }
-        }
-        else if (scope.DeviceIds is HashSet<string> deviceSet)
+        if (scope.DeviceIds is HashSet<string> deviceSet)
         {
             // O(|scope|) with HashSet's value-type enumerator: zero allocations and skips scanning all sensors.
             foreach (var deviceId in deviceSet)
             {
-                if (groupByDeviceId.TryGetValue(deviceId, out var group))
-                {
-                    group.IsDue = true;
-                }
+                if (sources.TryGetValue(deviceId, out var source))
+                    MarkDue(source);
             }
         }
         else
         {
             for (var i = 0; i < groups.Length; i++)
             {
-                var group = groups[i];
-                var ids = group.DeviceIds;
-                for (var j = 0; j < ids.Length; j++)
+                foreach (var source in groups[i].Sources)
                 {
-                    if (scope.Includes(ids[j]))
-                    {
-                        group.IsDue = true;
-                        break;
-                    }
+                    if (scope.Includes(source.Id))
+                        MarkDue(source);
                 }
             }
         }
@@ -204,8 +230,14 @@ internal sealed class LhmSession : IHardwareSession
             if (group.IsGpu && IsOff(group))
                 continue;
 
-            group.Hardware.Update();
-            group.IsRead = true;
+            if (group.NeedsUpdate || !TryReadDirectly(group))
+            {
+                group.Hardware.Update();
+                group.IsRead = true;
+                foreach (var reading in group.DirectReadings)
+                    reading.Value = reading.Sensor.Value;
+            }
+
             TinyFanControlMetrics.RecordHardwareUpdate(group.Id);
         }
 
@@ -252,6 +284,9 @@ internal sealed class LhmSession : IHardwareSession
         if (radeonFans is not null)
             text.Append(radeonFans.Describe());
 
+        foreach (var group in groups.Where(group => group.DirectReader is not null))
+            text.Append($"\n-- Read directly from {group.Id}: {string.Join(", ", group.DirectReadings.Select(reading => reading.Sensor.Name))}\n");
+
         return text.ToString();
     }
 
@@ -263,6 +298,9 @@ internal sealed class LhmSession : IHardwareSession
         }
 
         disposed = true;
+        foreach (var group in groups)
+            group.DirectReader?.Dispose();
+
         // ADLX first: it reaches the GPU through the same ADL that closing LibreHardwareMonitor ends.
         try
         {
@@ -272,6 +310,55 @@ internal sealed class LhmSession : IHardwareSession
         {
             close();
         }
+    }
+
+    /// <summary>
+    /// Opens the direct readers there are, and keeps those that read what LibreHardwareMonitor does. Not for several chips
+    /// of a kind: nothing tells a reader which of them it should read.
+    /// </summary>
+    private void OpenDirectReaders(Func<IHardware, IDirectReader?> open, ILogger logger)
+    {
+        var chips = Flatten(hardware).ToArray();
+        foreach (var group in groups)
+        {
+            if (chips.Count(chip => chip.HardwareType == group.Hardware.HardwareType) > 1 || open(group.Hardware) is not { } reader)
+                continue;
+
+            if (!DirectReaders.Agrees(reader, group.Hardware, logger))
+            {
+                reader.Dispose();
+                continue;
+            }
+
+            group.DirectReader = reader;
+            foreach (var reading in reader.Readings)
+                sources[DeviceIdOf(reading.Sensor.Identifier)].Direct = reading;
+        }
+    }
+
+    private static void MarkDue(Source source)
+    {
+        source.Group.IsDue = true;
+        if (source.Direct is { } reading)
+            reading.IsDue = true;
+        else
+            source.Group.NeedsUpdate = true;
+    }
+
+    /// <summary>Reads the group's sensors in scope directly, or gets <see langword="false"/> when one of them gave nothing.</summary>
+    private static bool TryReadDirectly(HardwareGroup group)
+    {
+        if (group.DirectReader is not { } reader)
+            return false;
+
+        reader.Read();
+        foreach (var reading in group.DirectReadings)
+        {
+            if (reading is { IsDue: true, Value: null })
+                return false;
+        }
+
+        return true;
     }
 
     private bool IsOff(HardwareGroup group)
@@ -407,13 +494,16 @@ internal sealed class LhmSession : IHardwareSession
             : speed);
     }
 
-    private TemperatureSensor CreateTemperatureSensor(ISensor sensor, HardwareGroup group) => new(DeviceIdOf(sensor.Identifier))
+    private TemperatureSensor CreateTemperatureSensor(ISensor sensor, Source source) => new(DeviceIdOf(sensor.Identifier))
     {
         Name = NameOf(sensor),
         HardwareName = sensor.Hardware.Name,
         HardwareKind = KindOf(sensor.Hardware),
-        RefreshHandler = _ => ValueTask.FromResult(IsAsleep(group) ? null : sensor.Value),
-        IsAsleepHandler = () => IsAsleep(group),
+        RefreshHandler = _ => ValueTask.FromResult(
+            IsAsleep(source.Group) ? null
+            : source.Direct is { } reading ? reading.Value
+            : sensor.Value),
+        IsAsleepHandler = () => IsAsleep(source.Group),
     };
 
     /// <summary>Hands <paramref name="control"/> back to the chip, unless the chip already has it.</summary>
