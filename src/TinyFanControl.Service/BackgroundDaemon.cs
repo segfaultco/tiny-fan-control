@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using TinyFanControl.App;
 using TinyFanControl.Core.Diagnostics;
+using TinyFanControl.Core.Models;
 
 namespace TinyFanControl.Service;
 
@@ -21,10 +22,11 @@ public sealed class BackgroundDaemon(
     internal static readonly TimeSpan MinimumTickInterval = TimeSpan.FromMilliseconds(100);
 
     /// <summary>
-    /// How far off, as a fraction of the delay, the timer may fire and still be left alone. With the 16 ms that Windows
-    /// timers fire early, less than the tenth of its interval by which a curve may be probed early.
+    /// How far off, as a fraction of the delay, the timer may fire and still be left alone. With how late
+    /// <see cref="CoalescingTime"/> may fire, and the 16 ms that Windows timers fire early, less than the part of its
+    /// interval by which a curve may be probed early.
     /// </summary>
-    private const double TimerTolerance = 0.08;
+    private const double TimerTolerance = 1 - FanCurve.DueFraction - 0.02 - CoalescingTime.Window;
 
     /// <summary>When every reading was last refreshed.</summary>
     private long refreshedTimestamp;
@@ -129,7 +131,7 @@ public sealed class BackgroundDaemon(
                     // Waiting on one timer allocates nothing. It is left alone while it fires at about the right time
                     // anyway, as with curves that all probe as often: setting it again costs a second wakeup.
                     if (timer is null)
-                        timer = new PeriodicTimer(delay);
+                        timer = new PeriodicTimer(delay, CoalescingTime.Instance);
                     else if ((timer.Period - Stopwatch.GetElapsedTime(firedTimestamp) - delay).Duration() > delay * TimerTolerance)
                         timer.Period = delay;
 
@@ -169,7 +171,7 @@ public sealed class BackgroundDaemon(
     private TimeSpan UntilRefresh()
     {
         var elapsed = Stopwatch.GetElapsedTime(refreshedTimestamp);
-        return elapsed >= RefreshInterval * 0.9 ? TimeSpan.Zero : RefreshInterval - elapsed;
+        return elapsed >= RefreshInterval * FanCurve.DueFraction ? TimeSpan.Zero : RefreshInterval - elapsed;
     }
 
     private async Task SleepAsync(Watchdog watchdog, SemaphoreSlim wakeSignal, CancellationToken stoppingToken)
@@ -185,7 +187,7 @@ public sealed class BackgroundDaemon(
         if (delay == TimeSpan.MaxValue)
             await wakeSignal.WaitAsync(stoppingToken).ConfigureAwait(false);
         else
-            await wakeSignal.WaitAsync(delay, stoppingToken).ConfigureAwait(false);
+            await wakeSignal.WaitAsync(delay, stoppingToken).ConfigureAwait(false); // CoalescingTime's timer would wake a thread more.
         watchdog.Feed();
     }
 

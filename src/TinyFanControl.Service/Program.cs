@@ -17,6 +17,7 @@ public static class Program
             return;
         }
 
+        EfficiencyMode.Enter();
         var builder = Host.CreateApplicationBuilder(args);
 
         builder.Services.AddWindowsService(options =>
