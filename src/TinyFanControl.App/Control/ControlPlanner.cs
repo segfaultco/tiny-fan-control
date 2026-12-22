@@ -10,6 +10,38 @@ internal sealed record CurvePlan(FanCurve Curve, IFanControlStrategy[] Strategie
     /// <summary>Gets what drives the curve's fans.</summary>
     public IEnumerable<FanController> Controllers => Strategies.Select(strategy => strategy.Controller);
 
+    /// <summary>
+    /// Gets how long until the curve has to run: until its next probe, or longer while its fans' firmware runs it. A curve
+    /// that drives no fan never has to.
+    /// </summary>
+    public TimeSpan TimeUntilDue
+    {
+        get
+        {
+            var fans = TimeUntilAFanIsDue;
+            var probe = Curve.TimeUntilNextProbe;
+            return fans > probe ? fans : probe;
+        }
+    }
+
+    /// <summary>Gets whether the curve has to run now. Like its probe, it is due a little early, because timers fire early.</summary>
+    public bool IsDue => Curve.IsProbeDue && TimeUntilAFanIsDue == TimeSpan.Zero;
+
+    private TimeSpan TimeUntilAFanIsDue
+    {
+        get
+        {
+            var earliest = TimeSpan.MaxValue;
+            foreach (var strategy in Strategies)
+            {
+                if (strategy.TimeUntilDue is var due && due < earliest)
+                    earliest = due;
+            }
+
+            return earliest;
+        }
+    }
+
     /// <summary>Reads the curve's target and drives its fans toward it.</summary>
     public async ValueTask ApplyAsync(CancellationToken cancellationToken, bool refreshSensor = true)
     {

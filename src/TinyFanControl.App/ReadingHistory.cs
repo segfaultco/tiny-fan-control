@@ -2,7 +2,8 @@ namespace TinyFanControl.App;
 
 /// <summary>
 /// The last 30 s of what the ticks read for the curves: each curve's sensor and the speeds of its fans. A client that
-/// opens sees how the temperatures went instead of starting blank; the speeds are mostly read while one watches.
+/// opens sees how the temperatures went instead of starting blank; the speeds are mostly read while one watches, and so is
+/// the sensor of a curve that only the fans' own firmware runs.
 /// </summary>
 /// <remarks>
 /// Time is cut into slots, however often the curves tick. A reading goes into the slot it was taken in, replacing any

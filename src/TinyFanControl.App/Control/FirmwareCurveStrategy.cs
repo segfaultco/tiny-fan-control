@@ -35,11 +35,25 @@ internal sealed class FirmwareCurveStrategy : IFanControlStrategy
     /// <summary>Gets the curve resampled onto the firmware's temperature steps: what the fan runs.</summary>
     public FirmwareCurveTable Table { get; }
 
+    /// <summary>Gets how long until the next upload. Until then nothing here has to run: the firmware follows its own sensor.</summary>
+    /// <remarks>Like a curve's probe, it is due a little early, so that it shares a tick that runs anyway.</remarks>
+    public TimeSpan TimeUntilDue
+    {
+        get
+        {
+            if (!Table.Equals(controller.UploadedTable))
+                return TimeSpan.Zero;
+
+            var elapsed = time.GetElapsedTime(uploadTimestamp);
+            return elapsed >= RefreshInterval * FanCurve.DueFraction ? TimeSpan.Zero : RefreshInterval - elapsed;
+        }
+    }
+
     /// <remarks>The firmware reads its own sensor, so the target is not used.</remarks>
     public async ValueTask ApplyAsync(float targetPercentage, CancellationToken cancellationToken)
     {
         // A controller only remembers a table while it is acquired.
-        if (Table.Equals(controller.UploadedTable) && time.GetElapsedTime(uploadTimestamp) < RefreshInterval)
+        if (TimeUntilDue > TimeSpan.Zero)
             return;
 
         await controller.AcquireAsync(cancellationToken).ConfigureAwait(false);

@@ -88,7 +88,7 @@ public sealed class FanCurve : IEquatable<FanCurve>
     /// How much of the probe interval must have passed for a probe to be due. The daemon ticks as often as a curve
     /// probes by default, and Windows timers fire up to 16 ms early: waiting out the whole interval would skip those ticks.
     /// </summary>
-    private const double DueFraction = 0.9;
+    public const double DueFraction = 0.9;
 
     /// <summary>
     /// Gets a value indicating whether <see cref="ProbeIntervalMs"/> has passed since the last probe, so the next

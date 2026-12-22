@@ -21,6 +21,12 @@ internal interface IFanControlStrategy
     bool NeedsReadBack => false;
 
     /// <summary>
+    /// Gets how long the fan goes without a tick: not at all when it follows the curve's target, which every probe may
+    /// change. Only for a strategy whose fan runs the curve by itself, so that a sensor isn't read for nothing.
+    /// </summary>
+    TimeSpan TimeUntilDue => TimeSpan.Zero;
+
+    /// <summary>
     /// Drives the fan toward the curve's target, taking it from its firmware first when needed. Writes only what
     /// would change the fan, or what its hardware lost.
     /// </summary>

@@ -87,10 +87,7 @@ public sealed partial class TinyFanControlApp(
             var earliest = identification is null ? TimeSpan.MaxValue : RetryInterval;
             foreach (var plan in plans)
             {
-                if (plan.Strategies.Length == 0)
-                    continue;
-
-                var remaining = plan.Curve.TimeUntilNextProbe;
+                var remaining = plan.TimeUntilDue;
                 if (remaining <= TimeSpan.Zero)
                 {
                     // Not at once: a curve that fails or whose sensor sleeps is overdue after every tick, and would spin
@@ -417,14 +414,16 @@ public sealed partial class TinyFanControlApp(
     /// devices to read are their sensors, and the controllers whose output a strategy wants to check. Not their fans'
     /// speeds, which no curve needs and which require a separate transaction on an embedded controller.
     /// </summary>
-    /// <param name="includeIdle">Whether to take a curve that drives no fan too, for clients to see its target.</param>
+    /// <param name="includeIdle">
+    /// Whether to take a curve that drives no fan too, or whose fans' firmware runs it, for clients to see its target.
+    /// </param>
     private void CollectDueCurves(bool includeIdle)
     {
         dueCurves.Clear();
         dueDeviceIds.Clear();
         foreach (var plan in plans)
         {
-            if ((includeIdle || plan.Strategies.Length > 0) && plan.Curve.IsProbeDue)
+            if (includeIdle ? plan.Curve.IsProbeDue : plan.IsDue)
             {
                 dueCurves.Add(plan);
                 dueDeviceIds.Add(plan.Curve.Sensor.Id);

@@ -152,6 +152,74 @@ public sealed class TinyFanControlAppTests : IDisposable
         Assert.Equal(TimeSpan.FromMilliseconds(4_850), app.NextTickDelay);
     }
 
+    /// <summary>The firmware follows its own sensor: a tick would only read one for nobody.</summary>
+    [Fact]
+    public async Task ApplyCurvesAsync_LeavesACurveTheFirmwareRunsAloneUntilItsNextUpload()
+    {
+        using var app = await StartAsync(fleet);
+        await SaveCurveAsync(app, "sim:cpu", "sim:firmware-fan");
+        await app.ApplyCurvesAsync(Token);
+        Assert.NotNull(firmwareFan.Table);
+        Assert.Equal(FirmwareCurveStrategy.RefreshInterval, app.NextTickDelay);
+        var (reads, writes) = (fleet.Reads, fleet.Writes);
+
+        time.Advance(TimeSpan.FromSeconds(10));
+        await app.ApplyCurvesAsync(Token);
+        Assert.Equal((reads, writes), (fleet.Reads, fleet.Writes));
+
+        time.Advance(FirmwareCurveStrategy.RefreshInterval - TimeSpan.FromSeconds(10));
+        await app.ApplyCurvesAsync(Token);
+        Assert.Equal((reads + 1, writes + 1), (fleet.Reads, fleet.Writes));
+    }
+
+    [Fact]
+    public async Task ApplyCurvesAsync_StillFollowsTheSensorForAFanBesideOneTheFirmwareRuns()
+    {
+        using var app = await StartAsync(fleet);
+        await app.SaveFanCurveAsync(
+            new FanCurveDefinition(null, "Curve", "sim:cpu", ["sim:firmware-fan", "sim:duty-fan"], [(20f, 30), (60f, 90)]),
+            Token);
+        await app.ApplyCurvesAsync(Token);
+        var duty = dutyFan.Percent;
+        Assert.Equal(TimeSpan.FromSeconds(2), app.NextTickDelay);
+
+        cpu.Temperature = 70f;
+        time.Advance(TimeSpan.FromSeconds(2));
+        await app.ApplyCurvesAsync(Token);
+
+        Assert.NotEqual(duty, dutyFan.Percent);
+    }
+
+    [Fact]
+    public async Task RefreshAsync_ShowsTheTargetOfACurveTheFirmwareRuns()
+    {
+        using var app = await StartAsync(fleet);
+        await SaveCurveAsync(app, "sim:cpu", "sim:firmware-fan");
+        await app.ApplyCurvesAsync(Token);
+        var target = app.FanCurves.Single().TargetPercentage;
+
+        cpu.Temperature = 70f;
+        time.Advance(TimeSpan.FromSeconds(2));
+        await app.RefreshAsync(Token);
+
+        Assert.NotEqual(target, app.FanCurves.Single().TargetPercentage);
+    }
+
+    [Fact]
+    public async Task NextTickDelay_RetriesAFailingCurveTheFirmwareRunsWithoutWaitingForItsUpload()
+    {
+        using var app = await StartAsync(fleet);
+        await SaveCurveAsync(app, "sim:cpu", "sim:firmware-fan");
+        await app.ApplyCurvesAsync(Token);
+
+        cpu.Temperature = null;
+        time.Advance(FirmwareCurveStrategy.RefreshInterval);
+        await Assert.ThrowsAsync<FanCurvesFailedException>(() => app.ApplyCurvesAsync(Token));
+
+        Assert.Null(firmwareFan.Table);
+        Assert.Equal(TimeSpan.FromMilliseconds(FanCurve.MinimumProbeIntervalMs), app.NextTickDelay);
+    }
+
     [Fact]
     public async Task NextTickDelay_RetriesAFailingLongIntervalCurveAtDefaultPace()
     {

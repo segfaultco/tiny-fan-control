@@ -54,14 +54,35 @@ public sealed class FirmwareCurveStrategyTests
         var strategy = new FirmwareCurveStrategy(Fan(uploads), Shape.Resample(new FanCurve("curve", new TemperatureSensor("sensor"), [], [(40f, 20), (80f, 100)])), time);
 
         await strategy.ApplyAsync(30, TestContext.Current.CancellationToken);
-        time.Advance(FirmwareCurveStrategy.RefreshInterval - TimeSpan.FromSeconds(1));
+        time.Advance(FirmwareCurveStrategy.RefreshInterval - TimeSpan.FromSeconds(4));
         await strategy.ApplyAsync(30, TestContext.Current.CancellationToken);
         Assert.Single(uploads);
 
-        time.Advance(TimeSpan.FromSeconds(1));
+        time.Advance(TimeSpan.FromSeconds(4));
         await strategy.ApplyAsync(30, TestContext.Current.CancellationToken);
         await strategy.ApplyAsync(30, TestContext.Current.CancellationToken);
         Assert.Equal(2, uploads.Count);
+    }
+
+    [Fact]
+    public async Task TimeUntilDue_CountsToTheNextUpload()
+    {
+        var time = new ManualTime();
+        var fan = new FirmwareCurveController("c", Shape) { UploadHandler = (_, _) => Task.CompletedTask, ReleaseHandler = _ => Task.CompletedTask };
+        var strategy = new FirmwareCurveStrategy(fan, Shape.Resample(new FanCurve("curve", new TemperatureSensor("sensor"), [], [(40f, 20), (80f, 100)])), time);
+        Assert.Equal(TimeSpan.Zero, strategy.TimeUntilDue); // not uploaded yet
+
+        await strategy.ApplyAsync(30, TestContext.Current.CancellationToken);
+        time.Advance(TimeSpan.FromSeconds(10));
+        Assert.Equal(FirmwareCurveStrategy.RefreshInterval - TimeSpan.FromSeconds(10), strategy.TimeUntilDue);
+
+        // Another curve's tick shortly before takes it along.
+        time.Advance(FirmwareCurveStrategy.RefreshInterval - TimeSpan.FromSeconds(12));
+        Assert.Equal(TimeSpan.Zero, strategy.TimeUntilDue);
+
+        await strategy.ApplyAsync(30, TestContext.Current.CancellationToken);
+        await fan.ReleaseAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(TimeSpan.Zero, strategy.TimeUntilDue);
     }
 
     [Fact]
