@@ -55,7 +55,7 @@ public sealed partial class DiscoveryCandidateItem(
         Evidence.SequenceEqual(other.Evidence) && TestSteps.SequenceEqual(other.TestSteps);
 
     /// <summary>What can be done with it, in two or three words.</summary>
-    public string KindText => TestPassed ? "Test passed" : dto.Kind;
+    public string KindText => TestPassed ? Strings.TestPassed : dto.Kind;
 
     /// <summary>What testing it means, or once its test passed, what using it does.</summary>
     public string Explanation => TestPassed ? dto.OnAccept : dto.Explanation;
@@ -67,16 +67,16 @@ public sealed partial class DiscoveryCandidateItem(
     /// <summary>A control that hasn't passed a test yet; a passed one is used, not tested again.</summary>
     public bool CanTest => !TestPassed;
 
-    public string ActionText => CanTest ? "Test…" : "Use this control";
+    public string ActionText => CanTest ? Strings.TestAction : Strings.UseControl;
 
-    public string ActionLabel => $"{(CanTest ? "Test" : ActionText)} {Summary}";
+    public string ActionLabel => (CanTest ? Strings.TestNamed : Strings.UseControlNamed).With(Summary);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(EvidenceHeader), nameof(EvidenceLabel))]
     public partial bool ShowsEvidence { get; set; }
 
-    public string EvidenceHeader => ShowsEvidence ? "Hide evidence" : $"Show evidence ({Evidence.Count})";
-    public string EvidenceLabel => $"{EvidenceHeader} for {Summary}";
+    public string EvidenceHeader => ShowsEvidence ? Strings.HideEvidence : Strings.ShowEvidence.With(Evidence.Count);
+    public string EvidenceLabel => Strings.EvidenceFor.With(EvidenceHeader, Summary);
 
     public void ToggleEvidence() => ShowsEvidence = !ShowsEvidence;
 
@@ -93,8 +93,8 @@ public sealed record DiscoveryLevelItem(string Label, string SpeedText, double F
     public double Remainder => 1 - Fraction;
 
     public static DiscoveryLevelItem FromDto(DiscoveryLevelSpeedDto dto, float fastestRpm) => new(
-        int.TryParse(dto.Label, NumberStyles.None, CultureInfo.InvariantCulture, out _) ? $"Level {dto.Label}" : dto.Label,
-        dto.Rpm is null ? "Not read" : Format.Rpm(dto.Rpm),
+        int.TryParse(dto.Label, NumberStyles.None, CultureInfo.InvariantCulture, out _) ? Strings.Level.With(dto.Label) : dto.Label,
+        dto.Rpm is null ? Strings.NotRead : Format.Rpm(dto.Rpm),
         dto.Rpm is > 0 and { } speed && fastestRpm > 0 ? speed / fastestRpm : 0);
 
     public override string ToString() => $"{Label}: {SpeedText}";
@@ -147,13 +147,13 @@ public sealed partial class FanDiscoveryViewModel : ObservableObject
     /// <summary>True while the service looks or tests: the fan may be loud, and leaving the setup should cancel it.</summary>
     public bool IsRunning => View is DiscoveryView.Discovering or DiscoveryView.Testing;
 
-    public string RunningTitle => IsTesting ? "Testing the control" : "Searching the firmware";
+    public string RunningTitle => IsTesting ? Strings.TestingControl : Strings.SearchingFirmware;
 
     public string RunningNote => IsReading
-        ? "TinyFanControl monitors the fan under CPU load for up to a few minutes. No settings have changed yet. You can cancel at any time."
+        ? Strings.ReadingNote
         : IsTesting
-            ? "When the test ends or you cancel, TinyFanControl asks the firmware to take over."
-            : "This search makes no changes. You can cancel at any time.";
+            ? Strings.TestingNote
+            : Strings.SearchingNote;
 
     /// <summary>True while a test only reads, before it writes anything: a control found in the firmware reads the fan under load first.</summary>
     [ObservableProperty]
@@ -194,8 +194,7 @@ public sealed partial class FanDiscoveryViewModel : ObservableObject
     public string FoundText => Candidates.Count switch
     {
         0 => "",
-        1 => "One fan control found",
-        var count => $"{count} fan controls found. Closest match first.",
+        var count => Strings.Found(count),
     };
 
     /// <summary>What the search saw that no candidate shows, such as why it found none.</summary>
@@ -225,8 +224,8 @@ public sealed partial class FanDiscoveryViewModel : ObservableObject
 
     public bool TestFailed => !TestPassed;
 
-    public string TestTitle => !IsHandedBack ? "Firmware control unconfirmed"
-        : TestPassed ? "The fan responded to the control" : "The control didn't pass the test";
+    public string TestTitle => !IsHandedBack ? Strings.TestUnconfirmed
+        : TestPassed ? Strings.TestResponded : Strings.TestNotPassed;
 
     /// <summary>The ways on after a failed test, from what else the search found.</summary>
     [ObservableProperty]
@@ -308,7 +307,7 @@ public sealed partial class FanDiscoveryViewModel : ObservableObject
         {
             IsReading = false;
             ProgressValue = 0;
-            ProgressText = status.State == DiscoveryStateDto.Testing ? "Handing the fans back to their firmware" : "Starting";
+            ProgressText = status.State == DiscoveryStateDto.Testing ? Strings.HandingBack : Strings.Starting;
             ProgressPercent = "";
             IsStarting = status.State is DiscoveryStateDto.Discovering or DiscoveryStateDto.Testing;
         }
@@ -323,11 +322,11 @@ public sealed partial class FanDiscoveryViewModel : ObservableObject
             if (!levels.SequenceEqual(Levels)) Levels = levels;
             IsHandedBack = test.HandedBack;
             PassedCandidate = test.Passed ? candidates.FirstOrDefault(item => item.Index == test.Candidate) : null;
-            TestNextSteps = test.HandedBack ? NextSteps(candidates, test.Candidate) : "Nothing was saved. Skip this step until the firmware has control again.";
+            TestNextSteps = test.HandedBack ? NextSteps(candidates, test.Candidate) : Strings.NothingSavedFirmware;
         }
 
         AcceptedText = status.AcceptedCandidate is { } accepted && candidates.FirstOrDefault(item => item.Index == accepted) is { } used
-            ? $"{used.Summary}. Its fan is in the next step."
+            ? Strings.AcceptedControl.With(used.Summary)
             : "";
 
         Show(status.State switch
@@ -391,14 +390,8 @@ public sealed partial class FanDiscoveryViewModel : ObservableObject
         View = view;
     }
 
-    private static string NextSteps(IReadOnlyList<DiscoveryCandidateItem> candidates, int tested)
-    {
-        var ways = new List<string>();
-        if (candidates.Any(item => item.Index != tested && item.CanTest)) ways.Add("test another candidate");
-        return ways.Count == 0
-            ? "Nothing was saved. Search again or skip this step."
-            : $"Nothing was saved. You can {string.Join(" or ", ways)}, or skip this step.";
-    }
+    private static string NextSteps(IReadOnlyList<DiscoveryCandidateItem> candidates, int tested) =>
+        candidates.Any(item => item.Index != tested && item.CanTest) ? Strings.NothingSavedTest : Strings.NothingSavedSearch;
 
     /// <summary>Each snapshot carries a new copy of the same test.</summary>
     private static string TestKey(DiscoveryTestDto test) => $"{test.Candidate}|{test.Passed}|{test.Summary}";

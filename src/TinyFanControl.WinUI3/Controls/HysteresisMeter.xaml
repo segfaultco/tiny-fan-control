@@ -63,6 +63,7 @@
 
         <Canvas
             x:Name="Strip"
+            x:Uid="HysteresisStrip"
             Grid.Row="1"
             Background="Transparent"
             ManipulationMode="All"
@@ -72,8 +73,7 @@
             PointerExited="OnPointerExited"
             PointerMoved="OnPointerMoved"
             PointerPressed="OnPointerPressed"
-            PointerReleased="OnPointerReleased"
-            ToolTipService.ToolTip="Drag to set how far the temperature may move before the fans change speed.">
+            PointerReleased="OnPointerReleased">
             <Path x:Name="OffCells" Fill="{ThemeResource DividerStrokeColorDefaultBrush}"/>
             <!-- As on the chart, the top lit cell of a column is solid and those under it are dimmer. -->
             <Path x:Name="CoolerCaps" Fill="{ThemeResource HysteresisCoolerBrush}"/>

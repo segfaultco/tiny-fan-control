@@ -63,7 +63,7 @@ public sealed partial class FirstCurveViewModel : ObservableObject
 
         SensorIcon = sensor?.Icon ?? DeviceIconKind.Thermometer;
         TemperatureText = sensor?.TemperatureText ?? "—";
-        SensorName = sensor?.ShortName ?? "No temperature sensor";
+        SensorName = sensor?.ShortName ?? Strings.NoTemperatureSensor;
         SensorFullName = sensor?.Name ?? SensorName;
         Shape = Shape with { NowTemperatureC = sensor?.TemperatureC ?? double.NaN };
 
@@ -72,6 +72,6 @@ public sealed partial class FirstCurveViewModel : ObservableObject
 
         // A new list only when the fans change: rebuilding it on every reading would restart their spin.
         if (!listed.SequenceEqual(ListedFans)) ListedFans = listed;
-        MoreFansText = controllable.Length > listed.Length ? $"+{controllable.Length - listed.Length} more" : "";
+        MoreFansText = controllable.Length > listed.Length ? Strings.MoreFans.With(controllable.Length - listed.Length) : "";
     }
 }

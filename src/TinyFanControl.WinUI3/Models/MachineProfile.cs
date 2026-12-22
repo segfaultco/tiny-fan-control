@@ -59,20 +59,20 @@ public static class Machines
 
     public static string Name(MachineKind kind) => kind switch
     {
-        MachineKind.SmallFormFactor => "Small form factor",
-        MachineKind.MiniPc => "Mini PC",
-        MachineKind.Laptop => "Laptop",
-        MachineKind.Handheld => "Handheld",
-        _ => "Full tower",
+        MachineKind.SmallFormFactor => Strings.MachineSmallFormFactor,
+        MachineKind.MiniPc => Strings.MachineMiniPc,
+        MachineKind.Laptop => Strings.MachineLaptop,
+        MachineKind.Handheld => Strings.MachineHandheld,
+        _ => Strings.MachineTower,
     };
 
     public static string Description(MachineKind kind) => kind switch
     {
-        MachineKind.SmallFormFactor => "A compact case, with room for one fan at the front, two on top and one at the bottom.",
-        MachineKind.MiniPc => "Like a NUC or Mac mini, with a fan under the lid and sometimes one at the bottom.",
-        MachineKind.Laptop => "Built-in fans, usually one each for the processor and graphics.",
-        MachineKind.Handheld => "A gaming handheld, with one or two fans behind the screen.",
-        _ => "A tall case, with room for three fans each at the front, on top and at the bottom.",
+        MachineKind.SmallFormFactor => Strings.DescribeSmallFormFactor,
+        MachineKind.MiniPc => Strings.DescribeMiniPc,
+        MachineKind.Laptop => Strings.DescribeLaptop,
+        MachineKind.Handheld => Strings.DescribeHandheld,
+        _ => Strings.DescribeTower,
     };
 
     /// <summary>The places a fan can have on this kind of machine, in the order the setup offers them.</summary>
@@ -138,17 +138,17 @@ public static class Machines
 
     public static string Label(FanPosition position) => position switch
     {
-        FanPosition.Front => "Front",
-        FanPosition.Top => "Top",
-        FanPosition.Rear => "Rear",
-        FanPosition.Bottom => "Bottom",
-        FanPosition.Side => "Side panel",
-        FanPosition.CpuCooler => "CPU cooler",
-        FanPosition.GraphicsCard => "Graphics card",
-        FanPosition.Left => "Left",
-        FanPosition.Center => "Center",
-        FanPosition.Right => "Right",
-        _ => "Not placed",
+        FanPosition.Front => Strings.PositionFront,
+        FanPosition.Top => Strings.PositionTop,
+        FanPosition.Rear => Strings.PositionRear,
+        FanPosition.Bottom => Strings.PositionBottom,
+        FanPosition.Side => Strings.PositionSide,
+        FanPosition.CpuCooler => Strings.PositionCpuCooler,
+        FanPosition.GraphicsCard => Strings.PositionGraphicsCard,
+        FanPosition.Left => Strings.PositionLeft,
+        FanPosition.Center => Strings.PositionCenter,
+        FanPosition.Right => Strings.PositionRight,
+        _ => Strings.PositionNone,
     };
 
     /// <summary>Where a fan most likely is before the user says: a graphics card's own fans sit on the card.</summary>
@@ -158,9 +158,9 @@ public static class Machines
     /// <summary>A short line for the sidebar, e.g. "4 of 6 fans placed".</summary>
     public static string PlacedSummary(int placed, int total) => total switch
     {
-        0 => "No fans reported",
-        _ when placed == total => total == 1 ? "1 fan placed" : $"All {total} fans placed",
-        _ => $"{placed} of {Format.Count(total, "fan")} placed",
+        0 => Strings.PlacedNone,
+        _ when placed == total => Strings.PlacedAll(total),
+        _ => Strings.PlacedSome(placed, total),
     };
 
     public static bool Fits(MachineKind kind, FanPosition position) =>

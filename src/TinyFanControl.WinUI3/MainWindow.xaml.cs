@@ -204,21 +204,20 @@ public sealed partial class MainWindow : WindowEx
 
     private ContentDialog CreateInstallDialog()
     {
-        var text = "TinyFanControl downloads the latest available version, closes and reopens in the tray. Your firmware controls the fans during installation.";
+        var text = Strings.InstallText;
         var unsaved = ViewModel.Curves.Where(curve => curve.IsDirty).ToArray();
         if (unsaved.Length > 0)
         {
-            var curves = unsaved.Length == 1 ? $"“{unsaved[0].Name}”" : Format.Count(unsaved.Length, "curve");
-            text += $"\n\nUnapplied changes to {curves} will be lost.";
+            text += "\n\n" + (unsaved.Length == 1 ? Strings.InstallLosesOne.With(unsaved[0].Name) : Strings.InstallLosesOther.With(unsaved.Length));
         }
 
         return new ContentDialog
         {
             RequestedTheme = Root.ActualTheme,
-            Title = "Install the latest update?",
+            Title = Strings.InstallTitle,
             Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap },
-            PrimaryButtonText = "Install",
-            CloseButtonText = "Cancel",
+            PrimaryButtonText = Strings.Install,
+            CloseButtonText = Strings.Cancel,
             DefaultButton = unsaved.Length > 0 ? ContentDialogButton.Close : ContentDialogButton.Primary,
         };
     }

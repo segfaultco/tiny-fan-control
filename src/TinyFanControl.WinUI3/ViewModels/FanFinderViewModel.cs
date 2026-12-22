@@ -127,7 +127,7 @@ public sealed partial class FanFinderViewModel : ObservableObject
         }
         else if (IsRunning && !_asking && _asked is not null && state.IdentifiedFanId != _asked)
         {
-            Stop($"{SpinningFan?.ShortName} is back to its usual speed. Press its icon to spin it up again.");
+            Stop(Strings.FinderEnded.With(SpinningFan?.ShortName));
         }
 
         Update();
@@ -190,7 +190,7 @@ public sealed partial class FanFinderViewModel : ObservableObject
         IsAvailable = _owner.Fans.Any(fan => fan.IsControllable);
         var elapsedMs = Environment.TickCount64 - _askedAt;
         var secondsLeft = Math.Clamp(LimitSeconds - (elapsedMs / 1000d), 0, LimitSeconds);
-        TimeLeftText = IsRunning ? $"{Math.Ceiling(secondsLeft):0} s left" : "";
+        TimeLeftText = IsRunning ? Strings.SecondsLeft.With(Math.Ceiling(secondsLeft)) : "";
         Status = Describe(elapsedMs);
     }
 
@@ -199,7 +199,7 @@ public sealed partial class FanFinderViewModel : ObservableObject
     {
         if (SpinningFan is not { } fan) return _note ?? "";
 
-        if (!fan.HasReading) return $"{fan.ShortName} is at full speed. It doesn't report its speed, so go by sight and sound.";
+        if (!fan.HasReading) return Strings.FinderNoReading.With(fan.ShortName);
 
         if (elapsedMs >= SpinUpMs && SpedUp(fan))
         {
@@ -208,18 +208,18 @@ public sealed partial class FanFinderViewModel : ObservableObject
                 : _owner.Fans.Where(SpedUpAlong).ToArray();
             return along switch
             {
-                [] when LeadsOn => $"{fan.ShortName} is at full speed. Place it and the next one spins up, or press its icon again to stop.",
-                [] => $"{fan.ShortName} is at full speed. Press its icon again to stop.",
-                [var one] => $"{fan.ShortName} is at full speed. {one.ShortName} sped up with it, so it may be hard to tell them apart.",
-                _ => $"{fan.ShortName} is at full speed. {along.Length} other fans sped up with it, so it may be hard to tell them apart.",
+                [] when LeadsOn => Strings.FinderLeadsOn.With(fan.ShortName),
+                [] => Strings.FinderFullSpeed.With(fan.ShortName),
+                [var one] => Strings.FinderAlongOne.With(fan.ShortName, one.ShortName),
+                _ => Strings.FinderAlongOther.With(fan.ShortName, along.Length),
             };
         }
 
-        if (elapsedMs < PatienceMs) return $"Speeding up {fan.ShortName}. Look, listen, or feel for moving air.";
+        if (elapsedMs < PatienceMs) return Strings.FinderSpeedingUp.With(fan.ShortName);
 
         return fan.Rpm == 0
-            ? $"{fan.ShortName} isn't turning. If nothing is plugged into that header, leave it unplaced."
-            : $"{fan.ShortName} isn't speeding up. It may already be at full speed.";
+            ? Strings.FinderNotTurning.With(fan.ShortName)
+            : Strings.FinderNotSpeedingUp.With(fan.ShortName);
     }
 
     /// <summary>Whether the fan turns clearly faster than usual, not just a little as its curve follows the temperature.</summary>

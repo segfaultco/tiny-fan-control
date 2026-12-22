@@ -75,9 +75,9 @@
                             TextWrapping="NoWrap"
                             Visibility="{x:Bind SummaryVisibility(Curve.IsDirty, Curve.JustApplied), Mode=OneWay}"/>
                         <StackPanel
+                            x:Uid="UnappliedNote"
                             Orientation="Horizontal"
                             Spacing="6"
-                            ToolTipService.ToolTip="Changes aren't running until you apply them"
                             Visibility="{x:Bind Curve.IsDirty, Mode=OneWay}">
                             <Ellipse
                                 Width="6"
@@ -85,9 +85,9 @@
                                 VerticalAlignment="Center"
                                 Fill="{ThemeResource SystemFillColorCautionBrush}"/>
                             <TextBlock
+                                x:Uid="UnsavedLabel"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 Style="{StaticResource CaptionTextBlockStyle}"
-                                Text="Unsaved changes"
                                 TextWrapping="NoWrap"/>
                         </StackPanel>
                         <StackPanel
@@ -101,20 +101,20 @@
                                 Foreground="{ThemeResource SystemFillColorSuccessBrush}"
                                 Glyph="&#xE73E;"/>
                             <TextBlock
+                                x:Uid="AppliedLabel"
                                 AutomationProperties.LiveSetting="Polite"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Style="{StaticResource CaptionTextBlockStyle}"
-                                Text="Applied"/>
+                                Style="{StaticResource CaptionTextBlockStyle}"/>
                         </StackPanel>
                     </Grid>
                 </StackPanel>
                 <StackPanel Grid.Column="2" VerticalAlignment="Center">
                     <TextBlock Style="{StaticResource StatValueStyle}" Text="{x:Bind Curve.SensorTemperatureText, Mode=OneWay}"/>
-                    <TextBlock Style="{StaticResource StatLabelStyle}" Text="Temperature"/>
+                    <TextBlock x:Uid="TemperatureLabel" Style="{StaticResource StatLabelStyle}"/>
                 </StackPanel>
                 <StackPanel Grid.Column="3" VerticalAlignment="Center">
                     <TextBlock Style="{StaticResource StatValueStyle}" Text="{x:Bind Curve.TargetText, Mode=OneWay}"/>
-                    <TextBlock Style="{StaticResource StatLabelStyle}" Text="Fan speed"/>
+                    <TextBlock x:Uid="FanSpeedLabel" Style="{StaticResource StatLabelStyle}"/>
                 </StackPanel>
 
                 <!-- Apply and Revert stay in place and enable while the draft differs from what the service runs. -->
@@ -125,27 +125,26 @@
                     Orientation="Horizontal"
                     Spacing="8">
                     <Button
+                        x:Uid="RevertButton"
                         Command="{x:Bind Curve.RevertCommand, Mode=OneWay}"
-                        Content="Revert"
                         IsEnabled="{x:Bind Curve.IsDirty, Mode=OneWay}"/>
                     <Button
+                        x:Uid="ApplyButton"
                         Command="{x:Bind Curve.ApplyCommand, Mode=OneWay}"
-                        Content="Apply"
                         Style="{StaticResource AccentButtonStyle}"/>
                     <Button
-                        AutomationProperties.Name="More options"
-                        Style="{StaticResource IconButtonStyle}"
-                        ToolTipService.ToolTip="More options">
+                        x:Uid="MoreOptionsButton"
+                        Style="{StaticResource IconButtonStyle}">
                         <FontIcon FontSize="14" Glyph="&#xE712;"/>
                         <Button.Flyout>
                             <MenuFlyout Placement="BottomEdgeAlignedRight">
-                                <MenuFlyoutItem Click="OnRenameClicked" Text="Rename…">
+                                <MenuFlyoutItem x:Uid="RenameItem" Click="OnRenameClicked">
                                     <MenuFlyoutItem.Icon>
                                         <FontIcon Glyph="&#xE8AC;"/>
                                     </MenuFlyoutItem.Icon>
                                 </MenuFlyoutItem>
                                 <MenuFlyoutSeparator/>
-                                <MenuFlyoutItem Click="OnDeleteClicked" Text="Delete curve">
+                                <MenuFlyoutItem x:Uid="DeleteItem" Click="OnDeleteClicked">
                                     <MenuFlyoutItem.Icon>
                                         <FontIcon Glyph="&#xE74D;"/>
                                     </MenuFlyoutItem.Icon>
@@ -158,12 +157,12 @@
 
             <StackPanel Grid.Row="1">
                 <InfoBar
+                    x:Uid="ApplyErrorBar"
                     Margin="0,12,0,0"
                     Closed="OnErrorClosed"
                     IsOpen="{x:Bind Curve.HasError, Mode=OneWay}"
                     Message="{x:Bind Curve.ErrorMessage, Mode=OneWay}"
                     Severity="Error"
-                    Title="Couldn't apply changes"
                     Visibility="{x:Bind Curve.HasError, Mode=OneWay}"/>
 
                 <!-- One per fan whose chip runs another speed than the one set. They go once the fan follows again
@@ -172,14 +171,14 @@
                     <ItemsRepeater.ItemTemplate>
                         <DataTemplate x:DataType="vm:FanViewModel">
                             <InfoBar
+                                x:Uid="DegradedBar"
                                 Margin="0,12,0,0"
                                 IsClosable="False"
                                 IsOpen="True"
-                                Message="A vendor or RGB tool may be setting it, or its chip ignores TinyFanControl. TinyFanControl keeps setting it every 10 s."
                                 Severity="Warning"
                                 Title="{x:Bind DegradedTitle, Mode=OneWay}">
                                 <InfoBar.ActionButton>
-                                    <Button Click="OnLeaveToFirmwareClicked" Content="Leave to firmware (Auto)" Tag="{x:Bind}"/>
+                                    <Button x:Uid="LeaveToFirmwareButton" Click="OnLeaveToFirmwareClicked" Tag="{x:Bind}"/>
                                 </InfoBar.ActionButton>
                             </InfoBar>
                         </DataTemplate>
@@ -198,15 +197,13 @@
 
                 <ComboBox
                     x:Name="SensorBox"
+                    x:Uid="SensorBox"
                     MinWidth="240"
                     HorizontalAlignment="Stretch"
                     VerticalAlignment="Bottom"
-                    Header="Temperature sensor"
                     ItemsSource="{x:Bind Curve.Sensors, Mode=OneWay}"
-                    PlaceholderText="Choose a sensor"
                     SelectedItem="{x:Bind Curve.SelectedSensor, Mode=OneWay}"
-                    SelectionChanged="OnSensorSelectionChanged"
-                    ToolTipService.ToolTip="Temperature sensor the curve follows">
+                    SelectionChanged="OnSensorSelectionChanged">
                     <ComboBox.Resources>
                         <!-- A ComboBox header's line is taller than a NumberBox's; this puts the three on one baseline. -->
                         <Thickness x:Key="ComboBoxTopHeaderMargin">0,0,0,6.5</Thickness>
@@ -239,25 +236,23 @@
                     </ComboBox.ItemTemplate>
                 </ComboBox>
                 <NumberBox
+                    x:Uid="ReadIntervalBox"
                     Grid.Column="1"
                     Width="108"
                     Margin="12,0,0,0"
                     VerticalAlignment="Bottom"
-                    AutomationProperties.HelpText="How often the service reads the sensor for this curve."
-                    Header="Read every ms"
                     LargeChange="1000"
                     Maximum="{x:Bind models:FanCurve.MaximumProbeIntervalMs}"
                     Minimum="{x:Bind models:FanCurve.MinimumProbeIntervalMs}"
                     SmallChange="250"
                     Style="{StaticResource CompactNumberBoxStyle}"
-                    ToolTipService.ToolTip="How often the service reads the sensor for this curve."
                     Value="{x:Bind Curve.ProbeIntervalMs, Mode=TwoWay}"/>
                 <NumberBox
+                    x:Uid="HysteresisBox"
                     Grid.Column="2"
                     Width="96"
                     Margin="12,0,0,0"
                     VerticalAlignment="Bottom"
-                    AutomationProperties.HelpText="Ignore temperature changes smaller than this, so the fans don't keep speeding up and slowing down."
                     Header="{x:Bind Curve.HysteresisHeader, Mode=OneWay}"
                     IsEnabled="{x:Bind Curve.UsesHysteresis, Mode=OneWay}"
                     LargeChange="1"
@@ -265,7 +260,6 @@
                     Minimum="0"
                     SmallChange="0.5"
                     Style="{StaticResource CompactNumberBoxStyle}"
-                    ToolTipService.ToolTip="Ignore temperature changes smaller than this, so the fans don't keep speeding up and slowing down."
                     Value="{x:Bind Curve.Hysteresis, Mode=TwoWay}"/>
 
                 <!-- The same setting as a picture to drag; the chart below only shows it. -->
@@ -286,13 +280,13 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <TextBlock Style="{StaticResource SectionHeadingStyle}" Text="Fans"/>
+                <TextBlock x:Uid="FansHeading" Style="{StaticResource SectionHeadingStyle}"/>
                 <DropDownButton
-                    HorizontalAlignment="Right"
-                    AutomationProperties.Name="Add a fan to this curve">
+                    x:Uid="AddFanButton"
+                    HorizontalAlignment="Right">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon FontSize="12" Glyph="&#xE710;"/>
-                        <TextBlock Text="Add fan"/>
+                        <TextBlock x:Uid="AddFanLabel"/>
                     </StackPanel>
                     <DropDownButton.Flyout>
                         <MenuFlyout x:Name="AddFanMenu" Opening="OnAddFanMenuOpening" Placement="BottomEdgeAlignedRight"/>
@@ -350,24 +344,23 @@
                                     </Grid>
                                 </StackPanel>
                                 <FontIcon
+                                    x:Uid="ModeErrorIcon"
                                     Grid.Column="2"
                                     Margin="8,0,0,0"
                                     VerticalAlignment="Center"
-                                    AutomationProperties.Name="Mode change failed"
                                     FontSize="12"
                                     Foreground="{ThemeResource SystemFillColorCriticalBrush}"
                                     Glyph="&#xE7BA;"
                                     ToolTipService.ToolTip="{x:Bind ModeError, Mode=OneWay}"
                                     Visibility="{x:Bind HasModeError, Mode=OneWay}"/>
                                 <Button
+                                    x:Uid="FanOptionsButton"
                                     Grid.Column="3"
                                     Margin="8,0,0,0"
                                     VerticalAlignment="Center"
-                                    AutomationProperties.Name="More options for this fan"
                                     Background="Transparent"
                                     BorderThickness="0"
-                                    Style="{StaticResource IconButtonStyle}"
-                                    ToolTipService.ToolTip="More options">
+                                    Style="{StaticResource IconButtonStyle}">
                                     <FontIcon FontSize="12" Glyph="&#xE712;"/>
                                     <Button.Flyout>
                                         <MenuFlyout Placement="BottomEdgeAlignedRight">
@@ -376,9 +369,9 @@
                                                 Text="{x:Bind ModeToggleText, Mode=OneWay}"/>
                                             <MenuFlyoutSeparator/>
                                             <MenuFlyoutItem
+                                                x:Uid="RemoveFanItem"
                                                 Click="OnRemoveFanClicked"
-                                                Tag="{x:Bind}"
-                                                Text="Remove from this curve"/>
+                                                Tag="{x:Bind}"/>
                                         </MenuFlyout>
                                     </Button.Flyout>
                                 </Button>
@@ -395,9 +388,9 @@
                     CornerRadius="{StaticResource ControlCornerRadius}"
                     Visibility="{x:Bind Curve.HasNoFans, Mode=OneWay}">
                     <TextBlock
+                        x:Uid="NoFansOnCurve"
                         VerticalAlignment="Center"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        Text="No fans follow this curve yet. Add one to put it to work."
                         TextTrimming="CharacterEllipsis"/>
                 </Border>
             </Grid>
@@ -418,13 +411,13 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
 
-                    <TextBlock Style="{StaticResource SectionHeadingStyle}" Text="Speed curve"/>
+                    <TextBlock x:Uid="SpeedCurveHeading" Style="{StaticResource SectionHeadingStyle}"/>
                     <DropDownButton
+                        x:Uid="PresetButton"
                         Grid.Column="1"
-                        AutomationProperties.Name="{x:Bind PresetButtonName(Curve.PresetName), Mode=OneWay}"
-                        ToolTipService.ToolTip="Start from a preset shape">
+                        AutomationProperties.Name="{x:Bind PresetButtonName(Curve.PresetName), Mode=OneWay}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
-                            <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Preset"/>
+                            <TextBlock x:Uid="PresetLabel" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                             <TextBlock Text="{x:Bind Curve.PresetName, Mode=OneWay}"/>
                         </StackPanel>
                         <DropDownButton.Flyout>
@@ -433,12 +426,12 @@
                     </DropDownButton>
 
                     <TextBlock
+                        x:Uid="ChartHint"
                         Grid.Column="2"
                         HorizontalAlignment="Right"
                         VerticalAlignment="Center"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                         Style="{StaticResource CaptionTextBlockStyle}"
-                        Text="Drag a point, double-click to add one"
                         TextTrimming="CharacterEllipsis"
                         TextWrapping="NoWrap"
                         Visibility="{x:Bind Curve.HasNoSelectedPoint, Mode=OneWay}"/>
@@ -449,56 +442,53 @@
                         Spacing="6"
                         Visibility="{x:Bind Curve.HasSelectedPoint, Mode=OneWay}">
                         <TextBlock
+                            x:Uid="SelectedPointLabel"
                             Margin="0,0,2,0"
                             VerticalAlignment="Center"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            Text="Selected point"
                             Visibility="{x:Bind HasRoom, Mode=OneWay}"/>
                         <!-- The range covers both units, and the curve limits the value to its own. A range that changed with the
                              unit would clamp the old unit's value and take that for an edit. -->
                         <NumberBox
+                            x:Uid="PointTemperatureBox"
                             Width="72"
                             AutomationProperties.Name="{x:Bind Curve.PointTemperatureName, Mode=OneWay}"
                             Maximum="212"
                             Minimum="0"
                             SmallChange="1"
                             Style="{StaticResource CompactNumberBoxStyle}"
-                            ToolTipService.ToolTip="Selected point's temperature"
                             Value="{x:Bind Curve.SelectedPointTemperature, Mode=TwoWay}"/>
                         <TextBlock
                             VerticalAlignment="Center"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                             Text="{x:Bind Curve.TemperatureSymbol, Mode=OneWay}"/>
                         <NumberBox
+                            x:Uid="PointSpeedBox"
                             Width="72"
                             Margin="6,0,0,0"
-                            AutomationProperties.Name="Selected point fan speed (%)"
                             Maximum="100"
                             Minimum="0"
                             SmallChange="1"
                             Style="{StaticResource CompactNumberBoxStyle}"
-                            ToolTipService.ToolTip="Selected point's fan speed"
                             Value="{x:Bind Curve.SelectedPointPercentage, Mode=TwoWay}"/>
                         <TextBlock
                             VerticalAlignment="Center"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                             Text="%"/>
                         <Button
+                            x:Uid="RemovePointButton"
                             Margin="2,0,0,0"
-                            AutomationProperties.Name="Remove point"
                             Command="{x:Bind Curve.RemovePointCommand, Mode=OneWay}"
-                            Style="{StaticResource IconButtonStyle}"
-                            ToolTipService.ToolTip="Remove selected point">
+                            Style="{StaticResource IconButtonStyle}">
                             <FontIcon FontSize="12" Glyph="&#xE74D;"/>
                         </Button>
                     </StackPanel>
                     <Button
+                        x:Uid="AddPointButton"
                         Grid.Column="3"
                         Margin="-4,0,0,0"
-                        AutomationProperties.Name="Add point"
                         Command="{x:Bind Curve.AddPointCommand, Mode=OneWay}"
-                        Style="{StaticResource IconButtonStyle}"
-                        ToolTipService.ToolTip="Add point">
+                        Style="{StaticResource IconButtonStyle}">
                         <FontIcon FontSize="12" Glyph="&#xE710;"/>
                     </Button>
                 </Grid>
@@ -512,15 +502,14 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <Button
+                        x:Uid="OverlayButton"
                         Height="28"
                         Margin="-6,0,0,0"
                         Padding="6,0"
                         HorizontalAlignment="Left"
-                        AutomationProperties.HelpText="Explains the green line on the chart"
                         AutomationProperties.Name="{x:Bind Curve.OverlayCaption, Mode=OneWay}"
                         Background="Transparent"
                         BorderThickness="0"
-                        ToolTipService.ToolTip="Why is there a green line?"
                         Visibility="{x:Bind Curve.HasOverlay, Mode=OneWay}">
                         <Grid ColumnSpacing="6">
                             <Grid.ColumnDefinitions>
@@ -549,7 +538,7 @@
                         <Button.Flyout>
                             <Flyout Opening="OnOverlayHelpOpening" Placement="TopEdgeAlignedLeft">
                                 <StackPanel MaxWidth="320" Spacing="8">
-                                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Why there's a green line"/>
+                                    <TextBlock x:Uid="OverlayHeading" Style="{StaticResource BodyStrongTextBlockStyle}"/>
                                     <TextBlock x:Name="OverlayReason" Style="{StaticResource BodyTextBlockStyle}" TextWrapping="Wrap"/>
                                     <TextBlock
                                         x:Name="OverlayWhen"

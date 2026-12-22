@@ -66,7 +66,7 @@ public sealed partial class TraceLaneViewModel(string deviceId) : ObservableObje
     {
         Icon = sensor.Icon;
         Title = sensor.ShortName;
-        Subtitle = "Sensor";
+        Subtitle = Strings.Sensor;
         ValueText = sensor.TemperatureText;
         SetLevels(TraceScale.Temperatures(sensor.Recent));
         AccessibleName = Describe(sensor.Recent, value => Format.Temperature(value));
@@ -79,7 +79,7 @@ public sealed partial class TraceLaneViewModel(string deviceId) : ObservableObje
 
         // The name is the title already when the fan has no place.
         var name = fan.Placement is null ? null : fan.ShortName;
-        Subtitle = fan.IsAuto ? (name is null ? "Auto" : $"{name} · Auto") : name ?? fan.HardwareName;
+        Subtitle = fan.IsAuto ? (name is null ? Strings.Auto : $"{name} · {Strings.Auto}") : name ?? fan.HardwareName;
         ValueText = fan.RpmText;
         SetLevels(TraceScale.Speeds(fan.Recent));
         AccessibleName = Describe(fan.Recent, value => Format.Rpm((float)value));
@@ -112,8 +112,8 @@ public sealed partial class TraceLaneViewModel(string deviceId) : ObservableObje
     private string Describe(IReadOnlyList<float?> recent, Func<double, string> format)
     {
         var range = TraceScale.Extremes(recent) is (var least, var most)
-            ? $"over the last 30 s, {format(least)} to {format(most)}"
-            : "no readings in the last 30 s";
+            ? Strings.LaneRange.With(format(least), format(most))
+            : Strings.LaneNoReadings;
         return $"{Title}, {Subtitle}: {ValueText}; {range}";
     }
 }

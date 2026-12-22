@@ -57,6 +57,8 @@ gives no build warning either. After changing bindings, serialization or interop
 - Comments say why, in plain words, and only where the code can't.
 - UI work follows `DESIGN.md` and `PRODUCT.md`. Every control needs a keyboard path and a screen reader name, and works in
   light and dark.
+- Text the app shows goes in `Strings\<language>\Resources.resw`, in every language there: under an `x:Uid` from XAML,
+  through `Models/Strings.cs` from code. `TINYFANCONTROL_LANGUAGE=fr-FR` shows the app in a language; look for cut-off text.
 - Conventional Commits, with a scope where one fits: `fix(service): …`. release-please makes the version and the changelog
   from them, so never edit `version.txt` or `.release-please-manifest.json`.
 - `TODO.md` holds only open work. When something is done, delete its entry or plan instead of marking it done.

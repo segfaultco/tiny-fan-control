@@ -66,9 +66,7 @@ public sealed partial class CurveViewModel : ObservableObject
     public bool HasDegradedFans => DegradedFans.Count > 0;
 
     /// <summary>For lists: how many of the curve's fans don't run the speed it set, e.g. "1 fan doesn't run the speed set"; empty when all do.</summary>
-    public string DegradedSummary => HasDegradedFans
-        ? $"{Format.Count(DegradedFans.Count, "fan")} {(DegradedFans.Count == 1 ? "doesn't" : "don't")} run the speed set"
-        : "";
+    public string DegradedSummary => HasDegradedFans ? Strings.DegradedCount(DegradedFans.Count) : "";
 
     /// <summary>Second line in lists: the sensor the curve follows and how many fans it drives.</summary>
     [ObservableProperty]
@@ -211,9 +209,9 @@ public sealed partial class CurveViewModel : ObservableObject
 
     public string TemperatureSymbol => Temperatures.Symbol;
 
-    public string PointTemperatureName => $"Selected point temperature ({Temperatures.Symbol})";
+    public string PointTemperatureName => Strings.PointTemperatureName.With(Temperatures.Symbol);
 
-    public string HysteresisHeader => $"Hysteresis {Temperatures.Symbol}";
+    public string HysteresisHeader => Strings.HysteresisHeader.With(Temperatures.Symbol);
 
     [ObservableProperty]
     public partial double ProbeIntervalMs { get; set; }
@@ -586,7 +584,7 @@ public sealed partial class CurveViewModel : ObservableObject
         UpdateSummary();
     }
 
-    private void UpdateSummary() => Summary = $"{SelectedSensor?.ShortName ?? "No sensor"} · {(Fans.Count == 0 ? "No fans" : Format.Count(Fans.Count, "fan"))}";
+    private void UpdateSummary() => Summary = $"{SelectedSensor?.ShortName ?? Strings.NoSensor} · {(Fans.Count == 0 ? Strings.NoFans : Strings.FanCount(Fans.Count))}";
 
     /// <summary>Follows the applied curve's sensor and fans, keeping each lane that stays, in the curve's order.</summary>
     internal void UpdateLanes()
@@ -840,15 +838,15 @@ public sealed partial class CurveViewModel : ObservableObject
     {
         if (hold is null)
         {
-            return UsesHysteresis ? "" : "Runs in firmware, without hysteresis";
+            return UsesHysteresis ? "" : Strings.HoldInFirmware;
         }
 
         return hold.State switch
         {
-            HoldState.Off => "No hysteresis: every reading sets the speed",
-            HoldState.SpeedingUp => $"Speeding up to {Format.Percent(hold.NextPercentage)}",
-            HoldState.SlowingDown => $"Slowing down to {Format.Percent(hold.NextPercentage)}",
-            _ => $"{(IsDirty ? "Would hold" : "Holding")} {Format.Percent(hold.Percentage)} from {Format.Degrees(hold.LowC)} to {Format.PreciseTemperature(hold.HighC)}",
+            HoldState.Off => Strings.HoldOff,
+            HoldState.SpeedingUp => Strings.SpeedingUp.With(Format.Percent(hold.NextPercentage)),
+            HoldState.SlowingDown => Strings.SlowingDown.With(Format.Percent(hold.NextPercentage)),
+            _ => (IsDirty ? Strings.WouldHold : Strings.Holding).With(Format.Percent(hold.Percentage), Format.Degrees(hold.LowC), Format.PreciseTemperature(hold.HighC)),
         };
     }
 
@@ -869,7 +867,7 @@ public sealed partial class CurveViewModel : ObservableObject
         if (OverlaidFan() is not { Control: { } control } fan) return null;
 
         var (reason, when) = CurveOverlay.ExplainFirmwareTable(fan.ShortName, control);
-        if (FollowingCount() > 1) when += $" Other fans here don't run the curve exactly as drawn either; the chart shows {fan.ShortName}.";
+        if (FollowingCount() > 1) when += " " + Strings.OverlayOthers.With(fan.ShortName);
         return (reason, when);
     }
 
@@ -938,7 +936,7 @@ public sealed partial class CurveViewModel : ObservableObject
         }
 
         return fansByLimit.Count == 1
-            ? fansByLimit.Select(limit => new BoostLimit(limit.Key, $"Limit +{limit.Key:0}%")).ToArray()
+            ? fansByLimit.Select(limit => new BoostLimit(limit.Key, Strings.BoostLimit.With(limit.Key))).ToArray()
             : fansByLimit.Select(limit => new BoostLimit(limit.Key, $"{string.Join(", ", limit.Value)} +{limit.Key:0}%")).ToArray();
     }
 }

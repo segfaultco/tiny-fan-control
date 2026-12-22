@@ -1,6 +1,7 @@
 using System;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using TinyFanControl.WinUI3.Models;
 using TinyFanControl.WinUI3.ViewModels;
 
 namespace TinyFanControl.WinUI3.Controls;
@@ -56,7 +57,7 @@ public sealed partial class FanDetailView : UserControl
 
         if (owner.Curves.Count == 0)
         {
-            CurvesMenu.Items.Add(new MenuFlyoutItem { Text = "No curves yet", IsEnabled = false });
+            CurvesMenu.Items.Add(new MenuFlyoutItem { Text = Strings.NoCurvesYet, IsEnabled = false });
         }
     }
 }

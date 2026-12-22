@@ -63,8 +63,8 @@
             </ScrollViewer>
         </StackPanel>
         <Button
+            x:Uid="EditMachineButton"
             HorizontalAlignment="Stretch"
-            Click="OnEditClicked"
-            Content="Edit machine and fan placement"/>
+            Click="OnEditClicked"/>
     </StackPanel>
 </UserControl>

@@ -46,11 +46,11 @@
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="24">
                 <StackPanel Visibility="{x:Bind Fan.IsControllable, Mode=OneWay}">
                     <TextBlock Style="{StaticResource StatValueStyle}" Text="{x:Bind Fan.OutputText, Mode=OneWay}"/>
-                    <TextBlock Style="{StaticResource StatLabelStyle}" Text="Output"/>
+                    <TextBlock x:Uid="OutputLabel" Style="{StaticResource StatLabelStyle}"/>
                 </StackPanel>
                 <StackPanel>
                     <TextBlock Style="{StaticResource StatValueStyle}" Text="{x:Bind Fan.RpmText, Mode=OneWay}"/>
-                    <TextBlock Style="{StaticResource StatLabelStyle}" Text="Speed"/>
+                    <TextBlock x:Uid="SpeedLabel" Style="{StaticResource StatLabelStyle}"/>
                 </StackPanel>
             </StackPanel>
         </Grid>
@@ -66,23 +66,23 @@
             Visibility="{x:Bind Fan.IsControllable, Mode=OneWay}">
             <StackPanel Spacing="12">
                 <StackPanel Spacing="4">
-                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Its firmware sets its speed"/>
+                    <TextBlock x:Uid="OnFirmwareHeading" Style="{StaticResource BodyStrongTextBlockStyle}"/>
                     <TextBlock
+                        x:Uid="OnFirmwareText"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        Text="This fan isn't on a curve, so it's on Auto. Give it a curve and TinyFanControl sets its speed instead."
                         TextWrapping="Wrap"/>
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <Button
-                        AutomationProperties.Name="New curve for this fan"
+                        x:Uid="NewCurveForFanButton"
                         Click="OnNewCurveClicked"
                         Style="{StaticResource AccentButtonStyle}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon FontSize="12" Glyph="&#xE710;"/>
-                            <TextBlock Text="New curve for this fan"/>
+                            <TextBlock x:Uid="NewCurveForFanLabel"/>
                         </StackPanel>
                     </Button>
-                    <DropDownButton x:Name="AddToCurveButton" Content="Add to a curve">
+                    <DropDownButton x:Name="AddToCurveButton" x:Uid="AddToCurveButton">
                         <DropDownButton.Flyout>
                             <MenuFlyout x:Name="CurvesMenu" Opening="OnCurvesMenuOpening" Placement="BottomEdgeAlignedLeft"/>
                         </DropDownButton.Flyout>
@@ -92,12 +92,11 @@
         </Border>
 
         <InfoBar
+            x:Uid="MonitorOnlyBar"
             Grid.Row="1"
             IsClosable="False"
             IsOpen="{x:Bind Fan.IsReadOnly, Mode=OneWay}"
             Visibility="{x:Bind Fan.IsReadOnly, Mode=OneWay}"
-            Message="The firmware doesn't let this fan be controlled. Its readings are still shown, for information."
-            Severity="Informational"
-            Title="Monitor only"/>
+            Severity="Informational"/>
     </Grid>
 </UserControl>

@@ -34,7 +34,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             saved = new AppSettings();
-            _readError = $"Your saved settings couldn't be read when the app started, and are left as they were. Restart the app to change them. {ex.Message}";
+            _readError = Strings.SettingsUnread.With(ex.Message);
         }
 
         (Theme, TemperatureUnit, CloseToTray) = saved;

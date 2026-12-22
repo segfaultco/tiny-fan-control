@@ -188,7 +188,7 @@ public sealed partial class UpdateViewModel : ObservableObject
         IsReady = connected && status is { Phase: UpdatePhaseDto.Idle };
         AvailableVersion = status?.AvailableVersion;
         AvailableText = connected && status is { AvailableVersion: { } version, Phase: UpdatePhaseDto.Idle or UpdatePhaseDto.Checking }
-            ? $"Version {version} is available"
+            ? Strings.VersionAvailable.With(version)
             : "";
 
         if (_checksBeingSet == 0) SetProperty(ref _automaticChecks, status is { AutomaticChecks: true }, nameof(AutomaticChecks));
@@ -273,15 +273,15 @@ public sealed partial class UpdateViewModel : ObservableObject
         var (error, version, justUpdated) = ToSay();
         if (error is not null && error != _dismissed.Error)
         {
-            Notice = new UpdateNotice(InfoBarSeverity.Error, "The update isn't installed", error, Action: "Retry");
+            Notice = new UpdateNotice(InfoBarSeverity.Error, Strings.UpdateFailed, error, Action: Strings.UpdateRetry);
         }
         else if (version is not null && version != _dismissed.Version)
         {
-            Notice = new UpdateNotice(InfoBarSeverity.Informational, $"Version {version} is available", Action: "Install");
+            Notice = new UpdateNotice(InfoBarSeverity.Informational, Strings.VersionAvailable.With(version), Action: Strings.Install);
         }
         else if (justUpdated && !_dismissed.JustUpdated)
         {
-            Notice = new UpdateNotice(InfoBarSeverity.Success, $"Updated to version {_state.Update?.CurrentVersion}");
+            Notice = new UpdateNotice(InfoBarSeverity.Success, Strings.UpdatedTo.With(_state.Update?.CurrentVersion));
         }
         else
         {
@@ -293,13 +293,12 @@ public sealed partial class UpdateViewModel : ObservableObject
     private UpdateNotice? DescribeProgress()
     {
         var connected = _state.Connection == ConnectionStatus.Connected;
-        var what = AvailableVersion is { } version ? $"version {version}" : "the update";
         return _state.Update switch
         {
             { Phase: UpdatePhaseDto.Downloading, Percent: < 100 and var percent } when connected =>
-                new(InfoBarSeverity.Informational, $"Downloading {what}", "TinyFanControl closes when it's done.", Percent: percent),
+                new(InfoBarSeverity.Informational, AvailableVersion is { } version ? Strings.DownloadingVersion.With(version) : Strings.DownloadingUpdate, Strings.ClosesWhenDone, Percent: percent),
             { Phase: UpdatePhaseDto.Downloading or UpdatePhaseDto.Installing } when connected || IsInstalling =>
-                new(InfoBarSeverity.Informational, $"Installing {what}", "TinyFanControl closes and reopens in the tray.", Percent: 0),
+                new(InfoBarSeverity.Informational, AvailableVersion is { } version ? Strings.InstallingVersion.With(version) : Strings.InstallingUpdate, Strings.ClosesAndReopens, Percent: 0),
             _ => null,
         };
     }
@@ -307,19 +306,19 @@ public sealed partial class UpdateViewModel : ObservableObject
     private static string DescribeStatus(UpdateStatusDto? status) => status switch
     {
         null => "",
-        { Phase: UpdatePhaseDto.Checking } => "Checking for updates…",
-        { Phase: UpdatePhaseDto.Downloading } => "Downloading the update…",
-        { Phase: UpdatePhaseDto.Installing or UpdatePhaseDto.Finishing } => "Installing the update…",
-        { AvailableVersion: { } version } => $"Version {version} is available",
-        { LastChecked: not null } => "Up to date",
+        { Phase: UpdatePhaseDto.Checking } => Strings.CheckingForUpdates,
+        { Phase: UpdatePhaseDto.Downloading } => Strings.DownloadingStatus,
+        { Phase: UpdatePhaseDto.Installing or UpdatePhaseDto.Finishing } => Strings.InstallingStatus,
+        { AvailableVersion: { } version } => Strings.VersionAvailable.With(version),
+        { LastChecked: not null } => Strings.UpToDate,
         _ => "",
     };
 
     private static string DescribeLastCheck(UpdateStatusDto? status)
     {
         if (status is null) return "";
-        if (status.LastChecked?.LocalDateTime is not { } time) return "Not checked yet";
+        if (status.LastChecked?.LocalDateTime is not { } time) return Strings.NotCheckedYet;
 
-        return time.Date == DateTime.Today ? $"Last checked today at {time:t}" : $"Last checked {time:d} at {time:t}";
+        return (time.Date == DateTime.Today ? Strings.LastCheckedToday : Strings.LastChecked).With(time);
     }
 }

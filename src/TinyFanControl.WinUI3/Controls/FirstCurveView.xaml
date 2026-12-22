@@ -49,7 +49,7 @@
                     <ColumnDefinition Width="*" MinWidth="20"/>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*" MinWidth="20"/>
-                    <ColumnDefinition Width="168"/>
+                    <ColumnDefinition Width="184"/>
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*"/>
@@ -140,52 +140,52 @@
                         Text="{x:Bind ViewModel.MoreFansText, Mode=OneWay}"
                         Visibility="{x:Bind ViewModel.HasMoreFans, Mode=OneWay}"/>
                     <TextBlock
+                        x:Uid="NoControllableFans"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        Text="No fan here can be controlled"
                         TextWrapping="Wrap"
                         Visibility="{x:Bind ViewModel.HasNoControllableFans, Mode=OneWay}"/>
                 </StackPanel>
                 <TextBlock
+                    x:Uid="OnFirmwareCaption"
                     Grid.Row="1"
                     Grid.Column="4"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Style="{StaticResource CaptionTextBlockStyle}"
-                    Text="On firmware control"/>
+                    Style="{StaticResource CaptionTextBlockStyle}"/>
             </Grid>
         </Border>
 
         <StackPanel HorizontalAlignment="Center" Spacing="16">
             <StackPanel Spacing="4">
                 <TextBlock
+                    x:Uid="FirstCurveHeading"
                     HorizontalAlignment="Center"
                     Style="{StaticResource SubtitleTextBlockStyle}"
-                    Text="Your fans are on firmware control"
                     TextAlignment="Center"
                     TextWrapping="Wrap"/>
                 <TextBlock
+                    x:Uid="FirstCurveText"
                     MaxWidth="400"
                     HorizontalAlignment="Center"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Text="A curve reads one temperature and sets the speed of the fans you connect to it."
                     TextAlignment="Center"
                     TextWrapping="Wrap"/>
             </StackPanel>
             <StackPanel HorizontalAlignment="Center" Spacing="8">
                 <Button
+                    x:Uid="CreateCurveButton"
                     HorizontalAlignment="Center"
-                    AutomationProperties.Name="Create a curve"
                     Click="OnCreateClicked"
                     Style="{StaticResource AccentButtonStyle}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon FontSize="12" Glyph="&#xE710;"/>
-                        <TextBlock Text="Create a curve"/>
+                        <TextBlock x:Uid="CreateCurveLabel"/>
                     </StackPanel>
                 </Button>
                 <TextBlock
+                    x:Uid="FirstCurveSteps"
                     HorizontalAlignment="Center"
                     Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                    Style="{StaticResource CaptionTextBlockStyle}"
-                    Text="Three steps: the sensor, the fans, a starting shape."/>
+                    Style="{StaticResource CaptionTextBlockStyle}"/>
             </StackPanel>
         </StackPanel>
     </StackPanel>

@@ -36,10 +36,10 @@ public sealed partial class FanGroup(bool isMonitorOnly, IEnumerable<FanPlacemen
 {
     public bool IsMonitorOnly => isMonitorOnly;
 
-    public string Title => isMonitorOnly ? "Monitor only" : "Controllable";
+    public string Title => isMonitorOnly ? Strings.MonitorOnly : Strings.GroupControllable;
 
     /// <summary>Why the fans can only be monitored.</summary>
-    public string Explanation => "The firmware doesn't let these fans be controlled. Their readings are still shown, for information.";
+    public string Explanation => Strings.GroupExplanation;
 
     /// <summary>Lists use this as the group's accessible name.</summary>
     public override string ToString() => Title;
@@ -293,9 +293,8 @@ public sealed partial class SetupViewModel : ObservableObject
         if (fan.Position != FanPosition.None && sharing.Count >= capacity)
         {
             var moved = sharing[^1];
-            var room = capacity == 1 ? "one fan" : $"{capacity} fans";
             moved.Position = FanPosition.None;
-            _notice = $"{moved.Fan.ShortName} moved off {Machines.Label(fan.Position)}, which has room for {room}.";
+            _notice = Strings.MovedOff(moved.Fan.ShortName, Machines.Label(fan.Position), capacity);
         }
 
         var taken = Fans.Where(other => other != fan).Select(other => other.Place);
@@ -458,17 +457,17 @@ public sealed partial class SetupViewModel : ObservableObject
 
         var placed = Fans.Count(fan => fan.Position != FanPosition.None);
         PlacedText = Page == SetupPage.FindControls && Fans.Count == 0
-            ? "No fans added yet"
+            ? Strings.NoFansAdded
             : Machines.PlacedSummary(placed, Fans.Count);
         var hint = SelectedFan switch
         {
             _ when Page == SetupPage.FindControls => Fans.Count == 0 && Discovery.IsTested && Discovery.TestPassed && Discovery.IsHandedBack
-                ? "Use this control to add the fan." : "",
-            _ when Fans.Count == 0 => "Fans the service reports will show up here.",
-            { } fan when placing && _hovered != FanPosition.None => $"Place {fan.Fan.ShortName} here: {Machines.Label(_hovered)}.",
-            { Position: FanPosition.None } fan when Finder.SpinningFan is not null => $"Found {fan.Fan.ShortName}? Pick the + where it sits.",
-            { Position: FanPosition.None } fan => $"Placing {fan.Fan.ShortName}: pick a + on the model.",
-            { } fan => $"{fan.Fan.ShortName}: {fan.PlacementLabel}. Pick a + to move it.",
+                ? Strings.HintUseControl : "",
+            _ when Fans.Count == 0 => Strings.HintNoFans,
+            { } fan when placing && _hovered != FanPosition.None => Strings.HintPlaceHere.With(fan.Fan.ShortName, Machines.Label(_hovered)),
+            { Position: FanPosition.None } fan when Finder.SpinningFan is not null => Strings.HintFound.With(fan.Fan.ShortName),
+            { Position: FanPosition.None } fan => Strings.HintPlacing.With(fan.Fan.ShortName),
+            { } fan => Strings.HintMove.With(fan.Fan.ShortName, fan.PlacementLabel),
             _ => "",
         };
         HintText = _notice.Length > 0 && placing ? $"{_notice} {hint}" : hint;
@@ -508,7 +507,7 @@ public sealed partial class SetupViewModel : ObservableObject
         if (found.Position == FanPosition.None && Machines.Fits(Kind, FanPosition.Center) && Fans.All(fan => fan.Position != FanPosition.Center))
         {
             found.MoveTo(new FanPlace(FanPosition.Center, 0));
-            _notice = found.IsControllable ? "Fan control is available." : "Monitoring fan speed.";
+            _notice = found.IsControllable ? Strings.ControlAvailable : Strings.MonitoringSpeed;
         }
 
         Page = SetupPage.Fans;
@@ -583,9 +582,9 @@ public sealed partial class FanPlacementViewModel : ObservableObject
     [ObservableProperty]
     public partial string Detail { get; private set; } = "";
 
-    public string SpinUpLabel => $"Spin up {Fan.ShortName}";
+    public string SpinUpLabel => Strings.SpinUp.With(Fan.ShortName);
 
-    public string SpinUpTip => IsSpinning ? $"Stop {Fan.ShortName}" : $"{SpinUpLabel} to find it";
+    public string SpinUpTip => IsSpinning ? Strings.StopFan.With(Fan.ShortName) : Strings.SpinUpToFind.With(Fan.ShortName);
 
     public string PlacementLabel => Machines.Label(Position);
 

@@ -5,22 +5,21 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <Button
+        x:Uid="FeedbackButton"
         Width="36"
         Height="36"
         Padding="0"
-        AutomationProperties.Name="Send feedback"
         Background="Transparent"
-        BorderThickness="0"
-        ToolTipService.ToolTip="Report a problem or suggest an idea">
+        BorderThickness="0">
         <FontIcon FontSize="16" Foreground="{ThemeResource TextFillColorTertiaryBrush}" Glyph="&#xEBE8;"/>
         <Button.Flyout>
             <Flyout x:Name="Panel" Opening="OnOpening" Placement="RightEdgeAlignedBottom">
                 <StackPanel Width="328" Spacing="12">
                     <StackPanel Spacing="4">
-                        <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Send feedback"/>
+                        <TextBlock x:Uid="FeedbackHeading" Style="{StaticResource BodyStrongTextBlockStyle}"/>
                         <TextBlock
+                            x:Uid="FeedbackText"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            Text="Opens a draft issue on GitHub in your browser. Nothing is sent until you submit it there."
                             TextWrapping="Wrap"/>
                     </StackPanel>
 
@@ -28,7 +27,7 @@
                     <StackPanel Spacing="4">
                         <CheckBox
                             x:Name="IncludeDetails"
-                            Content="Include system details"
+                            x:Uid="IncludeDetailsBox"
                             IsChecked="True"/>
                         <Border
                             Padding="12,8"
@@ -39,8 +38,8 @@
                             Visibility="{x:Bind IsChecked(IncludeDetails.IsChecked), Mode=OneWay}">
                             <!-- Nine lines and a half: what doesn't fit shows that there is more. -->
                             <ScrollViewer
+                                x:Uid="DetailsViewer"
                                 MaxHeight="152"
-                                AutomationProperties.Name="System details"
                                 IsTabStop="True"
                                 VerticalScrollBarVisibility="Auto">
                                 <TextBlock
@@ -57,15 +56,15 @@
                     <StackPanel Spacing="4">
                         <Button
                             x:Name="SaveDiagnostics"
+                            x:Uid="SaveDiagnosticsButton"
                             HorizontalAlignment="Stretch"
-                            Click="OnSaveDiagnosticsClicked"
-                            Content="Save diagnostics"/>
+                            Click="OnSaveDiagnosticsClicked"/>
                         <TextBlock
                             x:Name="DiagnosticsHint"
+                            x:Uid="DiagnosticsHint"
                             AutomationProperties.LiveSetting="Polite"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                             Style="{StaticResource CaptionTextBlockStyle}"
-                            Text="For a problem: puts a zip with logs, settings and hardware details on your desktop, to look through and attach."
                             TextWrapping="Wrap"/>
                     </StackPanel>
 
@@ -81,12 +80,12 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        <Button HorizontalAlignment="Stretch" Click="OnProblemClicked" Content="Report a problem"/>
+                        <Button x:Uid="ReportProblemButton" HorizontalAlignment="Stretch" Click="OnProblemClicked"/>
                         <Button
+                            x:Uid="SuggestIdeaButton"
                             Grid.Column="1"
                             HorizontalAlignment="Stretch"
-                            Click="OnIdeaClicked"
-                            Content="Suggest an idea"/>
+                            Click="OnIdeaClicked"/>
                     </Grid>
                 </StackPanel>
             </Flyout>

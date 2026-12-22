@@ -24,6 +24,8 @@
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ImplicitUsings>disable</ImplicitUsings>
+    <!-- What the app shows in a language that Strings\ has no translation for. -->
+    <DefaultLanguage>en-US</DefaultLanguage>
     <!-- .NET's own thread pool wakes up several times per poll to look after its threads; the one in Windows doesn't. -->
     <UseWindowsThreadPool>true</UseWindowsThreadPool>
   </PropertyGroup>

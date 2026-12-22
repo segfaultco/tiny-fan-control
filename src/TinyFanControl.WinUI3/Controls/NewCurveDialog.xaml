@@ -1,15 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ContentDialog
+    x:Uid="NewCurveDialog"
     x:Class="TinyFanControl.WinUI3.Controls.NewCurveDialog"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:TinyFanControl.WinUI3.Controls"
     xmlns:vm="using:TinyFanControl.WinUI3.ViewModels"
-    Title="New curve"
-    CloseButtonText="Cancel"
     DefaultButton="Primary"
     PrimaryButtonClick="OnPrimaryButtonClick"
-    PrimaryButtonText="Next"
     SecondaryButtonClick="OnSecondaryButtonClick"
     Style="{StaticResource DefaultContentDialogStyle}">
 
@@ -54,9 +52,9 @@
             <!-- Step 1: the sensor. -->
             <ListView
                 x:Name="SensorList"
+                x:Uid="SensorList"
                 MaxHeight="300"
                 VerticalAlignment="Top"
-                AutomationProperties.Name="Temperature sensors"
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                 BorderThickness="1"
                 CornerRadius="{StaticResource ControlCornerRadius}"
@@ -97,8 +95,8 @@
             <StackPanel x:Name="FansStep" Spacing="8" Visibility="Collapsed">
                 <ListView
                     x:Name="FanList"
+                    x:Uid="PickFansList"
                     MaxHeight="300"
-                    AutomationProperties.Name="Fans"
                     BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                     BorderThickness="1"
                     CornerRadius="{StaticResource ControlCornerRadius}"
@@ -150,12 +148,12 @@
             <StackPanel x:Name="ShapeStep" Spacing="16" Visibility="Collapsed">
                 <TextBox
                     x:Name="NameBox"
-                    Header="Name"
+                    x:Uid="NameBox"
                     TextChanged="OnNameChanged"/>
                 <!-- Each shape is drawn like the editor's chart, with the sensor's current reading picked out. -->
                 <RadioButtons
                     x:Name="PresetChoices"
-                    Header="Starting shape"
+                    x:Uid="PresetChoices"
                     SelectionChanged="OnPresetSelectionChanged">
                     <RadioButtons.ItemTemplate>
                         <DataTemplate x:DataType="controls:PresetChoice">
@@ -191,9 +189,9 @@
 
         <InfoBar
             x:Name="ErrorBar"
+            x:Uid="CreateErrorBar"
             Grid.Row="3"
             IsClosable="True"
-            Severity="Error"
-            Title="Couldn't create the curve"/>
+            Severity="Error"/>
     </Grid>
 </ContentDialog>

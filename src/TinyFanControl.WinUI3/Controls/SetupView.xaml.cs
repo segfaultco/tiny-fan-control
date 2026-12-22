@@ -34,7 +34,7 @@ public sealed partial class SetupView : UserControl
 
         KindList.SelectedItem = viewModel.Choices.First(choice => choice.Kind == viewModel.Kind);
         FanList.SelectedItem = viewModel.SelectedFan;
-        SkipButton.Content = viewModel.IsFirstRun ? "Skip setup" : "Cancel";
+        SkipButton.Content = viewModel.IsFirstRun ? Strings.SkipSetup : Strings.Cancel;
         Stage.SlotClicked += OnModelSlotClicked;
         Stage.FanClicked += OnModelFanClicked;
         Stage.SlotHovered += OnModelSlotHovered;
@@ -144,12 +144,12 @@ public sealed partial class SetupView : UserControl
         _shownPage = page;
         _shownStepCount = count;
 
-        StepCount.Text = $"{index + 1} of {count}";
+        StepCount.Text = Strings.SetupStep.With(index + 1, count);
         StepTitle.Text = page switch
         {
-            SetupPage.Machine => "Which machine is this?",
-            SetupPage.FindControls => "Find fan controls",
-            _ => "Where does each fan sit?",
+            SetupPage.Machine => Strings.SetupMachineTitle,
+            SetupPage.FindControls => Strings.SetupFindTitle,
+            _ => Strings.SetupFansTitle,
         };
         ShowHelp();
         if (countChanged) ShowStepBars();
@@ -205,9 +205,9 @@ public sealed partial class SetupView : UserControl
         var skipping = page == SetupPage.FindControls && !ViewModel.Discovery.IsAccepted;
         NextButton.Content = page switch
         {
-            SetupPage.Fans => "Finish",
-            _ when skipping => "Skip this step",
-            _ => "Next",
+            SetupPage.Fans => Strings.Finish,
+            _ when skipping => Strings.SkipStep,
+            _ => Strings.Next,
         };
         // While it looks or tests, Cancel on the step is the way out: the fan may be at a level the test wrote.
         var running = page == SetupPage.FindControls && ViewModel.Discovery.IsRunning;
@@ -215,10 +215,10 @@ public sealed partial class SetupView : UserControl
         NextButton.Style = ThemeResources.Style(skipping ? "DefaultButtonStyle" : "AccentButtonStyle");
         AutomationProperties.SetName(NextButton, page switch
         {
-            SetupPage.Fans => "Finish setup",
-            _ when skipping => "Skip finding fan controls",
-            _ when ViewModel.NextPage == SetupPage.FindControls => "Next: find fan controls",
-            _ => "Next: fan positions",
+            SetupPage.Fans => Strings.FinishSetup,
+            _ when skipping => Strings.SkipFinding,
+            _ when ViewModel.NextPage == SetupPage.FindControls => Strings.NextFind,
+            _ => Strings.NextPositions,
         });
     }
 
@@ -231,9 +231,9 @@ public sealed partial class SetupView : UserControl
         StepHelp.Text = page switch
         {
             SetupPage.Machine => ViewModel.StepCount > 2
-                ? "It decides where fans can go in the last step. You can change it later from the sidebar."
-                : "It decides where fans can go in the next step. You can change it later from the sidebar.",
-            SetupPage.FindControls => "No controllable fans detected. You can search for a control or skip this step.",
+                ? Strings.SetupMachineHelpLast
+                : Strings.SetupMachineHelp,
+            SetupPage.FindControls => Strings.SetupFindHelp,
             _ => FansHelp(),
         };
 
@@ -242,24 +242,24 @@ public sealed partial class SetupView : UserControl
         FinderHelp.Text = finder.Status.Length > 0
             ? finder.Status
             : ViewModel.Fans.Count == 1
-                ? "Press the fan icon to run it at full speed for up to a minute. Press it again to stop the test."
-                : "To find a fan, press its icon. It runs at full speed for up to a minute. Place it, and the next one spins up.";
+                ? Strings.FinderHelpOne
+                : Strings.FinderHelpOther;
     }
 
     private string FansHelp()
     {
         var facing = ViewModel.Kind switch
         {
-            MachineKind.Laptop => "Left and right as you face the screen.",
-            MachineKind.Handheld => "Left and right as you hold it.",
-            MachineKind.SmallFormFactor => "Front, top and bottom as you face the case.",
-            MachineKind.MiniPc => "Top is under the lid, bottom is by the feet.",
-            _ => "Front, top and rear as you face the case.",
+            MachineKind.Laptop => Strings.FacingLaptop,
+            MachineKind.Handheld => Strings.FacingHandheld,
+            MachineKind.SmallFormFactor => Strings.FacingSmall,
+            MachineKind.MiniPc => Strings.FacingMini,
+            _ => Strings.FacingTower,
         };
 
         return ViewModel.Finder.IsAvailable
             ? facing
-            : $"{facing} Each icon spins at its fan's live speed, so the one you can see or hear is easy to match.";
+            : $"{facing} {Strings.IconsSpin}";
     }
 
     private void UpdateNoFans()
@@ -428,7 +428,7 @@ public sealed partial class SetupView : UserControl
             Style = ThemeResources.Style("BodyStrongTextBlockStyle"),
             TextWrapping = TextWrapping.Wrap,
         });
-        control.Children.Add(new TextBlock { Text = "The test writes to the embedded controller.", TextWrapping = TextWrapping.Wrap });
+        control.Children.Add(new TextBlock { Text = Strings.TestDialogWrites, TextWrapping = TextWrapping.Wrap });
         content.Children.Add(control);
         content.Children.Add(steps);
         content.Children.Add(new TextBlock
@@ -441,10 +441,10 @@ public sealed partial class SetupView : UserControl
         {
             XamlRoot = XamlRoot,
             RequestedTheme = ActualTheme,
-            Title = "Test this fan control?",
+            Title = Strings.TestDialogTitle,
             Content = content,
-            PrimaryButtonText = "Run the test",
-            CloseButtonText = "Cancel",
+            PrimaryButtonText = Strings.RunTheTest,
+            CloseButtonText = Strings.Cancel,
             DefaultButton = ContentDialogButton.Close,
         };
     }

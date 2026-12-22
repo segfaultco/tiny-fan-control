@@ -41,14 +41,14 @@
             </Grid.RowDefinitions>
 
             <InfoBar
+                x:Uid="TrayServiceErrorBar"
                 IsClosable="False"
                 IsOpen="{x:Bind ViewModel.IsDisconnected, Mode=OneWay}"
                 Visibility="{x:Bind ViewModel.IsDisconnected, Mode=OneWay}"
                 Message="{x:Bind ViewModel.ConnectionError, Mode=OneWay}"
-                Severity="Error"
-                Title="Service unavailable">
+                Severity="Error">
                 <InfoBar.ActionButton>
-                    <Button Command="{x:Bind ViewModel.RetryCommand}" Content="Retry"/>
+                    <Button x:Uid="RetryButton" Command="{x:Bind ViewModel.RetryCommand}"/>
                 </InfoBar.ActionButton>
             </InfoBar>
 
@@ -57,9 +57,9 @@
                  up. Bleeds into the presenter's padding so lanes line up with the header and footer, while the hover
                  plates keep a small inset from the flyout's edge. -->
             <ListView
+                x:Uid="CurveList"
                 Grid.Row="1"
                 Margin="-16,0,-12,0"
-                AutomationProperties.Name="Curves"
                 IsItemClickEnabled="True"
                 ItemClick="OnCurveClicked"
                 ItemsSource="{x:Bind ViewModel.Curves}"
@@ -90,7 +90,7 @@
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                     Style="{StaticResource CaptionTextBlockStyle}"
                                     Visibility="{x:Bind HasTarget, Mode=OneWay}">
-                                    <Run Text="Target"/>
+                                    <Run x:Uid="TargetLabel"/>
                                     <Run Text="{x:Bind TargetText, Mode=OneWay}"/>
                                 </TextBlock>
                             </Grid>
@@ -165,11 +165,11 @@
                 IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}"
                 Visibility="{x:Bind ViewModel.IsLoading, Mode=OneWay}"/>
             <TextBlock
+                x:Uid="TrayNoCurves"
                 Grid.Row="1"
                 Margin="0,16"
                 HorizontalAlignment="Center"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Text="No curves yet. Open TinyFanControl to create one."
                 TextAlignment="Center"
                 TextWrapping="Wrap"
                 Visibility="{x:Bind ViewModel.HasNoCurves, Mode=OneWay}"/>
@@ -181,8 +181,8 @@
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
 
-            <Button Click="OnOpenClicked" Content="Open TinyFanControl"/>
-            <Button Grid.Column="1" Click="OnExitClicked" Content="Exit"/>
+            <Button x:Uid="TrayOpenButton" Click="OnOpenClicked"/>
+            <Button x:Uid="TrayExitButton" Grid.Column="1" Click="OnExitClicked"/>
         </Grid>
     </Grid>
 </UserControl>

@@ -33,10 +33,10 @@ public static class DeviceIcons
     {
         HardwareKindDto.Cpu => "CPU",
         HardwareKindDto.Gpu => "GPU",
-        HardwareKindDto.Motherboard => "Board",
-        HardwareKindDto.Cooler => "Cooler",
-        HardwareKindDto.Storage => "Drive",
-        HardwareKindDto.Memory => "Memory",
-        _ => "System",
+        HardwareKindDto.Motherboard => Strings.HardwareBoard,
+        HardwareKindDto.Cooler => Strings.HardwareCooler,
+        HardwareKindDto.Storage => Strings.HardwareDrive,
+        HardwareKindDto.Memory => Strings.HardwareMemory,
+        _ => Strings.HardwareSystem,
     };
 }
