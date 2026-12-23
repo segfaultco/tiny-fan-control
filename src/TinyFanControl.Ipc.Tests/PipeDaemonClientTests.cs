@@ -1,3 +1,4 @@
+using System.IO.Pipes;
 using System.Runtime.Versioning;
 using Xunit;
 
@@ -210,29 +211,34 @@ public sealed class PipeDaemonClientTests
         Assert.Equal(3, received);
     }
 
-    [Fact]
-    public async Task DeliversACommandOnceAfterTheServiceClosedAnIdleSession()
+    /// <summary>The service disconnects the pipe and waits on it for the next client; one that restarted has a new pipe.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DeliversACommandOnceAfterTheServiceClosedAnIdleSession(bool reusesPipe)
     {
         var received = new List<IMessage>();
         var secondListenerReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var service = Task.Run(async () =>
         {
-            using (var first = ServicePipe.Listen(pipeName))
+            var pipe = ServicePipe.Listen(pipeName);
+            await ServeOneAsync(pipe, request =>
             {
-                await first.WaitForConnectionAsync(Token);
-                await new StreamProtocol().ServeSessionAsync(
-                    first,
-                    request =>
-                    {
-                        received.Add(request);
-                        return Task.FromResult<IMessage>(new CurrentSnapshotMessage([], [], [], [], []));
-                    },
-                    TimeSpan.FromSeconds(2),
-                    idlePatience: TimeSpan.FromMilliseconds(20),
-                    Token);
+                received.Add(request);
+                return new CurrentSnapshotMessage([], [], [], [], []);
+            });
+
+            if (reusesPipe)
+            {
+                pipe.Disconnect();
+            }
+            else
+            {
+                await pipe.DisposeAsync();
+                pipe = ServicePipe.Listen(pipeName);
             }
 
-            await using var second = ServicePipe.Listen(pipeName);
+            await using var second = pipe;
             secondListenerReady.TrySetResult();
             await second.WaitForConnectionAsync(Token);
             await new StreamProtocol().ServeSessionAsync(
@@ -267,10 +273,16 @@ public sealed class PipeDaemonClientTests
 
     private PipeDaemonClient Client() => new() { PipeName = pipeName };
 
+    /// <summary>Serves one client, which it hangs up on soon after its first request.</summary>
     private async Task ServeOneAsync(Func<IMessage, IMessage> handle)
     {
         await using var pipe = ServicePipe.Listen(pipeName);
+        await ServeOneAsync(pipe, handle);
+    }
+
+    private static async Task ServeOneAsync(NamedPipeServerStream pipe, Func<IMessage, IMessage> handle)
+    {
         await pipe.WaitForConnectionAsync(Token);
-        await new StreamProtocol().ServeAsync(pipe, request => Task.FromResult(handle(request)), Token);
+        await new StreamProtocol().ServeSessionAsync(pipe, request => Task.FromResult(handle(request)), TimeSpan.FromSeconds(2), idlePatience: TimeSpan.FromMilliseconds(20), Token);
     }
 }

@@ -1,10 +1,23 @@
 namespace TinyFanControl.Ipc;
 
+/// <summary>A part of a message, which reads its fields in the order it writes them.</summary>
+internal interface IWireItem<TSelf> where TSelf : IWireItem<TSelf>
+{
+    static abstract TSelf Read(BinaryReader reader);
+
+    void Write(BinaryWriter writer);
+}
+
 /// <summary>Encodings shared by several messages.</summary>
+/// <remarks>Lists are written by index, because enumerating an interface allocates: for every list of a snapshot, every poll.</remarks>
 internal static class WireFormat
 {
-    /// <remarks>Each item takes at least a byte, so a count can't make a short message allocate a long list.</remarks>
-    public static int ReadCount(BinaryReader reader, string what)
+    /// <summary>Reads a list's count, and gets the array to read its items into.</summary>
+    /// <remarks>
+    /// Each item takes at least a byte, so a count can't make a short message allocate a long list. Most lists of a snapshot
+    /// are empty: no new array for each of them, every poll.
+    /// </remarks>
+    private static T[] ReadArray<T>(BinaryReader reader, string what)
     {
         var count = reader.ReadInt32();
         if (count < 0 || count > reader.BaseStream.Length - reader.BaseStream.Position)
@@ -12,12 +25,32 @@ internal static class WireFormat
             throw new InvalidDataException($"Invalid {what} count.");
         }
 
-        return count;
+        return count == 0 ? [] : new T[count];
+    }
+
+    public static T[] ReadList<T>(BinaryReader reader, string what) where T : IWireItem<T>
+    {
+        var values = ReadArray<T>(reader, what);
+        for (var i = 0; i < values.Length; i++)
+        {
+            values[i] = T.Read(reader);
+        }
+
+        return values;
+    }
+
+    public static void WriteList<T>(BinaryWriter writer, IReadOnlyList<T> values) where T : IWireItem<T>
+    {
+        writer.Write(values.Count);
+        for (var i = 0; i < values.Count; i++)
+        {
+            values[i].Write(writer);
+        }
     }
 
     public static string[] ReadStrings(BinaryReader reader)
     {
-        var values = new string[ReadCount(reader, "string")];
+        var values = ReadArray<string>(reader, "string");
         for (var i = 0; i < values.Length; i++)
         {
             values[i] = reader.ReadString();
@@ -29,15 +62,15 @@ internal static class WireFormat
     public static void WriteStrings(BinaryWriter writer, IReadOnlyList<string> values)
     {
         writer.Write(values.Count);
-        foreach (var value in values)
+        for (var i = 0; i < values.Count; i++)
         {
-            writer.Write(value);
+            writer.Write(values[i]);
         }
     }
 
     public static float[] ReadSingles(BinaryReader reader)
     {
-        var values = new float[ReadCount(reader, "value")];
+        var values = ReadArray<float>(reader, "value");
         for (var i = 0; i < values.Length; i++)
         {
             values[i] = reader.ReadSingle();
@@ -49,15 +82,15 @@ internal static class WireFormat
     public static void WriteSingles(BinaryWriter writer, IReadOnlyList<float> values)
     {
         writer.Write(values.Count);
-        foreach (var value in values)
+        for (var i = 0; i < values.Count; i++)
         {
-            writer.Write(value);
+            writer.Write(values[i]);
         }
     }
 
     public static int[] ReadInt32s(BinaryReader reader)
     {
-        var values = new int[ReadCount(reader, "value")];
+        var values = ReadArray<int>(reader, "value");
         for (var i = 0; i < values.Length; i++)
         {
             values[i] = reader.ReadInt32();
@@ -69,13 +102,21 @@ internal static class WireFormat
     public static void WriteInt32s(BinaryWriter writer, IReadOnlyList<int> values)
     {
         writer.Write(values.Count);
-        foreach (var value in values)
+        for (var i = 0; i < values.Count; i++)
         {
-            writer.Write(value);
+            writer.Write(values[i]);
         }
     }
 
-    // A nullable value is a presence flag, then the value when present.
+    // Whatever is nullable is a presence flag, then the value when present.
+
+    public static T? ReadNullable<T>(BinaryReader reader) where T : class, IWireItem<T> => reader.ReadBoolean() ? T.Read(reader) : null;
+
+    public static void WriteNullable<T>(BinaryWriter writer, T? value) where T : class, IWireItem<T>
+    {
+        writer.Write(value is not null);
+        value?.Write(writer);
+    }
 
     public static float? ReadNullableSingle(BinaryReader reader) => reader.ReadBoolean() ? reader.ReadSingle() : null;
 
@@ -91,11 +132,7 @@ internal static class WireFormat
     /// <summary>A list in which any value may be missing.</summary>
     public static float?[] ReadNullableSingles(BinaryReader reader)
     {
-        // Most sensors have no history: no new array for each of them, every poll.
-        var count = ReadCount(reader, "value");
-        if (count == 0) return [];
-
-        var values = new float?[count];
+        var values = ReadArray<float?>(reader, "value");
         for (var i = 0; i < values.Length; i++)
         {
             values[i] = ReadNullableSingle(reader);
@@ -107,9 +144,9 @@ internal static class WireFormat
     public static void WriteNullableSingles(BinaryWriter writer, IReadOnlyList<float?> values)
     {
         writer.Write(values.Count);
-        foreach (var value in values)
+        for (var i = 0; i < values.Count; i++)
         {
-            WriteNullableSingle(writer, value);
+            WriteNullableSingle(writer, values[i]);
         }
     }
 
@@ -121,6 +158,17 @@ internal static class WireFormat
         if (value is { } present)
         {
             writer.Write(present);
+        }
+    }
+
+    public static int[]? ReadNullableInt32s(BinaryReader reader) => reader.ReadBoolean() ? ReadInt32s(reader) : null;
+
+    public static void WriteNullableInt32s(BinaryWriter writer, IReadOnlyList<int>? values)
+    {
+        writer.Write(values is not null);
+        if (values is not null)
+        {
+            WriteInt32s(writer, values);
         }
     }
 
@@ -144,133 +192,6 @@ internal static class WireFormat
         if (value is { } present)
         {
             writer.Write(present.ToUnixTimeMilliseconds());
-        }
-    }
-
-    // A nullable list is a presence flag, then the list when present.
-
-    public static int[]? ReadNullableInt32s(BinaryReader reader) => reader.ReadBoolean() ? ReadInt32s(reader) : null;
-
-    public static void WriteNullableInt32s(BinaryWriter writer, IReadOnlyList<int>? values)
-    {
-        writer.Write(values is not null);
-        if (values is { } present)
-        {
-            WriteInt32s(writer, present);
-        }
-    }
-
-    public static CurvePointDto[] ReadPoints(BinaryReader reader)
-    {
-        var points = new CurvePointDto[ReadCount(reader, "point")];
-        for (var i = 0; i < points.Length; i++)
-        {
-            var temperatureC = reader.ReadSingle();
-            var percentage = reader.ReadInt32();
-            points[i] = new CurvePointDto(temperatureC, percentage);
-        }
-
-        return points;
-    }
-
-    public static void WritePoints(BinaryWriter writer, IReadOnlyList<CurvePointDto> points)
-    {
-        writer.Write(points.Count);
-        foreach (var point in points)
-        {
-            writer.Write(point.TemperatureC);
-            writer.Write(point.Percentage);
-        }
-    }
-
-    public static FanLevelDto[] ReadLevels(BinaryReader reader)
-    {
-        var levels = new FanLevelDto[ReadCount(reader, "level")];
-        for (var i = 0; i < levels.Length; i++)
-        {
-            var label = reader.ReadString();
-            var percent = reader.ReadSingle();
-            levels[i] = new FanLevelDto(label, percent);
-        }
-
-        return levels;
-    }
-
-    public static void WriteLevels(BinaryWriter writer, IReadOnlyList<FanLevelDto> levels)
-    {
-        writer.Write(levels.Count);
-        foreach (var level in levels)
-        {
-            writer.Write(level.Label);
-            writer.Write(level.Percent);
-        }
-    }
-
-    // The control is nullable: a fan that can only be monitored has none.
-
-    public static FanControlDto? ReadNullableControl(BinaryReader reader)
-    {
-        if (!reader.ReadBoolean())
-        {
-            return null;
-        }
-
-        var kind = (ControlKindDto)reader.ReadByte();
-        var maxPercent = reader.ReadSingle();
-        var levels = ReadLevels(reader);
-        var firmwareTemperaturesC = ReadSingles(reader);
-        var firmwareMinPercents = ReadInt32s(reader);
-        return new FanControlDto(kind, maxPercent, levels, firmwareTemperaturesC, firmwareMinPercents);
-    }
-
-    public static void WriteNullableControl(BinaryWriter writer, FanControlDto? control)
-    {
-        writer.Write(control is not null);
-        if (control is { } present)
-        {
-            writer.Write((byte)present.Kind);
-            writer.Write(present.MaxPercent);
-            WriteLevels(writer, present.Levels);
-            WriteSingles(writer, present.FirmwareTemperaturesC);
-            WriteInt32s(writer, present.FirmwareMinPercents);
-        }
-    }
-
-    // The update status is nullable: a service that doesn't update itself has none.
-
-    public static UpdateStatusDto? ReadNullableUpdateStatus(BinaryReader reader)
-    {
-        if (!reader.ReadBoolean())
-        {
-            return null;
-        }
-
-        var phase = (UpdatePhaseDto)reader.ReadByte();
-        var currentVersion = reader.ReadString();
-        var availableVersion = ReadNullableString(reader);
-        var percent = reader.ReadInt32();
-        var automaticChecks = reader.ReadBoolean();
-        var lastChecked = ReadNullableTime(reader);
-        var checkError = ReadNullableString(reader);
-        var installError = ReadNullableString(reader);
-        var justUpdated = reader.ReadBoolean();
-        return new UpdateStatusDto(phase, currentVersion, availableVersion, percent, automaticChecks, lastChecked, checkError, installError, justUpdated);
-    }
-
-    public static void WriteNullableUpdateStatus(BinaryWriter writer, UpdateStatusDto? status)
-    {
-        writer.Write(status is not null);
-        if (status is { } present)
-        {
-            writer.Write((byte)present.Phase);
-            writer.Write(present.CurrentVersion);
-            WriteNullableString(writer, present.AvailableVersion);
-            writer.Write(present.Percent);
-            writer.Write(present.AutomaticChecks);
-            WriteNullableTime(writer, present.LastChecked);
-            WriteNullableString(writer, present.CheckError);
-            WriteNullableString(writer, present.InstallError);
-            writer.Write(present.JustUpdated);
         }
     }
 }

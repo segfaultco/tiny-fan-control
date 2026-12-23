@@ -5,7 +5,6 @@ using TinyFanControl.Service.Updates;
 
 namespace TinyFanControl.Service;
 
-[System.Runtime.Versioning.SupportedOSPlatform("windows")]
 public sealed class BackgroundGateway(
    ITinyFanControlApp app,
    ClientActivity clientActivity,
@@ -23,8 +22,8 @@ public sealed class BackgroundGateway(
     /// <summary>How long a persistent client connection stays open waiting for its next poll.</summary>
     private static readonly TimeSpan IdlePatience = TimeSpan.FromSeconds(15);
 
-    /// <summary>One worker for the persistent UI app and one for CLI/diagnostics; Windows queues any additional short-lived client.</summary>
-    private const int MaxConcurrentClients = 2;
+    /// <summary>One worker for the persistent UI app and one for CLI/diagnostics; any other waits for one of the two.</summary>
+    internal int MaxConcurrentClients { get; init; } = 2;
 
     /// <summary>The name this gateway listens on; tests use their own, apart from a running service's.</summary>
     internal string ListeningPipeName { get; init; } = ServicePipe.Name;
@@ -38,179 +37,93 @@ public sealed class BackgroundGateway(
     /// <summary>The updater, which most builds don't have; see <see cref="UpdateServices"/>.</summary>
     private UpdateWorker? Updates { get; } = updates;
 
-    /// <summary>
-    /// Only SYSTEM and Administrators have CreateNewInstance on the pipe's ACL (see <see cref="ServicePipe"/>).
-    /// When running as the installed service (or elevated), keep concurrent persistent sessions so the app never
-    /// reconnects on every poll. When unelevated (dev/tests), serve one request per pipe instance.
-    /// </summary>
-    private static readonly bool SupportsConcurrentSessions = Environment.IsPrivilegedProcess;
-
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         Logger.LogInformation("IPC host listening on pipe {PipeName}.", ListeningPipeName);
-        await (SupportsConcurrentSessions
-            ? RunConcurrentLoopAsync(stoppingToken)
-            : RunSingleInstanceLoopAsync(stoppingToken)).ConfigureAwait(false);
+        try
+        {
+            // The others open their instance once the first has made sure that no other process holds the name.
+            var first = await OpenPipeAsync(firstInstanceOnly: true, stoppingToken).ConfigureAwait(false);
+            var workers = new Task[MaxConcurrentClients];
+            for (var i = 0; i < workers.Length; i++)
+            {
+                workers[i] = ServeClientsAsync(i == 0 ? first : null, stoppingToken);
+            }
+
+            await Task.WhenAll(workers).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+        }
+
         Logger.LogInformation("IPC host stopped.");
     }
 
-    private async Task RunConcurrentLoopAsync(CancellationToken stoppingToken)
+    /// <summary>Serves one client after another, over each pipe for as long as it can take the next.</summary>
+    /// <param name="first">The pipe to start with, if it is open already.</param>
+    private async Task ServeClientsAsync(NamedPipeServerStream? first, CancellationToken stoppingToken)
     {
-        NamedPipeServerStream firstPipe;
-        try
+        while (true)
         {
-            firstPipe = await OpenPipeAsync(MaxConcurrentClients, firstInstanceOnly: true, stoppingToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-        {
-            return;
-        }
-
-        var workers = new Task[MaxConcurrentClients];
-        workers[0] = RunWorkerAsync(firstPipe, stoppingToken);
-        for (var i = 1; i < workers.Length; i++)
-        {
-            workers[i] = RunWorkerAsync(initialPipe: null, stoppingToken);
-        }
-
-        await Task.WhenAll(workers).ConfigureAwait(false);
-    }
-
-    private async Task RunWorkerAsync(NamedPipeServerStream? initialPipe, CancellationToken stoppingToken)
-    {
-        var pipe = initialPipe;
-        try
-        {
-            while (!stoppingToken.IsCancellationRequested)
+            await using var pipe = first ?? await OpenPipeAsync(firstInstanceOnly: false, stoppingToken).ConfigureAwait(false);
+            first = null;
+            while (await ServeClientAsync(pipe, stoppingToken).ConfigureAwait(false))
             {
-                pipe ??= await OpenPipeAsync(MaxConcurrentClients, firstInstanceOnly: false, stoppingToken).ConfigureAwait(false);
-                try
-                {
-                    await pipe.WaitForConnectionAsync(stoppingToken).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-                {
-                    break;
-                }
-                catch (Exception exception)
-                {
-                    Logger.LogError(exception, "Waiting for IPC connection failed.");
-                    await pipe.DisposeAsync().ConfigureAwait(false);
-                    pipe = null;
-                    continue;
-                }
-
-                if (await ServeSessionAsync(pipe, stoppingToken).ConfigureAwait(false))
-                {
-                    try
-                    {
-                        pipe.Disconnect();
-                        continue;
-                    }
-                    catch (Exception)
-                    {
-                    }
-                }
-
-                await pipe.DisposeAsync().ConfigureAwait(false);
-                pipe = null;
-            }
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-        {
-        }
-        finally
-        {
-            if (pipe is not null)
-            {
-                await pipe.DisposeAsync().ConfigureAwait(false);
             }
         }
     }
 
-    private async Task RunSingleInstanceLoopAsync(CancellationToken stoppingToken)
+    /// <summary>
+    /// Waits for a client and serves it until it leaves or goes quiet. Returns whether the pipe can take the next: not while
+    /// the client may still have to read its last answer, which disconnecting the pipe, unlike closing it, throws away.
+    /// </summary>
+    private async Task<bool> ServeClientAsync(NamedPipeServerStream pipe, CancellationToken stoppingToken)
     {
-        while (!stoppingToken.IsCancellationRequested)
-        {
-            try
-            {
-                await using var pipe = await OpenPipeAsync(maxServerInstances: 1, firstInstanceOnly: false, stoppingToken).ConfigureAwait(false);
-                await pipe.WaitForConnectionAsync(stoppingToken).ConfigureAwait(false);
-
-                using var patience = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
-                patience.CancelAfter(ClientPatience);
-                await Protocol.ServeAsync(pipe, async request =>
-                {
-                    patience.CancelAfter(Timeout.InfiniteTimeSpan);
-                    var answer = await (request is RequestDiagnosticsMessage ? DiagnoseAsync(stoppingToken) : HandleAsync(request, stoppingToken)).ConfigureAwait(false);
-                    patience.CancelAfter(ClientPatience);
-                    return answer;
-                }, patience.Token).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-            {
-                break;
-            }
-            catch (OperationCanceledException)
-            {
-                Logger.LogWarning("Hung up on a client that took longer than {Patience}.", ClientPatience);
-            }
-            catch (ProtocolMismatchException exception)
-            {
-                Logger.LogWarning("A client on another protocol version connected: {Reason}", exception.Message);
-            }
-            catch (Exception exception)
-            {
-                Logger.LogError(exception, "IPC request handling failed.");
-            }
-        }
-    }
-
-    private async Task<bool> ServeSessionAsync(NamedPipeServerStream pipe, CancellationToken stoppingToken)
-    {
+        var connected = false;
         try
         {
+            await pipe.WaitForConnectionAsync(stoppingToken).ConfigureAwait(false);
+            connected = true;
             await Protocol.ServeSessionAsync(
                 pipe,
                 request => request is RequestDiagnosticsMessage ? DiagnoseAsync(stoppingToken) : HandleAsync(request, stoppingToken),
                 ClientPatience,
                 IdlePatience,
                 stoppingToken).ConfigureAwait(false);
-            return !stoppingToken.IsCancellationRequested;
+            if (!stoppingToken.IsCancellationRequested)
+            {
+                pipe.Disconnect();
+                return true;
+            }
         }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-        {
-            return false;
-        }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (!stoppingToken.IsCancellationRequested)
         {
             Logger.LogWarning("Hung up on a client that took longer than {Patience}.", ClientPatience);
-            return false;
         }
         catch (ProtocolMismatchException exception)
         {
             Logger.LogWarning("A client on another protocol version connected: {Reason}", exception.Message);
-            return false;
         }
-        catch (IOException)
+        catch (IOException) when (connected)
         {
-            // Client disconnected abruptly (e.g. process exit).
-            return false;
+            // The client is gone, e.g. because its process ended.
         }
-        catch (Exception exception)
+        catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            Logger.LogError(exception, "IPC request handling failed.");
-            return false;
+            Logger.LogError(exception, connected ? "IPC request handling failed." : "Waiting for IPC connection failed.");
         }
+
+        return false;
     }
 
-    private async Task<NamedPipeServerStream> OpenPipeAsync(int maxServerInstances, bool firstInstanceOnly, CancellationToken cancellationToken)
+    private async Task<NamedPipeServerStream> OpenPipeAsync(bool firstInstanceOnly, CancellationToken cancellationToken)
     {
         while (true)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                return ServicePipe.Listen(ListeningPipeName, maxServerInstances, firstInstanceOnly);
+                return ServicePipe.Listen(ListeningPipeName, MaxConcurrentClients, firstInstanceOnly);
             }
             catch (Exception exception)
             {

@@ -55,12 +55,12 @@ public sealed class HandshakeTests
     }
 
     [Fact]
-    public async Task ServeAsync_AnswersHelloThenTheResponse()
+    public async Task ServeSessionAsync_AnswersHelloThenTheResponse()
     {
         var connection = new Connection(await BytesOf(new HelloMessage(StreamProtocol.Version), new DeleteFanCurveMessage("curve-1")));
         IMessage? handled = null;
 
-        await Protocol.ServeAsync(connection, request => Task.FromResult<IMessage>(new DeleteFanCurveMessage(((DeleteFanCurveMessage)(handled = request)).CurveId + "-done")), Token);
+        await ServeAsync(connection, request => Task.FromResult<IMessage>(new DeleteFanCurveMessage(((DeleteFanCurveMessage)(handled = request)).CurveId + "-done")));
 
         Assert.Equal(new DeleteFanCurveMessage("curve-1"), handled);
         Assert.Equal(await BytesOf(new HelloMessage(StreamProtocol.Version), new DeleteFanCurveMessage("curve-1-done")), connection.Sent.ToArray());
@@ -68,23 +68,23 @@ public sealed class HandshakeTests
 
     /// <summary>On a pipe, each write is a system call: field by field, a snapshot took hundreds.</summary>
     [Fact]
-    public async Task ServeAsync_WritesEachMessageAtOnce()
+    public async Task ServeSessionAsync_WritesEachMessageAtOnce()
     {
         var connection = new Connection(await BytesOf(new HelloMessage(StreamProtocol.Version), new RequestSnapshotMessage()));
         var snapshot = new CurrentSnapshotMessage([new CurrentSnapshotMessage.BackendDto("lhm", ProbeResultDto.Supported, "Found.")], [], [], [], []);
 
-        await Protocol.ServeAsync(connection, _ => Task.FromResult<IMessage>(snapshot), Token);
+        await ServeAsync(connection, _ => Task.FromResult<IMessage>(snapshot));
 
         Assert.Equal(2, connection.Writes); // the hello and the snapshot
     }
 
     [Fact]
-    public async Task ServeAsync_OnlySaysHelloToAClientOnAnotherVersion()
+    public async Task ServeSessionAsync_OnlySaysHelloToAClientOnAnotherVersion()
     {
         var connection = new Connection(await BytesOf(new HelloMessage(StreamProtocol.Version - 1), new RequestSnapshotMessage()));
         var handled = false;
 
-        await Assert.ThrowsAsync<ProtocolMismatchException>(() => Protocol.ServeAsync(connection, Handle, Token));
+        await Assert.ThrowsAsync<ProtocolMismatchException>(() => ServeAsync(connection, Handle));
 
         Assert.False(handled);
         Assert.Equal(await BytesOf(new HelloMessage(StreamProtocol.Version)), connection.Sent.ToArray());
@@ -97,14 +97,17 @@ public sealed class HandshakeTests
     }
 
     [Fact]
-    public async Task ServeAsync_RefusesAClientWithoutHello()
+    public async Task ServeSessionAsync_RefusesAClientWithoutHello()
     {
         var connection = new Connection(await BytesOf(new RequestSnapshotMessage()));
 
-        await Assert.ThrowsAsync<ProtocolMismatchException>(() => Protocol.ServeAsync(connection, Task.FromResult, Token));
+        await Assert.ThrowsAsync<ProtocolMismatchException>(() => ServeAsync(connection, Task.FromResult));
 
         Assert.Empty(connection.Sent.ToArray());
     }
+
+    private static Task ServeAsync(Connection connection, Func<IMessage, Task<IMessage>> handle) =>
+        Protocol.ServeSessionAsync(connection, handle, handshakePatience: TimeSpan.FromSeconds(10), idlePatience: TimeSpan.FromSeconds(10), Token);
 
     private static async Task<byte[]> BytesOf(params IMessage[] messages)
     {

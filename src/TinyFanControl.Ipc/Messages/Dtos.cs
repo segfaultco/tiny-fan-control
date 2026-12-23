@@ -1,7 +1,18 @@
 namespace TinyFanControl.Ipc;
 
 /// <summary>One curve point on the wire.</summary>
-public sealed record CurvePointDto(float TemperatureC, int Percentage);
+public sealed record CurvePointDto(float TemperatureC, int Percentage) : IWireItem<CurvePointDto>
+{
+    static CurvePointDto IWireItem<CurvePointDto>.Read(BinaryReader reader) => new(
+        TemperatureC: reader.ReadSingle(),
+        Percentage: reader.ReadInt32());
+
+    void IWireItem<CurvePointDto>.Write(BinaryWriter writer)
+    {
+        writer.Write(TemperatureC);
+        writer.Write(Percentage);
+    }
+}
 
 /// <summary>What a fan or sensor belongs to. Values match <c>TinyFanControl.Core.Models.HardwareKind</c>.</summary>
 public enum HardwareKindDto : byte
@@ -55,7 +66,18 @@ public enum UpdatePhaseDto : byte
 }
 
 /// <summary>One of a level fan's discrete speeds.</summary>
-public sealed record FanLevelDto(string Label, float Percent);
+public sealed record FanLevelDto(string Label, float Percent) : IWireItem<FanLevelDto>
+{
+    static FanLevelDto IWireItem<FanLevelDto>.Read(BinaryReader reader) => new(
+        Label: reader.ReadString(),
+        Percent: reader.ReadSingle());
+
+    void IWireItem<FanLevelDto>.Write(BinaryWriter writer)
+    {
+        writer.Write(Label);
+        writer.Write(Percent);
+    }
+}
 
 /// <summary>
 /// What drives a fan, up to <see cref="MaxPercent"/>. A boost is over the firmware's own speed. A level fan has
@@ -67,7 +89,24 @@ public sealed record FanControlDto(
     float MaxPercent,
     IReadOnlyList<FanLevelDto> Levels,
     IReadOnlyList<float> FirmwareTemperaturesC,
-    IReadOnlyList<int> FirmwareMinPercents);
+    IReadOnlyList<int> FirmwareMinPercents) : IWireItem<FanControlDto>
+{
+    static FanControlDto IWireItem<FanControlDto>.Read(BinaryReader reader) => new(
+        Kind: (ControlKindDto)reader.ReadByte(),
+        MaxPercent: reader.ReadSingle(),
+        Levels: WireFormat.ReadList<FanLevelDto>(reader, "level"),
+        FirmwareTemperaturesC: WireFormat.ReadSingles(reader),
+        FirmwareMinPercents: WireFormat.ReadInt32s(reader));
+
+    void IWireItem<FanControlDto>.Write(BinaryWriter writer)
+    {
+        writer.Write((byte)Kind);
+        writer.Write(MaxPercent);
+        WireFormat.WriteList(writer, Levels);
+        WireFormat.WriteSingles(writer, FirmwareTemperaturesC);
+        WireFormat.WriteInt32s(writer, FirmwareMinPercents);
+    }
+}
 
 /// <summary>How the service keeps itself, the app and the command line up to date. A version is three numbers, e.g. 1.3.0.</summary>
 /// <param name="CurrentVersion">The version that runs.</param>
@@ -87,4 +126,29 @@ public sealed record UpdateStatusDto(
     DateTimeOffset? LastChecked,
     string? CheckError,
     string? InstallError,
-    bool JustUpdated);
+    bool JustUpdated) : IWireItem<UpdateStatusDto>
+{
+    static UpdateStatusDto IWireItem<UpdateStatusDto>.Read(BinaryReader reader) => new(
+        Phase: (UpdatePhaseDto)reader.ReadByte(),
+        CurrentVersion: reader.ReadString(),
+        AvailableVersion: WireFormat.ReadNullableString(reader),
+        Percent: reader.ReadInt32(),
+        AutomaticChecks: reader.ReadBoolean(),
+        LastChecked: WireFormat.ReadNullableTime(reader),
+        CheckError: WireFormat.ReadNullableString(reader),
+        InstallError: WireFormat.ReadNullableString(reader),
+        JustUpdated: reader.ReadBoolean());
+
+    void IWireItem<UpdateStatusDto>.Write(BinaryWriter writer)
+    {
+        writer.Write((byte)Phase);
+        writer.Write(CurrentVersion);
+        WireFormat.WriteNullableString(writer, AvailableVersion);
+        writer.Write(Percent);
+        writer.Write(AutomaticChecks);
+        WireFormat.WriteNullableTime(writer, LastChecked);
+        WireFormat.WriteNullableString(writer, CheckError);
+        WireFormat.WriteNullableString(writer, InstallError);
+        writer.Write(JustUpdated);
+    }
+}

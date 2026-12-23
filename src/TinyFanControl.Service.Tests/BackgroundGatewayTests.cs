@@ -31,10 +31,13 @@ public sealed class BackgroundGatewayTests : IAsyncLifetime
         configuration = new ConfigurationBuilder()
             .AddInMemoryCollection([new("TinyFanControl:Backends:lhm:Gpu", "false"), new("Elsewhere:Password", "secret")])
             .Build();
-        gateway = new BackgroundGateway(app, new ClientActivity(), configuration, errors) { ListeningPipeName = pipeName };
+        gateway = CreateGateway();
     }
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    private BackgroundGateway CreateGateway(UpdateWorker? updater = null) =>
+        new(app, new ClientActivity(), configuration, errors, updater) { ListeningPipeName = pipeName };
 
     public async ValueTask InitializeAsync() => await gateway.StartAsync(Token);
 
@@ -43,6 +46,17 @@ public sealed class BackgroundGatewayTests : IAsyncLifetime
         await gateway.StopAsync(CancellationToken.None).WaitAsync(Patience, CancellationToken.None);
         gateway.Dispose();
     }
+
+    private async Task RestartAsync(BackgroundGateway next)
+    {
+        await DisposeAsync();
+        gateway = next;
+        await InitializeAsync();
+    }
+
+    /// <summary>Serves one client at a time from now on, so that an answer means that it is done with the client before.</summary>
+    private Task ServeOneAtATimeAsync() =>
+        RestartAsync(new BackgroundGateway(app, new ClientActivity(), configuration, errors) { ListeningPipeName = pipeName, MaxConcurrentClients = 1 });
 
     [Fact]
     public async Task AnswersOneRequestAfterAnother()
@@ -57,9 +71,15 @@ public sealed class BackgroundGatewayTests : IAsyncLifetime
         await using var slow = await ConnectAsync();
         await protocol.WriteAsync(slow, new HelloMessage(StreamProtocol.Version), Token);
         await protocol.WriteAsync(slow, new RequestSnapshotMessage(), Token);
+        await protocol.WriteAsync(slow, new StartHeaderCheckMessage(), Token);
 
-        await AssertAnswersAsync(); // the gateway is done with the slow client, which hasn't read anything yet
+        // The gateway gets to the second request once it has written its first answer, which nobody has read yet.
+        using var patience = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        patience.CancelAfter(Patience);
+        while (app.HeaderCheckCalls.Count == 0)
+            await Task.Delay(10, patience.Token);
 
+        await AssertAnswersAsync();
         Assert.IsType<HelloMessage>(await ReadAsync(slow));
         AssertComplete(await ReadAsync(slow));
     }
@@ -67,6 +87,7 @@ public sealed class BackgroundGatewayTests : IAsyncLifetime
     [Fact]
     public async Task AnswersAfterAClientThatHungUpWithoutARequest()
     {
+        await ServeOneAtATimeAsync();
         await using (await ConnectAsync())
         {
         }
@@ -87,6 +108,7 @@ public sealed class BackgroundGatewayTests : IAsyncLifetime
     [Fact]
     public async Task HangsUpOnAClientThatStopsInTheMiddleOfItsRequest()
     {
+        await ServeOneAtATimeAsync();
         await using var stuck = await ConnectAsync();
         await protocol.WriteAsync(stuck, new HelloMessage(StreamProtocol.Version), Token);
         await stuck.WriteAsync(new[] { (byte)IMessage.IpcMessageType.DeleteFanCurve }, Token);
@@ -103,8 +125,24 @@ public sealed class BackgroundGatewayTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ClosesItsPipesWhenItStopsBeforeItServedAnyone()
+    {
+        for (var run = 0; run < 20; run++)
+        {
+            await gateway.StopAsync(Token).WaitAsync(Patience, Token);
+
+            await using (ServicePipe.Listen(pipeName, maxInstances: 1, firstInstanceOnly: true)) // throws while the gateway has the name
+            {
+            }
+
+            await gateway.StartAsync(Token);
+        }
+    }
+
+    [Fact]
     public async Task AnswersAfterAClientThatSentGarbage()
     {
+        await ServeOneAtATimeAsync();
         await using var client = await ConnectAsync();
         await client.WriteAsync(Enumerable.Repeat((byte)0xFF, 16).ToArray(), Token);
 
@@ -114,6 +152,7 @@ public sealed class BackgroundGatewayTests : IAsyncLifetime
     [Fact]
     public async Task SaysHelloToAClientOnAnotherVersionAndAnswersTheNext()
     {
+        await ServeOneAtATimeAsync();
         await using var client = await ConnectAsync();
         await protocol.WriteAsync(client, new HelloMessage(StreamProtocol.Version + 1), Token);
 
@@ -158,9 +197,7 @@ public sealed class BackgroundGatewayTests : IAsyncLifetime
     public async Task HandsTheUpdaterWhatAClientAsksForAndTellsHowItGoes(IMessage request)
     {
         using var updater = new UpdateWorker(new FakeUpdates().CreateEngine("1.2.0"));
-        await DisposeAsync();
-        gateway = new BackgroundGateway(app, new ClientActivity(), configuration, errors, updater) { ListeningPipeName = pipeName };
-        await gateway.StartAsync(Token);
+        await RestartAsync(CreateGateway(updater));
 
         var update = Assert.IsType<CurrentSnapshotMessage>(await RequestAsync(request)).Update!;
 
@@ -312,23 +349,30 @@ public sealed class BackgroundGatewayTests : IAsyncLifetime
     public async Task LetsLocalUsersTalkAndOnlySystemAndAdministratorsControlThePipe()
     {
         await using var client = await ConnectAsync();
+        using var user = WindowsIdentity.GetCurrent();
 
-        var rules = client.GetAccessControl().GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier))
-            .Cast<PipeAccessRule>()
-            .Select(rule => (rule.IdentityReference, rule.PipeAccessRights, rule.AccessControlType));
-
-        Assert.Equal(
-            new[]
-            {
-                (Sid(WellKnownSidType.NetworkSid), PipeAccessRights.FullControl, AccessControlType.Deny),
-                (Sid(WellKnownSidType.AuthenticatedUserSid), PipeAccessRights.ReadWrite | PipeAccessRights.Synchronize, AccessControlType.Allow),
-                (Sid(WellKnownSidType.LocalSystemSid), PipeAccessRights.FullControl, AccessControlType.Allow),
-                (Sid(WellKnownSidType.BuiltinAdministratorsSid), PipeAccessRights.FullControl, AccessControlType.Allow),
-            }.ToHashSet(),
-            rules.ToHashSet());
-
-        static IdentityReference Sid(WellKnownSidType type) => new SecurityIdentifier(type, null);
+        Assert.Equal(Environment.IsPrivilegedProcess ? InstalledRules : [.. InstalledRules, RuleOfDeveloper(user.User!)], RulesOf(client.GetAccessControl()));
+        Assert.Equal(InstalledRules, RulesOf(ServicePipe.CreateServerSecurity(developer: null)));
     }
+
+    private static (IdentityReference, PipeAccessRights, AccessControlType) RuleOfDeveloper(SecurityIdentifier user) =>
+        (user, PipeAccessRights.ReadWrite | PipeAccessRights.CreateNewInstance | PipeAccessRights.Synchronize, AccessControlType.Allow);
+
+    private static HashSet<(IdentityReference, PipeAccessRights, AccessControlType)> InstalledRules =>
+    [
+        (Sid(WellKnownSidType.NetworkSid), PipeAccessRights.FullControl, AccessControlType.Deny),
+        (Sid(WellKnownSidType.AuthenticatedUserSid), PipeAccessRights.ReadWrite | PipeAccessRights.Synchronize, AccessControlType.Allow),
+        (Sid(WellKnownSidType.LocalSystemSid), PipeAccessRights.FullControl, AccessControlType.Allow),
+        (Sid(WellKnownSidType.BuiltinAdministratorsSid), PipeAccessRights.FullControl, AccessControlType.Allow),
+    ];
+
+    private static SecurityIdentifier Sid(WellKnownSidType type) => new(type, null);
+
+    private static HashSet<(IdentityReference, PipeAccessRights, AccessControlType)> RulesOf(PipeSecurity security) =>
+        security.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier))
+            .Cast<PipeAccessRule>()
+            .Select(rule => (rule.IdentityReference, rule.PipeAccessRights, rule.AccessControlType))
+            .ToHashSet();
 
     /// <summary>Asks for a snapshot as a client does, and expects all of it.</summary>
     private async Task AssertAnswersAsync() => AssertComplete(await RequestAsync(new RequestSnapshotMessage()));

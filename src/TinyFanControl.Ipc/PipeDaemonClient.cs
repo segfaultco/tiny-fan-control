@@ -1,7 +1,4 @@
 using System.IO.Pipes;
-using System.Runtime.InteropServices;
-using System.Runtime.Versioning;
-using Microsoft.Win32.SafeHandles;
 
 namespace TinyFanControl.Ipc;
 
@@ -9,8 +6,7 @@ namespace TinyFanControl.Ipc;
 /// Talks to TinyFanControl.Service over its named pipe, reusing one connected pipe across requests so polling avoids
 /// per-request pipe creation, ACL checks, and handshakes.
 /// </summary>
-[SupportedOSPlatform("windows")]
-public sealed partial class PipeDaemonClient : IDaemonClient, IDisposable
+public sealed class PipeDaemonClient : IDaemonClient, IDisposable
 {
     /// <summary>How long the service may take to answer. Setting a fan or a profile can be slow hardware work.</summary>
     private static readonly TimeSpan AnswerTimeout = TimeSpan.FromSeconds(5);
@@ -24,8 +20,9 @@ public sealed partial class PipeDaemonClient : IDaemonClient, IDisposable
 
     private readonly StreamProtocol _protocol = new();
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private NamedPipeClientStream? _pipe;
-    private BufferedStream? _readStream;
+
+    /// <summary>The open pipe, and the stream that reads ahead from it.</summary>
+    private (NamedPipeClientStream Pipe, BufferedStream Answers)? _connection;
 
     /// <summary>The name the service listens on; tests use their own, apart from a running service's.</summary>
     internal string PipeName { get; init; } = ServicePipe.Name;
@@ -126,68 +123,46 @@ public sealed partial class PipeDaemonClient : IDaemonClient, IDisposable
                 : AnswerTimeout;
 
             using var patience = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-
-            // Fast path: reuse an already-connected pipe (no Connect, ACL check, or Hello handshake).
-            if (_pipe is { IsConnected: true } existing && _readStream is { } existingRead)
+            if (_connection is var (open, openAnswers))
             {
-                if (!IsPipeAlive(existing))
+                var written = false;
+                try
                 {
-                    ResetConnection();
+                    patience.CancelAfter(answerTimeout);
+                    await _protocol.WriteAsync(open, message, patience.Token).ConfigureAwait(false);
+                    written = true;
+                    return await _protocol.ReadAsync(openAnswers, patience.Token).ConfigureAwait(false);
                 }
-                else
+                catch (Exception exception) when (
+                    exception is IOException or ObjectDisposedException
+                    && !cancellationToken.IsCancellationRequested
+                    && (!written || IsPureRead(message)))
                 {
-                    var written = false;
-                    try
-                    {
-                        patience.CancelAfter(answerTimeout);
-                        await _protocol.WriteAsync(existing, message, patience.Token).ConfigureAwait(false);
-                        written = true;
-                        return await _protocol.ReadAsync(existingRead, patience.Token).ConfigureAwait(false);
-                    }
-                    catch (Exception exception) when (
-                        (exception is IOException or EndOfStreamException or ObjectDisposedException)
-                        && !cancellationToken.IsCancellationRequested
-                        && (!written || IsPureRead(message)))
-                    {
-                        // StreamProtocol.WriteAsync sends the whole frame in one write without a separate flush, so a
-                        // failed write never delivered a complete request and resending stays safe. Once written, the
-                        // service may already have acted on it, so only pure reads may be sent again.
-                        ResetConnection();
-                    }
-                    catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
-                    {
-                        ResetConnection();
-                        throw WrapException(exception);
-                    }
-                    catch
-                    {
-                        ResetConnection();
-                        throw;
-                    }
+                    // The service has restarted or closed an idle connection, so ask again below, over a new one.
+                    // StreamProtocol.WriteAsync sends the whole frame in one write without a separate flush, so a failed write
+                    // never delivered a complete request and resending stays safe. Once written, the service may already have
+                    // acted on it, so only pure reads may be sent again.
                 }
             }
 
-            try
-            {
-                patience.CancelAfter(ConnectTimeout);
-                var pipe = await ServicePipe.ConnectAsync(PipeName, patience.Token).ConfigureAwait(false);
-                var readStream = new BufferedStream(pipe);
-                _pipe = pipe;
-                _readStream = readStream;
+            ResetConnection();
+            patience.CancelAfter(ConnectTimeout);
+            var pipe = await ServicePipe.ConnectAsync(PipeName, patience.Token).ConfigureAwait(false);
+            var answers = new BufferedStream(pipe);
+            _connection = (pipe, answers);
 
-                patience.CancelAfter(answerTimeout);
-                return await _protocol.RequestWithHandshakeAsync(pipe, readStream, message, patience.Token).ConfigureAwait(false);
-            }
-            catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            patience.CancelAfter(answerTimeout);
+            return await _protocol.RequestWithHandshakeAsync(pipe, answers, message, patience.Token).ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            ResetConnection();
+            if (exception is OperationCanceledException && cancellationToken.IsCancellationRequested)
             {
-                ResetConnection();
-                throw WrapException(exception);
-            }
-            catch
-            {
-                ResetConnection();
                 throw;
             }
+
+            throw WrapException(exception);
         }
         finally
         {
@@ -197,36 +172,10 @@ public sealed partial class PipeDaemonClient : IDaemonClient, IDisposable
 
     private void ResetConnection()
     {
-        var readStream = _readStream;
-        var pipe = _pipe;
-        _readStream = null;
-        _pipe = null;
-
-        try
-        {
-            readStream?.Dispose();
-        }
-        catch (IOException)
-        {
-            // Disposing a BufferedStream flushes its underlying pipe, which throws when the peer already closed.
-        }
-
-        pipe?.Dispose();
+        // The stream around the pipe only reads, so it has nothing of its own to flush or close.
+        _connection?.Pipe.Dispose();
+        _connection = null;
     }
-
-    private static bool IsPipeAlive(NamedPipeClientStream pipe) =>
-        !pipe.SafePipeHandle.IsClosed && !pipe.SafePipeHandle.IsInvalid &&
-        PeekNamedPipe(pipe.SafePipeHandle, 0, 0, 0, 0, 0);
-
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool PeekNamedPipe(
-        SafePipeHandle namedPipe,
-        nint buffer,
-        uint bufferSize,
-        nint bytesRead,
-        nint totalBytesAvail,
-        nint bytesLeftThisMessage);
 
     private static bool IsPureRead(IMessage message) =>
         message is RequestSnapshotMessage or RequestDiagnosticsMessage;
