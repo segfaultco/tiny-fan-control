@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.0.2](https://github.com/segfaultco/tiny-fan-control/compare/v0.0.1...v0.0.2) (2026-12-23)
+
+
+### Bug Fixes
+
+* **installer:** name SegfaultCo as the publisher ([c955286](https://github.com/segfaultco/tiny-fan-control/commit/c9552864370a6ff17bae977e082cc23ee611a54a))
+* **installer:** open the app after a winget install or upgrade ([1fd285e](https://github.com/segfaultco/tiny-fan-control/commit/1fd285ee91535f8af35ca1fc39d7f7f874bda625))
+
 ## 0.0.1 (2026-12-23)
 
 
