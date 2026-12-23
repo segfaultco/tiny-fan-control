@@ -1,7 +1,28 @@
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/icon/TinyFanControl.White.svg">
+  <img src="assets/icon/TinyFanControl.Black.svg" width="128" alt="">
+</picture>
+
 # TinyFanControl
 
-Fan curves for Windows. A service drives the fans; a tray app and a command line ask it to, over a named pipe.
-.NET 11, WinUI 3, Native AOT.
+**Fan curves for Windows.**
+
+[![Latest release](https://img.shields.io/github/v/release/segfaultco/tiny-fan-control?label=release)](https://github.com/segfaultco/tiny-fan-control/releases/latest)
+[![CI](https://github.com/segfaultco/tiny-fan-control/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/segfaultco/tiny-fan-control/actions/workflows/ci.yml)
+[![Licence: MPL-2.0](https://img.shields.io/badge/licence-MPL--2.0-blue)](LICENSE)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/app-dark.png">
+  <img src="assets/screenshots/app-light.png" width="100%" alt="Three views of the app. The curve editor: the CPU's temperature drives three fans, along a curve drawn as a dot matrix with the current reading marked on it. The machine setup: a drawing of a full tower with its fans in place, next to a list that says where each fan sits. The tray flyout: the last 30 seconds of each curve's sensor and fans.">
+</picture>
+
+<sub>The app on its demo's made-up hardware.</sub>
+
+</div>
+
+A service drives the fans; a tray app and a command line ask it to, over a named pipe. .NET 11, WinUI 3, Native AOT.
 
 ## Install
 
