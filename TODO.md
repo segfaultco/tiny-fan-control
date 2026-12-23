@@ -4,16 +4,11 @@ Only what is still open. When something is done, delete its entry: git history k
 
 ## Release
 
-Don't merge release-please's pull request before step 3. In this order, because on GitHub's Free plan a private repository
-has no environment secrets and no required reviewers:
-
-1. Make the repository public.
-2. Create the `release` environment: the maintainer as required reviewer, deployments from `main` only, and the secret
-   `RELEASE_SIGNING_KEY` holding the whole `release-key.pem`, whose public half is the first of `TrustedKeys`
-   (`UpdateServices.cs`). Nothing checks that installed copies trust that key: with the wrong one they refuse the update,
-   until the publish job is re-run with the right one.
-3. Merge release-please's pull request and approve the publish job.
-4. Install that release, then publish a small one after it, and update to it from the app: only that shows that updates
+1. Set the `release` environment's secret, `RELEASE_SIGNING_KEY`, to the whole `release-key.pem`, whose public half is the first
+   of `TrustedKeys` (`UpdateServices.cs`). Nothing checks that installed copies trust that key: with the wrong one they
+   refuse the update, until the publish job is re-run with the right one.
+2. Merge release-please's pull request and approve the publish job.
+3. Install that release, then publish a small one after it, and update to it from the app: only that shows that updates
    work from GitHub itself.
 
 ## To confirm on a device
