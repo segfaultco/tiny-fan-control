@@ -4,12 +4,8 @@ Only what is still open. When something is done, delete its entry: git history k
 
 ## Release
 
-1. Set the `release` environment's secret, `RELEASE_SIGNING_KEY`, to the whole `release-key.pem`, whose public half is the first
-   of `TrustedKeys` (`UpdateServices.cs`). Nothing checks that installed copies trust that key: with the wrong one they
-   refuse the update, until the publish job is re-run with the right one.
-2. Merge release-please's pull request and approve the publish job.
-3. Install that release, then publish a small one after it, and update to it from the app: only that shows that updates
-   work from GitHub itself.
+- **The first update.** Install 0.0.1, publish a small release after it, and update to it from the app: only that shows that
+  updates work from GitHub itself.
 
 ## To confirm on a device
 
