@@ -3,6 +3,36 @@
 Fan curves for Windows. A service drives the fans; a tray app and a command line ask it to, over a named pipe.
 .NET 11, WinUI 3, Native AOT.
 
+## Install
+
+1. Download `TinyFanControl-<version>-x64.msi` from the
+   [latest release](https://github.com/manuelserradev/tiny-fan-control/releases/latest). It needs 64-bit Windows on an
+   Intel or AMD processor.
+2. Run it. It isn't signed with a code-signing certificate, so Windows calls the publisher unknown, and SmartScreen may
+   stop it: **More info → Run anyway**. To check the download first, compare `Get-FileHash <the MSI>` with the release's
+   `SHA256SUMS`.
+3. The app opens and asks where your fans are. Give a fan a curve: the service drives it from then on, also with the app
+   closed.
+
+The MSI installs the service, the tray app, the `tinyfancontrol` command and, where it is missing, the
+[PawnIO](https://pawnio.eu) driver, which reaches the motherboard's fans. Close other fan programs: two can't drive the
+same fan. To remove it, use Windows' **Installed apps**. PawnIO has an entry of its own there, and your curves stay in
+`C:\Program Files\TinyFanControl\Data`.
+
+| Hardware | Id | State |
+|---|---|---|
+| Desktop motherboards, GPUs and USB fan controllers, through [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) | `lhm` | On |
+| Dell laptops | `dell-wmi` | On for the XPS 15 9500, experimental on others |
+| ThinkPads and other laptops, through the embedded controller | `ec` | After **Find fan controls** has tested yours; so far tried on one ThinkPad |
+| Framework laptops | `framework-ec` | Experimental |
+| Legion Go | `lenovo-wmi` | Experimental |
+| ROG Ally | `asus-atk` | Experimental |
+
+Experimental means that nobody has confirmed it on the device yet, so it is off:
+[CONTRIBUTING.md](CONTRIBUTING.md#testing-on-your-hardware) says how to try it.
+
+## Build
+
 ```powershell
 dotnet test --solution TinyFanControl.slnx                              # build and test
 dotnet run --project src/TinyFanControl.WinUI3 -r win-x64 -- --demo     # the app on made-up hardware; close any running copy first
@@ -30,7 +60,8 @@ WinUI3, CLI ──► Ipc ◄── Service ──► App ──► Core ◄─�
 
 Elsewhere: [TODO.md](TODO.md) is what is open, [.issue/hw](.issue/hw) the fan protocols the backends cite,
 [.issue/measurements](.issue/measurements/baselines) the performance baselines, [PRODUCT.md](PRODUCT.md) and
-[DESIGN.md](DESIGN.md) what the UI follows, [AGENTS.md](AGENTS.md) the instructions for agents.
+[DESIGN.md](DESIGN.md) what the UI follows, [AGENTS.md](AGENTS.md) the instructions for agents,
+[CONTRIBUTING.md](CONTRIBUTING.md) how to help.
 
 ## Patterns
 
@@ -47,3 +78,8 @@ Elsewhere: [TODO.md](TODO.md) is what is open, [.issue/hw](.issue/hw) the fan pr
   takes over the fans as it finds them.
 - **Fakes at the firmware.** Each vendor backend talks to an interface such as `IDellFirmware`, which its tests replace with
   a fake device.
+
+## Licence
+
+[Mozilla Public License 2.0](LICENSE): if you distribute a changed version, you share your changes to these files. What the
+installer includes from others is in [THIRD-PARTY-NOTICES.txt](src/TinyFanControl.Installer/THIRD-PARTY-NOTICES.txt).
