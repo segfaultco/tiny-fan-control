@@ -1,7 +1,7 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
 
   <!-- The upgrade code is what makes a release replace the one before it; it never changes. -->
-  <Package Name="TinyFanControl" Manufacturer="TinyFanControl" Version="$(Version)" UpgradeCode="0CF8474D-1503-41B8-A6A4-B99384889AF8" Scope="perMachine">
+  <Package Name="TinyFanControl" Manufacturer="SegfaultCo" Version="$(Version)" UpgradeCode="0CF8474D-1503-41B8-A6A4-B99384889AF8" Scope="perMachine">
 
     <!-- Keep the service registered through the upgrade so rollback preserves its recovery policy.
          Shared components must keep their identities across versions. -->
