@@ -9,7 +9,7 @@ namespace TinyFanControl.Service.Updates;
 internal sealed class GitHubReleaseSource(string feedUrl, string packagePath) : IReleaseSource
 {
     /// <summary>GitHub redirects it to the release that is marked as the latest one, which prereleases and drafts never are.</summary>
-    public const string LatestRelease = "https://github.com/manuelserradev/tiny-fan-control/releases/latest/download/SHA256SUMS";
+    public const string LatestRelease = "https://github.com/segfaultco/tiny-fan-control/releases/latest/download/SHA256SUMS";
 
     /// <summary>Far more than a SHA256SUMS or a signature needs, and it isn't trusted yet.</summary>
     internal const int MaxChecksumsLength = 64 * 1024;

@@ -25,7 +25,7 @@ public enum FeedbackKind
 /// </summary>
 internal static class Feedback
 {
-    public static readonly Uri Repository = new("https://github.com/manuelserradev/tiny-fan-control");
+    public static readonly Uri Repository = new("https://github.com/segfaultco/tiny-fan-control");
 
     /// <summary>Windows refuses to open longer links (INTERNET_MAX_URL_LENGTH is 2083).</summary>
     private const int MaxUriLength = 2000;
