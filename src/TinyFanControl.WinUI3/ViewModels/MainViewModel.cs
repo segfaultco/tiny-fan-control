@@ -301,9 +301,9 @@ public sealed partial class MainViewModel : ObservableObject
 
     public string ConnectionText => Connection switch
     {
-        ConnectionStatus.Connected => "Connected",
-        ConnectionStatus.Disconnected => "Service unavailable",
-        _ => "Connecting…",
+        ConnectionStatus.Connected => Strings.Connected,
+        ConnectionStatus.Disconnected => Strings.ServiceUnavailable,
+        _ => Strings.Connecting,
     };
 
     public SensorViewModel? FindSensor(string? id) =>
@@ -462,7 +462,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (_lastUnassignedCount != UnassignedFans.Count)
         {
             _lastUnassignedCount = UnassignedFans.Count;
-            UnassignedHeader = $"Unassigned fans · {_lastUnassignedCount}";
+            UnassignedHeader = Strings.UnassignedHeader.With(_lastUnassignedCount);
         }
 
         if (IsWindowShown && !IsSetupOpen)
@@ -558,7 +558,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (Profile is not { } profile)
         {
             if (MachineFans.Count != 0) MachineFans = [];
-            MachineSummary = "Not set up yet";
+            MachineSummary = Strings.NotSetUpYet;
             return;
         }
 
@@ -608,7 +608,7 @@ public sealed partial class MainViewModel : ObservableObject
             MachineFans = placed;
         }
 
-        MachineSummary = Fans.Count == 0 && !IsConnected ? "Waiting for the service" : Machines.PlacedSummary(placedCount, Fans.Count);
+        MachineSummary = Fans.Count == 0 && !IsConnected ? Strings.WaitingForService : Machines.PlacedSummary(placedCount, Fans.Count);
     }
 
     [RelayCommand]

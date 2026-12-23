@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using TinyFanControl.Ipc;
 using TinyFanControl.WinUI3.Controls;
+using TinyFanControl.WinUI3.Models;
 using TinyFanControl.WinUI3.Services;
 using TinyFanControl.WinUI3.ViewModels;
 using WinUIEx;
@@ -152,10 +153,10 @@ public partial class App : Application
 
     private MenuFlyout CreateContextMenu()
     {
-        var open = new MenuFlyoutItem { Text = "Open TinyFanControl", Icon = new FontIcon { Glyph = "" } };
+        var open = new MenuFlyoutItem { Text = Strings.OpenApp, Icon = new FontIcon { Glyph = "" } };
         open.Click += (_, _) => ShowMainWindow();
 
-        var exit = new MenuFlyoutItem { Text = "Exit", Icon = new FontIcon { Glyph = "" } };
+        var exit = new MenuFlyoutItem { Text = Strings.Exit, Icon = new FontIcon { Glyph = "" } };
         exit.Click += (_, _) => ExitApplication();
 
         var presenter = new Style(typeof(MenuFlyoutPresenter));

@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using TinyFanControl.WinUI3.Models;
 using TinyFanControl.WinUI3.Services;
 using TinyFanControl.WinUI3.ViewModels;
 using Windows.ApplicationModel.DataTransfer;
@@ -32,39 +33,37 @@ public sealed partial class SettingsDialog : ContentDialog
     /// <summary>The user chose to install the update, which is asked about once this dialog has closed.</summary>
     public bool InstallRequested { get; private set; }
 
-    public string VersionText => $"Version {Feedback.Version}";
-
-    public string Upcoming => "Coming later";
+    public string VersionText => Strings.AppVersion.With(Feedback.Version);
 
     public string TrayText(bool closeToTray) => closeToTray
-        ? "Closing the window keeps TinyFanControl in the tray."
-        : "Closing the window exits TinyFanControl. Your fans keep their curves.";
+        ? Strings.CloseKeepsInTray
+        : Strings.CloseExits;
 
     public string AutomaticChecksText(bool hasUpdater, string? error) => (hasUpdater, error) switch
     {
-        (false, _) => "This version doesn't check for updates.",
+        (false, _) => Strings.NoUpdater,
         // The engine's CheckInterval. Installing is never automatic.
-        (true, null) => "Every 12 hours. You choose when to install.",
-        (true, _) => $"Couldn't change this. {error}",
+        (true, null) => Strings.CheckInterval,
+        (true, _) => Strings.CouldNotChange.With(error),
     };
 
     // Without an updater the switch is off only because it can't be on yet, so it doesn't say "Off".
 
-    public string UpdateAvailability(bool hasUpdater) => hasUpdater ? "" : Upcoming;
+    public string UpdateAvailability(bool hasUpdater) => hasUpdater ? "" : Strings.ComingLater;
 
-    public string OffLabel(bool hasUpdater) => hasUpdater ? "Off" : "";
+    public string OffLabel(bool hasUpdater) => hasUpdater ? Strings.Off : "";
 
-    public string OnLabel(bool hasUpdater) => hasUpdater ? "On" : "";
+    public string OnLabel(bool hasUpdater) => hasUpdater ? Strings.On : "";
 
     /// <summary>What the updater does or found. A failed check says so, rather than an "Up to date" from before it.</summary>
     public string UpdateTitle(string status, bool hasCheckError, bool isBusy, bool hasAvailable) =>
-        hasCheckError && !isBusy && !hasAvailable ? "Couldn't check for updates"
+        hasCheckError && !isBusy && !hasAvailable ? Strings.CheckFailed
         : status.Length > 0 ? status
-        : "Check for updates";
+        : Strings.CheckForUpdates;
 
     public string UpdateDetail(string? checkError, string lastChecked) => checkError ?? lastChecked;
 
-    public string InstallName(string? version) => version is null ? "Install the update" : $"Install version {version}";
+    public string InstallName(string? version) => version is null ? Strings.InstallTheUpdate : Strings.InstallVersion.With(version);
 
     // One thing to do next: check, or install what the check found. Neither while the updater is already at work.
 
@@ -92,7 +91,7 @@ public sealed partial class SettingsDialog : ContentDialog
         catch (COMException)
         {
             // Another app has the clipboard open.
-            ShowFailure("Couldn't copy", "Another app is using the clipboard. Try again.");
+            ShowFailure(Strings.CopyFailed, Strings.ClipboardInUse);
             return;
         }
 
@@ -106,11 +105,11 @@ public sealed partial class SettingsDialog : ContentDialog
             _copiedTimer.Tick += (_, _) => CopyButton.Content = label;
         }
 
-        CopyButton.Content = "Copied";
+        CopyButton.Content = Strings.Copied;
         _copiedTimer.Start();
 
         FrameworkElementAutomationPeer.FromElement(CopyButton)?.RaiseNotificationEvent(
-            AutomationNotificationKind.ActionCompleted, AutomationNotificationProcessing.MostRecent, "Copied", nameof(CopyButton));
+            AutomationNotificationKind.ActionCompleted, AutomationNotificationProcessing.MostRecent, Strings.Copied, nameof(CopyButton));
     }
 
     private async void OnGitHubClicked(object sender, RoutedEventArgs e)
@@ -118,7 +117,7 @@ public sealed partial class SettingsDialog : ContentDialog
         FailureBar.IsOpen = false;
         if (!await Launcher.LaunchUriAsync(Feedback.Repository))
         {
-            ShowFailure("Couldn't open your browser", $"TinyFanControl is at {Feedback.Repository.Host}{Feedback.Repository.AbsolutePath}.");
+            ShowFailure(Strings.BrowserFailed, Strings.RepositoryIsAt.With($"{Feedback.Repository.Host}{Feedback.Repository.AbsolutePath}"));
         }
     }
 

@@ -1,0 +1,1318 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+
+  <!-- The sidebar -->
+  <data name="ServiceErrorBar.Title" xml:space="preserve">
+    <value>No se puede conectar con el servicio TinyFanControl</value>
+  </data>
+  <data name="RetryButton.Content" xml:space="preserve">
+    <value>Reintentar</value>
+  </data>
+  <data name="ThermalProfileHeading.Text" xml:space="preserve">
+    <value>Perfil térmico</value>
+  </data>
+  <data name="ProfilePicker.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Perfil térmico</value>
+  </data>
+  <data name="ProfilePicker.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>El modo de ventilación y energía del propio firmware. TinyFanControl vuelve a seleccionarlo después de un reinicio o una suspensión.</value>
+  </data>
+  <data name="ProfileErrorBar.Title" xml:space="preserve">
+    <value>No se pudo cambiar el perfil</value>
+  </data>
+  <data name="CurvesHeading.Text" xml:space="preserve">
+    <value>Curvas</value>
+  </data>
+  <data name="CurveList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Curvas</value>
+  </data>
+  <data name="NewCurveButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Nueva curva</value>
+  </data>
+  <data name="NewCurveButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Nueva curva</value>
+  </data>
+  <data name="UnsavedDot.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Cambios sin guardar</value>
+  </data>
+  <data name="NoCurvesHint.Text" xml:space="preserve">
+    <value>Aún no hay curvas. Una curva ajusta la velocidad de los ventiladores según una temperatura.</value>
+  </data>
+  <data name="UnassignedList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Ventiladores sin asignar</value>
+  </data>
+  <data name="NoFansReported.Text" xml:space="preserve">
+    <value>El servicio no ha detectado ningún ventilador.</value>
+  </data>
+  <data name="MachineButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Detalles del equipo, módulos de hardware y ubicación de los ventiladores</value>
+  </data>
+  <data name="SettingsButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Configuración</value>
+  </data>
+  <data name="SettingsButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Configuración (Ctrl+,)</value>
+  </data>
+  <data name="SettingsLabel.Text" xml:space="preserve">
+    <value>Configuración</value>
+  </data>
+  <data name="FeedbackButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Enviar comentarios</value>
+  </data>
+  <data name="FeedbackButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Notificar un problema o sugerir una idea</value>
+  </data>
+
+  <!-- The tray flyout -->
+  <data name="TrayServiceErrorBar.Title" xml:space="preserve">
+    <value>Servicio no disponible</value>
+  </data>
+  <data name="TargetLabel.Text" xml:space="preserve">
+    <value>Objetivo</value>
+  </data>
+  <data name="TrayNoCurves.Text" xml:space="preserve">
+    <value>Aún no hay curvas. Abre TinyFanControl para crear una.</value>
+  </data>
+  <data name="TrayOpenButton.Content" xml:space="preserve">
+    <value>Abrir TinyFanControl</value>
+  </data>
+  <data name="TrayExitButton.Content" xml:space="preserve">
+    <value>Salir</value>
+  </data>
+
+  <!-- The curve page -->
+  <data name="UnappliedNote.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Los cambios no tienen efecto hasta que los apliques</value>
+  </data>
+  <data name="UnsavedLabel.Text" xml:space="preserve">
+    <value>Cambios sin guardar</value>
+  </data>
+  <data name="AppliedLabel.Text" xml:space="preserve">
+    <value>Aplicado</value>
+  </data>
+  <data name="TemperatureLabel.Text" xml:space="preserve">
+    <value>Temperatura</value>
+  </data>
+  <data name="FanSpeedLabel.Text" xml:space="preserve">
+    <value>Velocidad</value>
+  </data>
+  <data name="RevertButton.Content" xml:space="preserve">
+    <value>Descartar</value>
+  </data>
+  <data name="ApplyButton.Content" xml:space="preserve">
+    <value>Aplicar</value>
+  </data>
+  <data name="MoreOptionsButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Más opciones</value>
+  </data>
+  <data name="MoreOptionsButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Más opciones</value>
+  </data>
+  <data name="RenameItem.Text" xml:space="preserve">
+    <value>Cambiar nombre…</value>
+  </data>
+  <data name="DeleteItem.Text" xml:space="preserve">
+    <value>Eliminar curva</value>
+  </data>
+  <data name="ApplyErrorBar.Title" xml:space="preserve">
+    <value>No se pudieron aplicar los cambios</value>
+  </data>
+  <data name="DegradedBar.Message" xml:space="preserve">
+    <value>Puede que lo esté ajustando una herramienta del fabricante o de RGB, o que su chip ignore a TinyFanControl. TinyFanControl sigue ajustándolo cada 10 s.</value>
+  </data>
+  <data name="LeaveToFirmwareButton.Content" xml:space="preserve">
+    <value>Dejar al firmware (Auto)</value>
+  </data>
+  <data name="SensorBox.Header" xml:space="preserve">
+    <value>Sensor de temperatura</value>
+  </data>
+  <data name="SensorBox.PlaceholderText" xml:space="preserve">
+    <value>Elegir un sensor</value>
+  </data>
+  <data name="SensorBox.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Sensor de temperatura que sigue la curva</value>
+  </data>
+  <data name="ReadIntervalBox.Header" xml:space="preserve">
+    <value>Intervalo (ms)</value>
+  </data>
+  <data name="ReadIntervalBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Con qué frecuencia lee el servicio el sensor para esta curva.</value>
+  </data>
+  <data name="ReadIntervalBox.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Con qué frecuencia lee el servicio el sensor para esta curva.</value>
+  </data>
+  <data name="HysteresisBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Ignora los cambios de temperatura menores que este valor, para que los ventiladores no aceleren y frenen continuamente.</value>
+  </data>
+  <data name="HysteresisBox.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Ignora los cambios de temperatura menores que este valor, para que los ventiladores no aceleren y frenen continuamente.</value>
+  </data>
+  <data name="HysteresisStrip.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Arrastra para definir cuánto puede variar la temperatura antes de que los ventiladores cambien de velocidad.</value>
+  </data>
+  <data name="FansHeading.Text" xml:space="preserve">
+    <value>Ventiladores</value>
+  </data>
+  <data name="AddFanButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Agregar un ventilador a esta curva</value>
+  </data>
+  <data name="AddFanLabel.Text" xml:space="preserve">
+    <value>Agregar ventilador</value>
+  </data>
+  <data name="ModeErrorIcon.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Error al cambiar de modo</value>
+  </data>
+  <data name="FanOptionsButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Más opciones para este ventilador</value>
+  </data>
+  <data name="FanOptionsButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Más opciones</value>
+  </data>
+  <data name="RemoveFanItem.Text" xml:space="preserve">
+    <value>Quitar de esta curva</value>
+  </data>
+  <data name="NoFansOnCurve.Text" xml:space="preserve">
+    <value>Ningún ventilador sigue esta curva todavía. Agrega uno para que surta efecto.</value>
+  </data>
+  <data name="SpeedCurveHeading.Text" xml:space="preserve">
+    <value>Curva de velocidad</value>
+  </data>
+  <data name="PresetButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Partir de una forma predefinida</value>
+  </data>
+  <data name="PresetLabel.Text" xml:space="preserve">
+    <value>Preajuste</value>
+  </data>
+  <data name="ChartHint.Text" xml:space="preserve">
+    <value>Arrastra un punto, haz doble clic para agregar otro</value>
+  </data>
+  <data name="SelectedPointLabel.Text" xml:space="preserve">
+    <value>Punto</value>
+  </data>
+  <data name="PointTemperatureBox.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Temperatura del punto seleccionado</value>
+  </data>
+  <data name="PointSpeedBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Velocidad del punto seleccionado (%)</value>
+  </data>
+  <data name="PointSpeedBox.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Velocidad del punto seleccionado</value>
+  </data>
+  <data name="RemovePointButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Quitar punto</value>
+  </data>
+  <data name="RemovePointButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Quitar el punto seleccionado</value>
+  </data>
+  <data name="AddPointButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Agregar punto</value>
+  </data>
+  <data name="AddPointButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Agregar punto</value>
+  </data>
+  <data name="OverlayButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Explica la línea verde del gráfico</value>
+  </data>
+  <data name="OverlayButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>¿Por qué hay una línea verde?</value>
+  </data>
+  <data name="OverlayHeading.Text" xml:space="preserve">
+    <value>Por qué hay una línea verde</value>
+  </data>
+
+  <!-- The page of a fan without a curve -->
+  <data name="OutputLabel.Text" xml:space="preserve">
+    <value>Salida</value>
+  </data>
+  <data name="SpeedLabel.Text" xml:space="preserve">
+    <value>Velocidad</value>
+  </data>
+  <data name="OnFirmwareHeading.Text" xml:space="preserve">
+    <value>Su firmware ajusta la velocidad</value>
+  </data>
+  <data name="OnFirmwareText.Text" xml:space="preserve">
+    <value>Este ventilador no sigue ninguna curva, así que está en Auto. Asígnale una curva y TinyFanControl ajustará su velocidad.</value>
+  </data>
+  <data name="NewCurveForFanButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Nueva curva para este ventilador</value>
+  </data>
+  <data name="NewCurveForFanLabel.Text" xml:space="preserve">
+    <value>Nueva curva para este ventilador</value>
+  </data>
+  <data name="AddToCurveButton.Content" xml:space="preserve">
+    <value>Agregar a una curva</value>
+  </data>
+  <data name="MonitorOnlyBar.Title" xml:space="preserve">
+    <value>Solo supervisión</value>
+  </data>
+  <data name="MonitorOnlyBar.Message" xml:space="preserve">
+    <value>El firmware no permite controlar este ventilador. Sus lecturas se siguen mostrando a título informativo.</value>
+  </data>
+
+  <!-- The page while there are no curves -->
+  <data name="NoControllableFans.Text" xml:space="preserve">
+    <value>Aquí no se puede controlar ningún ventilador</value>
+  </data>
+  <data name="OnFirmwareCaption.Text" xml:space="preserve">
+    <value>Controlados por el firmware</value>
+  </data>
+  <data name="FirstCurveHeading.Text" xml:space="preserve">
+    <value>El firmware controla tus ventiladores</value>
+  </data>
+  <data name="FirstCurveText.Text" xml:space="preserve">
+    <value>Una curva lee una temperatura y ajusta la velocidad de los ventiladores que conectes a ella.</value>
+  </data>
+  <data name="CreateCurveButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Crear una curva</value>
+  </data>
+  <data name="CreateCurveLabel.Text" xml:space="preserve">
+    <value>Crear una curva</value>
+  </data>
+  <data name="FirstCurveSteps.Text" xml:space="preserve">
+    <value>Tres pasos: el sensor, los ventiladores y una forma inicial.</value>
+  </data>
+
+  <!-- The settings -->
+  <data name="SettingsDialog.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Configuración</value>
+  </data>
+  <data name="SettingsTitle.Text" xml:space="preserve">
+    <value>Configuración</value>
+  </data>
+  <data name="CloseSettingsButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Cerrar la configuración</value>
+  </data>
+  <data name="CloseSettingsButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Cerrar (Esc)</value>
+  </data>
+  <data name="SaveErrorBar.Title" xml:space="preserve">
+    <value>No se pudo guardar. El cambio dura hasta que salgas.</value>
+  </data>
+  <data name="AppearanceHeading.Text" xml:space="preserve">
+    <value>Apariencia</value>
+  </data>
+  <data name="ThemeCard.Header" xml:space="preserve">
+    <value>Tema</value>
+  </data>
+  <data name="ThemeCard.Description" xml:space="preserve">
+    <value>Se aplica a la ventana y al panel del área de notificación.</value>
+  </data>
+  <data name="ThemeBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Tema</value>
+  </data>
+  <data name="ThemeWindows.Content" xml:space="preserve">
+    <value>Igual que Windows</value>
+  </data>
+  <data name="ThemeLight.Content" xml:space="preserve">
+    <value>Claro</value>
+  </data>
+  <data name="ThemeDark.Content" xml:space="preserve">
+    <value>Oscuro</value>
+  </data>
+  <data name="UnitCard.Header" xml:space="preserve">
+    <value>Unidad de temperatura</value>
+  </data>
+  <data name="UnitCard.Description" xml:space="preserve">
+    <value>Solo afecta a las temperaturas mostradas.</value>
+  </data>
+  <data name="UnitButtons.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Unidad de temperatura</value>
+  </data>
+  <data name="ClosingHeading.Text" xml:space="preserve">
+    <value>Al cerrar</value>
+  </data>
+  <data name="CloseToTrayCard.Header" xml:space="preserve">
+    <value>Cerrar al área de notificación</value>
+  </data>
+  <data name="CloseToTraySwitch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Cerrar al área de notificación</value>
+  </data>
+  <data name="UpdatesHeading.Text" xml:space="preserve">
+    <value>Actualizaciones</value>
+  </data>
+  <data name="CheckNowButton.Content" xml:space="preserve">
+    <value>Buscar ahora</value>
+  </data>
+  <data name="InstallButton.Content" xml:space="preserve">
+    <value>Instalar</value>
+  </data>
+  <data name="InstallButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Pregunta antes. TinyFanControl se cierra para instalarla.</value>
+  </data>
+  <data name="AutomaticChecksCard.Header" xml:space="preserve">
+    <value>Buscar actualizaciones automáticamente</value>
+  </data>
+  <data name="AutomaticChecksSwitch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Buscar actualizaciones automáticamente</value>
+  </data>
+  <data name="AboutHeading.Text" xml:space="preserve">
+    <value>Acerca de</value>
+  </data>
+  <data name="CopyDetailsButton.Content" xml:space="preserve">
+    <value>Copiar detalles del sistema</value>
+  </data>
+  <data name="CopyDetailsButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Versiones y hardware, para pegar en un informe</value>
+  </data>
+  <data name="GitHubCard.Description" xml:space="preserve">
+    <value>Código fuente y problemas conocidos.</value>
+  </data>
+  <data name="GitHubCard.ActionIconToolTip" xml:space="preserve">
+    <value>Se abre en el navegador</value>
+  </data>
+  <data name="GitHubCard.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>TinyFanControl en GitHub</value>
+  </data>
+  <data name="GitHubCard.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Se abre en el navegador</value>
+  </data>
+
+  <!-- The new-curve dialog -->
+  <data name="NewCurveDialog.Title" xml:space="preserve">
+    <value>Nueva curva</value>
+  </data>
+  <data name="NewCurveDialog.CloseButtonText" xml:space="preserve">
+    <value>Cancelar</value>
+  </data>
+  <data name="SensorList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Sensores de temperatura</value>
+  </data>
+  <data name="PickFansList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Ventiladores</value>
+  </data>
+  <data name="NameBox.Header" xml:space="preserve">
+    <value>Nombre</value>
+  </data>
+  <data name="PresetChoices.Header" xml:space="preserve">
+    <value>Forma inicial</value>
+  </data>
+  <data name="CreateErrorBar.Title" xml:space="preserve">
+    <value>No se pudo crear la curva</value>
+  </data>
+
+  <!-- The feedback flyout -->
+  <data name="FeedbackHeading.Text" xml:space="preserve">
+    <value>Enviar comentarios</value>
+  </data>
+  <data name="FeedbackText.Text" xml:space="preserve">
+    <value>Abre un borrador de incidencia en GitHub en el navegador. No se envía nada hasta que lo publiques allí.</value>
+  </data>
+  <data name="IncludeDetailsBox.Content" xml:space="preserve">
+    <value>Incluir detalles del sistema</value>
+  </data>
+  <data name="DetailsViewer.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Detalles del sistema</value>
+  </data>
+  <data name="SaveDiagnosticsButton.Content" xml:space="preserve">
+    <value>Guardar diagnóstico</value>
+  </data>
+  <data name="DiagnosticsHint.Text" xml:space="preserve">
+    <value>Para un problema: deja en el escritorio un zip con registros, configuración y detalles del hardware, para revisarlo y adjuntarlo.</value>
+  </data>
+  <data name="ReportProblemButton.Content" xml:space="preserve">
+    <value>Notificar un problema</value>
+  </data>
+  <data name="SuggestIdeaButton.Content" xml:space="preserve">
+    <value>Sugerir una idea</value>
+  </data>
+
+  <!-- The hardware flyout -->
+  <data name="EditMachineButton.Content" xml:space="preserve">
+    <value>Editar el equipo y la ubicación</value>
+  </data>
+
+  <!-- The machine setup -->
+  <data name="KindList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Tipo de equipo</value>
+  </data>
+  <data name="SetupFanList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Ventiladores</value>
+  </data>
+  <data name="NoFansNote.Text" xml:space="preserve">
+    <value>El servicio aún no ha detectado ningún ventilador. Finaliza ahora y colócalos más tarde desde la barra lateral.</value>
+  </data>
+  <data name="SearchFirmwareHeading.Text" xml:space="preserve">
+    <value>Buscar en el firmware</value>
+  </data>
+  <data name="SearchFirmwareText.Text" xml:space="preserve">
+    <value>TinyFanControl lee los ajustes de ventilación del firmware sin acceder al controlador integrado.</value>
+  </data>
+  <data name="TestControlHeading.Text" xml:space="preserve">
+    <value>Probar un control</value>
+  </data>
+  <data name="TestControlText.Text" xml:space="preserve">
+    <value>Puedes revisar la prueba antes de que cambie la velocidad del ventilador. Si se supera, elige «Usar este control» para guardar el perfil del ventilador.</value>
+  </data>
+  <data name="StartDiscoveryButton.Content" xml:space="preserve">
+    <value>Buscar controles de ventilador</value>
+  </data>
+  <data name="CancelDiscoveryButton.Content" xml:space="preserve">
+    <value>Cancelar</value>
+  </data>
+  <data name="TestUnfinishedBar.Title" xml:space="preserve">
+    <value>La prueba no terminó</value>
+  </data>
+  <data name="CandidateList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Controles de ventilador encontrados</value>
+  </data>
+  <data name="NoControlHeading.Text" xml:space="preserve">
+    <value>No se encontró ningún control de ventilador</value>
+  </data>
+  <data name="NoControlText.Text" xml:space="preserve">
+    <value>El firmware no indica ningún control que TinyFanControl pueda probar. El controlador integrado no se ha tocado.</value>
+  </data>
+  <data name="NoControlNext.Text" xml:space="preserve">
+    <value>Puedes omitir este paso. Para solicitar compatibilidad con este equipo, guarda el diagnóstico y adjúntalo a tu informe.</value>
+  </data>
+  <data name="SearchAgainButton.Content" xml:space="preserve">
+    <value>Buscar de nuevo</value>
+  </data>
+  <data name="SaveDiagnosticsLabel.Text" xml:space="preserve">
+    <value>Guardar diagnóstico</value>
+  </data>
+  <data name="FirmwareDetailsHeading.Text" xml:space="preserve">
+    <value>Detalles del firmware</value>
+  </data>
+  <data name="NotHandedBackBar.Title" xml:space="preserve">
+    <value>Puede que el ventilador siga a la velocidad de la prueba</value>
+  </data>
+  <data name="NotHandedBackBar.Message" xml:space="preserve">
+    <value>TinyFanControl no pudo confirmar que el firmware haya retomado el control. Si el ventilador se queda a una misma velocidad, reinicia el equipo.</value>
+  </data>
+  <data name="UseTestedButton.Content" xml:space="preserve">
+    <value>Usar este control</value>
+  </data>
+  <data name="BackToCandidatesButton.Content" xml:space="preserve">
+    <value>Ver opciones</value>
+  </data>
+  <data name="MeasuredSpeedHeading.Text" xml:space="preserve">
+    <value>Velocidad medida</value>
+  </data>
+  <data name="MeasuredSpeedList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Velocidad medida por nivel</value>
+  </data>
+  <data name="SearchFailedBar.Title" xml:space="preserve">
+    <value>No se pudieron buscar controles de ventilador</value>
+  </data>
+  <data name="SearchFailedText.Text" xml:space="preserve">
+    <value>No se ha escrito nada en el hardware. Inténtalo de nuevo u omite este paso.</value>
+  </data>
+  <data name="RetryDiscoveryButton.Content" xml:space="preserve">
+    <value>Reintentar</value>
+  </data>
+  <data name="ControlInUseBar.Title" xml:space="preserve">
+    <value>En uso</value>
+  </data>
+  <data name="TurnedDownBar.Title" xml:space="preserve">
+    <value>El servicio ha rechazado esta acción</value>
+  </data>
+  <data name="SetupErrorBar.Title" xml:space="preserve">
+    <value>No se pudo guardar la configuración</value>
+  </data>
+  <data name="SetupBackButton.Content" xml:space="preserve">
+    <value>Atrás</value>
+  </data>
+
+  <!-- From code: Models/Strings.cs -->
+  <data name="Connected" xml:space="preserve">
+    <value>Conectado</value>
+  </data>
+  <data name="ServiceUnavailable" xml:space="preserve">
+    <value>Servicio no disponible</value>
+  </data>
+  <data name="Connecting" xml:space="preserve">
+    <value>Conectando…</value>
+  </data>
+  <data name="WaitingForService" xml:space="preserve">
+    <value>Esperando al servicio</value>
+  </data>
+  <data name="NotSetUpYet" xml:space="preserve">
+    <value>Sin configurar</value>
+  </data>
+  <data name="UnassignedHeader" xml:space="preserve">
+    <value>Ventiladores sin asignar · {0}</value>
+  </data>
+  <data name="OpenApp" xml:space="preserve">
+    <value>Abrir TinyFanControl</value>
+  </data>
+  <data name="Exit" xml:space="preserve">
+    <value>Salir</value>
+  </data>
+  <data name="Cancel" xml:space="preserve">
+    <value>Cancelar</value>
+  </data>
+  <data name="Auto" xml:space="preserve">
+    <value>Auto</value>
+  </data>
+  <data name="NoSensor" xml:space="preserve">
+    <value>Sin sensor</value>
+  </data>
+  <data name="NoFans" xml:space="preserve">
+    <value>Sin ventiladores</value>
+  </data>
+  <data name="FanCountOne" xml:space="preserve">
+    <value>1 ventilador</value>
+  </data>
+  <data name="FanCountOther" xml:space="preserve">
+    <value>{0} ventiladores</value>
+  </data>
+  <data name="DegradedCountOne" xml:space="preserve">
+    <value>1 ventilador no gira a la velocidad establecida</value>
+  </data>
+  <data name="DegradedCountOther" xml:space="preserve">
+    <value>{0} ventiladores no giran a la velocidad establecida</value>
+  </data>
+  <data name="FollowThisCurve" xml:space="preserve">
+    <value>Seguir esta curva</value>
+  </data>
+  <data name="LeaveToFirmware" xml:space="preserve">
+    <value>Dejar al firmware (Auto)</value>
+  </data>
+  <data name="FanRunsNot" xml:space="preserve">
+    <value>{0} gira al {1} en lugar del {2}</value>
+  </data>
+  <data name="RunsNot" xml:space="preserve">
+    <value>Gira al {0} en lugar del {1}</value>
+  </data>
+  <data name="MonitorOnly" xml:space="preserve">
+    <value>Solo supervisión</value>
+  </data>
+  <data name="DutyCycle" xml:space="preserve">
+    <value>Ciclo de trabajo</value>
+  </data>
+  <data name="LevelCountOne" xml:space="preserve">
+    <value>1 nivel</value>
+  </data>
+  <data name="LevelCountOther" xml:space="preserve">
+    <value>{0} niveles</value>
+  </data>
+  <data name="FirmwareCurveSteps" xml:space="preserve">
+    <value>Curva del firmware, {0} pasos</value>
+  </data>
+  <data name="BoostUpTo" xml:space="preserve">
+    <value>Aumento de hasta el {0:0}%</value>
+  </data>
+  <data name="UnknownControl" xml:space="preserve">
+    <value>Control desconocido</value>
+  </data>
+  <data name="TableRange" xml:space="preserve">
+    <value>Tabla {0}–{1}%</value>
+  </data>
+  <data name="AutoNoCurve" xml:space="preserve">
+    <value>Auto, sin curva</value>
+  </data>
+  <data name="Follows" xml:space="preserve">
+    <value>Sigue {0}</value>
+  </data>
+  <data name="FollowsACurve" xml:space="preserve">
+    <value>Sigue una curva</value>
+  </data>
+  <data name="Sensor" xml:space="preserve">
+    <value>Sensor</value>
+  </data>
+  <data name="LaneRange" xml:space="preserve">
+    <value>en los últimos 30 s, de {0} a {1}</value>
+  </data>
+  <data name="LaneNoReadings" xml:space="preserve">
+    <value>sin lecturas en los últimos 30 s</value>
+  </data>
+  <data name="PointTemperatureName" xml:space="preserve">
+    <value>Temperatura del punto seleccionado ({0})</value>
+  </data>
+  <data name="HysteresisHeader" xml:space="preserve">
+    <value>Histéresis {0}</value>
+  </data>
+  <data name="HoldInFirmware" xml:space="preserve">
+    <value>Se ejecuta en el firmware, sin histéresis</value>
+  </data>
+  <data name="HoldOff" xml:space="preserve">
+    <value>Sin histéresis: cada lectura ajusta la velocidad</value>
+  </data>
+  <data name="SpeedingUp" xml:space="preserve">
+    <value>Acelerando hasta el {0}</value>
+  </data>
+  <data name="SlowingDown" xml:space="preserve">
+    <value>Frenando hasta el {0}</value>
+  </data>
+  <data name="Holding" xml:space="preserve">
+    <value>Mantiene el {0} de {1} a {2}</value>
+  </data>
+  <data name="WouldHold" xml:space="preserve">
+    <value>Mantendría el {0} de {1} a {2}</value>
+  </data>
+  <data name="BoostLimit" xml:space="preserve">
+    <value>Límite +{0:0}%</value>
+  </data>
+  <data name="BoostOverAuto" xml:space="preserve">
+    <value>Aumento sobre Auto</value>
+  </data>
+  <data name="OperatingPoint" xml:space="preserve">
+    <value>Ahora {0} → {1:0}%</value>
+  </data>
+  <data name="OverlayCaptionOne" xml:space="preserve">
+    <value>Lo que el firmware ejecuta realmente: 1 punto guardado</value>
+  </data>
+  <data name="OverlayCaptionOther" xml:space="preserve">
+    <value>Lo que el firmware ejecuta realmente: {0} puntos guardados</value>
+  </data>
+  <data name="OverlayReason" xml:space="preserve">
+    <value>{0} ejecuta la curva por sí mismo, en su firmware, que solo guarda la velocidad para {1} temperaturas. Los puntos verdes son los valores que ha recibido, dentro de las velocidades que permite, así que puede desviarse un poco de la curva que dibujas.</value>
+  </data>
+  <data name="OverlayWhen" xml:space="preserve">
+    <value>La línea solo aparece mientras un ventilador de esta curva la ejecuta en su firmware.</value>
+  </data>
+  <data name="OverlayOthers" xml:space="preserve">
+    <value>Otros ventiladores de esta curva tampoco la siguen exactamente como está dibujada; el gráfico muestra {0}.</value>
+  </data>
+  <data name="PresetSilent" xml:space="preserve">
+    <value>Silencioso</value>
+  </data>
+  <data name="PresetSilentHint" xml:space="preserve">
+    <value>Silencioso hasta que se calienta; acelera tarde.</value>
+  </data>
+  <data name="PresetBalanced" xml:space="preserve">
+    <value>Equilibrado</value>
+  </data>
+  <data name="PresetBalancedHint" xml:space="preserve">
+    <value>Un aumento constante para el uso diario.</value>
+  </data>
+  <data name="PresetPerformance" xml:space="preserve">
+    <value>Rendimiento</value>
+  </data>
+  <data name="PresetPerformanceHint" xml:space="preserve">
+    <value>Enfría pronto y con fuerza; más ruidoso.</value>
+  </data>
+  <data name="PresetFullSpeed" xml:space="preserve">
+    <value>Velocidad máxima</value>
+  </data>
+  <data name="PresetFullSpeedHint" xml:space="preserve">
+    <value>Siempre al 100%.</value>
+  </data>
+  <data name="PresetCustom" xml:space="preserve">
+    <value>Personalizado</value>
+  </data>
+  <data name="PresetCustomEdited" xml:space="preserve">
+    <value>Personalizado (editado)</value>
+  </data>
+  <data name="PresetButtonName" xml:space="preserve">
+    <value>Preajuste: {0}</value>
+  </data>
+  <data name="PresetNow" xml:space="preserve">
+    <value>· {0} ahora</value>
+  </data>
+  <data name="NowOnCurve" xml:space="preserve">
+    <value>ahora en {0}</value>
+  </data>
+  <data name="NoMoreFans" xml:space="preserve">
+    <value>Todos los ventiladores controlables ya están aquí</value>
+  </data>
+  <data name="NoCurvesYet" xml:space="preserve">
+    <value>Aún no hay curvas</value>
+  </data>
+  <data name="CurveName" xml:space="preserve">
+    <value>Nombre</value>
+  </data>
+  <data name="RenameTitle" xml:space="preserve">
+    <value>Cambiar el nombre de la curva</value>
+  </data>
+  <data name="Rename" xml:space="preserve">
+    <value>Cambiar nombre</value>
+  </data>
+  <data name="DeleteTitle" xml:space="preserve">
+    <value>¿Eliminar «{0}»?</value>
+  </data>
+  <data name="DeleteNoFans" xml:space="preserve">
+    <value>No controla ningún ventilador.</value>
+  </data>
+  <data name="DeleteFansOne" xml:space="preserve">
+    <value>Su ventilador dejará de seguir una curva y volverá a su firmware (Auto).</value>
+  </data>
+  <data name="DeleteFansOther" xml:space="preserve">
+    <value>Sus {0} ventiladores dejarán de seguir una curva y volverán a su firmware (Auto).</value>
+  </data>
+  <data name="Delete" xml:space="preserve">
+    <value>Eliminar</value>
+  </data>
+  <data name="NoTemperatureSensor" xml:space="preserve">
+    <value>Sin sensor de temperatura</value>
+  </data>
+  <data name="MoreFans" xml:space="preserve">
+    <value>+{0} más</value>
+  </data>
+  <data name="MachineTower" xml:space="preserve">
+    <value>Torre grande</value>
+  </data>
+  <data name="MachineSmallFormFactor" xml:space="preserve">
+    <value>Caja compacta</value>
+  </data>
+  <data name="MachineMiniPc" xml:space="preserve">
+    <value>Mini PC</value>
+  </data>
+  <data name="MachineLaptop" xml:space="preserve">
+    <value>Portátil</value>
+  </data>
+  <data name="MachineHandheld" xml:space="preserve">
+    <value>Consola portátil</value>
+  </data>
+  <data name="MachineModelOne" xml:space="preserve">
+    <value>Modelo: {0}, 1 ventilador colocado</value>
+  </data>
+  <data name="MachineModelOther" xml:space="preserve">
+    <value>Modelo: {0}, {1} ventiladores colocados</value>
+  </data>
+  <data name="PositionFront" xml:space="preserve">
+    <value>Frontal</value>
+  </data>
+  <data name="PositionTop" xml:space="preserve">
+    <value>Superior</value>
+  </data>
+  <data name="PositionRear" xml:space="preserve">
+    <value>Trasero</value>
+  </data>
+  <data name="PositionBottom" xml:space="preserve">
+    <value>Inferior</value>
+  </data>
+  <data name="PositionSide" xml:space="preserve">
+    <value>Panel lateral</value>
+  </data>
+  <data name="PositionCpuCooler" xml:space="preserve">
+    <value>Disipador CPU</value>
+  </data>
+  <data name="PositionGraphicsCard" xml:space="preserve">
+    <value>Tarjeta gráfica</value>
+  </data>
+  <data name="PositionLeft" xml:space="preserve">
+    <value>Izquierda</value>
+  </data>
+  <data name="PositionCenter" xml:space="preserve">
+    <value>Centro</value>
+  </data>
+  <data name="PositionRight" xml:space="preserve">
+    <value>Derecha</value>
+  </data>
+  <data name="PositionNone" xml:space="preserve">
+    <value>Sin colocar</value>
+  </data>
+  <data name="PlacedNone" xml:space="preserve">
+    <value>Ningún ventilador detectado</value>
+  </data>
+  <data name="PlacedAllOne" xml:space="preserve">
+    <value>1 ventilador colocado</value>
+  </data>
+  <data name="PlacedAllOther" xml:space="preserve">
+    <value>Los {0} ventiladores están colocados</value>
+  </data>
+  <data name="PlacedSomeOne" xml:space="preserve">
+    <value>{0} de 1 ventilador colocado</value>
+  </data>
+  <data name="PlacedSomeOther" xml:space="preserve">
+    <value>{0} de {1} ventiladores colocados</value>
+  </data>
+  <data name="VersionAvailable" xml:space="preserve">
+    <value>La versión {0} está disponible</value>
+  </data>
+  <data name="UpdatedTo" xml:space="preserve">
+    <value>Actualizado a la versión {0}</value>
+  </data>
+  <data name="UpdateFailed" xml:space="preserve">
+    <value>La actualización no está instalada</value>
+  </data>
+  <data name="UpdateRetry" xml:space="preserve">
+    <value>Reintentar</value>
+  </data>
+  <data name="Install" xml:space="preserve">
+    <value>Instalar</value>
+  </data>
+  <data name="DownloadingVersion" xml:space="preserve">
+    <value>Descargando la versión {0}</value>
+  </data>
+  <data name="DownloadingUpdate" xml:space="preserve">
+    <value>Descargando la actualización</value>
+  </data>
+  <data name="InstallingVersion" xml:space="preserve">
+    <value>Instalando la versión {0}</value>
+  </data>
+  <data name="InstallingUpdate" xml:space="preserve">
+    <value>Instalando la actualización</value>
+  </data>
+  <data name="ClosesWhenDone" xml:space="preserve">
+    <value>TinyFanControl se cerrará al terminar.</value>
+  </data>
+  <data name="ClosesAndReopens" xml:space="preserve">
+    <value>TinyFanControl se cierra y vuelve a abrirse en el área de notificación.</value>
+  </data>
+  <data name="InstallTitle" xml:space="preserve">
+    <value>¿Instalar la última actualización?</value>
+  </data>
+  <data name="InstallText" xml:space="preserve">
+    <value>TinyFanControl descarga la última versión disponible, se cierra y vuelve a abrirse en el área de notificación. El firmware controla los ventiladores durante la instalación.</value>
+  </data>
+  <data name="InstallLosesOne" xml:space="preserve">
+    <value>Se perderán los cambios sin aplicar de «{0}».</value>
+  </data>
+  <data name="InstallLosesOther" xml:space="preserve">
+    <value>Se perderán los cambios sin aplicar de {0} curvas.</value>
+  </data>
+  <data name="Next" xml:space="preserve">
+    <value>Siguiente</value>
+  </data>
+  <data name="Back" xml:space="preserve">
+    <value>Atrás</value>
+  </data>
+  <data name="On" xml:space="preserve">
+    <value>Activado</value>
+  </data>
+  <data name="Off" xml:space="preserve">
+    <value>Desactivado</value>
+  </data>
+  <data name="AppVersion" xml:space="preserve">
+    <value>Versión {0}</value>
+  </data>
+  <data name="ComingLater" xml:space="preserve">
+    <value>Próximamente</value>
+  </data>
+  <data name="CloseKeepsInTray" xml:space="preserve">
+    <value>Al cerrar la ventana, TinyFanControl sigue en el área de notificación.</value>
+  </data>
+  <data name="CloseExits" xml:space="preserve">
+    <value>Al cerrar la ventana, TinyFanControl termina. Tus ventiladores conservan sus curvas.</value>
+  </data>
+  <data name="NoUpdater" xml:space="preserve">
+    <value>Esta versión no busca actualizaciones.</value>
+  </data>
+  <data name="CheckInterval" xml:space="preserve">
+    <value>Cada 12 horas. Tú eliges cuándo instalar.</value>
+  </data>
+  <data name="CouldNotChange" xml:space="preserve">
+    <value>No se pudo cambiar. {0}</value>
+  </data>
+  <data name="CheckFailed" xml:space="preserve">
+    <value>No se pudieron buscar actualizaciones</value>
+  </data>
+  <data name="CheckForUpdates" xml:space="preserve">
+    <value>Buscar actualizaciones</value>
+  </data>
+  <data name="InstallTheUpdate" xml:space="preserve">
+    <value>Instalar la actualización</value>
+  </data>
+  <data name="InstallVersion" xml:space="preserve">
+    <value>Instalar la versión {0}</value>
+  </data>
+  <data name="CopyFailed" xml:space="preserve">
+    <value>No se pudo copiar</value>
+  </data>
+  <data name="ClipboardInUse" xml:space="preserve">
+    <value>Otra aplicación está usando el portapapeles. Inténtalo de nuevo.</value>
+  </data>
+  <data name="Copied" xml:space="preserve">
+    <value>Copiado</value>
+  </data>
+  <data name="BrowserFailed" xml:space="preserve">
+    <value>No se pudo abrir el navegador</value>
+  </data>
+  <data name="RepositoryIsAt" xml:space="preserve">
+    <value>TinyFanControl está en {0}.</value>
+  </data>
+  <data name="SettingsUnread" xml:space="preserve">
+    <value>No se pudo leer la configuración guardada al iniciar la aplicación y se ha dejado como estaba. Reinicia la aplicación para cambiarla. {0}</value>
+  </data>
+  <data name="CheckingForUpdates" xml:space="preserve">
+    <value>Buscando actualizaciones…</value>
+  </data>
+  <data name="DownloadingStatus" xml:space="preserve">
+    <value>Descargando la actualización…</value>
+  </data>
+  <data name="InstallingStatus" xml:space="preserve">
+    <value>Instalando la actualización…</value>
+  </data>
+  <data name="UpToDate" xml:space="preserve">
+    <value>Actualizado</value>
+  </data>
+  <data name="NotCheckedYet" xml:space="preserve">
+    <value>Aún sin comprobar</value>
+  </data>
+  <data name="LastCheckedToday" xml:space="preserve">
+    <value>Última comprobación: hoy, {0:t}</value>
+  </data>
+  <data name="LastChecked" xml:space="preserve">
+    <value>Última comprobación: {0:d}, {0:t}</value>
+  </data>
+  <data name="SavingDiagnostics" xml:space="preserve">
+    <value>Guardando el diagnóstico…</value>
+  </data>
+  <data name="DiagnosticsSaved" xml:space="preserve">
+    <value>{0} se ha guardado en el escritorio. Es texto: revísalo y adjúntalo a tu informe.</value>
+  </data>
+  <data name="DiagnosticsFailed" xml:space="preserve">
+    <value>No se pudo guardar el diagnóstico: {0}</value>
+  </data>
+  <data name="ReportAt" xml:space="preserve">
+    <value>No se pudo abrir el navegador. Notifícalo en {0}.</value>
+  </data>
+  <data name="ConnectingToService" xml:space="preserve">
+    <value>Conectando con el servicio…</value>
+  </data>
+  <data name="ServiceDisconnected" xml:space="preserve">
+    <value>Servicio desconectado</value>
+  </data>
+  <data name="NoBackends" xml:space="preserve">
+    <value>Ningún módulo activo</value>
+  </data>
+  <data name="BackendCountOne" xml:space="preserve">
+    <value>1 módulo activo</value>
+  </data>
+  <data name="BackendCountOther" xml:space="preserve">
+    <value>{0} módulos activos</value>
+  </data>
+  <data name="SensorUnitOne" xml:space="preserve">
+    <value>sensor</value>
+  </data>
+  <data name="SensorUnitOther" xml:space="preserve">
+    <value>sensores</value>
+  </data>
+  <data name="FanUnitOne" xml:space="preserve">
+    <value>ventilador</value>
+  </data>
+  <data name="FanUnitOther" xml:space="preserve">
+    <value>ventiladores</value>
+  </data>
+  <data name="DeviceUnit" xml:space="preserve">
+    <value>dispositivos</value>
+  </data>
+  <data name="BackendEc" xml:space="preserve">
+    <value>Controlador integrado</value>
+  </data>
+  <data name="BackendDemo" xml:space="preserve">
+    <value>Hardware de demostración</value>
+  </data>
+  <data name="BackendSimulated" xml:space="preserve">
+    <value>Hardware simulado</value>
+  </data>
+  <data name="HardwareBoard" xml:space="preserve">
+    <value>Placa base</value>
+  </data>
+  <data name="HardwareCooler" xml:space="preserve">
+    <value>Refrigeración</value>
+  </data>
+  <data name="HardwareDrive" xml:space="preserve">
+    <value>Unidad</value>
+  </data>
+  <data name="HardwareMemory" xml:space="preserve">
+    <value>Memoria</value>
+  </data>
+  <data name="HardwareSystem" xml:space="preserve">
+    <value>Sistema</value>
+  </data>
+  <data name="CurveStem" xml:space="preserve">
+    <value>Curva</value>
+  </data>
+  <data name="WizardSensor" xml:space="preserve">
+    <value>Sensor</value>
+  </data>
+  <data name="WizardSensorTitle" xml:space="preserve">
+    <value>¿Qué deben seguir los ventiladores?</value>
+  </data>
+  <data name="WizardSensorHelp" xml:space="preserve">
+    <value>Elige la temperatura que decide a qué velocidad giran.</value>
+  </data>
+  <data name="WizardFans" xml:space="preserve">
+    <value>Ventiladores</value>
+  </data>
+  <data name="WizardFansTitle" xml:space="preserve">
+    <value>¿Qué ventiladores debe controlar?</value>
+  </data>
+  <data name="WizardFansHelp" xml:space="preserve">
+    <value>Un ventilador sigue una sola curva a la vez. Si eliges uno que sigue otra curva, pasa a esta.</value>
+  </data>
+  <data name="WizardShape" xml:space="preserve">
+    <value>Forma</value>
+  </data>
+  <data name="WizardShapeTitle" xml:space="preserve">
+    <value>Ponle nombre y elige una forma inicial</value>
+  </data>
+  <data name="WizardShapeHelp" xml:space="preserve">
+    <value>Después puedes ajustar cada punto en el gráfico.</value>
+  </data>
+  <data name="WizardStep" xml:space="preserve">
+    <value>Paso {0} de {1} · {2}</value>
+  </data>
+  <data name="CreateCurve" xml:space="preserve">
+    <value>Crear curva</value>
+  </data>
+  <data name="NoneControllable" xml:space="preserve">
+    <value>No se puede controlar ninguno de los ventiladores que detecta el servicio.</value>
+  </data>
+  <data name="AlsoMonitoredOne" xml:space="preserve">
+    <value>Hay 1 ventilador más que solo se puede supervisar, por eso no aparece en la lista.</value>
+  </data>
+  <data name="AlsoMonitoredOther" xml:space="preserve">
+    <value>Hay {0} ventiladores más que solo se pueden supervisar, por eso no aparecen en la lista.</value>
+  </data>
+  <data name="WizardSummary" xml:space="preserve">
+    <value>Controla {0} según {1} en {2}.</value>
+  </data>
+  <data name="WizardSummaryNow" xml:space="preserve">
+    <value>{0} marca {1} ahora, así que «{2}» pondrá {3} al {4}.</value>
+  </data>
+  <data name="SetupStep" xml:space="preserve">
+    <value>{0} de {1}</value>
+  </data>
+  <data name="SetupMachineTitle" xml:space="preserve">
+    <value>¿Qué equipo es este?</value>
+  </data>
+  <data name="SetupFindTitle" xml:space="preserve">
+    <value>Encontrar los controles de ventilador</value>
+  </data>
+  <data name="SetupFansTitle" xml:space="preserve">
+    <value>¿Dónde está cada ventilador?</value>
+  </data>
+  <data name="SetupMachineHelp" xml:space="preserve">
+    <value>Esto decide dónde pueden ir los ventiladores en el siguiente paso. Puedes cambiarlo más tarde desde la barra lateral.</value>
+  </data>
+  <data name="SetupMachineHelpLast" xml:space="preserve">
+    <value>Esto decide dónde pueden ir los ventiladores en el último paso. Puedes cambiarlo más tarde desde la barra lateral.</value>
+  </data>
+  <data name="SetupFindHelp" xml:space="preserve">
+    <value>No se han detectado ventiladores controlables. Puedes buscar un control u omitir este paso.</value>
+  </data>
+  <data name="SkipSetup" xml:space="preserve">
+    <value>Omitir todo</value>
+  </data>
+  <data name="Finish" xml:space="preserve">
+    <value>Finalizar</value>
+  </data>
+  <data name="SkipStep" xml:space="preserve">
+    <value>Omitir este paso</value>
+  </data>
+  <data name="FinishSetup" xml:space="preserve">
+    <value>Finalizar la configuración</value>
+  </data>
+  <data name="SkipFinding" xml:space="preserve">
+    <value>Omitir la búsqueda de controles de ventilador</value>
+  </data>
+  <data name="NextFind" xml:space="preserve">
+    <value>Siguiente: encontrar los controles de ventilador</value>
+  </data>
+  <data name="NextPositions" xml:space="preserve">
+    <value>Siguiente: ubicación de los ventiladores</value>
+  </data>
+  <data name="FinderHelpOne" xml:space="preserve">
+    <value>Pulsa el icono del ventilador para que gire a velocidad máxima durante un minuto como mucho. Púlsalo de nuevo para detener la prueba.</value>
+  </data>
+  <data name="FinderHelpOther" xml:space="preserve">
+    <value>Para encontrar un ventilador, pulsa su icono. Gira a velocidad máxima durante un minuto como mucho. Colócalo y acelerará el siguiente.</value>
+  </data>
+  <data name="FacingLaptop" xml:space="preserve">
+    <value>Izquierda y derecha mirando a la pantalla.</value>
+  </data>
+  <data name="FacingHandheld" xml:space="preserve">
+    <value>Izquierda y derecha tal como la sostienes.</value>
+  </data>
+  <data name="FacingSmall" xml:space="preserve">
+    <value>Frontal, superior e inferior mirando la caja de frente.</value>
+  </data>
+  <data name="FacingMini" xml:space="preserve">
+    <value>Superior es bajo la tapa; inferior, junto a las patas.</value>
+  </data>
+  <data name="FacingTower" xml:space="preserve">
+    <value>Frontal, superior y trasero mirando la caja de frente.</value>
+  </data>
+  <data name="IconsSpin" xml:space="preserve">
+    <value>Cada icono gira a la velocidad real de su ventilador, así que es fácil reconocer el que ves u oyes.</value>
+  </data>
+  <data name="TestDialogTitle" xml:space="preserve">
+    <value>¿Probar este control de ventilador?</value>
+  </data>
+  <data name="TestDialogWrites" xml:space="preserve">
+    <value>La prueba escribe en el controlador integrado.</value>
+  </data>
+  <data name="RunTheTest" xml:space="preserve">
+    <value>Iniciar la prueba</value>
+  </data>
+  <data name="GroupControllable" xml:space="preserve">
+    <value>Controlables</value>
+  </data>
+  <data name="GroupExplanation" xml:space="preserve">
+    <value>El firmware no permite controlar estos ventiladores. Sus lecturas se siguen mostrando a título informativo.</value>
+  </data>
+  <data name="MovedOffOne" xml:space="preserve">
+    <value>{0} se ha quitado de «{1}», donde solo cabe un ventilador.</value>
+  </data>
+  <data name="MovedOffOther" xml:space="preserve">
+    <value>{0} se ha quitado de «{1}», donde solo caben {2} ventiladores.</value>
+  </data>
+  <data name="NoFansAdded" xml:space="preserve">
+    <value>Aún no se han agregado ventiladores</value>
+  </data>
+  <data name="HintUseControl" xml:space="preserve">
+    <value>Usa este control para agregar el ventilador.</value>
+  </data>
+  <data name="HintNoFans" xml:space="preserve">
+    <value>Los ventiladores que detecte el servicio aparecerán aquí.</value>
+  </data>
+  <data name="HintPlaceHere" xml:space="preserve">
+    <value>Colocar {0} aquí: {1}.</value>
+  </data>
+  <data name="HintFound" xml:space="preserve">
+    <value>¿Has encontrado {0}? Elige el + donde está.</value>
+  </data>
+  <data name="HintPlacing" xml:space="preserve">
+    <value>Colocando {0}: elige un + en el modelo.</value>
+  </data>
+  <data name="HintMove" xml:space="preserve">
+    <value>{0}: {1}. Elige un + para moverlo.</value>
+  </data>
+  <data name="ControlAvailable" xml:space="preserve">
+    <value>El control del ventilador está disponible.</value>
+  </data>
+  <data name="MonitoringSpeed" xml:space="preserve">
+    <value>Se supervisa la velocidad del ventilador.</value>
+  </data>
+  <data name="SpinUp" xml:space="preserve">
+    <value>Acelerar {0}</value>
+  </data>
+  <data name="SpinUpToFind" xml:space="preserve">
+    <value>Acelerar {0} para encontrarlo</value>
+  </data>
+  <data name="StopFan" xml:space="preserve">
+    <value>Detener {0}</value>
+  </data>
+  <data name="PlaceHere" xml:space="preserve">
+    <value>Colocar aquí: {0}</value>
+  </data>
+  <data name="DescribeTower" xml:space="preserve">
+    <value>Una caja alta, con sitio para tres ventiladores en el frontal, arriba y abajo.</value>
+  </data>
+  <data name="DescribeSmallFormFactor" xml:space="preserve">
+    <value>Una caja compacta, con sitio para un ventilador en el frontal, dos arriba y uno abajo.</value>
+  </data>
+  <data name="DescribeMiniPc" xml:space="preserve">
+    <value>Como un NUC o un Mac mini, con un ventilador bajo la tapa y a veces otro abajo.</value>
+  </data>
+  <data name="DescribeLaptop" xml:space="preserve">
+    <value>Ventiladores integrados, normalmente uno para el procesador y otro para los gráficos.</value>
+  </data>
+  <data name="DescribeHandheld" xml:space="preserve">
+    <value>Una consola de juegos portátil, con uno o dos ventiladores detrás de la pantalla.</value>
+  </data>
+  <data name="TestPassed" xml:space="preserve">
+    <value>Prueba superada</value>
+  </data>
+  <data name="TestAction" xml:space="preserve">
+    <value>Probar…</value>
+  </data>
+  <data name="TestNamed" xml:space="preserve">
+    <value>Probar {0}</value>
+  </data>
+  <data name="UseControl" xml:space="preserve">
+    <value>Usar este control</value>
+  </data>
+  <data name="UseControlNamed" xml:space="preserve">
+    <value>Usar este control: {0}</value>
+  </data>
+  <data name="HideEvidence" xml:space="preserve">
+    <value>Ocultar indicios</value>
+  </data>
+  <data name="ShowEvidence" xml:space="preserve">
+    <value>Mostrar indicios ({0})</value>
+  </data>
+  <data name="EvidenceFor" xml:space="preserve">
+    <value>{0} de {1}</value>
+  </data>
+  <data name="Level" xml:space="preserve">
+    <value>Nivel {0}</value>
+  </data>
+  <data name="NotRead" xml:space="preserve">
+    <value>Sin lectura</value>
+  </data>
+  <data name="TestingControl" xml:space="preserve">
+    <value>Probando el control</value>
+  </data>
+  <data name="SearchingFirmware" xml:space="preserve">
+    <value>Buscando en el firmware</value>
+  </data>
+  <data name="ReadingNote" xml:space="preserve">
+    <value>TinyFanControl supervisa el ventilador con carga de CPU durante unos minutos como mucho. Aún no se ha cambiado ningún ajuste. Puedes cancelar en cualquier momento.</value>
+  </data>
+  <data name="TestingNote" xml:space="preserve">
+    <value>Cuando la prueba termine o la canceles, TinyFanControl pedirá al firmware que retome el control.</value>
+  </data>
+  <data name="SearchingNote" xml:space="preserve">
+    <value>Esta búsqueda no cambia nada. Puedes cancelar en cualquier momento.</value>
+  </data>
+  <data name="FoundOne" xml:space="preserve">
+    <value>Se ha encontrado un control de ventilador</value>
+  </data>
+  <data name="FoundOther" xml:space="preserve">
+    <value>Se han encontrado {0} controles de ventilador. Primero, el más parecido.</value>
+  </data>
+  <data name="TestUnconfirmed" xml:space="preserve">
+    <value>Control del firmware sin confirmar</value>
+  </data>
+  <data name="TestResponded" xml:space="preserve">
+    <value>El ventilador respondió al control</value>
+  </data>
+  <data name="TestNotPassed" xml:space="preserve">
+    <value>El control no superó la prueba</value>
+  </data>
+  <data name="HandingBack" xml:space="preserve">
+    <value>Devolviendo los ventiladores a su firmware</value>
+  </data>
+  <data name="Starting" xml:space="preserve">
+    <value>Iniciando</value>
+  </data>
+  <data name="NothingSavedFirmware" xml:space="preserve">
+    <value>No se ha guardado nada. Omite este paso hasta que el firmware vuelva a tener el control.</value>
+  </data>
+  <data name="NothingSavedSearch" xml:space="preserve">
+    <value>No se ha guardado nada. Busca de nuevo u omite este paso.</value>
+  </data>
+  <data name="NothingSavedTest" xml:space="preserve">
+    <value>No se ha guardado nada. Puedes probar otro candidato u omitir este paso.</value>
+  </data>
+  <data name="AcceptedControl" xml:space="preserve">
+    <value>{0}. Su ventilador está en el siguiente paso.</value>
+  </data>
+  <data name="SecondsLeft" xml:space="preserve">
+    <value>quedan {0:0} s</value>
+  </data>
+  <data name="FinderEnded" xml:space="preserve">
+    <value>{0} ha vuelto a su velocidad habitual. Pulsa su icono para acelerarlo de nuevo.</value>
+  </data>
+  <data name="FinderNoReading" xml:space="preserve">
+    <value>{0} está a velocidad máxima. No indica su velocidad, así que guíate por la vista y el oído.</value>
+  </data>
+  <data name="FinderLeadsOn" xml:space="preserve">
+    <value>{0} está a velocidad máxima. Colócalo y acelerará el siguiente, o pulsa de nuevo su icono para detenerlo.</value>
+  </data>
+  <data name="FinderFullSpeed" xml:space="preserve">
+    <value>{0} está a velocidad máxima. Pulsa de nuevo su icono para detenerlo.</value>
+  </data>
+  <data name="FinderAlongOne" xml:space="preserve">
+    <value>{0} está a velocidad máxima. {1} ha acelerado con él, así que puede ser difícil distinguirlos.</value>
+  </data>
+  <data name="FinderAlongOther" xml:space="preserve">
+    <value>{0} está a velocidad máxima. Otros {1} ventiladores han acelerado con él, así que puede ser difícil distinguirlos.</value>
+  </data>
+  <data name="FinderSpeedingUp" xml:space="preserve">
+    <value>Acelerando {0}. Mira, escucha o nota el aire en movimiento.</value>
+  </data>
+  <data name="FinderNotTurning" xml:space="preserve">
+    <value>{0} no gira. Si no hay nada conectado en ese conector, déjalo sin colocar.</value>
+  </data>
+  <data name="FinderNotSpeedingUp" xml:space="preserve">
+    <value>{0} no acelera. Puede que ya esté a velocidad máxima.</value>
+  </data>
+</root>

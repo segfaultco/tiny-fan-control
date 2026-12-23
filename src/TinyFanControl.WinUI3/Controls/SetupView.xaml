@@ -77,8 +77,8 @@
                 <!-- Step 1: the kind of machine. -->
                 <ListView
                     x:Name="KindList"
+                    x:Uid="KindList"
                     VerticalAlignment="Top"
-                    AutomationProperties.Name="Kind of machine"
                     ItemsSource="{x:Bind ViewModel.Choices}"
                     SelectionChanged="OnKindSelectionChanged"
                     SelectionMode="Single">
@@ -122,8 +122,8 @@
                 <Grid x:Name="FansStep" Visibility="Collapsed">
                     <ListView
                         x:Name="FanList"
+                        x:Uid="SetupFanList"
                         VerticalAlignment="Top"
-                        AutomationProperties.Name="Fans"
                         IsSynchronizedWithCurrentItem="False"
                         ItemsSource="{x:Bind FanGroups.View, Mode=OneWay}"
                         SelectionChanged="OnFanSelectionChanged"
@@ -261,7 +261,7 @@
                                     </StackPanel>
                                     <ComboBox
                                         Grid.Column="2"
-                                        Width="148"
+                                        Width="156"
                                         VerticalAlignment="Center"
                                         AutomationProperties.Name="{x:Bind Fan.ShortName, Mode=OneWay}"
                                         DropDownClosed="{x:Bind OnPositionListClosed}"
@@ -274,8 +274,8 @@
                     </ListView>
                     <TextBlock
                         x:Name="NoFansNote"
+                        x:Uid="NoFansNote"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        Text="The service hasn't reported any fans yet. Finish now and place them later from the sidebar."
                         TextWrapping="Wrap"
                         Visibility="Collapsed"/>
                 </Grid>
@@ -294,22 +294,22 @@
                         <!-- Before looking. -->
                         <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.Discovery.IsIdle, Mode=OneWay}">
                             <StackPanel Spacing="4">
-                                <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Search the firmware"/>
+                                <TextBlock x:Uid="SearchFirmwareHeading" Style="{StaticResource BodyStrongTextBlockStyle}"/>
                                 <TextBlock
-                                    Text="TinyFanControl reads the firmware’s fan settings without accessing the embedded controller."
+                                    x:Uid="SearchFirmwareText"
                                     TextWrapping="Wrap"/>
                             </StackPanel>
                             <StackPanel Spacing="4">
-                                <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Test a control"/>
+                                <TextBlock x:Uid="TestControlHeading" Style="{StaticResource BodyStrongTextBlockStyle}"/>
                                 <TextBlock
-                                    Text="You can review the test before it changes the fan speed. If it passes, choose “Use this control” to save the fan profile."
+                                    x:Uid="TestControlText"
                                     TextWrapping="Wrap"/>
                             </StackPanel>
                             <Button
                                 x:Name="StartDiscoveryButton"
+                                x:Uid="StartDiscoveryButton"
                                 Margin="0,4,0,0"
                                 Click="OnStartDiscoveryClicked"
-                                Content="Search for fan controls"
                                 IsEnabled="{x:Bind ViewModel.Discovery.CanAct, Mode=OneWay}"
                                 Style="{StaticResource AccentButtonStyle}"/>
                         </StackPanel>
@@ -345,20 +345,20 @@
                                 TextWrapping="Wrap"/>
                             <Button
                                 x:Name="CancelDiscoveryButton"
+                                x:Uid="CancelDiscoveryButton"
                                 Margin="0,8,0,0"
                                 Click="OnCancelDiscoveryClicked"
-                                Content="Cancel"
                                 IsEnabled="{x:Bind ViewModel.Discovery.CanAct, Mode=OneWay}"/>
                         </StackPanel>
 
                         <!-- What the search found. -->
                         <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.Discovery.IsReady, Mode=OneWay}">
                             <InfoBar
+                                x:Uid="TestUnfinishedBar"
                                 IsClosable="False"
                                 IsOpen="{x:Bind ViewModel.Discovery.HasError, Mode=OneWay}"
                                 Message="{x:Bind ViewModel.Discovery.Error, Mode=OneWay}"
-                                Severity="Warning"
-                                Title="The test didn't finish"/>
+                                Severity="Warning"/>
                             <TextBlock
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 Text="{x:Bind ViewModel.Discovery.FoundText, Mode=OneWay}"
@@ -366,7 +366,7 @@
                                 Visibility="{x:Bind ViewModel.Discovery.HasCandidates, Mode=OneWay}"/>
                             <ItemsControl
                                 x:Name="CandidateList"
-                                AutomationProperties.Name="Fan controls found"
+                                x:Uid="CandidateList"
                                 IsEnabled="{x:Bind ViewModel.Discovery.CanAct, Mode=OneWay}"
                                 IsTabStop="False"
                                 ItemsSource="{x:Bind ViewModel.Discovery.Candidates, Mode=OneWay}"
@@ -442,14 +442,14 @@
                             <!-- Nothing found: what was looked for, what it saw, and what to do now. -->
                             <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.Discovery.HasNoCandidates, Mode=OneWay}">
                                 <TextBlock
+                                    x:Uid="NoControlHeading"
                                     AutomationProperties.HeadingLevel="Level3"
-                                    Style="{StaticResource BodyStrongTextBlockStyle}"
-                                    Text="No fan control found"/>
+                                    Style="{StaticResource BodyStrongTextBlockStyle}"/>
                                 <TextBlock
-                                    Text="The firmware didn’t list a control that TinyFanControl could test. The embedded controller was left untouched."
+                                    x:Uid="NoControlText"
                                     TextWrapping="Wrap"/>
                                 <TextBlock
-                                    Text="You can skip this step. To request support for this machine, save diagnostics and attach them to your report."
+                                    x:Uid="NoControlNext"
                                     TextWrapping="Wrap"/>
                             </StackPanel>
 
@@ -459,15 +459,15 @@
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <Button
+                                    x:Uid="SearchAgainButton"
                                     Click="OnStartDiscoveryClicked"
-                                    Content="Search again"
                                     IsEnabled="{x:Bind ViewModel.Discovery.CanAct, Mode=OneWay}"/>
                                 <Button
                                     x:Name="SaveDiagnosticsButton"
                                     Grid.Column="1"
                                     Click="OnSaveDiagnosticsClicked"
                                     Visibility="{x:Bind ViewModel.Discovery.HasNoCandidates, Mode=OneWay}">
-                                    <TextBlock Text="Save diagnostics" TextWrapping="Wrap"/>
+                                    <TextBlock x:Uid="SaveDiagnosticsLabel" TextWrapping="Wrap"/>
                                 </Button>
                             </Grid>
                             <TextBlock
@@ -480,8 +480,8 @@
 
                             <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.Discovery.HasNoCandidates, Mode=OneWay}">
                                 <TextBlock
+                                    x:Uid="FirmwareDetailsHeading"
                                     Style="{StaticResource BodyStrongTextBlockStyle}"
-                                    Text="Firmware details"
                                     Visibility="{x:Bind ViewModel.Discovery.HasNotes, Mode=OneWay}"/>
                                 <ItemsControl IsTabStop="False" ItemsSource="{x:Bind ViewModel.Discovery.Notes, Mode=OneWay}" Visibility="{x:Bind ViewModel.Discovery.HasNotes, Mode=OneWay}">
                                     <ItemsControl.ItemsPanel>
@@ -506,11 +506,10 @@
                         <!-- How the test went. -->
                         <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.Discovery.IsTested, Mode=OneWay}">
                             <InfoBar
+                                x:Uid="NotHandedBackBar"
                                 IsClosable="False"
                                 IsOpen="{x:Bind ViewModel.Discovery.IsNotHandedBack, Mode=OneWay}"
-                                Message="TinyFanControl couldn't confirm that the firmware took over. If the fan stays at one speed, restart the computer."
-                                Severity="Error"
-                                Title="The fan may still run at the test's speed"/>
+                                Severity="Error"/>
                             <StackPanel Spacing="4">
                                 <TextBlock
                                     AutomationProperties.HeadingLevel="Level3"
@@ -536,26 +535,26 @@
                                 Visibility="{x:Bind ViewModel.Discovery.IsHandedBack, Mode=OneWay}">
                                 <Button
                                     x:Name="UseTestedButton"
+                                    x:Uid="UseTestedButton"
                                     Click="OnUseTestedClicked"
-                                    Content="Use this control"
                                     IsEnabled="{x:Bind ViewModel.Discovery.CanAct, Mode=OneWay}"
                                     Style="{StaticResource AccentButtonStyle}"
                                     Visibility="{x:Bind ViewModel.Discovery.TestPassed, Mode=OneWay}"/>
                                 <Button
                                     x:Name="BackToCandidatesButton"
+                                    x:Uid="BackToCandidatesButton"
                                     Click="OnBackToCandidatesClicked"
-                                    Content="View options"
                                     IsEnabled="{x:Bind ViewModel.Discovery.CanAct, Mode=OneWay}"/>
                             </StackPanel>
 
                             <!-- The speed each level gave, as measured. -->
                             <StackPanel Margin="0,4,0,0" Spacing="4" Visibility="{x:Bind ViewModel.Discovery.HasLevels, Mode=OneWay}">
                                 <TextBlock
+                                    x:Uid="MeasuredSpeedHeading"
                                     AutomationProperties.HeadingLevel="Level3"
-                                    Style="{StaticResource BodyStrongTextBlockStyle}"
-                                    Text="Measured speed"/>
+                                    Style="{StaticResource BodyStrongTextBlockStyle}"/>
                                 <ItemsControl
-                                    AutomationProperties.Name="Measured speed per level"
+                                    x:Uid="MeasuredSpeedList"
                                     IsTabStop="False"
                                     ItemsSource="{x:Bind ViewModel.Discovery.Levels, Mode=OneWay}">
                                     <ItemsControl.ItemTemplate>
@@ -600,42 +599,42 @@
                         <!-- The search failed. -->
                         <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.Discovery.IsFailed, Mode=OneWay}">
                             <InfoBar
+                                x:Uid="SearchFailedBar"
                                 IsClosable="False"
                                 IsOpen="True"
                                 Message="{x:Bind ViewModel.Discovery.Error, Mode=OneWay}"
-                                Severity="Error"
-                                Title="Couldn't search for fan controls"/>
-                            <TextBlock Text="Nothing was written to the hardware. Try again, or skip this step." TextWrapping="Wrap"/>
+                                Severity="Error"/>
+                            <TextBlock x:Uid="SearchFailedText" TextWrapping="Wrap"/>
                             <Button
                                 x:Name="RetryDiscoveryButton"
+                                x:Uid="RetryDiscoveryButton"
                                 Click="OnStartDiscoveryClicked"
-                                Content="Try again"
                                 IsEnabled="{x:Bind ViewModel.Discovery.CanAct, Mode=OneWay}"/>
                         </StackPanel>
 
                         <InfoBar
+                            x:Uid="ControlInUseBar"
                             IsClosable="False"
                             IsOpen="{x:Bind ViewModel.Discovery.IsAccepted, Mode=OneWay}"
                             Message="{x:Bind ViewModel.Discovery.AcceptedText, Mode=OneWay}"
-                            Severity="Success"
-                            Title="In use"/>
+                            Severity="Success"/>
                         <InfoBar
+                            x:Uid="TurnedDownBar"
                             IsClosable="False"
                             IsOpen="{x:Bind ViewModel.Discovery.HasCommandError, Mode=OneWay}"
                             Message="{x:Bind ViewModel.Discovery.CommandError, Mode=OneWay}"
-                            Severity="Error"
-                            Title="The service turned this down"/>
+                            Severity="Error"/>
                     </StackPanel>
                 </ScrollViewer>
             </Grid>
 
             <InfoBar
                 x:Name="ErrorBar"
+                x:Uid="SetupErrorBar"
                 Grid.Row="3"
                 Margin="0,12,0,0"
                 IsClosable="True"
-                Severity="Error"
-                Title="Couldn't save the setup"/>
+                Severity="Error"/>
 
             <Grid Grid.Row="4" Margin="0,16,0,0">
                 <HyperlinkButton
@@ -645,9 +644,9 @@
                 <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" Spacing="8">
                     <Button
                         x:Name="BackButton"
+                        x:Uid="SetupBackButton"
                         MinWidth="96"
-                        Click="OnBackClicked"
-                        Content="Back"/>
+                        Click="OnBackClicked"/>
                     <Button
                         x:Name="NextButton"
                         MinWidth="96"

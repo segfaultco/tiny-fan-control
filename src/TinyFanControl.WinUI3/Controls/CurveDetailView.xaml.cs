@@ -58,7 +58,7 @@ public sealed partial class CurveDetailView : UserControl
     }
 
     // Instance methods: x:Bind function bindings on the control's own members can't call statics.
-    public string PresetButtonName(string presetName) => $"Preset: {presetName}";
+    public string PresetButtonName(string presetName) => Strings.PresetButtonName.With(presetName);
 
     public Visibility SummaryVisibility(bool isDirty, bool justApplied) => isDirty || justApplied ? Visibility.Collapsed : Visibility.Visible;
 
@@ -120,7 +120,7 @@ public sealed partial class CurveDetailView : UserControl
             PresetsMenu.Items.Add(new MenuFlyoutSeparator());
             PresetsMenu.Items.Add(new RadioMenuFlyoutItem
             {
-                Text = "Custom (edited)",
+                Text = Strings.PresetCustomEdited,
                 GroupName = "Presets",
                 IsChecked = true,
                 IsEnabled = false,
@@ -143,7 +143,7 @@ public sealed partial class CurveDetailView : UserControl
         var available = curve.AvailableFans().OrderBy(fan => fan.CurveId is not null).ToArray();
         foreach (var fan in available)
         {
-            var from = fan.CurveId is { } curveId && owner?.FindCurve(curveId) is { } other ? $"  ·  now on {other.Name}" : "";
+            var from = fan.CurveId is { } curveId && owner?.FindCurve(curveId) is { } other ? $"  ·  {Strings.NowOnCurve.With(other.Name)}" : "";
             var item = new MenuFlyoutItem { Text = $"{fan.ShortName}  ·  {fan.LocationText}{from}" };
             ToolTipService.SetToolTip(item, fan.Name);
             item.Click += (_, _) => curve.AddFan(fan);
@@ -152,7 +152,7 @@ public sealed partial class CurveDetailView : UserControl
 
         if (available.Length == 0)
         {
-            AddFanMenu.Items.Add(new MenuFlyoutItem { Text = "Every controllable fan is already here", IsEnabled = false });
+            AddFanMenu.Items.Add(new MenuFlyoutItem { Text = Strings.NoMoreFans, IsEnabled = false });
         }
     }
 
@@ -174,7 +174,7 @@ public sealed partial class CurveDetailView : UserControl
         {
             Text = curve.Name,
             MaxLength = FanCurve.MaxNameLength,
-            Header = "Name",
+            Header = Strings.CurveName,
             SelectionStart = 0,
             SelectionLength = curve.Name.Length,
         };
@@ -183,10 +183,10 @@ public sealed partial class CurveDetailView : UserControl
             var dialog = new ContentDialog
             {
                 RequestedTheme = ActualTheme,
-                Title = "Rename curve",
+                Title = Strings.RenameTitle,
                 Content = box,
-                PrimaryButtonText = "Rename",
-                CloseButtonText = "Cancel",
+                PrimaryButtonText = Strings.Rename,
+                CloseButtonText = Strings.Cancel,
                 DefaultButton = ContentDialogButton.Primary,
             };
             box.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = !string.IsNullOrWhiteSpace(box.Text);
@@ -201,19 +201,14 @@ public sealed partial class CurveDetailView : UserControl
     {
         if (Curve is not { } curve || App.Instance?.ViewModel is not { } owner) return;
 
-        var fans = curve.Fans.Count switch
-        {
-            0 => "It drives no fans.",
-            1 => "Its fan stops following a curve and goes back to its firmware (Auto).",
-            var count => $"Its {count} fans stop following a curve and go back to their firmware (Auto).",
-        };
+        var fans = curve.Fans.Count == 0 ? Strings.DeleteNoFans : Strings.DeleteFans(curve.Fans.Count);
         var result = await DialogHost.ShowAsync(XamlRoot, () => new ContentDialog
         {
             RequestedTheme = ActualTheme,
-            Title = $"Delete “{curve.Name}”?",
+            Title = Strings.DeleteTitle.With(curve.Name),
             Content = new TextBlock { Text = fans, TextWrapping = TextWrapping.Wrap },
-            PrimaryButtonText = "Delete",
-            CloseButtonText = "Cancel",
+            PrimaryButtonText = Strings.Delete,
+            CloseButtonText = Strings.Cancel,
             DefaultButton = ContentDialogButton.Close,
         });
 

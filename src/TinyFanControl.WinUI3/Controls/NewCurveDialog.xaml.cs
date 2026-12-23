@@ -19,7 +19,7 @@ public sealed record PresetChoice(CurvePreset Preset, double NowTemperatureC)
     public double? NowPercentage => double.IsNaN(NowTemperatureC) ? null : CurveMath.Evaluate(Preset.Points, NowTemperatureC);
 
     /// <summary>Follows the preset's name: "· 40% now", or nothing without a reading.</summary>
-    public string NowText => NowPercentage is { } percentage ? $"· {Format.Percent(percentage)} now" : "";
+    public string NowText => NowPercentage is { } percentage ? Strings.PresetNow.With(Format.Percent(percentage)) : "";
 
     /// <summary>Lists and radio groups use this as the item's accessible name.</summary>
     public override string ToString() => Preset.Name;
@@ -33,9 +33,9 @@ public sealed partial class NewCurveDialog : ContentDialog
 {
     private static readonly (string Caption, string Title, string Help)[] Steps =
     [
-        ("Sensor", "What should the fans follow?", "Pick the temperature that decides how fast they spin."),
-        ("Fans", "Which fans should it drive?", "A fan follows one curve at a time. Picking one that follows another curve moves it here."),
-        ("Shape", "Name it and pick a starting shape", "You can fine-tune every point on the chart afterwards."),
+        (Strings.WizardSensor, Strings.WizardSensorTitle, Strings.WizardSensorHelp),
+        (Strings.WizardFans, Strings.WizardFansTitle, Strings.WizardFansHelp),
+        (Strings.WizardShape, Strings.WizardShapeTitle, Strings.WizardShapeHelp),
     ];
 
     private static readonly int LastStep = Steps.Length - 1;
@@ -64,13 +64,8 @@ public sealed partial class NewCurveDialog : ContentDialog
 
         var monitorOnly = owner.Fans.Count - controllable.Length;
         MonitorOnlyNote.Text = controllable.Length == 0
-            ? "None of the fans the service reports can be controlled."
-            : monitorOnly switch
-            {
-                0 => "",
-                1 => "1 more fan can only be monitored, so it isn't listed.",
-                _ => $"{monitorOnly} more fans can only be monitored, so they aren't listed.",
-            };
+            ? Strings.NoneControllable
+            : monitorOnly == 0 ? "" : Strings.AlsoMonitored(monitorOnly);
         MonitorOnlyNote.Visibility = MonitorOnlyNote.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         ShowPresets(CurvePresets.Default);
@@ -109,7 +104,7 @@ public sealed partial class NewCurveDialog : ContentDialog
         _step = step;
         var (caption, title, help) = Steps[step];
 
-        StepCaption.Text = $"Step {step + 1} of {Steps.Length} · {caption}";
+        StepCaption.Text = Strings.WizardStep.With(step + 1, Steps.Length, caption);
         StepTitle.Text = title;
         StepHelp.Text = help;
 
@@ -121,8 +116,8 @@ public sealed partial class NewCurveDialog : ContentDialog
         ShapeStep.Visibility = step == 2 ? Visibility.Visible : Visibility.Collapsed;
         Motion.NotifyVisibilityChanged();
 
-        PrimaryButtonText = step == LastStep ? "Create curve" : "Next";
-        SecondaryButtonText = step == 0 ? "" : "Back";
+        PrimaryButtonText = step == LastStep ? Strings.CreateCurve : Strings.Next;
+        SecondaryButtonText = step == 0 ? "" : Strings.Back;
 
         if (step == LastStep)
         {
@@ -147,7 +142,7 @@ public sealed partial class NewCurveDialog : ContentDialog
     {
         if (NameBox.Text != _suggestedName) return;
 
-        _suggestedName = _owner.UniqueCurveName(SelectedSensor?.KindLabel ?? "Curve");
+        _suggestedName = _owner.UniqueCurveName(SelectedSensor?.KindLabel ?? Strings.CurveStem);
         NameBox.Text = _suggestedName;
     }
 
@@ -163,13 +158,13 @@ public sealed partial class NewCurveDialog : ContentDialog
     /// <summary>Says what creating the curve does right now: which fans, from which reading, at what speed.</summary>
     private void UpdateSummary()
     {
-        var fans = Format.Count(FanList.SelectedItems.Count, "fan");
+        var fans = Strings.FanCount(FanList.SelectedItems.Count);
         var choice = PresetChoices.SelectedItem as PresetChoice;
         Summary.Text = SelectedSensor switch
         {
             null => "",
-            { TemperatureC: null } sensor => $"Drives {fans} from {sensor.ShortName} on {sensor.HardwareName}.",
-            var sensor => $"{sensor.ShortName} reads {sensor.TemperatureText} now, so {SelectedPreset.Name} will run {fans} at {Format.Percent(choice?.NowPercentage)}.",
+            { TemperatureC: null } sensor => Strings.WizardSummary.With(fans, sensor.ShortName, sensor.HardwareName),
+            var sensor => Strings.WizardSummaryNow.With(sensor.ShortName, sensor.TemperatureText, SelectedPreset.Name, fans, Format.Percent(choice?.NowPercentage)),
         };
     }
 

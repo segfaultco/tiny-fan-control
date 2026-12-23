@@ -640,7 +640,7 @@ public sealed partial class CurveChart : UserControl
         if (curve.BoostLimits.Count == 0) return;
 
         var labelBrush = ThemeBrush("TextFillColorSecondaryBrush");
-        AddLabel("Boost over auto", 0, 0, PlotWidth, TextAlignment.Left, labelBrush);
+        AddLabel(Strings.BoostOverAuto, 0, 0, PlotWidth, TextAlignment.Left, labelBrush);
 
         const double labelWidth = 200;
         for (var i = 0; i < curve.BoostLimits.Count; i++)
@@ -722,7 +722,7 @@ public sealed partial class CurveChart : UserControl
         const double spacing = 6;
         var onLeft = columnLeft - spacing - labelWidth >= 0;
 
-        _operatingLabel.Text = $"Now {Format.Temperature(temperatureC)} → {percentage:0}%";
+        _operatingLabel.Text = Strings.OperatingPoint.With(Format.Temperature(temperatureC), percentage);
         _operatingLabel.Foreground = ThemeBrush("SystemFillColorCautionBrush");
         _operatingLabel.TextAlignment = onLeft ? TextAlignment.Right : TextAlignment.Left;
         Canvas.SetLeft(_operatingLabel, onLeft ? columnLeft - spacing - labelWidth : columnRight + spacing);

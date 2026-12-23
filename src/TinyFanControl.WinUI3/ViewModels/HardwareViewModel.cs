@@ -34,11 +34,10 @@ public sealed partial class HardwareViewModel : ObservableObject
         if (!Tiles.SequenceEqual(tiles)) Tiles = tiles;
         BackendLabel = state.Connection switch
         {
-            ConnectionStatus.Connecting => "Connecting to service…",
-            ConnectionStatus.Disconnected => "Service disconnected",
-            _ when active.Length == 0 => "No active backends",
-            _ when active.Length == 1 => "1 active backend",
-            _ => $"{active.Length} active backends",
+            ConnectionStatus.Connecting => Strings.ConnectingToService,
+            ConnectionStatus.Disconnected => Strings.ServiceDisconnected,
+            _ when active.Length == 0 => Strings.NoBackends,
+            _ => Strings.BackendCount(active.Length),
         };
     }
 
@@ -49,9 +48,9 @@ public sealed partial class HardwareViewModel : ObservableObject
         var sensors = state.Sensors.Count(sensor => sensor.Id.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
         var fans = state.Fans.Count(fan => fan.Id.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
 
-        if (sensors > 0) yield return new(name, DeviceIconKind.Thermometer, sensors, sensors == 1 ? "sensor" : "sensors");
-        if (fans > 0) yield return new(name, DeviceIconKind.Fan, fans, fans == 1 ? "fan" : "fans");
-        if (fans == 0 && sensors == 0) yield return new(name, DeviceIconKind.Cpu, 0, "devices");
+        if (sensors > 0) yield return new(name, DeviceIconKind.Thermometer, sensors, sensors == 1 ? Strings.SensorUnitOne : Strings.SensorUnitOther);
+        if (fans > 0) yield return new(name, DeviceIconKind.Fan, fans, fans == 1 ? Strings.FanUnitOne : Strings.FanUnitOther);
+        if (fans == 0 && sensors == 0) yield return new(name, DeviceIconKind.Cpu, 0, Strings.DeviceUnit);
     }
 
     private static string DisplayName(string id) => id switch
@@ -61,9 +60,9 @@ public sealed partial class HardwareViewModel : ObservableObject
         "lenovo-wmi" => "Lenovo WMI",
         "asus-atk" => "ASUS ATK",
         "framework-ec" => "Framework EC",
-        "ec" => "Embedded controller",
-        "demo" => "Demo hardware",
-        "sim" => "Simulated hardware",
+        "ec" => Strings.BackendEc,
+        "demo" => Strings.BackendDemo,
+        "sim" => Strings.BackendSimulated,
         _ => id,
     };
 }

@@ -19,7 +19,10 @@ public enum FeedbackKind
     Idea,
 }
 
-/// <summary>The app's home on GitHub, and what a report to it says about this machine.</summary>
+/// <summary>
+/// The app's home on GitHub, and what a report to it says about this machine. The report is in English whatever language
+/// the app shows, for who reads it.
+/// </summary>
 internal static class Feedback
 {
     public static readonly Uri Repository = new("https://github.com/manuelserradev/tiny-fan-control");
@@ -43,10 +46,10 @@ internal static class Feedback
         {
             $"TinyFanControl {Version}{(Commit.Length > 0 ? $" ({Commit})" : "")}, {RuntimeInformation.ProcessArchitecture}",
             $"Windows {Environment.OSVersion.Version.ToString(3)}, {RuntimeInformation.OSArchitecture}",
-            $"Service: {viewModel.ConnectionText}",
+            $"Service: {viewModel.Connection}",
         };
 
-        if (viewModel.Profile is { } profile) lines.Add($"Machine: {Machines.Name(profile.Kind)}");
+        if (viewModel.Profile is { } profile) lines.Add($"Machine: {profile.Kind}");
 
         if (state.Fans.Count > 0)
         {
@@ -103,20 +106,21 @@ internal static class Feedback
     public static async Task<(bool Saved, string Note)> SaveDiagnosticsAsync(TinyFanControlService service, Button button)
     {
         button.IsEnabled = false;
-        button.Content = "Saving diagnostics…";
+        var label = button.Content;
+        button.Content = Strings.SavingDiagnostics;
         try
         {
             var saved = await service.SaveDiagnosticsAsync();
             Process.StartAndForget(new ProcessStartInfo("explorer.exe", $"/select,\"{saved.Path}\""));
-            return (true, $"Saved {Path.GetFileName(saved.Path)} on your desktop. It is text: look through it, then attach it to your report.");
+            return (true, Strings.DiagnosticsSaved.With(Path.GetFileName(saved.Path)));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or Win32Exception)
         {
-            return (false, $"Couldn't save the diagnostics: {exception.Message}");
+            return (false, Strings.DiagnosticsFailed.With(exception.Message));
         }
         finally
         {
-            button.Content = "Save diagnostics";
+            button.Content = label;
             button.IsEnabled = true;
         }
     }

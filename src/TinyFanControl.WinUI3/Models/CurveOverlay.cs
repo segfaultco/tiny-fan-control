@@ -23,14 +23,14 @@ public sealed record CurveOverlay(
         }
 
         return new CurveOverlay(
-            $"What the firmware really runs: {Format.Count(table.Length, "stored point")}",
+            Strings.OverlayCaption(table.Length),
             steps);
     }
 
     /// <summary>Why the fan doesn't run the curve as drawn, and when the line is there at all.</summary>
     public static (string Reason, string When) ExplainFirmwareTable(string fan, FanControlDto firmware) => (
-        $"{fan} runs the curve by itself, in its firmware, which only stores the speed at {firmware.FirmwareTemperaturesC.Count} temperatures. The green dots are what it was given, within the speeds it allows, so it can run a little off the curve you draw.",
-        "The line is only there while a fan on this curve runs it in firmware.");
+        Strings.OverlayReason.With(fan, firmware.FirmwareTemperaturesC.Count),
+        Strings.OverlayWhen);
 }
 
 /// <summary>The most a boost fan adds over auto, as the chart marks it.</summary>

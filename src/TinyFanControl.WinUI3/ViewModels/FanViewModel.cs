@@ -67,7 +67,7 @@ public sealed partial class FanViewModel : ObservableObject
     public partial bool IsAuto { get; private set; }
 
     /// <summary>Menu label offering the mode the fan isn't in now.</summary>
-    public string ModeToggleText => IsAuto ? "Follow this curve" : "Leave to firmware (Auto)";
+    public string ModeToggleText => IsAuto ? Strings.FollowThisCurve : Strings.LeaveToFirmware;
 
     /// <summary>What the fan was last set to, e.g. "62%", "Medium", "+18%" or "Table 30–90%"; "Auto" while its firmware runs it.</summary>
     [ObservableProperty]
@@ -172,7 +172,7 @@ public sealed partial class FanViewModel : ObservableObject
         LocationText = Placement ?? HardwareName;
         OutputText = FormatOutput();
         DegradedTitle = _info.RunningPercentage is { } running
-            ? $"{PlacedName} runs {Format.Percent(running)}, not {Format.Percent(_info.AppliedPercentage)}"
+            ? Strings.FanRunsNot.With(PlacedName, Format.Percent(running), Format.Percent(_info.AppliedPercentage))
             : null;
     }
 
@@ -197,35 +197,35 @@ public sealed partial class FanViewModel : ObservableObject
 
     private static string DescribeControl(FanControlDto? control) => control?.Kind switch
     {
-        null => "Monitor only",
-        ControlKindDto.Duty => "Duty cycle",
-        ControlKindDto.Levels => Format.Count(control.Levels.Count, "level"),
-        ControlKindDto.FirmwareCurve => $"Firmware curve, {control.FirmwareTemperaturesC.Count} steps",
-        ControlKindDto.Boost => $"Boost up to {control.MaxPercent:0}%",
-        _ => "Unknown control",
+        null => Strings.MonitorOnly,
+        ControlKindDto.Duty => Strings.DutyCycle,
+        ControlKindDto.Levels => Strings.LevelCount(control.Levels.Count),
+        ControlKindDto.FirmwareCurve => Strings.FirmwareCurveSteps.With(control.FirmwareTemperaturesC.Count),
+        ControlKindDto.Boost => Strings.BoostUpTo.With(control.MaxPercent),
+        _ => Strings.UnknownControl,
     };
 
     private string FormatOutput()
     {
         if (_info.Control is not { } control) return "";
-        if (_info.Mode == FanModeDto.Auto) return "Auto";
+        if (_info.Mode == FanModeDto.Auto) return Strings.Auto;
 
         return control.Kind switch
         {
             ControlKindDto.Levels when _info.AppliedLevel is { } level => control.Levels[level].Label,
             ControlKindDto.Boost when _info.AppliedPercentage is { } boost => $"+{boost:0}%",
-            ControlKindDto.FirmwareCurve when _info.UploadedTable is [var first, .., var last] => $"Table {first}–{last}%",
-            _ when _info.RunningPercentage is { } running => $"Runs {Format.Percent(running)}, not {Format.Percent(_info.AppliedPercentage)}",
+            ControlKindDto.FirmwareCurve when _info.UploadedTable is [var first, .., var last] => Strings.TableRange.With(first, last),
+            _ when _info.RunningPercentage is { } running => Strings.RunsNot.With(Format.Percent(running), Format.Percent(_info.AppliedPercentage)),
             _ when _info.AppliedPercentage is { } percentage => Format.Percent(percentage),
-            _ => "Auto",
+            _ => Strings.Auto,
         };
     }
 
     private string FormatStatus()
     {
-        if (!_info.IsControllable) return "Monitor only";
-        if (_info.Mode == FanModeDto.Auto) return "Auto";
-        if (_info.CurveId is not { } curveId) return "Auto, no curve";
-        return _owner.FindCurve(curveId) is { } curve ? $"Follows {curve.Name}" : "Follows a curve";
+        if (!_info.IsControllable) return Strings.MonitorOnly;
+        if (_info.Mode == FanModeDto.Auto) return Strings.Auto;
+        if (_info.CurveId is not { } curveId) return Strings.AutoNoCurve;
+        return _owner.FindCurve(curveId) is { } curve ? Strings.Follows.With(curve.Name) : Strings.FollowsACurve;
     }
 }

@@ -2,6 +2,7 @@ using System;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using TinyFanControl.WinUI3.Models;
 using TinyFanControl.WinUI3.Services;
 using Windows.System;
 
@@ -66,7 +67,7 @@ public sealed partial class FeedbackButton : UserControl
             return;
         }
 
-        Failure.Text = $"Couldn't open your browser. Report it at {Feedback.Repository.Host}{Feedback.Repository.AbsolutePath}/issues.";
+        Failure.Text = Strings.ReportAt.With($"{Feedback.Repository.Host}{Feedback.Repository.AbsolutePath}/issues");
         Failure.Visibility = Visibility.Visible;
     }
 }

@@ -36,15 +36,15 @@
 
         <StackPanel Grid.Row="1">
             <InfoBar
+                x:Uid="ServiceErrorBar"
                 Margin="8,0,8,8"
                 IsClosable="False"
                 IsOpen="{x:Bind ViewModel.IsDisconnected, Mode=OneWay}"
                 Visibility="{x:Bind ViewModel.IsDisconnected, Mode=OneWay}"
                 Message="{x:Bind ViewModel.ConnectionError, Mode=OneWay}"
-                Severity="Error"
-                Title="Can't reach the TinyFanControl service">
+                Severity="Error">
                 <InfoBar.ActionButton>
-                    <Button Command="{x:Bind ViewModel.RetryCommand}" Content="Retry"/>
+                    <Button x:Uid="RetryButton" Command="{x:Bind ViewModel.RetryCommand}"/>
                 </InfoBar.ActionButton>
             </InfoBar>
 
@@ -108,18 +108,17 @@
                             Visibility="{x:Bind ViewModel.HasProfiles, Mode=OneWay}">
                             <StackPanel Spacing="8">
                                 <TextBlock
+                                    x:Uid="ThermalProfileHeading"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                    Style="{StaticResource BodyStrongTextBlockStyle}"
-                                    Text="Thermal profile"/>
+                                    Style="{StaticResource BodyStrongTextBlockStyle}"/>
                                 <ComboBox
                                     x:Name="ProfilePicker"
+                                    x:Uid="ProfilePicker"
                                     HorizontalAlignment="Stretch"
-                                    AutomationProperties.Name="Thermal profile"
                                     IsEnabled="{x:Bind ViewModel.IsConnected, Mode=OneWay}"
                                     ItemsSource="{x:Bind ViewModel.Profiles}"
                                     SelectedItem="{x:Bind ViewModel.ActiveProfile, Mode=OneWay}"
-                                    SelectionChanged="OnProfileSelectionChanged"
-                                    ToolTipService.ToolTip="The firmware's own fan and power mode. TinyFanControl selects it again after a restart or sleep.">
+                                    SelectionChanged="OnProfileSelectionChanged">
                                     <ComboBox.ItemTemplate>
                                         <DataTemplate x:DataType="vm:ThermalProfileViewModel">
                                             <TextBlock Text="{x:Bind Name, Mode=OneWay}"/>
@@ -127,39 +126,38 @@
                                     </ComboBox.ItemTemplate>
                                 </ComboBox>
                                 <InfoBar
+                                    x:Uid="ProfileErrorBar"
                                     IsClosable="False"
                                     IsOpen="{x:Bind ViewModel.HasProfileError, Mode=OneWay}"
                                     Message="{x:Bind ViewModel.ProfileError, Mode=OneWay}"
                                     Severity="Error"
-                                    Title="Couldn't change the profile"
                                     Visibility="{x:Bind ViewModel.HasProfileError, Mode=OneWay}"/>
                             </StackPanel>
                         </Border>
 
                         <Grid Padding="12,4,4,0">
                             <TextBlock
+                                x:Uid="CurvesHeading"
                                 VerticalAlignment="Center"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Style="{StaticResource BodyStrongTextBlockStyle}"
-                                Text="Curves"/>
+                                Style="{StaticResource BodyStrongTextBlockStyle}"/>
                             <Button
+                                x:Uid="NewCurveButton"
                                 Width="32"
                                 Height="32"
                                 Padding="0"
                                 HorizontalAlignment="Right"
-                                AutomationProperties.Name="New curve"
                                 Background="Transparent"
                                 BorderThickness="0"
                                 Click="OnNewCurveClicked"
-                                IsEnabled="{x:Bind ViewModel.IsConnected, Mode=OneWay}"
-                                ToolTipService.ToolTip="New curve">
+                                IsEnabled="{x:Bind ViewModel.IsConnected, Mode=OneWay}">
                                 <FontIcon FontSize="14" Glyph="&#xE710;"/>
                             </Button>
                         </Grid>
 
                         <ListView
                             x:Name="CurveList"
-                            AutomationProperties.Name="Curves"
+                            x:Uid="CurveList"
                             ItemContainerStyle="{StaticResource SidebarListItemStyle}"
                             ItemsSource="{x:Bind ViewModel.Curves}"
                             ScrollViewer.VerticalScrollMode="Disabled"
@@ -201,11 +199,11 @@
                                                 Text="{x:Bind Name, Mode=OneWay}"
                                                 TextTrimming="CharacterEllipsis"/>
                                             <Ellipse
+                                                x:Uid="UnsavedDot"
                                                 Width="6"
                                                 Height="6"
                                                 VerticalAlignment="Center"
                                                 Fill="{ThemeResource SystemFillColorCautionBrush}"
-                                                ToolTipService.ToolTip="Unsaved changes"
                                                 Visibility="{x:Bind IsDirty, Mode=OneWay}"/>
                                             <FontIcon
                                                 AutomationProperties.Name="{x:Bind DegradedSummary, Mode=OneWay}"
@@ -239,10 +237,10 @@
                         </ListView>
 
                         <TextBlock
+                            x:Uid="NoCurvesHint"
                             Margin="12,4,12,8"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                             Style="{StaticResource CaptionTextBlockStyle}"
-                            Text="No curves yet. A curve sets fan speeds from a temperature."
                             TextWrapping="Wrap"
                             Visibility="{x:Bind ViewModel.HasNoCurves, Mode=OneWay}"/>
 
@@ -277,7 +275,7 @@
 
                             <ListView
                                 x:Name="UnassignedList"
-                                AutomationProperties.Name="Unassigned fans"
+                                x:Uid="UnassignedList"
                                 ItemContainerStyle="{StaticResource SidebarListItemStyle}"
                                 ItemsSource="{x:Bind ViewModel.UnassignedFans}"
                                 ScrollViewer.VerticalScrollMode="Disabled"
@@ -345,11 +343,11 @@
                     IsActive="{x:Bind services:Motion.WhileShown(ViewModel.IsLoading, ViewModel.IsWindowShown), Mode=OneWay}"
                     Visibility="{x:Bind ViewModel.IsLoading, Mode=OneWay}"/>
                 <TextBlock
+                    x:Uid="NoFansReported"
                     Margin="16"
                     HorizontalAlignment="Center"
                     VerticalAlignment="Center"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Text="The service didn't report any fans."
                     TextAlignment="Center"
                     TextWrapping="Wrap"
                     Visibility="{x:Bind ViewModel.HasNoFans, Mode=OneWay}"/>
@@ -363,13 +361,13 @@
                     Spacing="4">
                     <Button
                         x:Name="MachineButton"
+                        x:Uid="MachineButton"
                         Padding="8,6"
                         HorizontalAlignment="Stretch"
                         HorizontalContentAlignment="Stretch"
                         AutomationProperties.Name="{x:Bind ViewModel.MachineName, Mode=OneWay}"
                         Background="Transparent"
-                        BorderThickness="0"
-                        ToolTipService.ToolTip="Machine details, hardware backends and fan placement">
+                        BorderThickness="0">
                         <Button.Flyout>
                             <Flyout
                                 x:Name="MachineFlyout"
@@ -417,14 +415,13 @@
                         </Grid.ColumnDefinitions>
                         <Button
                             x:Name="SettingsButton"
+                            x:Uid="SettingsButton"
                             Padding="12,8"
                             HorizontalAlignment="Stretch"
                             HorizontalContentAlignment="Stretch"
-                            AutomationProperties.Name="Settings"
                             Background="Transparent"
                             BorderThickness="0"
-                            Click="OnSettingsClicked"
-                            ToolTipService.ToolTip="Settings (Ctrl+,)">
+                            Click="OnSettingsClicked">
                             <Grid ColumnSpacing="12">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto"/>
@@ -436,9 +433,9 @@
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                     Glyph="&#xE713;"/>
                                 <TextBlock
+                                    x:Uid="SettingsLabel"
                                     Grid.Column="1"
-                                    VerticalAlignment="Center"
-                                    Text="Settings"/>
+                                    VerticalAlignment="Center"/>
                             </Grid>
                         </Button>
                         <controls:FeedbackButton Grid.Column="1"/>

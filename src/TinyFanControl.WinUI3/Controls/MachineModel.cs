@@ -293,7 +293,7 @@ public sealed partial class MachineModel : UserControl
             if (_drawnFans[i].Position != FanPosition.None) placed++;
         }
 
-        AutomationProperties.SetName(this, $"{Machines.Name(Kind)} model, {Format.Count(placed, "fan")} placed");
+        AutomationProperties.SetName(this, Strings.MachineModel(Machines.Name(Kind), placed));
     }
 
     // ---- Scenes ----------------------------------------------------------------------------------------------------
@@ -1301,7 +1301,7 @@ public sealed partial class MachineModel : UserControl
             e.Handled = true;
             SlotClicked?.Invoke(this, place);
         };
-        ToolTipService.SetToolTip(group, $"Place here: {Machines.Label(position)}");
+        ToolTipService.SetToolTip(group, Strings.PlaceHere.With(Machines.Label(position)));
 
         // On a top face a plus drawn in the plane would skew into an ×, so it is drawn flat to the screen, sized
         // from the slot so it weighs the same on every machine.
