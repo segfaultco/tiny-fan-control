@@ -402,6 +402,11 @@ public sealed partial class MainWindow : WindowEx
                 break;
 
             case WmActivate:
+                // The low word is 0 when another window takes over.
+                FanSpin.SetWindowActive((e.Message.WParam & 0xFFFF) != 0);
+                UpdateWindowShown();
+                break;
+
             case WmShowWindow:
             case WmDwmNcRenderingChanged:
                 UpdateWindowShown();

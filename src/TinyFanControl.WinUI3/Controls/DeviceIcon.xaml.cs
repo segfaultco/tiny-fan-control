@@ -1,9 +1,7 @@
 using System;
 using System.Numerics;
-using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using TinyFanControl.WinUI3.Models;
@@ -17,23 +15,8 @@ public sealed partial class DeviceIcon : UserControl
     private DeviceIconKind _kind = DeviceIconKind.Fan;
     private double _spinRpm;
 
-    private const string RotationProperty = "RotationAngleInDegrees";
-
-    /// <summary>
-    /// On-screen turns per second for each RPM. Real speeds (10 to 40 turns a second) would strobe, so the blades turn
-    /// at a slowed, readable pace that keeps fans' speeds in proportion.
-    /// </summary>
-    private const double TurnsPerSecondPerRpm = 1 / 1500d;
-
-    private const double MinTurnsPerSecond = 0.15;
-    private const double MaxTurnsPerSecond = 2;
-
-    /// <summary>Smallest playback-rate change worth committing to the compositor (~15 RPM).</summary>
-    private const float RateDeadband = 0.01f;
-
     private Path? _blades;
-    private AnimationController? _controller;
-    private float _playbackRate = -1f;
+    private FanSpin? _spin;
 
     public DeviceIcon()
     {
@@ -83,8 +66,6 @@ public sealed partial class DeviceIcon : UserControl
         }
     }
 
-    private bool IsSpinning => _blades is not null;
-
     // A geometry can belong to one Path only, so each icon parses its own copy.
     private static Geometry Parse(string data) => DotMatrix.Parse(data);
 
@@ -105,18 +86,11 @@ public sealed partial class DeviceIcon : UserControl
             return;
         }
 
-        if (!IsSpinning) StartSpin();
-
-        // Retiming the running animation keeps the blades where they are, so speed changes never jump.
-        var turnsPerSecond = (float)Math.Clamp(SpinRpm * TurnsPerSecondPerRpm, MinTurnsPerSecond, MaxTurnsPerSecond);
-        if (_controller is not null && MathF.Abs(turnsPerSecond - _playbackRate) >= RateDeadband)
-        {
-            _controller.PlaybackRate = turnsPerSecond;
-            _playbackRate = turnsPerSecond;
-        }
+        _spin ??= DrawBlades();
+        _spin.Turn(SpinRpm);
     }
 
-    private void StartSpin()
+    private FanSpin DrawBlades()
     {
         // The housing stays still; the blades and hub turn about the icon's center.
         Glyph.Data = Parse(FanHousing);
@@ -132,32 +106,17 @@ public sealed partial class DeviceIcon : UserControl
             StrokeLineJoin = PenLineJoin.Round,
         };
         Surface.Children.Add(_blades);
-
-        var visual = ElementCompositionPreview.GetElementVisual(_blades);
-        var compositor = visual.Compositor;
-        visual.CenterPoint = new Vector3(8, 8, 0);
-
-        // One turn a second; the controller's playback rate sets the real pace.
-        var turn = compositor.CreateScalarKeyFrameAnimation();
-        var linear = compositor.CreateLinearEasingFunction();
-        turn.InsertKeyFrame(0, 0, linear);
-        turn.InsertKeyFrame(1, 360, linear);
-        turn.Duration = TimeSpan.FromSeconds(1);
-        turn.IterationBehavior = AnimationIterationBehavior.Forever;
-        _controller = compositor.CreateAnimationController();
-        _playbackRate = -1f;
-        visual.StartAnimation(RotationProperty, turn, _controller);
+        return new FanSpin(new Vector3(8, 8, 0), 0, _blades);
     }
 
     private void StopSpin()
     {
         if (_blades is null) return;
 
-        ElementCompositionPreview.GetElementVisual(_blades).StopAnimation(RotationProperty);
+        _spin?.Stop();
+        _spin = null;
         Surface.Children.Remove(_blades);
         _blades = null;
-        _controller = null;
-        _playbackRate = -1f;
         if (Kind == DeviceIconKind.Fan) Glyph.Data = Parse(PathData(Kind));
     }
 

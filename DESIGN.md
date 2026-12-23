@@ -79,7 +79,7 @@ Within setup, keep the heading and navigation outside the scrolling content. All
 
 Base Mica backs the window. A layer fill and a fine card stroke separate the model from the questions. Inside the model, shaded faces, recessed blades and soft contact shadows show where parts sit. Leave standard dialogs and flyouts to WinUI.
 
-Use `Services/Motion.cs` for the short rise and fade on entry and for step progress. Move the questions and nameplate together while the overlapping machine parts stay opaque. Respect `UISettings.AnimationsEnabled`.
+Use `Services/Motion.cs` for the short rise and fade on entry and for step progress. Move the questions and nameplate together while the overlapping machine parts stay opaque. Fans turn only while the window is the active one. Respect `UISettings.AnimationsEnabled`.
 
 ## Shapes
 

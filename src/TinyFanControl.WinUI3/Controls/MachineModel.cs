@@ -42,8 +42,6 @@ public sealed partial class MachineModel : UserControl
 
     private const double Cos30 = 0.86602540378;
     private const double Rise = 0.32;
-    private const string RotationProperty = "RotationAngleInDegrees";
-    private const double TurnsPerSecondPerRpm = 1 / 1500d;
 
     // The icon's fan, in its own units: a 100 × 100 frame round a 43-radius throat.
     private const double FanUnits = 100;
@@ -113,12 +111,10 @@ public sealed partial class MachineModel : UserControl
     private HashSet<string> _shownFans = new(StringComparer.Ordinal);
     private double _minX, _minY, _maxX, _maxY;
 
-    private sealed class SpinEntry(Path[] parts, double rpm)
+    private sealed class SpinEntry(FanSpin spin, double rpm)
     {
-        public Path[] Parts { get; } = parts;
+        public FanSpin Spin { get; } = spin;
         public double Rpm { get; set; } = rpm;
-        public AnimationController? Controller { get; set; }
-        public float PlaybackRate { get; set; } = -1f;
     }
 
     public MachineModel()
@@ -192,7 +188,7 @@ public sealed partial class MachineModel : UserControl
         }
     }
 
-    /// <summary>Drops the fine detail (mesh, keys, the inside of the case) for small pictures.</summary>
+    /// <summary>Drops the fine detail (mesh, keys, screws, the inside of the case) for small pictures.</summary>
     public bool IsCompact
     {
         get => _isCompact;
@@ -1145,7 +1141,7 @@ public sealed partial class MachineModel : UserControl
         var outline = RoundedOutline(-50, -50, 50, 50, 14, 8);
         var body = Recede(plane, scale) * mount.Body;
         Sides(group, plane, scale, outline, body, p.FanSideLight, p.FanSideDark);
-        if (mount.Body >= 12)
+        if (!IsCompact && mount.Body >= 12)
         {
             Seam(group, outline, body * 0.28);
             Seam(group, outline, body * 0.74);
@@ -1202,11 +1198,14 @@ public sealed partial class MachineModel : UserControl
             ? Shape(RoundedRectPath(-50, -50, 50, 50, 14), null, Brush(p.FanAccent), 6)
             : Shape(RoundedRectPath(-49.2, -49.2, 49.2, 49.2, 13.2), null, p.FanEdge, 1.2));
 
-        // Screws, each sunk in its own hole.
-        foreach (var (x, y) in new[] { (-40.5, -40.5), (40.5, -40.5), (40.5, 40.5), (-40.5, 40.5) })
+        // Screws, each sunk in its own hole. In a thumbnail they are well under a pixel, yet a quarter of all its shapes.
+        if (!IsCompact)
         {
-            group.Children.Add(Shape(Circle(x, y, 4.2), p.Screw, null, 0));
-            group.Children.Add(Shape(Circle(x + (inward.X * 0.8), y + (inward.Y * 0.8), 2.4), p.Throat, null, 0));
+            foreach (var (x, y) in new[] { (-40.5, -40.5), (40.5, -40.5), (40.5, 40.5), (-40.5, 40.5) })
+            {
+                group.Children.Add(Shape(Circle(x, y, 4.2), p.Screw, null, 0));
+                group.Children.Add(Shape(Circle(x + (inward.X * 0.8), y + (inward.Y * 0.8), 2.4), p.Throat, null, 0));
+            }
         }
 
         // The hub, a short drum standing out of the blades.
@@ -1581,49 +1580,13 @@ public sealed partial class MachineModel : UserControl
 
     // ---- Motion ----------------------------------------------------------------------------------------------------
 
-    /// <summary>Smallest playback-rate change worth committing to the compositor (~15 RPM).</summary>
-    private const float RateDeadband = 0.01f;
-
-    /// <summary>Turns a fan's blades, and their shadow with them, at its live speed under one controller.</summary>
+    /// <summary>Turns a fan's blades, and their shadow with them, at its live speed.</summary>
     private void Spin(ModelFan fan, params Path[] parts)
     {
-        var entry = new SpinEntry(parts, fan.Rpm);
-        _spinning[fan.Id] = entry;
-        if (fan.Rpm > 0 && CanSpin) StartSpin(fan.Id, entry);
-    }
-
-    private static void StartSpin(string fanId, SpinEntry entry)
-    {
-        var compositor = ElementCompositionPreview.GetElementVisual(entry.Parts[0]).Compositor;
-
         // A fixed start angle per fan, so neighbours don't turn in lockstep.
-        var start = (float)(Math.Abs(fanId.GetHashCode()) % 360);
-        var linear = compositor.CreateLinearEasingFunction();
-        var turn = compositor.CreateScalarKeyFrameAnimation();
-        turn.InsertKeyFrame(0, start, linear);
-        turn.InsertKeyFrame(1, start + 360, linear);
-        turn.Duration = TimeSpan.FromSeconds(1);
-        turn.IterationBehavior = AnimationIterationBehavior.Forever;
-        var controller = compositor.CreateAnimationController();
-        foreach (var part in entry.Parts)
-        {
-            var visual = ElementCompositionPreview.GetElementVisual(part);
-            visual.CenterPoint = Vector3.Zero;
-            visual.StartAnimation(RotationProperty, turn, controller);
-        }
-
-        var rate = Rate(entry.Rpm);
-        controller.PlaybackRate = rate;
-        entry.Controller = controller;
-        entry.PlaybackRate = rate;
-    }
-
-    private static void StopSpin(SpinEntry entry)
-    {
-        if (entry.Controller is null) return;
-        foreach (var part in entry.Parts) ElementCompositionPreview.GetElementVisual(part).StopAnimation(RotationProperty);
-        entry.Controller = null;
-        entry.PlaybackRate = -1f;
+        var entry = new SpinEntry(new FanSpin(Vector3.Zero, Math.Abs(fan.Id.GetHashCode()) % 360, parts), fan.Rpm);
+        _spinning[fan.Id] = entry;
+        if (CanSpin) entry.Spin.Turn(fan.Rpm);
     }
 
     private void UpdateSpins()
@@ -1631,16 +1594,10 @@ public sealed partial class MachineModel : UserControl
         if (_spinning.Count == 0) return;
 
         var active = CanSpin;
-        foreach (var (fanId, entry) in _spinning)
+        foreach (var entry in _spinning.Values)
         {
-            if (active && entry.Rpm > 0)
-            {
-                if (entry.Controller is null) StartSpin(fanId, entry);
-            }
-            else
-            {
-                StopSpin(entry);
-            }
+            if (active) entry.Spin.Turn(entry.Rpm);
+            else entry.Spin.Stop();
         }
     }
 
@@ -1649,31 +1606,13 @@ public sealed partial class MachineModel : UserControl
         if (!_spinning.TryGetValue(fan.Id, out var entry)) return;
 
         entry.Rpm = fan.Rpm;
-        if (!CanSpin || fan.Rpm <= 0)
-        {
-            StopSpin(entry);
-            return;
-        }
-
-        if (entry.Controller is null)
-        {
-            StartSpin(fan.Id, entry);
-            return;
-        }
-
-        var rate = Rate(fan.Rpm);
-        if (MathF.Abs(rate - entry.PlaybackRate) >= RateDeadband)
-        {
-            entry.Controller.PlaybackRate = rate;
-            entry.PlaybackRate = rate;
-        }
+        if (CanSpin) entry.Spin.Turn(fan.Rpm);
+        else entry.Spin.Stop();
     }
-
-    private static float Rate(double rpm) => (float)Math.Clamp(rpm * TurnsPerSecondPerRpm, 0.15, 2);
 
     private void StopSpins()
     {
-        foreach (var entry in _spinning.Values) StopSpin(entry);
+        foreach (var entry in _spinning.Values) entry.Spin.Stop();
         _spinning.Clear();
     }
 
