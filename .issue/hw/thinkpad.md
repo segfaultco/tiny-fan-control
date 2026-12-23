@@ -5,8 +5,7 @@ BIOS N2WET52W 1.42, EC firmware 1.05, i7-10510U, one fan), unless it says otherw
 [ec-discovery.md](ec-discovery.md#the-policy).
 
 Protocol sources: the machine's own DSDT, and the ACPI specification (EC protocol, section 12.3; AML grammar, section 20).
-The Linux driver `thinkpad_acpi` and the tools TPFanControl and NBFC describe the same registers; they are GPL: describe and
-reimplement, never copy their code or config data.
+The Linux driver `thinkpad_acpi` describes the same registers; it is GPL: describe and reimplement, never copy its code.
 
 Windows knows of no fan: `root\WMI` has only Lenovo's BIOS settings, and there is no ACPI fan device.
 

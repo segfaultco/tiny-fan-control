@@ -79,6 +79,13 @@ Elsewhere: [TODO.md](TODO.md) is what is open, [.issue/hw](.issue/hw) the fan pr
 - **Fakes at the firmware.** Each vendor backend talks to an interface such as `IDellFirmware`, which its tests replace with
   a fake device.
 
+## Thanks
+
+To [Fan Control](https://github.com/Rem0o/FanControl.Releases) by Rem0o and
+[NoteBook FanControl](https://github.com/hirschmann/nbfc) (NBFC) by Stefan Hirschmann, which inspired this project: the one
+for how good fan curves can be on a desktop, the other for bringing fan control to laptops. TinyFanControl is written from
+scratch and isn't affiliated with either.
+
 ## Licence
 
 [Mozilla Public License 2.0](LICENSE): if you distribute a changed version, you share your changes to these files. What the
