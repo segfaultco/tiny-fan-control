@@ -29,42 +29,31 @@ public enum HeaderCheckOutcomeDto : byte
 
 /// <param name="FanId">The fan checked.</param>
 /// <param name="Outcome">What the check found.</param>
-public sealed record HeaderCheckFanDto(string FanId, HeaderCheckOutcomeDto Outcome);
+public sealed record HeaderCheckFanDto(string FanId, HeaderCheckOutcomeDto Outcome) : IWireItem<HeaderCheckFanDto>
+{
+    static HeaderCheckFanDto IWireItem<HeaderCheckFanDto>.Read(BinaryReader reader) => new(
+        FanId: reader.ReadString(),
+        Outcome: (HeaderCheckOutcomeDto)reader.ReadByte());
+
+    void IWireItem<HeaderCheckFanDto>.Write(BinaryWriter writer)
+    {
+        writer.Write(FanId);
+        writer.Write((byte)Outcome);
+    }
+}
 
 /// <summary>What checking the fan headers is doing, and what it found.</summary>
 /// <param name="State">What it is doing.</param>
 /// <param name="Fans">The fans it checks or checked, in order; empty when every fan that can be driven turned.</param>
-public sealed record HeaderCheckDto(HeaderCheckStateDto State, IReadOnlyList<HeaderCheckFanDto> Fans)
+public sealed record HeaderCheckDto(HeaderCheckStateDto State, IReadOnlyList<HeaderCheckFanDto> Fans) : IWireItem<HeaderCheckDto>
 {
-    /// <summary>Reads a check written by <see cref="WriteNullable"/>, or null when the service doesn't check.</summary>
-    internal static HeaderCheckDto? ReadNullable(BinaryReader reader)
+    static HeaderCheckDto IWireItem<HeaderCheckDto>.Read(BinaryReader reader) => new(
+        State: (HeaderCheckStateDto)reader.ReadByte(),
+        Fans: WireFormat.ReadList<HeaderCheckFanDto>(reader, "checked fan"));
+
+    void IWireItem<HeaderCheckDto>.Write(BinaryWriter writer)
     {
-        if (!reader.ReadBoolean())
-            return null;
-
-        var state = (HeaderCheckStateDto)reader.ReadByte();
-        var fans = new HeaderCheckFanDto[WireFormat.ReadCount(reader, "checked fan")];
-        for (var i = 0; i < fans.Length; i++)
-        {
-            var fanId = reader.ReadString();
-            fans[i] = new HeaderCheckFanDto(fanId, (HeaderCheckOutcomeDto)reader.ReadByte());
-        }
-
-        return new HeaderCheckDto(state, fans);
-    }
-
-    internal static void WriteNullable(BinaryWriter writer, HeaderCheckDto? check)
-    {
-        writer.Write(check is not null);
-        if (check is null)
-            return;
-
-        writer.Write((byte)check.State);
-        writer.Write(check.Fans.Count);
-        foreach (var fan in check.Fans)
-        {
-            writer.Write(fan.FanId);
-            writer.Write((byte)fan.Outcome);
-        }
+        writer.Write((byte)State);
+        WireFormat.WriteList(writer, Fans);
     }
 }

@@ -22,18 +22,14 @@ public sealed record SaveFanCurveMessage(
 
     public IMessage.IpcMessageType Identifier => IMessage.IpcMessageType.SaveFanCurve;
 
-    internal static SaveFanCurveMessage ReadPayload(BinaryReader reader)
-    {
-        var curveId = reader.ReadString();
-        var name = reader.ReadString();
-        var sensorId = reader.ReadString();
-        var temperatureHysteresisC = reader.ReadSingle();
-        var probeIntervalMs = reader.ReadInt32();
-        var fanIds = WireFormat.ReadStrings(reader);
-        var points = WireFormat.ReadPoints(reader);
-
-        return new SaveFanCurveMessage(curveId, name, sensorId, fanIds, points, temperatureHysteresisC, probeIntervalMs);
-    }
+    internal static SaveFanCurveMessage ReadPayload(BinaryReader reader) => new(
+        CurveId: reader.ReadString(),
+        Name: reader.ReadString(),
+        SensorId: reader.ReadString(),
+        TemperatureHysteresisC: reader.ReadSingle(),
+        ProbeIntervalMs: reader.ReadInt32(),
+        FanIds: WireFormat.ReadStrings(reader),
+        Points: WireFormat.ReadList<CurvePointDto>(reader, "point"));
 
     public void WritePayload(BinaryWriter writer)
     {
@@ -43,6 +39,6 @@ public sealed record SaveFanCurveMessage(
         writer.Write(TemperatureHysteresisC);
         writer.Write(ProbeIntervalMs);
         WireFormat.WriteStrings(writer, FanIds);
-        WireFormat.WritePoints(writer, Points);
+        WireFormat.WriteList(writer, Points);
     }
 }

@@ -14,7 +14,22 @@ public enum DiscoveryStateDto : byte
 /// <param name="Fraction">How much of the search or the test is done, from 0 to 1.</param>
 /// <param name="Text">One line for people.</param>
 /// <param name="Writing">Whether it writes to the fan's control now; until then a test only reads.</param>
-public sealed record DiscoveryProgressDto(string Phase, float Fraction, string Text, bool Writing);
+public sealed record DiscoveryProgressDto(string Phase, float Fraction, string Text, bool Writing) : IWireItem<DiscoveryProgressDto>
+{
+    static DiscoveryProgressDto IWireItem<DiscoveryProgressDto>.Read(BinaryReader reader) => new(
+        Phase: reader.ReadString(),
+        Fraction: reader.ReadSingle(),
+        Text: reader.ReadString(),
+        Writing: reader.ReadBoolean());
+
+    void IWireItem<DiscoveryProgressDto>.Write(BinaryWriter writer)
+    {
+        writer.Write(Phase);
+        writer.Write(Fraction);
+        writer.Write(Text);
+        writer.Write(Writing);
+    }
+}
 
 /// <summary>A fan control that may be tested, and used once its test passed. Only its index goes back to the service.</summary>
 /// <param name="Index">What <see cref="TestDiscoveryCandidateMessage"/> and <see cref="AcceptDiscoveryCandidateMessage"/> take.</param>
@@ -35,11 +50,47 @@ public sealed record DiscoveryCandidateDto(
     IReadOnlyList<string> TestSteps,
     string Caution,
     string OnAccept,
-    bool TestPassed);
+    bool TestPassed) : IWireItem<DiscoveryCandidateDto>
+{
+    static DiscoveryCandidateDto IWireItem<DiscoveryCandidateDto>.Read(BinaryReader reader) => new(
+        Index: reader.ReadInt32(),
+        Summary: reader.ReadString(),
+        Kind: reader.ReadString(),
+        Explanation: reader.ReadString(),
+        Evidence: WireFormat.ReadStrings(reader),
+        TestSteps: WireFormat.ReadStrings(reader),
+        Caution: reader.ReadString(),
+        OnAccept: reader.ReadString(),
+        TestPassed: reader.ReadBoolean());
+
+    void IWireItem<DiscoveryCandidateDto>.Write(BinaryWriter writer)
+    {
+        writer.Write(Index);
+        writer.Write(Summary);
+        writer.Write(Kind);
+        writer.Write(Explanation);
+        WireFormat.WriteStrings(writer, Evidence);
+        WireFormat.WriteStrings(writer, TestSteps);
+        writer.Write(Caution);
+        writer.Write(OnAccept);
+        writer.Write(TestPassed);
+    }
+}
 
 /// <param name="Label">The level, as the candidate calls it.</param>
 /// <param name="Rpm">The speed it gave, or null when it couldn't be read.</param>
-public sealed record DiscoveryLevelSpeedDto(string Label, float? Rpm);
+public sealed record DiscoveryLevelSpeedDto(string Label, float? Rpm) : IWireItem<DiscoveryLevelSpeedDto>
+{
+    static DiscoveryLevelSpeedDto IWireItem<DiscoveryLevelSpeedDto>.Read(BinaryReader reader) => new(
+        Label: reader.ReadString(),
+        Rpm: WireFormat.ReadNullableSingle(reader));
+
+    void IWireItem<DiscoveryLevelSpeedDto>.Write(BinaryWriter writer)
+    {
+        writer.Write(Label);
+        WireFormat.WriteNullableSingle(writer, Rpm);
+    }
+}
 
 /// <summary>How a test went.</summary>
 /// <param name="Candidate">The candidate tested.</param>
@@ -52,7 +103,24 @@ public sealed record DiscoveryTestDto(
     bool Passed,
     string Summary,
     IReadOnlyList<DiscoveryLevelSpeedDto> Levels,
-    bool HandedBack);
+    bool HandedBack) : IWireItem<DiscoveryTestDto>
+{
+    static DiscoveryTestDto IWireItem<DiscoveryTestDto>.Read(BinaryReader reader) => new(
+        Candidate: reader.ReadInt32(),
+        Passed: reader.ReadBoolean(),
+        Summary: reader.ReadString(),
+        Levels: WireFormat.ReadList<DiscoveryLevelSpeedDto>(reader, "level"),
+        HandedBack: reader.ReadBoolean());
+
+    void IWireItem<DiscoveryTestDto>.Write(BinaryWriter writer)
+    {
+        writer.Write(Candidate);
+        writer.Write(Passed);
+        writer.Write(Summary);
+        WireFormat.WriteList(writer, Levels);
+        writer.Write(HandedBack);
+    }
+}
 
 /// <summary>What finding the machine's fan controls is doing, and what it found.</summary>
 /// <param name="State">What it is doing.</param>
@@ -69,112 +137,25 @@ public sealed record DiscoveryDto(
     IReadOnlyList<string> Notes,
     DiscoveryTestDto? LastTest,
     int? AcceptedCandidate,
-    string? Error)
+    string? Error) : IWireItem<DiscoveryDto>
 {
-    /// <summary>Reads a discovery written by <see cref="WriteNullable"/>, or null when the service can't look.</summary>
-    internal static DiscoveryDto? ReadNullable(BinaryReader reader)
+    static DiscoveryDto IWireItem<DiscoveryDto>.Read(BinaryReader reader) => new(
+        State: (DiscoveryStateDto)reader.ReadByte(),
+        Progress: WireFormat.ReadNullable<DiscoveryProgressDto>(reader),
+        Candidates: WireFormat.ReadList<DiscoveryCandidateDto>(reader, "candidate"),
+        Notes: WireFormat.ReadStrings(reader),
+        LastTest: WireFormat.ReadNullable<DiscoveryTestDto>(reader),
+        AcceptedCandidate: WireFormat.ReadNullableInt32(reader),
+        Error: WireFormat.ReadNullableString(reader));
+
+    void IWireItem<DiscoveryDto>.Write(BinaryWriter writer)
     {
-        if (!reader.ReadBoolean())
-            return null;
-
-        var state = (DiscoveryStateDto)reader.ReadByte();
-        DiscoveryProgressDto? progress = null;
-        if (reader.ReadBoolean())
-        {
-            var phase = reader.ReadString();
-            var fraction = reader.ReadSingle();
-            var text = reader.ReadString();
-            var writing = reader.ReadBoolean();
-            progress = new DiscoveryProgressDto(phase, fraction, text, writing);
-        }
-
-        var candidates = new DiscoveryCandidateDto[WireFormat.ReadCount(reader, "candidate")];
-        for (var i = 0; i < candidates.Length; i++)
-        {
-            var index = reader.ReadInt32();
-            var summary = reader.ReadString();
-            var kind = reader.ReadString();
-            var explanation = reader.ReadString();
-            var evidence = WireFormat.ReadStrings(reader);
-            var steps = WireFormat.ReadStrings(reader);
-            var caution = reader.ReadString();
-            var onAccept = reader.ReadString();
-            var testPassed = reader.ReadBoolean();
-            candidates[i] = new DiscoveryCandidateDto(index, summary, kind, explanation, evidence, steps, caution, onAccept, testPassed);
-        }
-
-        var notes = WireFormat.ReadStrings(reader);
-        DiscoveryTestDto? lastTest = null;
-        if (reader.ReadBoolean())
-        {
-            var candidate = reader.ReadInt32();
-            var passed = reader.ReadBoolean();
-            var summary = reader.ReadString();
-            var levels = new DiscoveryLevelSpeedDto[WireFormat.ReadCount(reader, "level")];
-            for (var i = 0; i < levels.Length; i++)
-            {
-                var label = reader.ReadString();
-                var rpm = WireFormat.ReadNullableSingle(reader);
-                levels[i] = new DiscoveryLevelSpeedDto(label, rpm);
-            }
-
-            var handedBack = reader.ReadBoolean();
-            lastTest = new DiscoveryTestDto(candidate, passed, summary, levels, handedBack);
-        }
-
-        var acceptedCandidate = WireFormat.ReadNullableInt32(reader);
-        var error = WireFormat.ReadNullableString(reader);
-        return new DiscoveryDto(state, progress, candidates, notes, lastTest, acceptedCandidate, error);
-    }
-
-    internal static void WriteNullable(BinaryWriter writer, DiscoveryDto? discovery)
-    {
-        writer.Write(discovery is not null);
-        if (discovery is null)
-            return;
-
-        writer.Write((byte)discovery.State);
-        writer.Write(discovery.Progress is not null);
-        if (discovery.Progress is { } progress)
-        {
-            writer.Write(progress.Phase);
-            writer.Write(progress.Fraction);
-            writer.Write(progress.Text);
-            writer.Write(progress.Writing);
-        }
-
-        writer.Write(discovery.Candidates.Count);
-        foreach (var candidate in discovery.Candidates)
-        {
-            writer.Write(candidate.Index);
-            writer.Write(candidate.Summary);
-            writer.Write(candidate.Kind);
-            writer.Write(candidate.Explanation);
-            WireFormat.WriteStrings(writer, candidate.Evidence);
-            WireFormat.WriteStrings(writer, candidate.TestSteps);
-            writer.Write(candidate.Caution);
-            writer.Write(candidate.OnAccept);
-            writer.Write(candidate.TestPassed);
-        }
-
-        WireFormat.WriteStrings(writer, discovery.Notes);
-        writer.Write(discovery.LastTest is not null);
-        if (discovery.LastTest is { } test)
-        {
-            writer.Write(test.Candidate);
-            writer.Write(test.Passed);
-            writer.Write(test.Summary);
-            writer.Write(test.Levels.Count);
-            foreach (var level in test.Levels)
-            {
-                writer.Write(level.Label);
-                WireFormat.WriteNullableSingle(writer, level.Rpm);
-            }
-
-            writer.Write(test.HandedBack);
-        }
-
-        WireFormat.WriteNullableInt32(writer, discovery.AcceptedCandidate);
-        WireFormat.WriteNullableString(writer, discovery.Error);
+        writer.Write((byte)State);
+        WireFormat.WriteNullable(writer, Progress);
+        WireFormat.WriteList(writer, Candidates);
+        WireFormat.WriteStrings(writer, Notes);
+        WireFormat.WriteNullable(writer, LastTest);
+        WireFormat.WriteNullableInt32(writer, AcceptedCandidate);
+        WireFormat.WriteNullableString(writer, Error);
     }
 }
