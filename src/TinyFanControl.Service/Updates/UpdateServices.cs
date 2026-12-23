@@ -9,20 +9,22 @@ namespace TinyFanControl.Service.Updates;
 internal static class UpdateServices
 {
     /// <summary>
-    /// The public keys that releases are signed with; <see cref="ReleaseVerifier"/> has their format. Without one there is
-    /// no updater at all.
+    /// The public keys that releases are signed with, the one in use and a spare; <see cref="ReleaseVerifier"/> has their
+    /// format. The maintainer keeps the private halves, the spare's off GitHub.
     /// </summary>
     /// <remarks>
-    /// Empty while the repository is private, because an installed copy can't download from it. Once it is public, make two
-    /// P-256 key pairs, one to use and one spare, keep both private halves off GitHub, and put both public halves here.
     /// Installed copies only update to what one of the keys they were built with has signed, so a release that drops a key
-    /// is signed with the other.
+    /// is signed with the other, and brings a new spare.
     /// </remarks>
-    private static readonly string[] TrustedKeys = [];
+    internal static readonly string[] TrustedKeys =
+    [
+        "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEFZhqX6d18UO6SkFUQocOjUB0WG0yFNvEPXwAF5nopl5yEmmtj8A0qptFJdYw9wjySOGlaqB2NIqC+A2x+Ob3oA==",
+        "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEzRSRV3D4+PsFCHL3zSEolrQ+11oDH7CHj4UKKuLDd/FNpp9KI6f/5B9rCbvvW4OffGRQGuwfBUZpH5c4LnSaeg==",
+    ];
 
     /// <summary>
-    /// Registers the updater, if there is a key to trust. For rehearsing a release, <c>TinyFanControl:Updates:TrustedKey</c>
-    /// adds a key, and <c>TinyFanControl:Updates:FeedUrl</c> is where its SHA256SUMS is, with the .sig and the MSI next to it.
+    /// Registers the updater. For rehearsing a release, <c>TinyFanControl:Updates:TrustedKey</c> adds a key, and
+    /// <c>TinyFanControl:Updates:FeedUrl</c> is where its SHA256SUMS is, with the .sig and the MSI next to it.
     /// </summary>
     /// <remarks>
     /// Whoever sets those has SYSTEM install what they like, and only an administrator can: the configuration of an installed
@@ -34,8 +36,6 @@ internal static class UpdateServices
     {
         var settings = configuration.GetSection("TinyFanControl:Updates");
         string[] keys = settings["TrustedKey"] is { Length: > 0 } key ? [.. TrustedKeys, key] : TrustedKeys;
-        if (keys.Length == 0)
-            return services;
 
         services.AddSingleton(provider => new UpdateWorker(new UpdateEngine(
             new GitHubReleaseSource(settings["FeedUrl"] ?? GitHubReleaseSource.LatestRelease, DataFolder.PathOf(configuration, "update.msi")),

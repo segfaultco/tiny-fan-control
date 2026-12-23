@@ -4,21 +4,16 @@ Only what is still open. When something is done, delete its entry: git history k
 
 ## Release
 
-The updater is off because no key is trusted, and the first release waits for it: copies installed without an updater have
-to install the next version by hand. Don't merge release-please's pull request before step 4. In this order, because on
-GitHub's Free plan a private repository has no environment secrets and no required reviewers:
+Don't merge release-please's pull request before step 3. In this order, because on GitHub's Free plan a private repository
+has no environment secrets and no required reviewers:
 
-1. Make two key pairs, one to use and a spare: `openssl ecparam -name prime256v1 -genkey -noout -out release-key.pem`.
-   Keep both off GitHub. Put both public halves in `TrustedKeys` (`UpdateServices.cs`): the base64 that
-   `openssl pkey -in release-key.pem -pubout` prints between its first and last line.
-   `AddUpdates_RegistersNothingWithoutATrustedKey` then fails: make it assert that the updater is there without any
-   setting.
-2. Make the repository public.
-3. Create the `release` environment: the maintainer as required reviewer, deployments from `main` only, and the secret
-   `RELEASE_SIGNING_KEY` holding the whole `release-key.pem` in use. Nothing checks that installed copies trust that key:
-   with the wrong one they refuse the update, until the publish job is re-run with the right one.
-4. Merge release-please's pull request and approve the publish job.
-5. Install that release, then publish a small one after it, and update to it from the app: only that shows that updates
+1. Make the repository public.
+2. Create the `release` environment: the maintainer as required reviewer, deployments from `main` only, and the secret
+   `RELEASE_SIGNING_KEY` holding the whole `release-key.pem`, whose public half is the first of `TrustedKeys`
+   (`UpdateServices.cs`). Nothing checks that installed copies trust that key: with the wrong one they refuse the update,
+   until the publish job is re-run with the right one.
+3. Merge release-please's pull request and approve the publish job.
+4. Install that release, then publish a small one after it, and update to it from the app: only that shows that updates
    work from GitHub itself.
 
 ## To confirm on a device

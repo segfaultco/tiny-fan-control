@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -8,21 +9,27 @@ namespace TinyFanControl.Service.Tests.Updates;
 
 public sealed class UpdateServicesTests
 {
-    /// <summary>Until the repository is public and the first key is trusted.</summary>
+    /// <summary>A typo in one would only show once a release has to be signed with it.</summary>
     [Fact]
-    public void AddUpdates_RegistersNothingWithoutATrustedKey()
+    public void TrustedKeys_AreAKeyInUseAndASpare()
     {
-        Assert.Empty(Services([]));
-        Assert.Empty(Services(new() { ["TinyFanControl:Updates:FeedUrl"] = "https://example.com/SHA256SUMS" }));
-        Assert.Empty(Services(new() { ["TinyFanControl:Updates:TrustedKey"] = "" }));
+        Assert.Equal(2, UpdateServices.TrustedKeys.Distinct().Count());
+        Assert.All(UpdateServices.TrustedKeys, key =>
+        {
+            using var ecdsa = ECDsa.Create();
+            ecdsa.ImportSubjectPublicKeyInfo(Convert.FromBase64String(key), out _);
+            Assert.Equal(ECCurve.NamedCurves.nistP256.Oid.Value, ecdsa.ExportParameters(includePrivateParameters: false).Curve.Oid.Value);
+        });
     }
 
-    [Fact]
-    public void AddUpdates_RegistersOneUpdaterWithATrustedKey()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("a key to rehearse a release with")]
+    public void AddUpdates_RegistersOneUpdater(string? rehearsalKey)
     {
         var services = Services(new()
         {
-            ["TinyFanControl:Updates:TrustedKey"] = "a key",
+            ["TinyFanControl:Updates:TrustedKey"] = rehearsalKey,
             ["TinyFanControl:DataFolder"] = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")), // not there
         });
 

@@ -33,7 +33,8 @@ public sealed record UpdateNotice(
 
 /// <summary>
 /// What the app shows and asks of the service's updater. The main view model keeps the one instance and feeds it from the
-/// same snapshots as the rest. Most services have no updater; then there is nothing to show, and nothing is asked.
+/// same snapshots as the rest. A service that isn't installed has no updater; then there is nothing to show, and nothing
+/// is asked.
 /// </summary>
 public sealed partial class UpdateViewModel : ObservableObject
 {
