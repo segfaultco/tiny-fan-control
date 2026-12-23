@@ -50,3 +50,8 @@ Thumbs.db
 *.tmp
 *.temp
 *.bak
+
+# Private keys, such as the one that signs releases
+*.pem
+*.key
+*.pfx
