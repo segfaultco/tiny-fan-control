@@ -1,13 +1,31 @@
-TinyFanControl's installer includes or installs:
+TinyFanControl is free software under the Mozilla Public License 2.0: LICENSE.txt, next to this file. Its source is at
+https://github.com/segfaultco/tiny-fan-control
+Its installer includes or installs what follows. Where a license is only named, its text is in the Licenses folder.
 
-PawnIO, a driver. Copyright (C) namazso.
+
+THE DRIVER
+
+PawnIO. Copyright (C) namazso.
   GNU General Public License, version 2 or later, with a linking exception.
   Source and license: https://github.com/namazso/PawnIO
   Installed by its own, unmodified setup: https://github.com/namazso/PawnIO.Setup
 
+
+IN THE SERVICE
+
 LibreHardwareMonitor, unmodified.
   Mozilla Public License 2.0.
   Source and license: https://github.com/LibreHardwareMonitor/LibreHardwareMonitor
+
+BlackSharp.Core, DiskInfoToolkit and RAMSPDToolkit, unmodified. Copyright Florian K.
+  Mozilla Public License 2.0.
+  Source: https://github.com/Blacktempel/BlackSharp
+          https://github.com/Blacktempel/DiskInfoToolkit
+          https://github.com/Blacktempel/RAMSPDToolkit
+
+HIDSharp, unmodified. Copyright 2010-2025 James F. Bellinger.
+  Apache License 2.0.
+  https://software.seekye.com/hidsharp
 
 PawnIO modules, as built into LibreHardwareMonitor. Copyright (C) namazso.
   GNU Lesser General Public License 2.1.
@@ -16,3 +34,98 @@ PawnIO modules, as built into LibreHardwareMonitor. Copyright (C) namazso.
 PawnIO's LpcACPIEC and LpcThinkpadEC modules, release 0.2.12, unmodified. Copyright (C) namazso and mews-se.
   GNU Lesser General Public License, version 2.1 or later.
   Source and license: https://github.com/namazso/PawnIO.Modules/tree/0.2.12
+
+Mono.Posix.NETStandard, with its MonoPosixHelper libraries. Copyright (c) Microsoft Corporation.
+  MIT License, below. Notices of what it includes: https://github.com/mono/mono/blob/main/LICENSE
+
+The interfaces of AMD's ADLX SDK. Copyright Advanced Micro Devices, Inc.
+  MIT License, below.
+  https://github.com/GPUOpen-LibrariesAndSDKs/ADLX
+
+
+IN THE APP
+
+Windows App SDK, with Windows ML, ONNX Runtime and DirectML. Copyright (c) Microsoft Corporation.
+  Microsoft Software License Terms: App\WindowsAppSDK-LICENSE.txt. They cover these files only, not TinyFanControl.
+  Notices of what it includes: App\WindowsAppSDK-NOTICE.txt
+
+WebView2. Copyright (C) Microsoft Corporation. All rights reserved.
+  BSD License, below.
+
+.NET Community Toolkit and Windows Community Toolkit. Copyright (c) .NET Foundation and Contributors.
+  MIT License, below.
+  https://github.com/CommunityToolkit/dotnet
+  https://github.com/CommunityToolkit/Windows
+
+DeferredEvents, as built into the .NET Community Toolkit. Copyright (C) 2017 Pedro Lamas.
+  MIT License, below.
+
+WinUIEx. Copyright (c) 2021 Morten Nielsen.
+  MIT License, below.
+  https://github.com/dotMorten/WinUIEx
+
+
+IN THE COMMAND LINE
+
+Spectre.Console. Copyright (c) 2020 Patrik Svensson, Phil Scott, Nils Andresen.
+  MIT License, below.
+  https://github.com/spectreconsole/spectre.console
+
+System.CommandLine. Copyright (c) .NET Foundation and Contributors.
+  MIT License, below.
+  https://github.com/dotnet/command-line-api
+
+
+IN ALL THREE
+
+.NET, compiled into each program. Copyright (c) .NET Foundation and Contributors.
+  MIT License, below.
+  Notices of what it includes: https://github.com/dotnet/runtime/blob/main/THIRD-PARTY-NOTICES.TXT
+
+
+--------------------------------------------------------------------------------------------------------------------
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit
+persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
+Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+--------------------------------------------------------------------------------------------------------------------
+WebView2's BSD License
+
+Copyright (C) Microsoft Corporation. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+   * The name of Microsoft Corporation, or the names of its contributors 
+may not be used to endorse or promote products derived from this
+software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.

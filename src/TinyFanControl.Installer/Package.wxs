@@ -20,6 +20,7 @@
         <Directory Id="ServiceFolder" Name="Service" />
         <Directory Id="AppFolder" Name="App" />
         <Directory Id="CliFolder" Name="Cli" />
+        <Directory Id="LicensesFolder" Name="Licenses" />
       </Directory>
     </StandardDirectory>
 
@@ -90,7 +91,9 @@
         <Environment Id="Path" Name="PATH" Action="set" Value="[CliFolder]" Part="last" System="yes" />
       </Component>
 
+      <File Directory="INSTALLFOLDER" Source="..\..\LICENSE" Name="LICENSE.txt" />
       <File Directory="INSTALLFOLDER" Source="THIRD-PARTY-NOTICES.txt" />
+      <Files Directory="LicensesFolder" Include="Licenses\**" />
     </Feature>
 
     <!--
