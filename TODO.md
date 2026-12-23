@@ -2,11 +2,6 @@
 
 Only what is still open. When something is done, delete its entry: git history keeps the rest.
 
-## Release
-
-- **The first update.** Install 0.0.1, publish a small release after it, and update to it from the app: only that shows that
-  updates work from GitHub itself.
-
 ## To confirm on a device
 
 - **Desktop board (Super I/O).** A lost write is written again, a fan that keeps losing it shows as degraded, and a
