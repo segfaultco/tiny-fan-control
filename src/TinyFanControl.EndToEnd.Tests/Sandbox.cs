@@ -50,10 +50,13 @@ internal static class Sandbox
     /// its last command fails, even one told to continue silently, so the scripts check before they act instead.
     /// </summary>
     public static Task<string> PowerShellAsync(string script) => ExecAsync(
-        // Text: errors as messages, not serialized objects.
-        "powershell", "-NoProfile", "-NonInteractive", "-OutputFormat", "Text", "-EncodedCommand",
-        Convert.ToBase64String(Encoding.Unicode.GetBytes(
-            $"$ErrorActionPreference = 'Stop'\n$ProgressPreference = 'SilentlyContinue'\n{script}")));
+        "powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand",
+        Convert.ToBase64String(Encoding.Unicode.GetBytes($$"""
+            $ErrorActionPreference = 'Stop'
+            $ProgressPreference = 'SilentlyContinue'
+            trap { $_ | Out-String; exit 1 } # as text: on its own, PowerShell writes a serialized object
+            {{script}}
+            """)));
 
     /// <summary>
     /// Starts the app through Explorer. A process that <c>target exec</c> starts itself ends with that command.

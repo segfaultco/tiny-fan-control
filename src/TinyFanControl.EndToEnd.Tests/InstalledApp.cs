@@ -46,11 +46,15 @@ internal static class InstalledApp
     /// <summary>Takes the settings the service reads on its next start.</summary>
     private const string SetEnvironment = $@"Set-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\{Sandbox.ServiceName} -Name Environment -Type MultiString -Value ";
 
-    /// <summary>Makes the service crash, by a setting it can't read, until Windows has kept a dump of it. Then repairs it.</summary>
+    /// <summary>
+    /// Makes the service crash, by a setting it can't read, until the event log says that it didn't start, which Windows writes
+    /// after it kept a dump. Then repairs it.
+    /// </summary>
     private const string Crash = $$"""
+        $failure = @{ LogName = 'System'; Id = 7000; Data = 'TinyFanControl'; StartTime = Get-Date }
         {{SetEnvironment}}'TinyFanControl__Backends__sim__Enabled=perhaps'
         try { Restart-Service {{Sandbox.ServiceName}} } catch { }
-        for ($i = 0; $i -lt 60 -and -not (Test-Path '{{Sandbox.InstallFolder}}\Data\Dumps\TinyFanControl.Service.exe.*.dmp'); $i++) { Start-Sleep 1 }
+        for ($i = 0; $i -lt 60 -and -not (Get-WinEvent -FilterHashtable $failure -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
         {{Simulate}}
         """;
 
@@ -81,7 +85,8 @@ internal static class InstalledApp
     public static Task InstallAsync(string msi) => Sandbox.PowerShellAsync($$"""
         $msiexec = Start-Process msiexec -ArgumentList '/i', '{{msi}}', '/qn', '/l*v', '{{msi}}.log' -Wait -PassThru
         if ($msiexec.ExitCode -ne 0) {
-            Select-String '{{msi}}.log' -Pattern 'Return value 3' -Context 30, 0 | Select-Object -First 1 # the step that failed
+            # What the log says before the first step that failed.
+            Select-String '{{msi}}.log' -Pattern 'Return value 3' -Context 20 | Select-Object -First 1 | ForEach-Object { $_.Context.PreContext }
             throw "Installing {{msi}} failed with $($msiexec.ExitCode)."
         }
         """);
