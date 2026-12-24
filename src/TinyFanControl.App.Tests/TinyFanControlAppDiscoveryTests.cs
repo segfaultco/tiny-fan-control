@@ -304,6 +304,40 @@ public sealed class TinyFanControlAppDiscoveryTests : IDisposable
     }
 
     [Fact]
+    public async Task AcceptDiscoveryCandidateAsync_HandsBackTheFansOfACurveThatLosesItsSensorThenSelectsTheThermalProfileAgain()
+    {
+        var vendor = new FakeBackend("vendor");
+        var other = new FakeBackend("other");
+        using var app = await StartAsync(vendor, other);
+        await SaveCurveAsync(app, "vendor:sensor", "other:fan");
+        await app.ApplyCurvesAsync(Token);
+        await app.SetThermalProfileAsync("other:profile/quiet", Token);
+        Assert.NotNull(other.Session!.Duty);
+        await DiscoverAsync(app);
+
+        discovery.BackendId = "vendor";
+        discovery.Accepting = () => vendor.OpenFailure = new IOException("No controller.");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => app.AcceptDiscoveryCandidateAsync(Another.Index, Token));
+
+        Assert.Null(other.Session.Duty);
+        Assert.Equal("other:profile/quiet", other.Session.SelectedProfile);
+    }
+
+    [Fact]
+    public async Task AcceptDiscoveryCandidateAsync_EndsAnIdentification()
+    {
+        using var app = await StartAsync(machine);
+        await DiscoverAsync(app);
+        await app.IdentifyFanAsync("sim:case", Token);
+
+        discovery.BackendId = "sim";
+        await app.AcceptDiscoveryCandidateAsync(Another.Index, Token);
+
+        Assert.Null(app.IdentifiedFanId);
+        Assert.True(caseFan.IsAuto);
+    }
+
+    [Fact]
     public async Task AcceptDiscoveryCandidateAsync_LeavesTheBackendAloneWhenTheCandidateIsRefused()
     {
         var vendor = new FakeBackend("vendor");

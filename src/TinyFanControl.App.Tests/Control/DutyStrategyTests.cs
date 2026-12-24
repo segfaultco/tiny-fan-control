@@ -222,6 +222,26 @@ public sealed class DutyStrategyTests
     }
 
     [Fact]
+    public async Task ApplyAsync_DoesNotMarkDegradedAFanThatLosesAWriteNowAndThen()
+    {
+        var fan = new Fan { Lost = 1 };
+        var strategy = new DutyStrategy(fan.Controller, time, log);
+        await TickAsync(fan, strategy, 50);
+        await TickAsync(fan, strategy, 50);
+        await TickAsync(fan, strategy, 50);
+        Assert.Equal(50f, fan.Runs);
+
+        fan.Lost = 1;
+        await TickAsync(fan, strategy, 60);
+        time.Advance(DutyStrategy.CheckInterval);
+        await TickAsync(fan, strategy, 60);
+
+        Assert.Equal(60f, fan.Runs);
+        Assert.False(fan.Controller.IsDegraded);
+        Assert.Empty(log.Levels);
+    }
+
+    [Fact]
     public async Task ApplyAsync_ClearsTheDegradationOnceTheFanRunsItsDuty()
     {
         var fan = new Fan { Lost = int.MaxValue };

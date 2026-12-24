@@ -73,6 +73,18 @@ public sealed class TinyFanControlAppTests : IDisposable
     }
 
     [Fact]
+    public async Task InitAsync_WorksAfterARequestThatCameTooEarly()
+    {
+        using var app = CreateApp(machine);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => SaveCurveAsync(app, "sim:cpu", "sim:case"));
+
+        // Operations take turns: a request that is refused has to give its turn back.
+        await app.InitAsync(Token).WaitAsync(TimeSpan.FromSeconds(5), Token);
+
+        await SaveCurveAsync(app, "sim:cpu", "sim:case");
+    }
+
+    [Fact]
     public async Task ApplyCurvesAsync_ReadsTheHardwareOnceForEveryDueCurve()
     {
         using var app = await StartAsync();
@@ -256,6 +268,47 @@ public sealed class TinyFanControlAppTests : IDisposable
         gpu.IsAsleep = false;
         await app.ApplyCurvesAsync(Token);
         Assert.InRange(app.NextTickDelay.TotalMilliseconds, 30_000, 60_000);
+    }
+
+    [Fact]
+    public async Task NextTickDelay_RetriesAtDefaultPaceToHandBackTheFansOfAFailingLongIntervalCurve()
+    {
+        var vendor = new FakeBackend("vendor");
+        using var app = await StartAsync(vendor, machine);
+        await SaveCurveAsync(app, "sim:cpu", "vendor:fan", probeIntervalMs: 60_000);
+        await app.ApplyCurvesAsync(Token);
+
+        cpu.Temperature = null;
+        vendor.ReleaseFailure = new IOException("The firmware stopped answering.");
+        time.Advance(TimeSpan.FromSeconds(60));
+        await Assert.ThrowsAsync<FanCurvesFailedException>(() => app.ApplyCurvesAsync(Token));
+        Assert.NotNull(vendor.Session!.Duty);
+        Assert.Equal(TimeSpan.FromSeconds(2), app.NextTickDelay);
+
+        vendor.ReleaseFailure = null;
+        await Assert.ThrowsAsync<FanCurvesFailedException>(() => app.ApplyCurvesAsync(Token));
+        Assert.Null(vendor.Session.Duty);
+    }
+
+    /// <summary>The daemon sleeps until the next tick is due, which may be never.</summary>
+    [Fact]
+    public async Task WakeRequested_TellsOfWhateverMakesATickDueSooner()
+    {
+        using var app = await StartAsync();
+        var woken = false;
+        app.WakeRequested += () => woken = true;
+
+        await SaveCurveAsync(app, "sim:cpu", "sim:case");
+        Assert.True(woken);
+
+        woken = false;
+        await app.IdentifyFanAsync("sim:gpu-fan", Token);
+        Assert.True(woken);
+
+        await app.SuspendAsync(Token);
+        woken = false;
+        await app.ResumeAsync(Token);
+        Assert.True(woken);
     }
 
     [Fact]
@@ -485,8 +538,7 @@ public sealed class TinyFanControlAppTests : IDisposable
     public async Task ApplyCurvesAsync_ReleasesTheFansOfASleepingSensorOnceAndTriesAgainWhenThatFails()
     {
         var vendor = new FakeBackend("vendor");
-        using var app = new TinyFanControlApp(new HardwareRuntime([vendor, machine]), new AppStateStore(StatePath, time: time), time);
-        await app.InitAsync(Token);
+        using var app = await StartAsync(vendor, machine);
         await SaveCurveAsync(app, "sim:gpu", "vendor:fan");
         await app.ApplyCurvesAsync(Token);
         Assert.NotNull(vendor.Session!.Duty);
@@ -555,6 +607,17 @@ public sealed class TinyFanControlAppTests : IDisposable
         await app.StopAsync(Token);
 
         Assert.Equal("{ \"schemaVersion\": 2, \"curves\": [] }", await File.ReadAllTextAsync(StatePath, Token));
+    }
+
+    [Fact]
+    public async Task Dispose_ClosesTheHardware()
+    {
+        var vendor = new FakeBackend("vendor");
+        var app = await StartAsync(vendor);
+
+        app.Dispose();
+
+        Assert.Equal(1, vendor.Session!.Disposals);
     }
 
     [Fact]
@@ -913,8 +976,7 @@ public sealed class TinyFanControlAppTests : IDisposable
     public async Task ApplyCurvesAsync_HandsFansBackWhileTheirSensorsBackendFails()
     {
         var vendor = new FakeBackend("vendor");
-        using var app = new TinyFanControlApp(new HardwareRuntime([vendor, machine]), new AppStateStore(StatePath, time: time), time);
-        await app.InitAsync(Token);
+        using var app = await StartAsync(vendor, machine);
         await SaveCurveAsync(app, "vendor:sensor", "sim:case");
         await SaveCurveAsync(app, "sim:cpu", "sim:gpu-fan");
         await app.ApplyCurvesAsync(Token);
@@ -973,12 +1035,13 @@ public sealed class TinyFanControlAppTests : IDisposable
         Assert.Equal("vendor:fan", Assert.Single(Assert.Single(recovered.FanCurves).Fans).Id);
     }
 
-    private TinyFanControlApp CreateApp(IHardwareBackend backend) =>
-        new(new HardwareRuntime([backend]), new AppStateStore(StatePath, time: time), time);
+    private TinyFanControlApp CreateApp(params IHardwareBackend[] backends) =>
+        new(new HardwareRuntime(backends), new AppStateStore(StatePath, time: time), time);
 
-    private async Task<TinyFanControlApp> StartAsync(IHardwareBackend? backend = null)
+    /// <summary>Starts the app on <paramref name="backends"/>, or on <see cref="machine"/> when there are none.</summary>
+    private async Task<TinyFanControlApp> StartAsync(params IHardwareBackend[] backends)
     {
-        var app = CreateApp(backend ?? machine);
+        var app = CreateApp(backends is [] ? [machine] : backends);
         await app.InitAsync(Token);
         return app;
     }
