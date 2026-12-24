@@ -1,11 +1,14 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
+using Windows.Win32;
+using Windows.Win32.Foundation;
+using Windows.Win32.Storage.FileSystem;
 
 namespace TinyFanControl.Hardware.Platform;
 
 /// <summary>A kernel driver's device, opened to read and write, that takes requests through <c>DeviceIoControl</c>.</summary>
-public sealed partial class DeviceDriver : IDisposable
+public sealed class DeviceDriver : IDisposable
 {
     private readonly SafeFileHandle handle;
 
@@ -14,11 +17,14 @@ public sealed partial class DeviceDriver : IDisposable
     /// <summary>Opens the device at <paramref name="path"/>, or gives <see langword="null"/> when its driver isn't installed or this process may not open it.</summary>
     public static DeviceDriver? TryOpen(string path)
     {
-        const uint readWrite = 0xC0000000;
-        const uint shareReadWrite = 3;
-        const uint openExisting = 3;
-
-        var handle = CreateFile(path, readWrite, shareReadWrite, 0, openExisting, 0, 0);
+        var handle = PInvoke.CreateFile(
+            path,
+            (uint)(GENERIC_ACCESS_RIGHTS.GENERIC_READ | GENERIC_ACCESS_RIGHTS.GENERIC_WRITE),
+            FILE_SHARE_MODE.FILE_SHARE_READ | FILE_SHARE_MODE.FILE_SHARE_WRITE,
+            null,
+            FILE_CREATION_DISPOSITION.OPEN_EXISTING,
+            0,
+            null);
         if (!handle.IsInvalid)
             return new DeviceDriver(handle);
 
@@ -31,22 +37,11 @@ public sealed partial class DeviceDriver : IDisposable
     /// <exception cref="Win32Exception">Thrown when the driver refuses the request.</exception>
     public unsafe int Send(uint code, ReadOnlySpan<byte> input, Span<byte> output)
     {
-        fixed (byte* inPtr = input)
-        fixed (byte* outPtr = output)
-        {
-            if (!DeviceIoControl(handle, code, inPtr, input.Length, outPtr, output.Length, out var returned, 0))
-                throw new Win32Exception(Marshal.GetLastPInvokeError());
+        if (!PInvoke.DeviceIoControl(handle, code, input, output, out var returned, null))
+            throw new Win32Exception(Marshal.GetLastPInvokeError());
 
-            return returned;
-        }
+        return (int)returned;
     }
 
     public void Dispose() => handle.Dispose();
-
-    [LibraryImport("kernel32.dll", EntryPoint = "CreateFileW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
-    private static partial SafeFileHandle CreateFile(string path, uint access, uint share, nint security, uint disposition, uint flags, nint template);
-
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static unsafe partial bool DeviceIoControl(SafeFileHandle handle, uint code, byte* input, int inputSize, byte* output, int outputSize, out int returned, nint overlapped);
 }

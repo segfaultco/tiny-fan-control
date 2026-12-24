@@ -1,8 +1,9 @@
 using System.Buffers.Binary;
 using System.ComponentModel;
-using System.Runtime.InteropServices;
 using LibreHardwareMonitor.Hardware;
 using TinyFanControl.Hardware.Platform;
+using Windows.Win32;
+using Windows.Win32.System.SystemInformation;
 
 namespace TinyFanControl.Hardware.Lhm.Direct;
 
@@ -14,7 +15,7 @@ namespace TinyFanControl.Hardware.Lhm.Direct;
 /// Not through its public <c>IntelMsr</c> and <c>AmdFamily17</c>: they allocate on every read, and give 0 for a register
 /// the driver refused.
 /// </remarks>
-internal sealed partial class PawnIoCpuRegisters : IMsrReader, ISmnReader
+internal sealed class PawnIoCpuRegisters : IMsrReader, ISmnReader
 {
     private const string IntelModule = "LibreHardwareMonitor.Resources.PawnIo.IntelMSR.bin";
     private const string ZenModule = "LibreHardwareMonitor.Resources.PawnIo.AMDFamily17.bin";
@@ -42,13 +43,14 @@ internal sealed partial class PawnIoCpuRegisters : IMsrReader, ISmnReader
     public static ISmnReader? TryOpenZen() =>
         TryLoad(ZenModule) is { } module ? new PawnIoCpuRegisters(module, "ioctl_read_smn", new SharedBusMutex(@"Global\Access_PCI")) : null;
 
-    public ulong? Read(uint register, GroupAffinity? core)
+    public unsafe ulong? Read(uint register, GroupAffinity? core)
     {
         if (core is not { } affinity)
             return Read((ulong)register);
 
-        var wanted = new ThreadAffinity { Mask = (nuint)affinity.Mask, Group = affinity.Group };
-        if (!SetThreadGroupAffinity(GetCurrentThread(), in wanted, out var previous))
+        var wanted = new GROUP_AFFINITY { Mask = (nuint)affinity.Mask, Group = affinity.Group };
+        GROUP_AFFINITY previous = default;
+        if (!PInvoke.SetThreadGroupAffinity(PInvoke.GetCurrentThread(), &wanted, &previous))
             return null;
 
         try
@@ -57,7 +59,7 @@ internal sealed partial class PawnIoCpuRegisters : IMsrReader, ISmnReader
         }
         finally
         {
-            SetThreadGroupAffinity(GetCurrentThread(), in previous, out _);
+            _ = PInvoke.SetThreadGroupAffinity(PInvoke.GetCurrentThread(), &previous, null);
         }
     }
 
@@ -91,22 +93,4 @@ internal sealed partial class PawnIoCpuRegisters : IMsrReader, ISmnReader
         using var resource = typeof(Computer).Assembly.GetManifestResourceStream(name);
         return resource is null ? null : PawnIoModule.TryLoad(resource);
     }
-
-    /// <summary>GROUP_AFFINITY.</summary>
-    [StructLayout(LayoutKind.Sequential)]
-    private struct ThreadAffinity
-    {
-        public nuint Mask;
-        public ushort Group;
-        private ushort reserved0;
-        private ushort reserved1;
-        private ushort reserved2;
-    }
-
-    [LibraryImport("kernel32.dll")]
-    private static partial nint GetCurrentThread();
-
-    [LibraryImport("kernel32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool SetThreadGroupAffinity(nint thread, in ThreadAffinity affinity, out ThreadAffinity previous);
 }

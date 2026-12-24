@@ -1,0 +1,11 @@
+CM_Get_Device_ID_List_Size
+CM_Get_Device_ID_List
+CM_Locate_DevNode
+CM_Get_DevNode_Property
+CM_GETIDLIST_FILTER_PRESENT
+CM_GETIDLIST_FILTER_CLASS
+DEVPKEY_Device_PowerData
+Windows.Win32.System.Power.CM_POWER_DATA
+GUID_DEVCLASS_DISPLAY
+GetCurrentThread
+SetThreadGroupAffinity

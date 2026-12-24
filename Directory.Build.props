@@ -43,10 +43,15 @@
     <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.12.0" />
   </ItemGroup>
 
+  <!-- A project with a NativeMethods.txt has CsWin32 generate the Windows APIs it lists. -->
+  <ItemGroup Condition="Exists('$(MSBuildProjectDirectory)\NativeMethods.txt')">
+    <PackageReference Include="Microsoft.Windows.CsWin32" Version="0.3.382" PrivateAssets="all" />
+  </ItemGroup>
+
   <ItemGroup>
-    <!-- Windows only, so that nothing has to say so where it uses Windows' own APIs. A -windows framework says it already. -->
+    <!-- Windows 10 1809+ only (matching WinUI3's TargetPlatformMinVersion), so CsWin32 and Windows APIs need no per-call guards. -->
     <AssemblyAttribute Include="System.Runtime.Versioning.SupportedOSPlatformAttribute" Condition="'$(TargetPlatformIdentifier)' == ''">
-      <_Parameter1>windows</_Parameter1>
+      <_Parameter1>windows10.0.17763.0</_Parameter1>
     </AssemblyAttribute>
   </ItemGroup>
 </Project>

@@ -1,6 +1,7 @@
 using System.Numerics;
-using System.Runtime.InteropServices;
 using TinyFanControl.Core.Hardware;
+using Windows.Win32;
+using Windows.Win32.System.Threading;
 
 namespace TinyFanControl.Hardware.Platform;
 
@@ -106,31 +107,22 @@ public sealed class BusyThreadsLoad(int workers) : ICpuLoad
         }
 
         /// <summary>Asks Windows not to run this thread in efficiency mode (EcoQoS). Without it, nothing changes.</summary>
-        private static void KeepFullSpeed()
+        private static unsafe void KeepFullSpeed()
         {
             if (!OperatingSystem.IsWindows())
                 return;
 
-            var state = new PowerThrottlingState { Version = 1, ControlMask = ExecutionSpeed, StateMask = 0 };
-            SetThreadInformation(GetCurrentThread(), ThreadPowerThrottling, ref state, Marshal.SizeOf<PowerThrottlingState>());
+            var state = new THREAD_POWER_THROTTLING_STATE
+            {
+                Version = PInvoke.THREAD_POWER_THROTTLING_CURRENT_VERSION,
+                ControlMask = PInvoke.THREAD_POWER_THROTTLING_EXECUTION_SPEED,
+                StateMask = 0,
+            };
+            _ = PInvoke.SetThreadInformation(
+                PInvoke.GetCurrentThread(),
+                THREAD_INFORMATION_CLASS.ThreadPowerThrottling,
+                &state,
+                (uint)sizeof(THREAD_POWER_THROTTLING_STATE));
         }
-
-        private const int ThreadPowerThrottling = 3;
-        private const uint ExecutionSpeed = 0x1;
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct PowerThrottlingState
-        {
-            public uint Version;
-            public uint ControlMask;
-            public uint StateMask;
-        }
-
-        [DllImport("kernel32.dll", ExactSpelling = true)]
-        private static extern IntPtr GetCurrentThread();
-
-        [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool SetThreadInformation(IntPtr thread, int informationClass, ref PowerThrottlingState information, int size);
     }
 }
