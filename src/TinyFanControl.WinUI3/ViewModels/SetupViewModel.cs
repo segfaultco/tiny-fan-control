@@ -416,33 +416,19 @@ public sealed partial class SetupViewModel : ObservableObject
     {
         var placing = Page == SetupPage.Fans;
         var changed = Fans.Count != ModelFans.Count;
-        if (!changed)
+        for (var i = 0; i < Fans.Count && !changed; i++)
         {
-            for (var i = 0; i < Fans.Count; i++)
-            {
-                var fan = Fans[i];
-                var existing = ModelFans[i];
-                var selected = placing && fan == SelectedFan;
-                if (existing.Position != fan.Position ||
-                    existing.Slot != fan.Slot ||
-                    existing.IsSelected != selected ||
-                    !string.Equals(existing.Id, fan.Fan.Id, StringComparison.Ordinal) ||
-                    (existing.Rpm > 0) != (fan.Fan.Rpm > 0) ||
-                    Math.Abs(existing.Rpm - fan.Fan.Rpm) >= 15)
-                {
-                    changed = true;
-                    break;
-                }
-            }
+            var fan = Fans[i];
+            changed = ModelFans[i].IsOutdated(fan.Fan, fan.Place, placing && fan == SelectedFan);
         }
 
         if (changed)
         {
             var next = Fans.Count == 0 ? [] : new ModelFan[Fans.Count];
-            for (var i = 0; i < Fans.Count; i++)
+            for (var i = 0; i < next.Length; i++)
             {
                 var fan = Fans[i];
-                next[i] = new ModelFan(fan.Fan.Id, fan.Position, fan.Slot, fan.Fan.Rpm, placing && fan == SelectedFan);
+                next[i] = new(fan.Fan.Id, fan.Position, fan.Slot, fan.Fan.Rpm, placing && fan == SelectedFan);
             }
 
             ModelFans = next;

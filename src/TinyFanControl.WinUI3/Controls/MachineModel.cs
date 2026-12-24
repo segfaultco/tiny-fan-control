@@ -14,13 +14,27 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using TinyFanControl.WinUI3.Models;
 using TinyFanControl.WinUI3.Services;
+using TinyFanControl.WinUI3.ViewModels;
 using Windows.Foundation;
 using Windows.UI;
 
 namespace TinyFanControl.WinUI3.Controls;
 
 /// <summary>A fan as the model draws it: where it sits, which of that place's slots it fills, and how fast it turns.</summary>
-public sealed record ModelFan(string Id, FanPosition Position, int Slot, double Rpm, bool IsSelected);
+public sealed record ModelFan(string Id, FanPosition Position, int Slot, double Rpm, bool IsSelected)
+{
+    /// <summary>A change of speed smaller than this, in RPM, can't be seen.</summary>
+    private const double RpmTolerance = 15;
+
+    /// <summary>Whether <paramref name="fan"/> would look different if it were drawn again.</summary>
+    public bool IsOutdated(FanViewModel fan, FanPlace place, bool isSelected) =>
+        Position != place.Position ||
+        Slot != place.Slot ||
+        IsSelected != isSelected ||
+        Id != fan.Id ||
+        (Rpm > 0) != (fan.Rpm > 0) ||
+        Math.Abs(Rpm - fan.Rpm) >= RpmTolerance;
+}
 
 /// <summary>
 /// The user's machine drawn in the app icon's isometric style: a tower or a small case with a glass side panel, a

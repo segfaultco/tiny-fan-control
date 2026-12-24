@@ -59,11 +59,9 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly MachineProfileStore _profiles;
     private Task _savingProfile = Task.CompletedTask;
     private int _syncQueued;
-    private bool _isTrayFlyoutOpen;
-    private bool _isHardwareFlyoutOpen;
-    private bool _placementsDirty = true;
-    private MachineProfile? _placementsProfile;
-    private int _lastUnassignedCount = -1;
+
+    /// <summary>Whether a fan came or went, or the setup was saved, since the fans were told where they sit.</summary>
+    private bool _placementsDirty;
 
     public TinyFanControlService Service { get; }
 
@@ -98,27 +96,28 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Whether the tray flyout is currently open and showing 30 s traces.</summary>
     public bool IsTrayFlyoutOpen
     {
-        get => _isTrayFlyoutOpen;
+        get;
         set
         {
-            if (_isTrayFlyoutOpen == value) return;
-            _isTrayFlyoutOpen = value;
-            if (value) RefreshTrayLanes();
+            if (field == value) return;
+            field = value;
+            if (value) Sync();
         }
     }
 
     /// <summary>Whether the hardware flyout in the sidebar is currently open.</summary>
     public bool IsHardwareFlyoutOpen
     {
-        get => _isHardwareFlyoutOpen;
+        get;
         set
         {
-            if (_isHardwareFlyoutOpen == value) return;
-            _isHardwareFlyoutOpen = value;
+            if (field == value) return;
+            field = value;
             if (value) RefreshHardware();
         }
     }
 
+    /// <summary>Fills the lanes before the flyout opens, which sizes it.</summary>
     internal void RefreshTrayLanes()
     {
         Sync();
@@ -287,7 +286,7 @@ public sealed partial class MainViewModel : ObservableObject
     partial void OnSelectedItemChanged(object? value)
     {
         if (ShowEmptyState) FirstCurve.RefreshLive();
-        if (value is CurveViewModel curve && IsWindowShown && !IsSetupOpen) curve.RefreshChartIfNeeded();
+        SelectedCurve?.RefreshChartIfNeeded();
     }
 
     [ObservableProperty]
@@ -405,12 +404,11 @@ public sealed partial class MainViewModel : ObservableObject
 
         if (IsHardwareFlyoutOpen || connectionChanged) Hardware.Sync(state);
 
-        var fansChanged = false;
         if (state.Connection == ConnectionStatus.Connected)
         {
             // Sensors and fans first: curves look both up by id.
             SyncById(Sensors, state.Sensors, static sensor => sensor.Id, static info => info.Id, static info => new SensorViewModel(info), static (sensor, info) => sensor.Update(info));
-            fansChanged = SyncById(Fans, state.Fans, static fan => fan.Id, static info => info.Id, info => new FanViewModel(this, info), static (fan, info) => fan.Update(info));
+            _placementsDirty |= SyncById(Fans, state.Fans, static fan => fan.Id, static info => info.Id, info => new FanViewModel(this, info), static (fan, info) => fan.Update(info));
             SyncById(Curves, state.Curves, static curve => curve.Id, static info => info.Id, info => new CurveViewModel(this, info), static (curve, info) => curve.Update(info));
             SyncById(Profiles, state.Profiles, static profile => profile.Id, static info => info.Id, static info => new ThermalProfileViewModel(info), static (profile, info) => profile.Update(info));
             ActiveProfile = Profiles.FirstOrDefault(profile => profile.IsActive);
@@ -425,10 +423,7 @@ public sealed partial class MainViewModel : ObservableObject
             foreach (var curve in Curves) curve.MarkStale();
         }
 
-        if (_placementsDirty || fansChanged || !ReferenceEquals(_placementsProfile, Profile))
-        {
-            RefreshFanPlacements();
-        }
+        if (_placementsDirty) RefreshPlacements();
 
         // Every item is synced by now, so live values (like a fan's "Follows CPU") can look each other up. Fans go first:
         // a curve counts the ones that don't follow it.
@@ -458,12 +453,6 @@ public sealed partial class MainViewModel : ObservableObject
         HasNoFans = IsConnected && Fans.Count == 0;
         HasNoCurves = IsConnected && Curves.Count == 0;
         HasProfiles = Profiles.Count > 0;
-        HasUnassignedFans = UnassignedFans.Count > 0;
-        if (_lastUnassignedCount != UnassignedFans.Count)
-        {
-            _lastUnassignedCount = UnassignedFans.Count;
-            UnassignedHeader = Strings.UnassignedHeader.With(_lastUnassignedCount);
-        }
 
         if (IsWindowShown && !IsSetupOpen)
         {
@@ -476,74 +465,25 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void SyncUnassignedFans()
     {
-        var count = 0;
-        for (var i = 0; i < Fans.Count; i++)
-        {
-            if (Fans[i].CurveId is null) count++;
-        }
-
-        if (count == UnassignedFans.Count)
-        {
-            var same = true;
-            var u = 0;
-            for (var i = 0; i < Fans.Count; i++)
-            {
-                if (Fans[i].CurveId is not null) continue;
-                if (!ReferenceEquals(UnassignedFans[u++], Fans[i]))
-                {
-                    same = false;
-                    break;
-                }
-            }
-
-            if (same) return;
-        }
-
-        var unassigned = new FanViewModel[count];
-        var index = 0;
-        for (var i = 0; i < Fans.Count; i++)
-        {
-            if (Fans[i].CurveId is null) unassigned[index++] = Fans[i];
-        }
+        var unassigned = FansWhere(Fans, static fan => fan.CurveId is null, UnassignedFans);
+        if (ReferenceEquals(unassigned, UnassignedFans)) return;
 
         SyncById(UnassignedFans, unassigned, static fan => fan.Id, static fan => fan.Id, static fan => fan, static (_, _) => { });
+        HasUnassignedFans = UnassignedFans.Count > 0;
+        UnassignedHeader = Strings.UnassignedHeader.With(UnassignedFans.Count);
     }
 
-    private void RefreshFanPlacements()
+    /// <summary>
+    /// Tells each fan where it sits. A label counts the other fans there, e.g. "Front 2", so one that comes or goes can
+    /// change them all.
+    /// </summary>
+    private void RefreshPlacements()
     {
         _placementsDirty = false;
-        _placementsProfile = Profile;
+        if (Profile is not { } profile || Fans.Count == 0) return;
 
-        if (Profile is not { } profile || Fans.Count == 0)
-        {
-            for (var i = 0; i < Fans.Count; i++) Fans[i].UpdatePlacement(null);
-            return;
-        }
-
-        // Single O(F) pass: count placed fans per position, then assign labels without O(F^2) rescans.
-        var counts = new Dictionary<FanPosition, int>();
-        var fanIds = new string[Fans.Count];
-        for (var i = 0; i < Fans.Count; i++)
-        {
-            var id = Fans[i].Id;
-            fanIds[i] = id;
-            var pos = profile.PlaceOf(id).Position;
-            if (pos != FanPosition.None) counts[pos] = counts.GetValueOrDefault(pos) + 1;
-        }
-
-        for (var i = 0; i < Fans.Count; i++)
-        {
-            var place = profile.PlaceOf(fanIds[i]);
-            string? label = null;
-            if (place.Position != FanPosition.None)
-            {
-                label = counts[place.Position] == 1
-                    ? Machines.Label(place.Position)
-                    : profile.PlacementOf(fanIds[i], fanIds);
-            }
-
-            Fans[i].UpdatePlacement(label);
-        }
+        var fanIds = Fans.Select(static fan => fan.Id).ToArray();
+        foreach (var fan in Fans) fan.Placement = profile.PlacementOf(fan.Id, fanIds);
     }
 
     private void RefreshUnit()
@@ -562,57 +502,63 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
-        var placedCount = 0;
+        var placed = 0;
+        var changed = false;
         for (var i = 0; i < Fans.Count; i++)
         {
-            if (profile.PlaceOf(Fans[i].Id).Position != FanPosition.None) placedCount++;
+            var place = profile.PlaceOf(Fans[i].Id);
+            if (place.Position == FanPosition.None) continue;
+
+            changed = changed || placed == MachineFans.Count || MachineFans[placed].IsOutdated(Fans[i], place, isSelected: false);
+            placed++;
         }
 
-        var changed = placedCount != MachineFans.Count;
-        if (!changed)
+        if (changed || placed != MachineFans.Count)
         {
-            var slot = 0;
-            for (var i = 0; i < Fans.Count; i++)
+            var next = placed == 0 ? [] : new Controls.ModelFan[placed];
+            for (int i = 0, slot = 0; slot < placed; i++)
             {
                 var fan = Fans[i];
                 var place = profile.PlaceOf(fan.Id);
-                if (place.Position == FanPosition.None) continue;
-
-                var existing = MachineFans[slot++];
-                if (existing.Position != place.Position ||
-                    existing.Slot != place.Slot ||
-                    !string.Equals(existing.Id, fan.Id, StringComparison.Ordinal) ||
-                    (existing.Rpm > 0) != (fan.Rpm > 0) ||
-                    Math.Abs(existing.Rpm - fan.Rpm) >= 15)
-                {
-                    changed = true;
-                    break;
-                }
-            }
-        }
-
-        if (changed)
-        {
-            var placed = placedCount == 0 ? [] : new Controls.ModelFan[placedCount];
-            var slot = 0;
-            for (var i = 0; i < Fans.Count; i++)
-            {
-                var fan = Fans[i];
-                var place = profile.PlaceOf(fan.Id);
-                if (place.Position != FanPosition.None)
-                {
-                    placed[slot++] = new Controls.ModelFan(fan.Id, place.Position, place.Slot, fan.Rpm, false);
-                }
+                if (place.Position != FanPosition.None) next[slot++] = new(fan.Id, place.Position, place.Slot, fan.Rpm, false);
             }
 
-            MachineFans = placed;
+            MachineFans = next;
         }
 
-        MachineSummary = Fans.Count == 0 && !IsConnected ? Strings.WaitingForService : Machines.PlacedSummary(placedCount, Fans.Count);
+        MachineSummary = Fans.Count == 0 && !IsConnected ? Strings.WaitingForService : Machines.PlacedSummary(placed, Fans.Count);
     }
 
     [RelayCommand]
     private Task RetryAsync() => Service.RefreshAsync();
+
+    /// <summary>
+    /// The fans that match, in order: <paramref name="shown"/> itself while it holds just those, so that a refresh which
+    /// changes nothing allocates and notifies nothing.
+    /// </summary>
+    internal static IReadOnlyList<FanViewModel> FansWhere(ObservableCollection<FanViewModel> fans, Func<FanViewModel, bool> matches, IReadOnlyList<FanViewModel> shown)
+    {
+        var count = 0;
+        var same = true;
+        for (var i = 0; i < fans.Count; i++)
+        {
+            var fan = fans[i];
+            if (!matches(fan)) continue;
+
+            same = same && count < shown.Count && ReferenceEquals(shown[count], fan);
+            count++;
+        }
+
+        if (same && count == shown.Count) return shown;
+
+        var matching = count == 0 ? [] : new FanViewModel[count];
+        for (int i = 0, next = 0; next < count; i++)
+        {
+            if (matches(fans[i])) matching[next++] = fans[i];
+        }
+
+        return matching;
+    }
 
     /// <summary>Updates <paramref name="target"/> in place to match <paramref name="source"/>, reusing items by id.</summary>
     /// <returns>True if items were added, removed, or reordered.</returns>
