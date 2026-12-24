@@ -18,11 +18,14 @@ public sealed class LhmSessionDirectReadTests
 
     private readonly FakeHardware cpu = new(HardwareType.Cpu, "CPU", "cpu", "0");
     private readonly LogRecorder log = new();
+    private readonly ManualTime time = new();
+    private readonly FakeSensor direct;
     private readonly FakeReader reader;
 
     public LhmSessionDirectReadTests()
     {
-        reader = new FakeReader(cpu.AddSensor(SensorType.Temperature, "temperature", 0, 50f)) { Temperature = 51f };
+        direct = cpu.AddSensor(SensorType.Temperature, "temperature", 0, 50f);
+        reader = new FakeReader(direct) { Temperature = 51f };
         cpu.AddSensor(SensorType.Temperature, "temperature", 1, 40f);
         cpu.AddSensor(SensorType.Control, "control", 0, 30f);
     }
@@ -69,6 +72,38 @@ public sealed class LhmSessionDirectReadTests
 
         Assert.Equal(updates + 1, cpu.Updates);
         Assert.Equal(50f, await ReadAsync(session, DirectId));
+    }
+
+    /// <summary>
+    /// The chip's own value can be hours old, because direct reads leave it alone: it must stand in neither for the last
+    /// direct reading nor for a new one.
+    /// </summary>
+    [Fact]
+    public async Task UpdateAsync_KeepsTheLastDirectReadingFor10SecondsOnceTheChipGivesNothingEither()
+    {
+        using var session = Open();
+        reader.Temperature = 80f;
+        await UpdateAsync(session, DirectId);
+
+        (reader.Temperature, direct.GetsNothing) = (null, true);
+        await UpdateAsync(session, DirectId);
+        for (var seconds = 2; seconds < 10; seconds += 2)
+        {
+            time.Advance(TimeSpan.FromSeconds(2));
+            await UpdateAsync(session, DirectId);
+            Assert.Equal(80f, await ReadAsync(session, DirectId));
+        }
+
+        time.Advance(TimeSpan.FromSeconds(2));
+        await UpdateAsync(session, DirectId);
+        Assert.Null(await ReadAsync(session, DirectId));
+
+        // Reading directly again also ends it, and the next reading missed is the first again.
+        reader.Temperature = 52f;
+        await UpdateAsync(session, DirectId);
+        reader.Temperature = null;
+        await UpdateAsync(session, DirectId);
+        Assert.Equal(52f, await ReadAsync(session, DirectId));
     }
 
     /// <summary>A direct read leaves the chip's other values as they were, and an old duty must not pass for a new one.</summary>
@@ -145,7 +180,7 @@ public sealed class LhmSessionDirectReadTests
     }
 
     private LhmSession Open(params FakeHardware[] others) =>
-        new([cpu, .. others], () => { }, _ => false, new ManualTime(), log, openDirectReader: hardware => hardware == cpu ? reader : null);
+        new([cpu, .. others], () => { }, _ => false, time, log, openDirectReader: hardware => hardware == cpu ? reader : null);
 
     private static ValueTask UpdateAsync(LhmSession session, params string[] ids) => session.UpdateAsync(ReadScope.Only(ids.ToHashSet()), Token);
 

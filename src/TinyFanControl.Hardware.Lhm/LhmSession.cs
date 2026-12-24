@@ -21,6 +21,13 @@ internal sealed class LhmSession : IHardwareSession
     /// </summary>
     private static readonly TimeSpan AsleepAfter = TimeSpan.FromSeconds(10);
 
+    /// <summary>
+    /// How long the hardware must give a sensor nothing before it reads nothing. Until then it keeps its last reading,
+    /// because LibreHardwareMonitor also misses one now and then, such as an AMD CPU's while another program holds its bus.
+    /// A sensor that LibreHardwareMonitor itself sets to nothing reads nothing at once.
+    /// </summary>
+    private static readonly TimeSpan MissingAfter = TimeSpan.FromSeconds(10);
+
     /// <summary>The top-level hardware, including chips that nothing here can use.</summary>
     private readonly IEnumerable<IHardware> hardware;
 
@@ -52,7 +59,6 @@ internal sealed class LhmSession : IHardwareSession
         /// <summary>Reads some of the chip's sensors without updating it all, or <see langword="null"/>.</summary>
         public IDirectReader? DirectReader;
 
-        /// <summary>The readings of <see cref="DirectReader"/>. Their values are the newest, also after an update of the whole chip.</summary>
         public DirectReading[] DirectReadings => DirectReader?.Readings ?? [];
 
         /// <summary>Whether a sensor in scope is one the <see cref="DirectReader"/> doesn't read.</summary>
@@ -60,13 +66,20 @@ internal sealed class LhmSession : IHardwareSession
     }
 
     /// <summary>Where a device's readings come from.</summary>
-    private sealed class Source(string id, HardwareGroup group)
+    private sealed class Source(ISensor sensor, HardwareGroup group)
     {
-        public string Id { get; } = id;
+        public ISensor Sensor { get; } = sensor;
+        public string Id { get; } = DeviceIdOf(sensor.Identifier);
         public HardwareGroup Group { get; } = group;
 
         /// <summary>The device's direct reading, or <see langword="null"/> when only an update of the chip reads it.</summary>
         public DirectReading? Direct { get; set; }
+
+        /// <summary>The last reading the hardware gave, directly or by an update of the chip.</summary>
+        public float? Reading = sensor.Value;
+
+        /// <summary>Since when the hardware gives no reading, or <see langword="null"/> while it does.</summary>
+        public long? MissingSince;
     }
 
     private readonly HardwareGroup[] groups;
@@ -123,7 +136,7 @@ internal sealed class LhmSession : IHardwareSession
         {
             var chip = byHardware.Key;
             var group = new HardwareGroup(chip, chip.Identifier.ToString(), IsGpuHardware(chip.HardwareType));
-            group.Sources = [.. byHardware.Select(sensor => new Source(DeviceIdOf(sensor.Identifier), group))];
+            group.Sources = [.. byHardware.Select(sensor => new Source(sensor, group))];
             groupsByHardware[chip] = group;
             groupList.Add(group);
             foreach (var source in group.Sources)
@@ -162,7 +175,7 @@ internal sealed class LhmSession : IHardwareSession
         FanControllers = [.. controllers];
         Fans = exposedSensors
             .Where(sensor => sensor.SensorType == SensorType.Fan)
-            .Select(sensor => CreateFan(sensor, groupsByHardware[sensor.Hardware], controllersById))
+            .Select(sensor => CreateFan(sensor, sources[DeviceIdOf(sensor.Identifier)], controllersById))
             .ToArray();
         TemperatureSensors = exposedSensors
             .Where(IsTemperatureReading)
@@ -231,12 +244,7 @@ internal sealed class LhmSession : IHardwareSession
                 continue;
 
             if (group.NeedsUpdate || !TryReadDirectly(group))
-            {
-                group.Hardware.Update();
-                group.IsRead = true;
-                foreach (var reading in group.DirectReadings)
-                    reading.Value = reading.Sensor.Value;
-            }
+                Update(group);
 
             TinyFanControlMetrics.RecordHardwareUpdate(group.Id);
         }
@@ -352,13 +360,43 @@ internal sealed class LhmSession : IHardwareSession
             return false;
 
         reader.Read();
-        foreach (var reading in group.DirectReadings)
+        var gaveAll = true;
+        foreach (var source in group.Sources)
         {
-            if (reading is { IsDue: true, Value: null })
-                return false;
+            if (source.Direct is not { IsDue: true } direct)
+                continue;
+
+            if (direct.Value is { } value)
+                (source.Reading, source.MissingSince) = (value, null);
+            else
+                gaveAll = false;
         }
 
-        return true;
+        return gaveAll;
+    }
+
+    /// <summary>Updates the whole chip, and finds which of its sensors got a reading.</summary>
+    /// <remarks>
+    /// LibreHardwareMonitor leaves most sensors their old value without one, such as a board's once its probe is unplugged, and
+    /// doesn't say so. But setting a value also sets the lowest one seen, which nothing here uses: cleared before the update, it
+    /// is still missing after it unless the sensor was given a value, even the same.
+    /// </remarks>
+    private void Update(HardwareGroup group)
+    {
+        foreach (var source in group.Sources)
+            source.Sensor.ResetMin();
+
+        group.Hardware.Update();
+        group.IsRead = true;
+
+        foreach (var source in group.Sources)
+        {
+            var value = source.Sensor.Value;
+            if (value is null || source.Sensor.Min is not null)
+                (source.Reading, source.MissingSince) = (value, null);
+            else
+                source.MissingSince ??= time.GetTimestamp();
+        }
     }
 
     private bool IsOff(HardwareGroup group)
@@ -369,12 +407,24 @@ internal sealed class LhmSession : IHardwareSession
             return false;
         }
 
-        group.OffSince ??= time.GetTimestamp();
+        if (group.OffSince is null)
+        {
+            // It isn't read from here on, so a reading it missed on its way off must not count until it is on again.
+            group.OffSince = time.GetTimestamp();
+            foreach (var source in group.Sources)
+                source.MissingSince = null;
+        }
+
         return true;
     }
 
     private bool IsAsleep(HardwareGroup group) =>
         group.OffSince is { } since && time.GetElapsedTime(since) >= AsleepAfter;
+
+    /// <summary>Gets the newest reading, or <see langword="null"/> when the hardware sleeps or gives none any more.</summary>
+    private float? ReadingOf(Source source) =>
+        IsAsleep(source.Group) || (source.MissingSince is { } since && time.GetElapsedTime(since) >= MissingAfter) ? null
+        : source.Reading;
 
     private static bool IsGpuHardware(HardwareType type) =>
         type is HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel;
@@ -405,7 +455,7 @@ internal sealed class LhmSession : IHardwareSession
         sensor.SensorType == SensorType.Temperature &&
         !sensor.Name.EndsWith("Distance to TjMax", StringComparison.OrdinalIgnoreCase);
 
-    private FanDevice CreateFan(ISensor sensor, HardwareGroup group, IReadOnlyDictionary<string, DutyController> controllersById)
+    private FanDevice CreateFan(ISensor sensor, Source source, IReadOnlyDictionary<string, DutyController> controllersById)
     {
         // A fan header's tachometer and its PWM output share a number: /fan/N is driven by /control/N.
         var controlIdentifier = sensor.Identifier.ToString().Replace("/fan/", "/control/", StringComparison.OrdinalIgnoreCase);
@@ -417,7 +467,7 @@ internal sealed class LhmSession : IHardwareSession
             HardwareName = sensor.Hardware.Name,
             HardwareKind = KindOf(sensor.Hardware),
             FanController = controller,
-            RefreshHandler = _ => ValueTask.FromResult(IsAsleep(group) ? null : sensor.Value),
+            RefreshHandler = _ => ValueTask.FromResult(ReadingOf(source)),
         };
     }
 
@@ -499,10 +549,7 @@ internal sealed class LhmSession : IHardwareSession
         Name = NameOf(sensor),
         HardwareName = sensor.Hardware.Name,
         HardwareKind = KindOf(sensor.Hardware),
-        RefreshHandler = _ => ValueTask.FromResult(
-            IsAsleep(source.Group) ? null
-            : source.Direct is { } reading ? reading.Value
-            : sensor.Value),
+        RefreshHandler = _ => ValueTask.FromResult(ReadingOf(source)),
         IsAsleepHandler = () => IsAsleep(source.Group),
     };
 
