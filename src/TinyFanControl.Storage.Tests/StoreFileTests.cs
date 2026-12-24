@@ -98,6 +98,26 @@ public sealed class StoreFileTests : IDisposable
         Assert.Equal(new Note("kept"), await StoreFile.ReadAsync(FilePath, NoteContext.Default.Note, token));
     }
 
+    [Fact]
+    public async Task ReadAndWrite_StopWaitingForAFileThatIsHeldOpenOnceCanceled()
+    {
+        StoreFile.Write(FilePath, new Note("kept"), NoteContext.Default.Note);
+        using var canceled = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+
+        var started = Stopwatch.GetTimestamp();
+        using (Hold())
+        {
+            var reading = StoreFile.ReadAsync(FilePath, NoteContext.Default.Note, canceled.Token);
+            var writing = StoreFile.WriteAsync(FilePath, new Note("new"), NoteContext.Default.Note, canceled.Token);
+            canceled.CancelAfter(TimeSpan.FromMilliseconds(100));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reading);
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => writing);
+        }
+
+        Assert.True(Stopwatch.GetElapsedTime(started) < AtOnce);
+        Assert.Equal(new Note("kept"), await StoreFile.ReadAsync(FilePath, NoteContext.Default.Note, TestContext.Current.CancellationToken));
+    }
+
     private FileStream Hold() => new(FilePath, FileMode.Open, FileAccess.Read, FileShare.None);
 
     private Task HoldFor(TimeSpan time)

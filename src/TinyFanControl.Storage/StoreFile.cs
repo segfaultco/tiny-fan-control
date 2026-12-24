@@ -32,96 +32,90 @@ public static class StoreFile
     /// <exception cref="UnauthorizedAccessException">The same, for want of permission.</exception>
     public static bool TryRead<T>(string path, JsonTypeInfo<T> typeInfo, out T? value) where T : class
     {
-        value = null;
+        try
+        {
+            value = Read(path, typeInfo, CancellationToken.None);
+            return value is not null;
+        }
+        catch (Exception exception) when (exception is JsonException or NotSupportedException)
+        {
+            value = null;
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Reads the file at <paramref name="path"/> on the thread pool, or returns <see langword="null"/> when there is no
+    /// file. Throws <see cref="JsonException"/> when the file is empty, null, or malformed so callers can quarantine it, and
+    /// <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/> when it couldn't be read.
+    /// </summary>
+    public static Task<T?> ReadAsync<T>(string path, JsonTypeInfo<T> typeInfo, CancellationToken cancellationToken = default) where T : class =>
+        Task.Run(() => Read(path, typeInfo, cancellationToken), cancellationToken);
+
+    /// <summary>Writes <paramref name="value"/> to <paramref name="path"/> via a flushed sibling file and retried rename.</summary>
+    /// <remarks>Blocks while the file is held open; on a UI thread, use <see cref="WriteAsync"/>.</remarks>
+    public static void Write<T>(string path, T value, JsonTypeInfo<T> typeInfo) =>
+        WriteAndReplace(path, value, typeInfo, CancellationToken.None);
+
+    /// <summary>Does what <see cref="Write"/> does, on the thread pool.</summary>
+    public static Task WriteAsync<T>(string path, T value, JsonTypeInfo<T> typeInfo, CancellationToken cancellationToken = default) =>
+        Task.Run(() => WriteAndReplace(path, value, typeInfo, cancellationToken), cancellationToken);
+
+    /// <summary>Creates a new file at <paramref name="path"/> and flushes it to disk; throws if the file already exists.</summary>
+    public static void WriteNew<T>(string path, T value, JsonTypeInfo<T> typeInfo) =>
+        WriteFlushed(path, FileMode.CreateNew, value, typeInfo);
+
+    /// <summary>
+    /// Renames <paramref name="source"/> over <paramref name="destination"/> on the thread pool, retrying while another
+    /// process holds it open.
+    /// </summary>
+    public static Task ReplaceAsync(string source, string destination, CancellationToken cancellationToken = default) =>
+        Task.Run(() => Replace(source, destination, cancellationToken), cancellationToken);
+
+    private static T? Read<T>(string path, JsonTypeInfo<T> typeInfo, CancellationToken cancellationToken) where T : class
+    {
         if (!File.Exists(path))
-            return false;
+            return null;
 
         byte[] content;
         try
         {
-            content = Retry(() => File.ReadAllBytes(path), IsHeldOpen);
+            content = Retry(() => File.ReadAllBytes(path), IsHeldOpen, cancellationToken);
         }
         catch (FileNotFoundException)
         {
-            return false;
-        }
-
-        try
-        {
-            value = JsonSerializer.Deserialize(content, typeInfo);
-        }
-        catch (Exception exception) when (exception is JsonException or NotSupportedException)
-        {
-        }
-
-        return true;
-    }
-
-    /// <summary>
-    /// Reads the file at <paramref name="path"/>, or returns <see langword="null"/> when there is no file. Throws
-    /// <see cref="JsonException"/> when the file is empty, null, or malformed so callers can quarantine it, and
-    /// <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/> when it couldn't be read.
-    /// </summary>
-    public static async Task<T?> ReadAsync<T>(string path, JsonTypeInfo<T> typeInfo, CancellationToken cancellationToken = default) where T : class
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        if (!File.Exists(path))
             return null;
+        }
 
-        var content = await RetryAsync(() => File.ReadAllBytesAsync(path, cancellationToken), IsHeldOpen, cancellationToken).ConfigureAwait(false);
         return JsonSerializer.Deserialize(content, typeInfo) ?? throw new JsonException("There is nothing in it.");
     }
 
-    /// <summary>Writes <paramref name="value"/> to <paramref name="path"/> via a flushed sibling file and retried rename.</summary>
-    /// <remarks>Blocks while the file is held open; on a UI thread, use <see cref="WriteAsync"/>.</remarks>
-    public static void Write<T>(string path, T value, JsonTypeInfo<T> typeInfo)
+    private static void WriteAndReplace<T>(string path, T value, JsonTypeInfo<T> typeInfo, CancellationToken cancellationToken)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         var temporary = path + ".tmp";
-        using (var stream = File.Create(temporary))
-        {
-            JsonSerializer.Serialize(stream, value, typeInfo);
-            stream.Flush(flushToDisk: true);
-        }
-
-        Retry(() => Replace(temporary, path), exception => MayReplaceLater(exception, path));
+        WriteFlushed(temporary, FileMode.Create, value, typeInfo);
+        Replace(temporary, path, cancellationToken);
     }
 
-    /// <summary>Writes <paramref name="value"/> to <paramref name="path"/> asynchronously via a flushed sibling file and retried rename.</summary>
-    public static async Task WriteAsync<T>(string path, T value, JsonTypeInfo<T> typeInfo, CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-        var temporary = path + ".tmp";
-        await using (var stream = File.Create(temporary))
-        {
-            await JsonSerializer.SerializeAsync(stream, value, typeInfo, cancellationToken).ConfigureAwait(false);
-            stream.Flush(flushToDisk: true);
-        }
-
-        await ReplaceWithRetryAsync(temporary, path, cancellationToken).ConfigureAwait(false);
-    }
-
-    /// <summary>Creates a new file at <paramref name="path"/> and flushes it to disk; throws if the file already exists.</summary>
-    public static void WriteNew<T>(string path, T value, JsonTypeInfo<T> typeInfo)
+    private static void WriteFlushed<T>(string path, FileMode mode, T value, JsonTypeInfo<T> typeInfo)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-        using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        using var file = new FileStream(path, mode, FileAccess.Write, FileShare.None);
         JsonSerializer.Serialize(file, value, typeInfo);
         file.Flush(flushToDisk: true);
     }
 
-    /// <summary>Renames <paramref name="source"/> over <paramref name="destination"/> asynchronously, retrying while another process holds it open.</summary>
-    public static Task ReplaceWithRetryAsync(string source, string destination, CancellationToken cancellationToken = default) =>
-        RetryAsync(() => Task.FromResult(Replace(source, destination)), exception => MayReplaceLater(exception, destination), cancellationToken);
+    private static void Replace(string source, string destination, CancellationToken cancellationToken) =>
+        Retry(
+            () =>
+            {
+                File.Move(source, destination, overwrite: true);
+                return true;
+            },
+            exception => MayReplaceLater(exception, destination),
+            cancellationToken);
 
-    private static bool Replace(string source, string destination)
-    {
-        File.Move(source, destination, overwrite: true);
-        return true;
-    }
-
-    private static T Retry<T>(Func<T> attempt, Func<Exception, bool> mayPass)
+    private static T Retry<T>(Func<T> attempt, Func<Exception, bool> mayPass, CancellationToken cancellationToken)
     {
         var started = Stopwatch.GetTimestamp();
         for (var delay = FirstRetryDelay; ; delay = LongerThan(delay))
@@ -134,24 +128,9 @@ public static class StoreFile
             {
             }
 
-            Thread.Sleep(delay);
-        }
-    }
-
-    private static async Task<T> RetryAsync<T>(Func<Task<T>> attempt, Func<Exception, bool> mayPass, CancellationToken cancellationToken)
-    {
-        var started = Stopwatch.GetTimestamp();
-        for (var delay = FirstRetryDelay; ; delay = LongerThan(delay))
-        {
-            try
-            {
-                return await attempt().ConfigureAwait(false);
-            }
-            catch (Exception exception) when (Stopwatch.GetElapsedTime(started) < RetryBudget && mayPass(exception))
-            {
-            }
-
-            await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
+            // Cancelable, because a service that stops hands the fans back only once a client's save is over.
+            cancellationToken.WaitHandle.WaitOne(delay);
+            cancellationToken.ThrowIfCancellationRequested();
         }
     }
 
