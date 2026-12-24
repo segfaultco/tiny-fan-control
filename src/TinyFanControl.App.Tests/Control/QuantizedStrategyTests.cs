@@ -77,6 +77,25 @@ public sealed class QuantizedStrategyTests
         Assert.Equal([2, 0], writes);
     }
 
+    /// <summary>The curves are planned again after every edit, each time with new strategies.</summary>
+    [Fact]
+    public async Task ApplyAsync_WaitsTheMinimumDwellAgainInANewPlan()
+    {
+        var time = new ManualTime();
+        var writes = new List<int>();
+        var fan = Fan(writes);
+        await new QuantizedStrategy(fan, time).ApplyAsync(60, TestContext.Current.CancellationToken);
+        time.Advance(QuantizedStrategy.MinimumDwell);
+
+        var strategy = new QuantizedStrategy(fan, time);
+        await strategy.ApplyAsync(10, TestContext.Current.CancellationToken);
+        Assert.Equal([2], writes);
+
+        time.Advance(QuantizedStrategy.MinimumDwell);
+        await strategy.ApplyAsync(10, TestContext.Current.CancellationToken);
+        Assert.Equal([2, 0], writes);
+    }
+
     [Fact]
     public async Task ApplyAsync_DoesNotWriteAnUnchangedLevel()
     {

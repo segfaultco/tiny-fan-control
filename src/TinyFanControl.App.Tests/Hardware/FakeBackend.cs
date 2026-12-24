@@ -70,7 +70,7 @@ internal sealed class FakeSession : IHardwareSession
             new ThermalProfileControl($"{backend.Id}:profiles", [new ThermalProfile($"{backend.Id}:profile/quiet", "Quiet")])
             {
                 RefreshHandler = _ => ValueTask.FromResult<string?>($"{backend.Id}:profile/quiet"),
-                SelectHandler = (_, _) => backend.ProfileFailure is null ? Task.CompletedTask : throw backend.ProfileFailure,
+                SelectHandler = (profileId, _) => backend.ProfileFailure is null ? Task.FromResult(SelectedProfile = profileId) : throw backend.ProfileFailure,
             },
         ];
     }
@@ -85,6 +85,9 @@ internal sealed class FakeSession : IHardwareSession
 
     /// <summary>Gets what the fan was last driven at, or <see langword="null"/> while its firmware runs it.</summary>
     public float? Duty { get; private set; }
+
+    /// <summary>Gets the profile last selected, or <see langword="null"/> once the fan was handed back: some firmware then runs its own again.</summary>
+    public string? SelectedProfile { get; private set; }
 
     public int Updates { get; private set; }
 
@@ -112,6 +115,7 @@ internal sealed class FakeSession : IHardwareSession
 
         Releases++;
         Duty = null;
+        SelectedProfile = null;
         return Task.CompletedTask;
     }
 }

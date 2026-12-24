@@ -73,18 +73,22 @@ public sealed class SaveFanCurveTests
     {
         var fan1 = ControllableFan("fan-1");
         var fan2 = ControllableFan("fan-2");
+        var fan3 = ControllableFan("fan-3");
         var sensor = new TemperatureSensor("sensor-1");
-        var existing = new FanCurve("Existing", sensor, [fan1, fan2], [(20f, 30)]);
+        var shared = new FanCurve("Shared", sensor, [fan1, fan2], [(20f, 30)]);
+        var single = new FanCurve("Single", sensor, [fan3], [(20f, 30)]);
 
-        var saved = new FanCurveDefinition(null, "New", "sensor-1", ["fan-2"], [(20f, 50)])
-            .CreateCurve([fan1, fan2], [sensor]);
-        var curves = TinyFanControlApp.Put([existing], saved);
+        var saved = new FanCurveDefinition(null, "New", "sensor-1", ["fan-2", "fan-3"], [(20f, 50)])
+            .CreateCurve([fan1, fan2, fan3], [sensor]);
+        var curves = TinyFanControlApp.Put([shared, single], saved);
 
-        Assert.Equal(2, curves.Length);
-        var remaining = Assert.Single(curves, curve => curve.Id == existing.Id);
-        Assert.Equal("fan-1", Assert.Single(remaining.Fans).Id);
-        Assert.Equal("Existing", remaining.Name);
-        Assert.Equal("fan-2", Assert.Single(saved.Fans).Id);
+        // A curve that lost its only fan stays, with none.
+        Assert.Collection(
+            curves,
+            curve => Assert.Equal((shared.Id, "Shared", "fan-1"), (curve.Id, curve.Name, Assert.Single(curve.Fans).Id)),
+            curve => Assert.Equal((single.Id, "Single", 0), (curve.Id, curve.Name, curve.Fans.Count)),
+            curve => Assert.Same(saved, curve));
+        Assert.Equal(["fan-2", "fan-3"], saved.Fans.Select(fan => fan.Id));
     }
 
     [Fact]
