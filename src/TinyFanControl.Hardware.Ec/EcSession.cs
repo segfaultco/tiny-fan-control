@@ -90,8 +90,7 @@ internal sealed class EcSession : IHardwareSession
         ThrowIfDisposed();
         cancellationToken.ThrowIfCancellationRequested();
 
-        var readFan = scope.Includes(Fans[0].Id);
-        UpdateBatch(scope, readFan);
+        Read(scope);
         return ValueTask.CompletedTask;
     }
 
@@ -151,93 +150,35 @@ internal sealed class EcSession : IHardwareSession
         };
 
     /// <summary>
-    /// Reads the fan speed (when in scope) and in-scope temperatures in one EC bus transaction to halve mutex locks
-    /// and idle waits. For 16-bit RPM, the [high, low, high] triplet sits first so tear-free consistency is verified
-    /// within the same uninterrupted batch.
+    /// Reads what is in scope in one bus transaction, or as few as it takes when Windows interrupts. The fan's speed goes
+    /// first, as its reads only count together.
     /// </summary>
-    private void UpdateBatch(ReadScope scope, bool readFan)
+    private void Read(ReadScope scope)
     {
-        var fanSlots = !readFan ? 0 : profile.Fan.RpmWidth == 16 ? 3 : 1;
-        Span<int> tempIndexes = stackalloc int[temperatures.Length];
-        Span<byte> registers = stackalloc byte[fanSlots + temperatures.Length];
-        Span<byte?> values = stackalloc byte?[fanSlots + temperatures.Length];
+        var speedReads = scope.Includes(Fans[0].Id) ? profile.Fan.SpeedReads : 0;
+        Span<int> sensors = stackalloc int[temperatures.Length];
+        Span<byte> registers = stackalloc byte[speedReads + temperatures.Length];
+        Span<byte?> values = stackalloc byte?[speedReads + temperatures.Length];
 
-        if (readFan)
-        {
-            var rpmReg = profile.Fan.RpmRegister;
-            if (fanSlots == 3)
-            {
-                var next = (byte)(rpmReg + 1);
-                var (high, low) = profile.Fan.RpmBigEndian ? (rpmReg, next) : (next, rpmReg);
-                registers[0] = high;
-                registers[1] = low;
-                registers[2] = high;
-            }
-            else
-            {
-                registers[0] = rpmReg;
-            }
-        }
-
-        var tempCount = 0;
+        var count = 0;
         for (var index = 0; index < temperatures.Length; index++)
         {
             if (!scope.Includes(TemperatureSensors[index].Id))
                 continue;
 
-            tempIndexes[tempCount] = index;
-            registers[fanSlots + tempCount] = temperatures[index].Register;
-            tempCount++;
+            sensors[count] = index;
+            registers[speedReads + count++] = temperatures[index].Register;
         }
 
-        var total = fanSlots + tempCount;
-        if (total == 0)
-            return;
+        registers = registers[..(speedReads + count)];
+        values = values[..registers.Length];
+        if (speedReads > 0)
+            fanSpeed = profile.Fan.TryReadSpeedAndOthers(controller, registers, values);
+        else if (count > 0)
+            EcRegisters.TryRead(controller, registers, values);
 
-        if (!readFan)
-        {
-            EcRegisters.TryRead(controller, registers[..tempCount], values[..tempCount]);
-            for (var read = 0; read < tempCount; read++)
-                temperatureReadings[tempIndexes[read]] = values[read];
-            return;
-        }
-
-        var firstDone = 0;
-        try
-        {
-            firstDone = controller.ReadBatch(registers[..total], values[..total]);
-        }
-        catch (TimeoutException)
-        {
-            firstDone = 0;
-        }
-
-        if (fanSlots == 3)
-        {
-            if (firstDone >= 3 && values[0] is { } high && values[1] is { } low && values[2] == high)
-            {
-                fanSpeed = (high << 8) | low;
-            }
-            else
-            {
-                // Torn read or interrupted before the 3-byte RPM triplet finished; retry RPM safely on its own.
-                fanSpeed = profile.Fan.TryReadSpeed(controller);
-            }
-        }
-        else
-        {
-            fanSpeed = firstDone >= 1 ? values[0] : null;
-        }
-
-        var tempDone = Math.Max(0, firstDone - fanSlots);
-        if (tempDone < tempCount)
-        {
-            var remainingStart = fanSlots + tempDone;
-            EcRegisters.TryRead(controller, registers[remainingStart..total], values[remainingStart..total]);
-        }
-
-        for (var read = 0; read < tempCount; read++)
-            temperatureReadings[tempIndexes[read]] = values[fanSlots + read];
+        for (var read = 0; read < count; read++)
+            temperatureReadings[sensors[read]] = values[speedReads + read];
     }
 
     /// <summary>Takes the fan at its fastest level, until a curve writes one.</summary>

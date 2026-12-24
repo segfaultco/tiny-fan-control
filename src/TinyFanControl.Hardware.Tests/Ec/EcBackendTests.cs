@@ -361,16 +361,18 @@ public sealed class EcBackendTests : IDisposable
     {
         using var session = await Backend().OpenAsync(Token);
         device.FixedRpm = 0x01FF;
+        var asked = new List<byte>();
         device.BeforeRead = register =>
         {
+            asked.Add(register);
             if (register == FakeEc.FanSpeed)
                 device.FixedRpm = 0x0200;
         };
 
         await session.UpdateAsync(ReadScope.All, Token);
-        await session.Fans[0].Refresh(Token);
 
-        Assert.Equal(0x0200 * 1f, session.Fans[0].CurrentSpeed);
+        Assert.Equal([0x85, 0x84, 0x85, 0x78, 0x79, 0x7D, 0x7E, 0x85, 0x84, 0x85], asked);
+        Assert.Equal((0x0200 * 1f, "48 45 38 36"), await ReadingsAsync(session));
     }
 
     [Theory]
@@ -397,6 +399,64 @@ public sealed class EcBackendTests : IDisposable
         await session.Fans[0].Refresh(Token);
 
         Assert.Equal((float)after, session.Fans[0].CurrentSpeed);
+    }
+
+    /// <param name="answered">How many reads the controller answers before one gets lost.</param>
+    /// <param name="read">The registers the update asks for, in order, the lost one included.</param>
+    [Theory]
+    [InlineData(0, new byte[] { 0x85, 0x85, 0x84, 0x85, 0x78, 0x79, 0x7D, 0x7E })]
+    [InlineData(1, new byte[] { 0x85, 0x84, 0x85, 0x84, 0x85, 0x78, 0x79, 0x7D, 0x7E })]
+    [InlineData(2, new byte[] { 0x85, 0x84, 0x85, 0x85, 0x84, 0x85, 0x78, 0x79, 0x7D, 0x7E })]
+    [InlineData(3, new byte[] { 0x85, 0x84, 0x85, 0x78, 0x78, 0x79, 0x7D, 0x7E })]
+    [InlineData(4, new byte[] { 0x85, 0x84, 0x85, 0x78, 0x79, 0x79, 0x7D, 0x7E })]
+    public async Task UpdateAsync_StartsTheSpeedOverButKeepsTheTemperatures_WhenAReadGetsLost(int answered, byte[] read)
+    {
+        using var session = await Backend().OpenAsync(Token);
+        var asked = Record(answered);
+
+        await session.UpdateAsync(ReadScope.All, Token);
+
+        Assert.Equal(read, asked);
+        Assert.Equal((2600f, "48 45 38 36"), await ReadingsAsync(session));
+    }
+
+    [Theory]
+    [InlineData(null, 40f, new byte[] { 0x84, 0x78, 0x79 })]
+    [InlineData(0, null, new byte[] { 0x84, 0x78, 0x79 })]
+    [InlineData(1, 40f, new byte[] { 0x84, 0x78, 0x78, 0x79 })]
+    public async Task UpdateAsync_ReadsASpeedOfOneByteOnce(int? answered, float? speed, byte[] read)
+    {
+        var profile = new EcProfile("Laptop", new EcFanProfile(Control: null, FakeEc.FanSpeed, RpmWidth: 8, RpmBigEndian: false), [new(0x78, "TMP0"), new(0x79, "TMP1")]);
+        using var session = new EcSession(device, profile, Validated.Source, new DrivenMark(MarkPath), new EcStore(ProfilePath), "a test");
+        device.FixedRpm = 40;
+        var asked = Record(answered);
+
+        await session.UpdateAsync(ReadScope.All, Token);
+
+        Assert.Equal(read, asked);
+        Assert.Equal((speed, "48 45"), await ReadingsAsync(session));
+    }
+
+    /// <summary>Lists the registers the controller is asked for from now on, and loses one answer after <paramref name="answered"/> reads.</summary>
+    private List<byte> Record(int? answered)
+    {
+        var asked = new List<byte>();
+        device.BeforeRead = register =>
+        {
+            asked.Add(register);
+            if (asked.Count == answered + 1)
+                throw new TimeoutException("This answer got lost.");
+        };
+        return asked;
+    }
+
+    private static async Task<(float? Speed, string Temperatures)> ReadingsAsync(IHardwareSession session)
+    {
+        await session.Fans[0].Refresh(Token);
+        foreach (var sensor in session.TemperatureSensors)
+            await sensor.Refresh(Token);
+
+        return (session.Fans[0].CurrentSpeed, string.Join(' ', session.TemperatureSensors.Select(sensor => sensor.CurrentTemperature)));
     }
 
     [Fact]

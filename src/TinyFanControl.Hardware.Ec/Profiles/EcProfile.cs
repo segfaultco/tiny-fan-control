@@ -46,10 +46,26 @@ public sealed record EcProfile(string Name, EcFanProfile Fan, IReadOnlyList<EcTe
 /// <param name="RpmBigEndian">Whether a 16-bit speed has its high byte first.</param>
 public sealed record EcFanProfile(EcFanControl? Control, byte RpmRegister, int RpmWidth, bool RpmBigEndian)
 {
+    /// <summary>How many registers one reading of the speed asks for.</summary>
+    internal int SpeedReads => RpmWidth == 16 ? EcRegisters.WordReads : 1;
+
     /// <summary>Reads the fan's speed, or gives <see langword="null"/> when the controller doesn't answer.</summary>
-    internal float? TryReadSpeed(IEmbeddedController controller) => RpmWidth == 8
-        ? EcRegisters.TryRead(controller, RpmRegister)
-        : EcRegisters.TryReadWord(controller, RpmRegister, RpmBigEndian);
+    internal float? TryReadSpeed(IEmbeddedController controller) => RpmWidth == 16
+        ? EcRegisters.TryReadWord(controller, RpmRegister, RpmBigEndian)
+        : EcRegisters.TryRead(controller, RpmRegister);
+
+    /// <summary>Reads the fan's speed and then independent registers, in one transaction when nothing interrupts.</summary>
+    /// <param name="registers">Room for the speed's <see cref="SpeedReads"/>, then the independent registers.</param>
+    /// <param name="values">As much room, then what the independent registers gave.</param>
+    internal float? TryReadSpeedAndOthers(IEmbeddedController controller, Span<byte> registers, Span<byte?> values)
+    {
+        if (RpmWidth == 16)
+            return EcRegisters.TryReadWordAndOthers(controller, RpmRegister, RpmBigEndian, registers, values);
+
+        registers[0] = RpmRegister;
+        EcRegisters.TryRead(controller, registers, values);
+        return values[0];
+    }
 
     public string? Problem()
     {

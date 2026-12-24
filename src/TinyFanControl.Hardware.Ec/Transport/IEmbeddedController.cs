@@ -15,12 +15,10 @@ internal interface IEmbeddedController : IDisposable
     /// <exception cref="TimeoutException">The first register didn't answer or the bus was unavailable.</exception>
     int ReadBatch(ReadOnlySpan<byte> registers, Span<byte?> values);
 
-    void Write(byte register, byte value);
-
-    /// <summary>Writes <paramref name="value"/> to <paramref name="register"/> and reads it back in one bus transaction.</summary>
-    byte WriteAndReadBack(byte register, byte value)
-    {
-        Write(register, value);
-        return Read(register);
-    }
+    /// <summary>
+    /// Writes <paramref name="value"/> to <paramref name="register"/> and reads it back in one bus transaction. There is no
+    /// write without the read: the controller can lose one and not say so.
+    /// </summary>
+    /// <returns>What the register holds after the write.</returns>
+    byte WriteAndReadBack(byte register, byte value);
 }

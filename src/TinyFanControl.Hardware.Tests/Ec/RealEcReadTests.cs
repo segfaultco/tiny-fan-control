@@ -123,7 +123,7 @@ public sealed class RealEcReadTests
 
         public int ReadBatch(ReadOnlySpan<byte> registers, Span<byte?> values) => controller.ReadBatch(registers, values);
 
-        public void Write(byte register, byte value)
+        public byte WriteAndReadBack(byte register, byte value)
         {
             Writes++;
             throw new InvalidOperationException("A firmware-assisted read tried to write.");

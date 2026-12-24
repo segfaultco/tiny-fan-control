@@ -108,7 +108,13 @@ internal sealed class FakeEc : IEmbeddedController
         };
     }
 
-    public void Write(byte register, byte value)
+    public byte WriteAndReadBack(byte register, byte value)
+    {
+        Write(register, value);
+        return Read(register);
+    }
+
+    private void Write(byte register, byte value)
     {
         BeforeWrite?.Invoke();
         if (IsSilent)
