@@ -1,0 +1,131 @@
+name: Scratch
+
+on:
+  push:
+    branches: [scratch/e2e-on-runner]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.0.x
+      - run: dotnet build src/TinyFanControl.Installer -p:Version=0.0.3
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: msi
+          path: src/TinyFanControl.Installer/bin/Release/*.msi
+          if-no-files-found: error
+          retention-days: 3
+
+  # What fails when a source is new
+  source:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.0.x
+      - run: |
+          New-Item -ItemType Directory $env:RUNNER_TEMP/source | Out-Null
+          Copy-Item .github/source.cs $env:RUNNER_TEMP/source
+          Set-Location $env:RUNNER_TEMP/source
+          dotnet run source.cs
+
+  # How often the service fails for it: with the MSI as it was
+  starts:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: gh run download 51667287140 -R segfaultco/tiny-fan-control -n msi -D msi
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - shell: powershell
+        run: .github/probe.ps1 starts
+
+  install:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: msi
+          path: msi
+      - shell: powershell
+        run: .github/probe.ps1 install
+
+  probe:
+    needs: build
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.0.x
+      - uses: microsoft/setup-WinAppCli@9288bd0729bd3f71e2ed1b9eb247dc91470b824e # v0.3.0
+        with:
+          version: v0.9.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: msi
+          path: msi
+      - shell: powershell
+        run: |
+          New-Item -ItemType Directory shots | Out-Null
+          .github/probe.ps1 audit
+      - id: tests
+        continue-on-error: true
+        run: |
+          $env:TINYFANCONTROL_E2E_MSI = (Get-Item msi/*.msi).FullName
+          dotnet test --project src/TinyFanControl.EndToEnd.Tests --filter-class '*InstalledAppTests' --explicit only
+      - name: Why
+        if: steps.tests.outcome == 'failure'
+        shell: powershell
+        run: .github/probe.ps1 why
+      # Again, on a machine that has had it before
+      - id: again
+        if: always()
+        continue-on-error: true
+        run: |
+          $env:TINYFANCONTROL_E2E_MSI = (Get-Item msi/*.msi).FullName
+          foreach ($i in 1..4) {
+            "again $i"
+            dotnet test --no-build --project src/TinyFanControl.EndToEnd.Tests --filter-class '*InstalledAppTests' --explicit only
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
+      - name: Why again
+        if: steps.again.outcome == 'failure'
+        shell: powershell
+        run: .github/probe.ps1 why
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: shots-${{ matrix.run }}
+          path: |
+            shots
+            src/TinyFanControl.EndToEnd.Tests/bin/Debug/net11.0/failures
+          if-no-files-found: ignore
+          retention-days: 3
+      - if: always()
+        run: Write-Output "fresh ${{ steps.tests.outcome }}, again ${{ steps.again.outcome }}"
