@@ -7,17 +7,24 @@ using Xunit;
 namespace TinyFanControl.EndToEnd.Tests;
 
 /// <summary>
-/// A release as installed copies get it, rehearsed before the first real one: the app updates version N to N+1 when the
-/// user asks, and Windows Installer takes back N+2, whose service can't start. Explicit, like the rest, and slower: it
-/// builds three MSIs, and waits twice for the check for updates that the service makes 5 minutes after it starts.
+/// A release as installed copies get it, rehearsed before it is published: the last release updates to it, its app updates
+/// it to the next version when the user asks, and Windows Installer takes back one whose service can't start. Explicit,
+/// like the rest, and slower: it builds the MSIs of the later versions, and waits twice for the check for updates that the
+/// service makes 5 minutes after it starts.
 /// </summary>
 [Collection(nameof(Sandbox))]
 [SupportedOSPlatform("windows")]
-public sealed partial class UpdateTests
+public sealed partial class UpdateTests : IDisposable
 {
-    private const string First = "1.0.0";
-    private const string Next = "1.1.0";
-    private const string Broken = "1.2.0";
+    // Newer than any release, and than what InstalledApp builds.
+    private const string Next = "255.1.0";
+    private const string Broken = "255.2.0";
+
+    /// <summary>What Windows lists as installed: one version, unless an update left the one before.</summary>
+    private const string Versions = """
+        Get-ChildItem HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall | Get-ItemProperty |
+            Where-Object DisplayName -eq 'TinyFanControl' | ForEach-Object { "version=$($_.DisplayVersion)" }
+        """;
 
     /// <summary>
     /// Waits for the app to close for an install and to open again, and says what showed up meanwhile and what runs then.
@@ -68,7 +75,7 @@ public sealed partial class UpdateTests
             "explorer=$($_.UserName)"
             "explorer elevation=$([Elevation]::TypeOf($_.Handle))"
         }
-        "version=$((Get-ChildItem HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall | Get-ItemProperty | Where-Object DisplayName -eq 'TinyFanControl').DisplayVersion)"
+        {{Versions}}
         "service=$((Get-Service {{Sandbox.ServiceName}}).Status)"
         Get-ScheduledTask -TaskName 'TinyFanControl *' -ErrorAction SilentlyContinue |
             Where-Object TaskName -ne 'TinyFanControl E2E feed' |
@@ -108,14 +115,33 @@ public sealed partial class UpdateTests
 
     private readonly DirectoryInfo temporary = Directory.CreateTempSubdirectory("tinyfancontrol-e2e-update-");
 
+    public void Dispose() => temporary.Delete(recursive: true);
+
+    /// <summary>What people have installed is the last release, not a build of this checkout.</summary>
+    [Fact(Explicit = true)]
+    public async Task LastReleaseUpdatesAndKeepsItsCurve()
+    {
+        await InstalledApp.ReinstallAsync(await Sandbox.PushAsync(await DownloadLastReleaseAsync(), "last-release.msi"));
+        await ConfigureServiceAsync();
+        var curve = await AttachCurveAsync();
+        var released = Assert.Single((await ReportAsync(Versions))["version"]);
+
+        await InstalledApp.InstallAsync(await InstalledApp.MsiAsync());
+
+        Assert.NotEqual(released, Assert.Single((await ReportAsync(Versions))["version"]));
+        Assert.Contains(curve, await Sandbox.ExecAsync(Sandbox.Cli, "list"));
+        await InstalledApp.OpenFirstTimeAsync();
+        await Sandbox.WaitForAsync("UnassignedToggle", "Unassigned fans · 4"); // the fifth has the curve
+    }
+
     [Fact(Explicit = true)]
     public async Task AppUpdatesTheServiceAndWindowsTakesBackAReleaseThatCantStart()
     {
         using var feed = new UpdateFeed();
         try
         {
-            // Each build deletes the one before, so the later two are kept aside.
-            var first = await Sandbox.PushAsync(await InstalledApp.BuildMsiAsync(First), $"TinyFanControl-{First}-x64.msi");
+            // Each build deletes the one before, so they are kept aside.
+            var first = await InstalledApp.MsiAsync();
             var next = Keep(await InstalledApp.BuildMsiAsync(Next));
             var broken = Keep(await InstalledApp.BuildMsiAsync(Broken));
             BreakService(broken);
@@ -123,14 +149,13 @@ public sealed partial class UpdateTests
             await InstalledApp.ReinstallAsync(first);
             var recovery = await Sandbox.ExecAsync("sc.exe", "qfailure", Sandbox.ServiceName);
             await feed.StartAsync();
-            await UpdateFromAsync(feed);
+            await ConfigureServiceAsync(feed);
             await feed.PublishAsync(Next, next);
 
-            var curve = CurveId().Match(await Sandbox.ExecAsync(
-                Sandbox.Cli, "attach-curve", "--fan-id", "sim:case", "--sensor-id", "sim:cpu", "--points", "30:20,60:50,80:100")).Value;
+            var curve = await AttachCurveAsync();
             await InstalledApp.OpenFirstTimeAsync();
 
-            // N to N+1. That msiexec ends well shows that it went on after it stopped the service that started it.
+            // To the next version. That msiexec ends well shows that it went on after it stopped the service that started it.
             await InstallFromTheAppAsync(Next);
             var updated = await ReportAsync(FollowInstall);
             AssertAppIsBack(updated);
@@ -144,7 +169,7 @@ public sealed partial class UpdateTests
             await Sandbox.WaitForAsync($"Updated to version {Next}");
             Assert.Equal(["1"], (await ReportAsync(CountApps))["apps"]); // the window opened in the app that was there
 
-            // N+1 to N+2, which Windows Installer has to take back. Meanwhile, the task that opened the app goes, and the app stays.
+            // To the broken one, which Windows Installer has to take back. Meanwhile, the task that opened the app goes, and the app stays.
             await feed.PublishAsync(Broken, broken);
             Assert.Equal(["1"], (await ReportAsync(WaitForTaskToGo))["apps"]);
 
@@ -168,8 +193,6 @@ public sealed partial class UpdateTests
         finally
         {
             await UpdateFeed.StopAsync();
-            await Sandbox.PowerShellAsync($"Remove-Item '{Sandbox.WorkFolder}\\TinyFanControl-*.msi*'");
-            temporary.Delete(recursive: true);
         }
     }
 
@@ -178,8 +201,7 @@ public sealed partial class UpdateTests
     {
         Assert.Equal([""], report["prompts"]);
         Assert.Equal(["1"], report["apps"]);
-        Assert.EndsWith(@"\WDAGUtilityAccount", Assert.Single(report["app"]));
-        Assert.Equal(report["explorer"], report["app"]);
+        Assert.Equal(Assert.Single(report["explorer"]), Assert.Single(report["app"]));
         Assert.Equal(report["explorer elevation"], report["app elevation"]);
         Assert.NotEqual(["2"], report["app elevation"]);
     }
@@ -195,16 +217,26 @@ public sealed partial class UpdateTests
             .ToLookup(line => line[..line.IndexOf('=')], line => line[(line.IndexOf('=') + 1)..]);
     }
 
-    /// <summary>Has the service take its updates from <paramref name="feed"/>, and drive the simulated machine.</summary>
+    /// <summary>Gets the MSI that anyone who installs TinyFanControl today gets.</summary>
+    private async Task<string> DownloadLastReleaseAsync()
+    {
+        using var release = new HttpClient { BaseAddress = new Uri("https://github.com/segfaultco/tiny-fan-control/releases/latest/download/") };
+        var name = MsiName().Match(await release.GetStringAsync("SHA256SUMS")).Value;
+        var path = Path.Combine(temporary.FullName, name);
+        await File.WriteAllBytesAsync(path, await release.GetByteArrayAsync(name));
+        return path;
+    }
+
+    /// <summary>Has the service drive the simulated machine, and take its updates from <paramref name="feed"/>.</summary>
     /// <remarks>
     /// The test supplies appsettings.json outside the MSI so the same settings apply across upgrades and rollback.
     /// </remarks>
-    private async Task UpdateFromAsync(UpdateFeed feed)
+    private async Task ConfigureServiceAsync(UpdateFeed? feed = null)
     {
         var settings = Path.Combine(temporary.FullName, "appsettings.json");
         await File.WriteAllTextAsync(settings, JsonSerializer.Serialize(new
         {
-            TinyFanControl = new { Backends = new { sim = new { Enabled = true } }, Updates = feed.Settings },
+            TinyFanControl = new { Backends = new { sim = new { Enabled = true } }, Updates = feed?.Settings },
         }));
         var pushed = await Sandbox.PushAsync(settings, "appsettings.json");
         await Sandbox.PowerShellAsync($"""
@@ -212,6 +244,10 @@ public sealed partial class UpdateTests
             Restart-Service {Sandbox.ServiceName} -Force
             """);
     }
+
+    /// <summary>Gives a fan a curve, and gets the curve's id.</summary>
+    private static async Task<string> AttachCurveAsync() => CurveId().Match(await Sandbox.ExecAsync(
+        Sandbox.Cli, "attach-curve", "--fan-id", "sim:case", "--sensor-id", "sim:cpu", "--points", "30:20,60:50,80:100")).Value;
 
     /// <summary>Waits for the app to offer the update, which it does after the service's first check, and installs it.</summary>
     private static async Task InstallFromTheAppAsync(string version)
@@ -248,4 +284,7 @@ public sealed partial class UpdateTests
 
     [GeneratedRegex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")]
     private static partial Regex CurveId();
+
+    [GeneratedRegex(@"TinyFanControl-\S+-x64\.msi")]
+    private static partial Regex MsiName();
 }
