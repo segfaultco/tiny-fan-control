@@ -1,10 +1,12 @@
-param($what)
+param($what, $name = "tests")
 $ErrorActionPreference = 'Continue'
+$repository = Split-Path $PSScriptRoot
 $app = 'C:\Program Files\TinyFanControl\App\TinyFanControl.WinUI3.exe'
 $key = 'HKLM:\SYSTEM\CurrentControlSet\Services\TinyFanControlService'
 $source = 'HKLM:\SYSTEM\CurrentControlSet\Services\EventLog\Application\TinyFanControl.Service'
 
 function Show-Why($name, $minutes = 6) {
+    New-Item -ItemType Directory "$repository\shots" -Force | Out-Null
     $started = (Get-Date).AddMinutes(-$minutes)
     "---- why $name"
     "-- processes that started and ended"
@@ -30,7 +32,8 @@ function Show-Why($name, $minutes = 6) {
     $bounds = [System.Windows.Forms.SystemInformation]::VirtualScreen
     $bitmap = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
     [System.Drawing.Graphics]::FromImage($bitmap).CopyFromScreen(0, 0, 0, 0, $bitmap.Size)
-    $bitmap.Save("$PWD\shots\$name.png")
+    $bitmap.Save("$repository\shots\$name.png")
+    Copy-Item "$env:LOCALAPPDATA\TinyFanControl\Dumps\*.dmp" "$repository\shots" -ErrorAction SilentlyContinue
 }
 
 switch ($what) {
@@ -40,21 +43,22 @@ switch ($what) {
         auditpol /set /subcategory:'{0CCE922C-69AE-11D9-BED3-505054503030}' /success:enable
         reg add HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\Audit /v ProcessCreationIncludeCmdLine_Enabled /t REG_DWORD /d 1 /f
     }
-    'why' { Show-Why 'tests' }
+    'why' { Show-Why $name 2 }
     'starts' {
         $msi = (Get-Item msi\*.msi).FullName
         $msiexec = Start-Process msiexec -ArgumentList '/i', $msi, '/qn' -Wait -PassThru
         "installed: $($msiexec.ExitCode); the MSI registered the source: $(Test-Path $source)"
         sc.exe failure TinyFanControlService reset= 0 actions= '""'
-        foreach ($settings in @('TinyFanControl__Backends__sim__Enabled=true', 'Logging__EventLog__LogLevel__TinyFanControl=Debug'), @('TinyFanControl__Backends__sim__Enabled=true', 'Logging__EventLog__LogLevel__TinyFanControl=Warning')) {
+        foreach ($settings in , @('TinyFanControl__Backends__sim__Enabled=true', 'Logging__EventLog__LogLevel__TinyFanControl=Debug')) {
             Set-ItemProperty $key -Name Environment -Type MultiString -Value $settings
             foreach ($registered in $false, $true) {
                 $crashes = 0; $told = 0
                 $begin = Get-Date
-                foreach ($i in 1..100) {
+                foreach ($i in 1..150) {
                     Stop-Service TinyFanControlService -ErrorAction SilentlyContinue
                     Remove-Item $source -Recurse -ErrorAction SilentlyContinue
-                    if ($registered) { New-Item $source | New-ItemProperty -Name EventMessageFile -PropertyType ExpandString -Value 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\EventLogMessages.dll' | Out-Null }
+                    Start-Sleep -Milliseconds 1200
+                    if ($registered) { New-Item $source | New-ItemProperty -Name EventMessageFile -PropertyType ExpandString -Value 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\EventLogMessages.dll' | Out-Null; Start-Sleep -Milliseconds 200 }
                     $before = Get-Date
                     Start-Service TinyFanControlService -ErrorAction SilentlyContinue
                     Start-Sleep -Milliseconds 600
@@ -66,7 +70,7 @@ switch ($what) {
                         }
                     }
                 }
-                "$($settings[1]), source registered before the start: ${registered}: $crashes of 100 starts failed, in $([int]((Get-Date) - $begin).TotalSeconds) s"
+                "$($settings[1]), source registered before the start: ${registered}: $crashes of 150 starts failed, in $([int]((Get-Date) - $begin).TotalSeconds) s"
             }
         }
     }

@@ -38,7 +38,7 @@ internal static class InstalledApp
         """;
 
     /// <summary>Points the installed service at the simulated machine, since the sandbox has no fans of its own, and has it log everything.</summary>
-    private const string Simulate = $"""
+    internal const string Simulate = $"""
         {SetEnvironment}'TinyFanControl__Backends__sim__Enabled=true', 'Logging__EventLog__LogLevel__TinyFanControl=Debug'
         Restart-Service {Sandbox.ServiceName} -Force
         """;
