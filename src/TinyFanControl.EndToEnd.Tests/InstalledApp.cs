@@ -104,7 +104,7 @@ internal static class InstalledApp
         return Path.Combine(installer, "bin", "Release", $"TinyFanControl-{version}-x64.msi");
     }
 
-    private static string RepositoryRoot()
+    internal static string RepositoryRoot()
     {
         for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
         {
