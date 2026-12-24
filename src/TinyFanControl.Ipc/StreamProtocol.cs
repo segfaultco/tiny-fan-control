@@ -7,8 +7,8 @@ namespace TinyFanControl.Ipc;
 public sealed class StreamProtocol
 {
     /// <summary>
-    /// The wire format's version, which the hello carries. It stays 1 until TinyFanControl is released; from then on, every
-    /// change to the format bumps it.
+    /// The wire format's version, which the hello carries. Every change to the format bumps it: <c>WireFormatTests</c> has the
+    /// format it stands for.
     /// </summary>
     public const int Version = 1;
 
