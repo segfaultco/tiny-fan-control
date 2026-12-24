@@ -20,21 +20,22 @@ public sealed class TinyFanControlService(IDaemonClient client)
     private const int MaxDisconnectedPollMs = 15000;
 
     private readonly object _gate = new();
-    private ControlState _state = ControlState.Initial;
+    private volatile ControlState _state = ControlState.Initial;
     private int _sequence;
     private int _pollingLeases;
-    private int _pollGeneration;
-    private CancellationTokenSource? _pollingCancellation;
+
+    /// <summary>
+    /// Ends the one loop that polls; null while nobody has a lease. Never disposed: it has no timer to
+    /// stop, and a refresh may still be using its token.
+    /// </summary>
+    private CancellationTokenSource? _polling;
 
     public event Action? Changed;
 
     /// <summary>Debug snapshots only: the client the state comes from, e.g. the demo's.</summary>
     internal IDaemonClient Client => client;
 
-    public ControlState State
-    {
-        get { lock (_gate) return _state; }
-    }
+    public ControlState State => _state;
 
     /// <summary>
     /// Keeps the state refreshed while the returned lease is alive. Polling stops when the last lease is disposed,
@@ -46,10 +47,8 @@ public sealed class TinyFanControlService(IDaemonClient client)
         {
             if (_pollingLeases++ == 0)
             {
-                var cts = new CancellationTokenSource();
-                _pollingCancellation = cts;
-                var generation = ++_pollGeneration;
-                _ = PollAsync(cts, generation);
+                _polling = new CancellationTokenSource();
+                _ = PollAsync(_polling.Token);
             }
         }
 
@@ -179,61 +178,35 @@ public sealed class TinyFanControlService(IDaemonClient client)
         Publish(Interlocked.Increment(ref _sequence), _ => FromSnapshot(snapshot));
     }
 
-    private async Task PollAsync(CancellationTokenSource cts, int generation)
+    private async Task PollAsync(CancellationToken cancellationToken)
     {
-        var cancellationToken = cts.Token;
         var delayMs = PollIntervalMs;
-        try
+        while (!cancellationToken.IsCancellationRequested)
         {
-            while (!cancellationToken.IsCancellationRequested && Volatile.Read(ref _pollGeneration) == generation)
-            {
-                await RefreshAsync(cancellationToken).ConfigureAwait(false);
+            await RefreshAsync(cancellationToken).ConfigureAwait(false);
 
-                // Back off gently while the service is down instead of retrying every 2 seconds forever.
-                delayMs = State.Connection == ConnectionStatus.Connected
-                    ? PollIntervalMs
-                    : Math.Min(delayMs * 2, MaxDisconnectedPollMs);
+            // Back off gently while the service is down instead of retrying every 2 seconds forever.
+            delayMs = State.Connection == ConnectionStatus.Connected
+                ? PollIntervalMs
+                : Math.Min(delayMs * 2, MaxDisconnectedPollMs);
 
-                await Task.Delay(delayMs, cancellationToken).ConfigureAwait(false);
-            }
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        finally
-        {
-            cts.Dispose();
+            await Task.Delay(delayMs, cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
     }
 
     private void EndPolling()
     {
-        CancellationTokenSource? cancellation = null;
+        CancellationTokenSource polling;
         lock (_gate)
         {
-            if (_pollingLeases > 0 && --_pollingLeases == 0)
-            {
-                cancellation = _pollingCancellation;
-                _pollingCancellation = null;
-                _pollGeneration++;
-            }
+            if (--_pollingLeases > 0) return;
+
+            polling = _polling!;
+            _polling = null;
         }
 
-        if (cancellation is not null)
-        {
-            try
-            {
-                cancellation.Cancel();
-            }
-            catch (ObjectDisposedException)
-            {
-            }
-
-            if (client is PipeDaemonClient pipeClient)
-            {
-                pipeClient.CloseConnection();
-            }
-        }
+        polling.Cancel();
+        if (client is PipeDaemonClient pipeClient) pipeClient.CloseConnection();
     }
 
     /// <summary>Applies <paramref name="update"/> unless a newer request has started since <paramref name="sequence"/>.</summary>
