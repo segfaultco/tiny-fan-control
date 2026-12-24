@@ -15,8 +15,8 @@ namespace TinyFanControl.WinUI3.Controls;
 /// <remarks>Drawn with <see cref="DotMatrixLayers"/>, as <see cref="CurveThumbnail"/> is.</remarks>
 public sealed partial class ReadingTrace : UserControl
 {
-    public const int Columns = CurrentSnapshotMessage.HistoryLength;
-    public const int Rows = 4;
+    private const int Columns = CurrentSnapshotMessage.HistoryLength;
+    private const int Rows = 4;
     private const double Pitch = 8;
     private const double Cell = 6;
 
@@ -31,10 +31,6 @@ public sealed partial class ReadingTrace : UserControl
         IsTabStop = false;
         IsHitTestVisible = false;
         Content = _cells.Surface;
-
-        _cells.ApplyBrushes(this);
-        ActualThemeChanged += (_, _) => _cells.ApplyBrushes(this);
-        Loaded += (_, _) => _cells.ApplyBrushes(this);
     }
 
     /// <summary>Each reading as a fraction of the height, oldest first; null where none was read. The last is now.</summary>
@@ -54,7 +50,7 @@ public sealed partial class ReadingTrace : UserControl
     }
 
     /// <summary>The rows a level lights: any reading above nothing lights one, so a slow fan isn't drawn stopped.</summary>
-    internal static int LitRows(double level) => level <= 0 ? 0 : Math.Clamp((int)Math.Round(level * Rows), 1, Rows);
+    private static int LitRows(double level) => level <= 0 ? 0 : Math.Clamp((int)Math.Round(level * Rows), 1, Rows);
 
     private void Draw()
     {
