@@ -42,14 +42,23 @@ public sealed record MachineProfile(MachineKind Kind, IReadOnlyDictionary<string
     /// "Front 2" for the second of several front fans, "Rear" for a lone one, null when the fan isn't placed.
     /// Only the fans in <paramref name="fanIds"/>, those the service lists, are counted.
     /// </summary>
-    public string? PlacementOf(string fanId, IEnumerable<string> fanIds)
+    public string? PlacementOf(string fanId, string[] fanIds)
     {
         var place = PlaceOf(fanId);
         if (place.Position == FanPosition.None) return null;
 
-        var sharing = fanIds.Select(PlaceOf).Where(other => other.Position == place.Position).ToList();
+        var (sharing, before) = (0, 0);
+        foreach (var id in fanIds)
+        {
+            var other = PlaceOf(id);
+            if (other.Position != place.Position) continue;
+
+            sharing++;
+            if (other.Slot < place.Slot) before++;
+        }
+
         var label = Machines.Label(place.Position);
-        return sharing.Count > 1 ? $"{label} {sharing.Count(other => other.Slot < place.Slot) + 1}" : label;
+        return sharing > 1 ? $"{label} {before + 1}" : label;
     }
 }
 

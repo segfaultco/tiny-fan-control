@@ -43,6 +43,7 @@ public sealed partial class FanViewModel : ObservableObject
     public partial string ShortName { get; private set; } = "";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LocationText))]
     public partial string HardwareName { get; private set; } = "";
 
     [ObservableProperty]
@@ -111,8 +112,8 @@ public sealed partial class FanViewModel : ObservableObject
 
     /// <summary>Where the machine setup put the fan, e.g. "Front 2", or null when it isn't placed.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PlacedName), nameof(PlaceOrName))]
-    public partial string? Placement { get; private set; }
+    [NotifyPropertyChangedFor(nameof(PlacedName), nameof(PlaceOrName), nameof(LocationText))]
+    public partial string? Placement { get; internal set; }
 
     /// <summary>The name with the fan's place when it has one, e.g. "Fan #2 · Front 1", for chips that have room for one line.</summary>
     public string PlacedName => Placement is { } placement ? $"{ShortName} · {placement}" : ShortName;
@@ -121,8 +122,7 @@ public sealed partial class FanViewModel : ObservableObject
     public string PlaceOrName => Placement ?? ShortName;
 
     /// <summary>The line under the fan's name: its place in the machine when known, else the hardware it's on.</summary>
-    [ObservableProperty]
-    public partial string LocationText { get; private set; } = "";
+    public string LocationText => Placement ?? HardwareName;
 
     /// <summary>Lists use this as the item's accessible name.</summary>
     public override string ToString() => Name;
@@ -151,12 +151,6 @@ public sealed partial class FanViewModel : ObservableObject
         CurveId = info.CurveId;
     }
 
-    internal void UpdatePlacement(string? placement)
-    {
-        Placement = placement;
-        LocationText = placement ?? HardwareName;
-    }
-
     /// <summary>Blanks the readings once the service stops answering.</summary>
     internal void MarkStale()
     {
@@ -169,7 +163,6 @@ public sealed partial class FanViewModel : ObservableObject
         RpmText = Format.Rpm(_info.Rpm);
         Rpm = System.Math.Round(_info.Rpm ?? 0);
         StatusText = FormatStatus();
-        LocationText = Placement ?? HardwareName;
         OutputText = FormatOutput();
         DegradedTitle = _info.RunningPercentage is { } running
             ? Strings.FanRunsNot.With(PlacedName, Format.Percent(running), Format.Percent(_info.AppliedPercentage))
