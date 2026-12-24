@@ -14,6 +14,7 @@ dotnet build src/TinyFanControl.Installer                                       
 - Tests run on Microsoft.Testing.Platform with xunit.v3, so VSTest's `--filter` doesn't work.
 - `TinyFanControl.EndToEnd.Tests` installs the MSI in Windows Sandbox. Its tests are explicit and take minutes; run them
   only when asked: `dotnet test --project src/TinyFanControl.EndToEnd.Tests -- --explicit only`.
+  `PublishedServiceTests` there needs no sandbox, but the MSI's build and the installed service stopped: CI runs it.
 - `tfcperf verify` takes about 45 minutes and needs an idle machine: see `src/TinyFanControl.Perf/README.md`.
 
 ## Don't touch the real fans

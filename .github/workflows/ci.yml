@@ -33,45 +33,64 @@ jobs:
           dotnet-version: 11.0.x
       - run: dotnet build src/TinyFanControl.Installer
       # The tests run on the JIT, which doesn't catch what Native AOT breaks: this is what the MSI installs.
-      - name: Run the published service and command line on simulated hardware
+      - name: Run the published service and command line
+        run: dotnet test --project src/TinyFanControl.EndToEnd.Tests --filter-class '*PublishedServiceTests' --explicit only
+
+      - name: Stage test artifacts and checksums
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           $payload = "$PWD/src/TinyFanControl.Installer/obj/payload"
-          $data = "$env:RUNNER_TEMP/TinyFanControl"
+          $out = "$env:RUNNER_TEMP/test-artifacts"
+          $stage = "$env:RUNNER_TEMP/portable-stage"
 
-          # Waits for the summary that list ends with: the service can answer before it has opened the hardware.
-          function Start-Daemon([string] $Expected) {
-              $script:daemon = Start-Process "$payload/Service/TinyFanControl.Service.exe" -NoNewWindow -PassThru -ArgumentList @(
-                  '--TinyFanControl:Backends:sim:Enabled=true'
-                  "`"--TinyFanControl:DataFolder=$data`""
-              )
-              $deadline = (Get-Date).AddSeconds(30)
-              do {
-                  Start-Sleep -Seconds 1
-                  if ($daemon.HasExited) { throw "The service ended with exit code $($daemon.ExitCode)." }
-                  $output = & "$payload/Cli/tinyfancontrol.exe" list 2>&1 | Out-String
-                  $found = $LASTEXITCODE -eq 0 -and $output.Contains($Expected)
-              } until ($found -or (Get-Date) -gt $deadline)
-              Write-Host $output
-              if (-not $found) { throw "The service didn't report '$Expected' within 30 seconds." }
-          }
+          New-Item -ItemType Directory "$out/msi", "$out/portable", "$stage/Service", "$stage/Cli" | Out-Null
 
-          function Invoke-Cli {
-              & "$payload/Cli/tinyfancontrol.exe" $args
-              if ($LASTEXITCODE -ne 0) { throw "'tinyfancontrol $args' failed with exit code $LASTEXITCODE." }
-          }
+          $msi = Get-Item 'src/TinyFanControl.Installer/bin/Release/*.msi' | Select-Object -First 1
+          if (-not $msi) { throw 'No MSI was found in src/TinyFanControl.Installer/bin/Release.' }
+          Copy-Item $msi.FullName "$out/msi/"
+          $msiHash = (Get-FileHash $msi.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$msiHash  $($msi.Name)" | Set-Content "$out/msi/SHA256SUMS.txt" -Encoding ascii
 
-          try {
-              Start-Daemon '5 fans, 2 sensors, 0 curves, 3 thermal profiles'
-              Invoke-Cli attach-curve --fan-id sim:case --sensor-id sim:cpu --points '30:25,70:80'
-              Invoke-Cli thermal-profile --id sim:profile/quiet
-              Invoke-Cli diagnostics --output "$data/diagnostics.zip"
+          Copy-Item "$payload/Service/*" "$stage/Service" -Recurse -Exclude '*.pdb'
+          Copy-Item "$payload/Cli/*" "$stage/Cli" -Recurse -Exclude '*.pdb'
+          $portablePath = "$out/portable/TinyFanControl-portable-x64.zip"
+          Compress-Archive -Force -Path "$stage/Service", "$stage/Cli" -DestinationPath $portablePath
+          $portableHash = (Get-FileHash $portablePath -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$portableHash  TinyFanControl-portable-x64.zip" | Set-Content "$out/portable/SHA256SUMS.txt" -Encoding ascii
 
-              # Killed, as after a crash: the next one has to read back the curve this one saved.
-              $daemon.Kill()
-              $daemon.WaitForExit()
-              Start-Daemon '5 fans, 2 sensors, 1 curves, 3 thermal profiles'
-          }
-          finally {
-              if ($daemon -and -not $daemon.HasExited) { $daemon.Kill() }
-          }
+          @(
+              '### Test artifacts (unsigned PR/CI build)'
+              ''
+              '| Artifact | File | SHA-256 |'
+              '|---|---|---|'
+              ('| `test-msi` | `{0}` | `{1}` |' -f $msi.Name, $msiHash)
+              ('| `test-portable` | `TinyFanControl-portable-x64.zip` | `{0}` |' -f $portableHash)
+              ''
+              'To test an experimental backend with the portable zip (stop any installed `TinyFanControlService` first):'
+              ''
+              '```powershell'
+              '# Terminal 1 (elevated)'
+              '.\Service\TinyFanControl.Service.exe --TinyFanControl:DataFolder=.\test-data --TinyFanControl:Backends:<id>:Experimental=true'
+              ''
+              '# Terminal 2'
+              '.\Cli\tinyfancontrol.exe list'
+              '.\Cli\tinyfancontrol.exe diagnostics'
+              '```'
+          ) | Add-Content $env:GITHUB_STEP_SUMMARY
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-msi
+          path: ${{ runner.temp }}/test-artifacts/msi/*
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-portable
+          path: ${{ runner.temp }}/test-artifacts/portable/*
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0

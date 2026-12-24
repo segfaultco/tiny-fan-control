@@ -77,7 +77,7 @@ WinUI3, CLI ──► Ipc ◄── Service ──► App ──► Core ◄─�
 | `Storage`, `Persistence` | Writing files safely; the service's stores on top of it |
 | `Diagnostics`, `Update` | [The zip testers send](src/TinyFanControl.Diagnostics/README.md); the updater |
 | `Perf`, `Installer` | [Benchmarks](src/TinyFanControl.Perf/README.md); the WiX MSI |
-| `*.Tests` | Next to what they test. `EndToEnd.Tests` drives the installed MSI in Windows Sandbox |
+| `*.Tests` | Next to what they test. `EndToEnd.Tests` runs the published service, and the installed MSI in Windows Sandbox |
 
 Elsewhere: [TODO.md](TODO.md) is what is open, [.issue/hw](.issue/hw) the fan protocols the backends cite,
 [.issue/measurements](.issue/measurements/baselines) the performance baselines, [PRODUCT.md](PRODUCT.md) and

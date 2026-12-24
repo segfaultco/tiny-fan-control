@@ -1,3 +1,8 @@
-<!-- End-to-end tests of the MSI in Windows Sandbox; how to run them is in InstalledAppTests.cs. -->
+<!-- End-to-end tests of what the MSI installs; how to run them is in InstalledAppTests.cs and PublishedServiceTests.cs. -->
 <Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="../TinyFanControl.Ipc/TinyFanControl.Ipc.csproj" />
+  </ItemGroup>
+
 </Project>
