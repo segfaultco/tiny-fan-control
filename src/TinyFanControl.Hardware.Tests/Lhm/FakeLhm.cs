@@ -5,7 +5,7 @@ namespace TinyFanControl.Hardware.Tests.Lhm;
 /// <summary>A LibreHardwareMonitor chip that counts its updates. Only what <c>LhmSession</c> uses is implemented.</summary>
 internal sealed class FakeHardware(HardwareType type, string name, params string[] identifier) : IHardware
 {
-    private readonly List<ISensor> sensors = [];
+    private readonly List<FakeSensor> sensors = [];
     private readonly List<IHardware> subHardware = [];
 
     public int Updates { get; private set; }
@@ -59,6 +59,11 @@ internal sealed class FakeHardware(HardwareType type, string name, params string
             throw UpdateFailure;
 
         Updates++;
+        foreach (var sensor in sensors)
+        {
+            if (!sensor.GetsNothing)
+                sensor.Value = sensor.Value;
+        }
     }
 
     /// <summary>Gets or sets what the chip tells about itself. A chip without it fails to.</summary>
@@ -97,7 +102,7 @@ internal sealed class FakeSensor : ISensor
 
     public float? Max => null;
 
-    public float? Min => null;
+    public float? Min { get; private set; }
 
     public string Name { get; set; }
 
@@ -105,13 +110,25 @@ internal sealed class FakeSensor : ISensor
 
     public SensorType SensorType { get; }
 
-    public float? Value { get; set; }
+    /// <remarks>Like LibreHardwareMonitor's own, setting it also sets a <see cref="Min"/> that was reset.</remarks>
+    public float? Value
+    {
+        get;
+        set
+        {
+            field = value;
+            Min ??= value;
+        }
+    }
+
+    /// <summary>Gets or sets whether the chip's updates leave the old value, as LibreHardwareMonitor's do without a reading.</summary>
+    public bool GetsNothing { get; set; }
 
     public IEnumerable<SensorValue> Values => [];
 
     public TimeSpan ValuesTimeWindow { get; set; }
 
-    public void ResetMin() => throw new NotSupportedException();
+    public void ResetMin() => Min = null;
 
     public void ResetMax() => throw new NotSupportedException();
 
