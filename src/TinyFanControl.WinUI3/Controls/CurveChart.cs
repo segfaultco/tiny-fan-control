@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Text;
 using Microsoft.UI;
@@ -98,12 +99,12 @@ public sealed partial class CurveChart : UserControl
     private int _columns;
     private int _rows;
 
-    /// <summary>Separated dirty keys so live temperature ticks skip static rebuilds and full bitmap repaints.</summary>
-    private (double Scale, int WidthPx, int Rows, ElementTheme Theme, TemperatureUnit Unit, string CurveId, int PointsHash, int SelectedIndex, int OverlayHash, int BoostHash)? _staticKey;
-    private (double Scale, int WidthPx, int Rows, ElementTheme Theme, string CurveId, int PointsHash, bool HasHold, double HoldCenter, double HoldHyst, double HoldPct)? _matrixBaseKey;
-    private int _drawnOperatingColumn = -1;
-    private int _drawnOperatingLit = -1;
-    private (double ShownTemp, double Pct, int Column, double HoldLow, double HoldHigh, bool HasHold, TemperatureUnit Unit, ElementTheme Theme)? _drawnLabelKey;
+    // What was last drawn, so that a redraw only draws what looks different now.
+    private ChartFrame? _frame;
+    private MatrixContent? _drawnMatrix;
+    private Palette _palette;
+    private int? _drawnStaticLayer;
+    private (double Temperature, TemperatureUnit Unit, double Percentage, int Column, double? LowC, double? HighC)? _drawnLabel;
     private bool _dirtyWhileHidden;
 
     private readonly DispatcherQueueHandler _queuedRedraw;
@@ -145,6 +146,7 @@ public sealed partial class CurveChart : UserControl
             if (XamlRoot is { } root) root.Changed += OnXamlRootChanged;
             Motion.ActivityChanged += OnActivityChanged;
             Subscribe(Curve);
+            Redraw();
         };
         Unloaded += (_, _) =>
         {
@@ -156,11 +158,7 @@ public sealed partial class CurveChart : UserControl
 
     private void OnActivityChanged()
     {
-        if (_dirtyWhileHidden && IsLoaded && Motion.IsWindowShown && Motion.IsEffectivelyVisible(this))
-        {
-            _dirtyWhileHidden = false;
-            Redraw();
-        }
+        if (_dirtyWhileHidden) Redraw();
     }
 
     /// <remarks>Kept as a CLR property so <c>{x:Bind}</c> stays in C# instead of crossing the WinRT ABI.</remarks>
@@ -206,7 +204,6 @@ public sealed partial class CurveChart : UserControl
         if (curve is null) return;
         curve.CurveChanged -= OnCurveChanged;
         curve.CurveChanged += OnCurveChanged;
-        Redraw();
     }
 
     private void Unsubscribe(CurveViewModel? curve)
@@ -267,70 +264,39 @@ public sealed partial class CurveChart : UserControl
 
         _dirtyWhileHidden = false;
         UpdateLayoutMetrics();
-        var curve = Curve is { } current && _columns >= 4 && _rows >= 4 ? current : null;
-        if (curve is null)
+        if (Curve is not { } curve || _columns < 4 || _rows < 4)
         {
-            if (_staticKey is not null || _matrixBaseKey is not null)
-            {
-                _staticKey = null;
-                _matrixBaseKey = null;
-                _drawnOperatingColumn = -1;
-                _drawnOperatingLit = -1;
-                _drawnLabelKey = null;
-                _drawnHold = null;
-                _staticLayer.Children.Clear();
-                _matrix.Visibility = Visibility.Collapsed;
-                _operatingLabel.Visibility = Visibility.Collapsed;
-                _wash.Opacity = 0;
-            }
+            if (_frame is null) return;
 
+            _frame = null;
+            _drawnMatrix = null;
+            _drawnHold = null;
+            _staticLayer.Children.Clear();
+            _matrix.Visibility = Visibility.Collapsed;
+            _operatingLabel.Visibility = Visibility.Collapsed;
             return;
         }
 
-        _matrix.Visibility = Visibility.Visible;
+        var frame = new ChartFrame(_scale, _widthPx, _rows, PlotTop, ActualTheme);
+        if (frame != _frame)
+        {
+            LayOutMatrix();
+            _frame = frame;
+            _drawnMatrix = null;
+            _drawnStaticLayer = null;
+            _drawnLabel = null;
+        }
+
         var operating = curve.OperatingPoint;
         var hold = curve.Hold is { IsOff: false } band ? band : null;
-        var pointsHash = ComputePointsHash(curve);
-        var selectedIndex = curve.SelectedPoint is { } selectedPoint ? curve.Points.IndexOf(selectedPoint) : -1;
-        var overlayHash = ComputeOverlayHash(curve);
-        var boostHash = ComputeBoostHash(curve);
 
-        var nextMatrixBase = (
-            _scale,
-            _widthPx,
-            _rows,
-            ActualTheme,
-            curve.Id,
-            pointsHash,
-            hold is not null,
-            hold is not null ? Math.Round(hold.CenterC, 1) : 0d,
-            hold is not null ? Math.Round(hold.HysteresisC, 2) : 0d,
-            hold is not null ? Math.Round(hold.Percentage) : 0d);
-
-        var operatingColumn = operating is { } now ? ColumnAt(now.TemperatureC) : -1;
-        var operatingLit = operating is { } nowPct ? LitRows(nowPct.Percentage) : -1;
-
-        var matrixBaseChanged = nextMatrixBase != _matrixBaseKey;
-        if (matrixBaseChanged)
-        {
-            DrawMatrix(curve, operating, hold, fullRedraw: true, oldOperatingColumn: -1);
-            _matrixBaseKey = nextMatrixBase;
-            _drawnOperatingColumn = operatingColumn;
-            _drawnOperatingLit = operatingLit;
-        }
-        else if (operatingColumn != _drawnOperatingColumn || operatingLit != _drawnOperatingLit)
-        {
-            DrawMatrix(curve, operating, hold, fullRedraw: false, oldOperatingColumn: _drawnOperatingColumn);
-            _drawnOperatingColumn = operatingColumn;
-            _drawnOperatingLit = operatingLit;
-        }
-
+        DrawMatrix(ContentOf(curve, operating, hold));
         DrawStep(curve, hold);
 
-        var nextStaticKey = (_scale, _widthPx, _rows, ActualTheme, Temperatures.Unit, curve.Id, pointsHash, selectedIndex, overlayHash, boostHash);
-        if (nextStaticKey != _staticKey)
+        var staticLayer = HashStaticLayer(curve);
+        if (staticLayer != _drawnStaticLayer)
         {
-            _staticKey = nextStaticKey;
+            _drawnStaticLayer = staticLayer;
             _staticLayer.Children.Clear();
             DrawOverlay(curve);
             DrawBoostAxis(curve);
@@ -345,7 +311,7 @@ public sealed partial class CurveChart : UserControl
         else if (_operatingLabel.Visibility != Visibility.Collapsed)
         {
             _operatingLabel.Visibility = Visibility.Collapsed;
-            _drawnLabelKey = null;
+            _drawnLabel = null;
         }
 
         _drawnHold = hold is null ? null : (curve.Id, hold);
@@ -353,46 +319,31 @@ public sealed partial class CurveChart : UserControl
         if (curve.TakeReveal() && Motion.IsEnabled) PlayReveal();
     }
 
-    private static int ComputePointsHash(CurveViewModel curve)
+    /// <summary>
+    /// Everything the static layer is drawn from, apart from the frame. A handle holds on to its point, so a new point needs a
+    /// new handle even where the old one was.
+    /// </summary>
+    private static int HashStaticLayer(CurveViewModel curve)
     {
         var hash = new HashCode();
-        hash.Add(curve.Points.Count);
         for (var i = 0; i < curve.Points.Count; i++)
         {
-            var p = curve.Points[i];
-            hash.Add(p.TemperatureC);
-            hash.Add(p.Percentage);
+            var point = curve.Points[i];
+            hash.Add(RuntimeHelpers.GetHashCode(point));
+            hash.Add(point.TemperatureC);
+            hash.Add(point.Percentage);
         }
 
-        return hash.ToHashCode();
-    }
+        hash.Add(RuntimeHelpers.GetHashCode(curve.SelectedPoint));
 
-    private static int ComputeOverlayHash(CurveViewModel curve)
-    {
-        if (curve.Overlay is not { } overlay) return 0;
-        var hash = new HashCode();
-        hash.Add(overlay.Points.Count);
-        for (var i = 0; i < overlay.Points.Count; i++)
+        if (curve.Overlay is { } overlay)
         {
-            var (t, p) = overlay.Points[i];
-            hash.Add(t);
-            hash.Add(p);
+            for (var i = 0; i < overlay.Points.Count; i++) hash.Add(overlay.Points[i]);
         }
 
-        return hash.ToHashCode();
-    }
+        for (var i = 0; i < curve.BoostLimits.Count; i++) hash.Add(curve.BoostLimits[i]);
 
-    private static int ComputeBoostHash(CurveViewModel curve)
-    {
-        var hash = new HashCode();
-        hash.Add(curve.BoostLimits.Count);
-        for (var i = 0; i < curve.BoostLimits.Count; i++)
-        {
-            var limit = curve.BoostLimits[i];
-            hash.Add(limit.Percent);
-            hash.Add(limit.Label, StringComparer.Ordinal);
-        }
-
+        hash.Add(Temperatures.Unit);
         return hash.ToHashCode();
     }
 
@@ -454,90 +405,134 @@ public sealed partial class CurveChart : UserControl
     }
 #endif
 
-    private unsafe void DrawMatrix(CurveViewModel curve, (double TemperatureC, double Percentage)? operating, HoldBand? hold, bool fullRedraw, int oldOperatingColumn)
+    private MatrixContent ContentOf(CurveViewModel curve, (double TemperatureC, double Percentage)? operating, HoldBand? hold)
     {
-        var heightPx = (_rows * _pitchPx) - _gapPx;
+        // The same array for the same points: a copy would be garbage on every reading.
+        var points = _drawnMatrix is { } last && IsShapeOf(curve, last.Points) ? last.Points : curve.DraftPoints();
+        var (nowColumn, nowLit) = operating is { } now ? (ColumnAt(now.TemperatureC), LitRows(now.Percentage)) : (-1, 0);
+        if (hold is null) return new MatrixContent(points, nowColumn, nowLit, 0, 0, 0);
 
+        // The columns with their middle strictly inside the band.
+        var heldFrom = (int)Math.Floor((hold.LowC * _columns / CurveMath.MaxTemperatureC) - 0.5) + 1;
+        var heldTo = (int)Math.Ceiling((hold.HighC * _columns / CurveMath.MaxTemperatureC) - 0.5);
+        return new MatrixContent(points, nowColumn, nowLit, heldFrom, heldTo, LitRows(hold.Percentage));
+    }
+
+    private static bool IsShapeOf(CurveViewModel curve, CurvePoint[] points)
+    {
+        if (points.Length != curve.Points.Count) return false;
+        for (var i = 0; i < points.Length; i++)
+        {
+            if (points[i].TemperatureC != curve.Points[i].TemperatureC || points[i].Percentage != curve.Points[i].Percentage) return false;
+        }
+
+        return true;
+    }
+
+    private void LayOutMatrix()
+    {
         var stridePx = (_widthPx + BitmapStepPx - 1) / BitmapStepPx * BitmapStepPx;
+        var heightPx = (_rows * _pitchPx) - _gapPx;
         if (_bitmap is null || _bitmap.PixelWidth != stridePx || _bitmap.PixelHeight != heightPx)
         {
             _matrix.Source = _bitmap = new WriteableBitmap(stridePx, heightPx);
-            fullRedraw = true;
         }
 
-        var accent = ThemeColor("AccentFillColorDefaultBrush");
-        var caution = ThemeColor("SystemFillColorCautionBrush");
-        var idle = ThemeColor("DividerStrokeColorDefaultBrush");
-        (uint Cap, uint Body, uint Off) normal = (Premultiply(accent), Premultiply(WithAlpha(accent, 0.55)), Premultiply(idle));
-        (uint Cap, uint Body, uint Off) highlighted = (Premultiply(caution), Premultiply(WithAlpha(caution, 0.55)), Premultiply(WithAlpha(idle, 2)));
+        _matrix.Width = stridePx / _scale;
+        _matrix.Height = heightPx / _scale;
+        Canvas.SetTop(_matrix, PlotTop);
+        _matrix.Visibility = Visibility.Visible;
+    }
 
-        // Held columns keep the curve's color a shade quieter, so the band reads as part of the curve, not laid over it.
-        // Where holding differs from the curve, the cells take a faint cast of the side it errs to.
-        (uint Cap, uint Body, uint Off) held = (Premultiply(WithAlpha(accent, 0.8)), Premultiply(WithAlpha(accent, 0.4)), normal.Off);
-        var withheld = Premultiply(WithAlpha(ThemeColor(WarmerBrushKey), 0.3));
-        var kept = Premultiply(WithAlpha(ThemeColor(CoolerBrushKey), 0.5));
+    /// <summary>Paints the columns that look different from how they were last painted.</summary>
+    private unsafe void DrawMatrix(MatrixContent matrix)
+    {
+        if (matrix == _drawnMatrix) return;
 
         // Painted in place: a copy to paint into would double the megabytes this bitmap takes.
-        if (!WindowsRuntimeMarshal.TryGetDataUnsafe(_bitmap.PixelBuffer, out var data)) return;
-        var pixels = new Span<uint>((void*)data, stridePx * heightPx);
+        var bitmap = _bitmap!;
+        if (!WindowsRuntimeMarshal.TryGetDataUnsafe(bitmap.PixelBuffer, out var data)) return;
+        var stridePx = bitmap.PixelWidth;
+        var pixels = new Span<uint>((void*)data, stridePx * bitmap.PixelHeight);
 
         // Gaps, trimmed corners and what is right of the matrix are never painted, so cells that moved would stay.
         if (_bitmapLayout != (_widthPx, _pitchPx))
         {
             pixels.Clear();
             _bitmapLayout = (_widthPx, _pitchPx);
-            fullRedraw = true;
         }
 
-        var points = curve.DraftPoints();
-        var operatingColumn = operating is { } now ? ColumnAt(now.TemperatureC) : -1;
+        // Windows can change a color, such as the accent, without changing the theme: don't mix the old one with the new.
+        var palette = ReadPalette();
+        var last = palette == _palette ? _drawnMatrix : null;
+        _palette = palette;
 
-        void PaintColumn(Span<uint> targetPixels, int column)
+        for (var i = 0; i < _columns; i++)
         {
-            if (column < 0 || column >= _columns) return;
+            // Most columns show the same curve as before, and nothing else.
+            if (matrix.Points == last?.Points && matrix.LookOf(i) == Look.Plain && last?.LookOf(i) == Look.Plain) continue;
 
-            // Each column shows the curve at the temperature in its middle.
-            var temperature = (column + 0.5) / _columns * CurveMath.MaxTemperatureC;
-            var percentage = points.Length > 0 ? CurveMath.Evaluate(points, temperature) : 0;
-            var onCurve = LitRows(percentage);
-            var isNow = column == operatingColumn;
-            var isHeld = !isNow && hold is not null && hold.Holds(temperature);
-            var lit = isNow ? LitRows(operating!.Value.Percentage) : isHeld ? LitRows(hold!.Percentage) : onCurve;
-            var colors = isNow ? highlighted : isHeld ? held : normal;
-            var left = ColumnLeftPx(column);
-            var width = ColumnLeftPx(column + 1) - _gapPx - left;
+            var column = ColumnOf(matrix, i);
+            if (last is { } before && column == ColumnOf(before, i)) continue;
+            PaintColumn(pixels, stridePx, i, column);
+        }
 
-            for (var row = 0; row < _rows; row++)
+        bitmap.Invalidate();
+        _drawnMatrix = matrix;
+    }
+
+    private Column ColumnOf(in MatrixContent matrix, int index)
+    {
+        var look = matrix.LookOf(index);
+        if (look == Look.Now) return new Column(look, matrix.NowLit, 0);
+
+        // Each column shows the curve at the temperature in its middle.
+        var onCurve = LitRows(CurveMath.Evaluate(matrix.Points, (index + 0.5) / _columns * CurveMath.MaxTemperatureC));
+        return look == Look.Held ? new Column(look, matrix.HeldLit, onCurve) : new Column(look, onCurve, 0);
+    }
+
+    private Palette ReadPalette()
+    {
+        var accent = ThemeColor("AccentFillColorDefaultBrush");
+        var caution = ThemeColor("SystemFillColorCautionBrush");
+        var idle = ThemeColor("DividerStrokeColorDefaultBrush");
+        var off = Premultiply(idle);
+
+        // Held columns keep the curve's color a shade quieter, so the band reads as part of the curve, not laid over it.
+        // Where holding differs from the curve, the cells take a faint cast of the side it errs to.
+        return new Palette(
+            Plain: (Premultiply(accent), Premultiply(WithAlpha(accent, 0.55)), off),
+            Now: (Premultiply(caution), Premultiply(WithAlpha(caution, 0.55)), Premultiply(WithAlpha(idle, 2))),
+            Held: (Premultiply(WithAlpha(accent, 0.8)), Premultiply(WithAlpha(accent, 0.4)), off),
+            Withheld: Premultiply(WithAlpha(ThemeColor(WarmerBrushKey), 0.3)),
+            Kept: Premultiply(WithAlpha(ThemeColor(CoolerBrushKey), 0.5)));
+    }
+
+    private void PaintColumn(Span<uint> pixels, int stridePx, int index, Column column)
+    {
+        var (cap, body, off) = column.Look switch
+        {
+            Look.Now => _palette.Now,
+            Look.Held => _palette.Held,
+            _ => _palette.Plain,
+        };
+        var left = ColumnLeftPx(index);
+        var width = ColumnLeftPx(index + 1) - _gapPx - left;
+
+        for (var row = 0; row < _rows; row++)
+        {
+            // Row 0 is the bottom of the chart.
+            var color = row >= column.Lit ? off : row == column.Lit - 1 ? cap : body;
+
+            // What holding costs or saves: speed the curve asks for and doesn't get, or gets and doesn't ask for.
+            if (column.Look == Look.Held)
             {
-                // Row 0 is the bottom of the chart.
-                var color = row >= lit ? colors.Off : row == lit - 1 ? colors.Cap : colors.Body;
-
-                // What holding costs or saves: speed the curve asks for and doesn't get, or gets and doesn't ask for.
-                if (isHeld)
-                {
-                    if (row >= lit && row < onCurve) color = withheld;
-                    else if (row < lit && row >= onCurve) color = kept;
-                }
-
-                FillCell(targetPixels, stridePx, left, width, _rows - 1 - row, color);
+                if (row >= column.Lit && row < column.OnCurve) color = _palette.Withheld;
+                else if (row < column.Lit && row >= column.OnCurve) color = _palette.Kept;
             }
-        }
 
-        if (fullRedraw)
-        {
-            for (var column = 0; column < _columns; column++) PaintColumn(pixels, column);
+            FillCell(pixels, stridePx, left, width, _rows - 1 - row, color);
         }
-        else
-        {
-            if (oldOperatingColumn != operatingColumn) PaintColumn(pixels, oldOperatingColumn);
-            PaintColumn(pixels, operatingColumn);
-        }
-
-        _bitmap.Invalidate();
-
-        _matrix.Width = stridePx / _scale;
-        _matrix.Height = heightPx / _scale;
-        Canvas.SetTop(_matrix, PlotTop);
     }
 
     /// <summary>Paints one cell, trimming its corners once cells are big enough for that to show.</summary>
@@ -672,11 +667,11 @@ public sealed partial class CurveChart : UserControl
     /// </summary>
     private void DrawStep(CurveViewModel curve, HoldBand? hold)
     {
-        if (hold is null || curve.IsDirty || !Motion.IsEnabled || DebugSnapshot.IsRequested) return;
+        if (hold is null || curve.IsDirty || DebugSnapshot.IsRequested) return;
         if (_drawnHold is not { } drawn || drawn.CurveId != curve.Id || drawn.Hold.HysteresisC != hold.HysteresisC) return;
 
         var change = Math.Round(hold.Percentage) - Math.Round(drawn.Hold.Percentage);
-        if (change == 0 || drawn.Hold.CenterC == hold.CenterC) return;
+        if (change == 0 || drawn.Hold.CenterC == hold.CenterC || !Motion.IsEnabled) return;
 
         var left = X(Math.Clamp(Math.Min(hold.LowC, drawn.Hold.LowC), CurveMath.MinTemperatureC, CurveMath.MaxTemperatureC));
         var right = X(Math.Clamp(Math.Max(hold.HighC, drawn.Hold.HighC), CurveMath.MinTemperatureC, CurveMath.MaxTemperatureC));
@@ -697,11 +692,9 @@ public sealed partial class CurveChart : UserControl
     private void DrawOperatingLabel(double temperatureC, double percentage, HoldBand? hold)
     {
         var column = ColumnAt(temperatureC);
-        var shownTemp = Math.Round(Temperatures.ToShown(temperatureC));
-        var shownPct = Math.Round(percentage);
-        var nextKey = (shownTemp, shownPct, column, hold?.LowC ?? 0d, hold?.HighC ?? 0d, hold is not null, Temperatures.Unit, ActualTheme);
-        if (nextKey == _drawnLabelKey && _operatingLabel.Visibility == Visibility.Visible) return;
-        _drawnLabelKey = nextKey;
+        var label = (Math.Round(Temperatures.ToShown(temperatureC)), Temperatures.Unit, Math.Round(percentage), column, hold?.LowC, hold?.HighC);
+        if (label == _drawnLabel) return;
+        _drawnLabel = label;
 
         var columnLeft = ColumnLeftPx(column) / _scale;
         var columnRight = ColumnLeftPx(column + 1) / _scale;
@@ -875,6 +868,42 @@ public sealed partial class CurveChart : UserControl
     private Color ThemeColor(string key) => ThemeResources.Color(this, key);
 
     private Brush ThemeBrush(string key) => ThemeResources.Brush(this, key);
+
+    /// <summary>What all of the chart is drawn for: when it changes, all of it is drawn again.</summary>
+    private readonly record struct ChartFrame(double Scale, int WidthPx, int Rows, double PlotTop, ElementTheme Theme);
+
+    /// <summary>What the matrix shows: the curve, the current reading, and the band that the hysteresis holds.</summary>
+    /// <param name="NowColumn">-1 without a reading.</param>
+    /// <param name="HeldTo">The column after the last one held.</param>
+    private readonly record struct MatrixContent(CurvePoint[] Points, int NowColumn, int NowLit, int HeldFrom, int HeldTo, int HeldLit)
+    {
+        public Look LookOf(int column) =>
+            column == NowColumn ? Look.Now : column >= HeldFrom && column < HeldTo ? Look.Held : Look.Plain;
+    }
+
+    /// <summary>How one column of the matrix looks.</summary>
+    /// <param name="Lit">How many of its cells are lit, from the bottom.</param>
+    /// <param name="OnCurve">How many the curve would light, for a held one.</param>
+    private readonly record struct Column(Look Look, int Lit, int OnCurve);
+
+    private enum Look
+    {
+        Plain,
+
+        /// <summary>The hysteresis holds the speed over it.</summary>
+        Held,
+
+        /// <summary>At the current reading.</summary>
+        Now,
+    }
+
+    /// <summary>The theme's colors as pixels: a column's top lit cell, the lit ones under it, and the unlit ones.</summary>
+    private readonly record struct Palette(
+        (uint Cap, uint Body, uint Off) Plain,
+        (uint Cap, uint Body, uint Off) Now,
+        (uint Cap, uint Body, uint Off) Held,
+        uint Withheld,
+        uint Kept);
 }
 
 /// <summary>A draggable point handle that sets its own hover cursor through <see cref="UIElement.ProtectedCursor"/>.</summary>
