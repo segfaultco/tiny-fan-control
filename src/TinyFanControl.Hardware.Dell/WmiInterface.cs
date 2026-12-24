@@ -51,12 +51,15 @@ internal sealed partial class WmiInterface : SafeHandleZeroOrMinusOneIsInvalid
 
     protected override bool ReleaseHandle() => WmiCloseBlock(handle) == 0;
 
-    [DllImport("advapi32.dll", ExactSpelling = true)]
-    private static extern uint WmiOpenBlock(ref Guid id, uint access, out WmiInterface opened);
+    [LibraryImport("advapi32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static partial uint WmiOpenBlock(ref Guid id, uint access, out WmiInterface opened);
 
     [LibraryImport("advapi32.dll", EntryPoint = "WmiExecuteMethodW", StringMarshalling = StringMarshalling.Utf16)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static unsafe partial uint WmiExecuteMethod(WmiInterface target, string instance, uint method, uint inputSize, byte* input, ref uint outputSize, byte* output);
 
     [LibraryImport("advapi32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static partial uint WmiCloseBlock(nint opened);
 }

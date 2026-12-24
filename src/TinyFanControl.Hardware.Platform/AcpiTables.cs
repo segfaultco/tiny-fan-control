@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
-using System.Runtime.InteropServices;
+using Windows.Win32;
+using Windows.Win32.System.SystemInformation;
 
 namespace TinyFanControl.Hardware.Platform;
 
@@ -8,8 +9,6 @@ namespace TinyFanControl.Hardware.Platform;
 /// </summary>
 public static class AcpiTables
 {
-    private const uint AcpiProvider = 0x41435049; // 'ACPI'
-
     /// <summary>
     /// Gets the DSDT, the table that describes the machine's devices, the embedded controller's registers among them, or
     /// <see langword="null"/> when Windows doesn't give it.
@@ -29,14 +28,11 @@ public static class AcpiTables
             name[index] = (byte)signature[index];
 
         var id = BinaryPrimitives.ReadUInt32LittleEndian(name);
-        var size = GetSystemFirmwareTable(AcpiProvider, id, null, 0);
+        var size = PInvoke.GetSystemFirmwareTable(FIRMWARE_TABLE_PROVIDER.ACPI, id, Span<byte>.Empty);
         if (size == 0)
             return null;
 
         var table = new byte[size];
-        return GetSystemFirmwareTable(AcpiProvider, id, table, size) == size ? table : null;
+        return PInvoke.GetSystemFirmwareTable(FIRMWARE_TABLE_PROVIDER.ACPI, id, table) == size ? table : null;
     }
-
-    [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
-    private static extern uint GetSystemFirmwareTable(uint provider, uint id, byte[]? buffer, uint size);
 }

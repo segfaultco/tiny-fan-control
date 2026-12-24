@@ -1,0 +1,16 @@
+CoIncrementMTAUsage
+CoDecrementMTAUsage
+CoCreateInstance
+CoSetProxyBlanket
+WbemLocator
+IWbemLocator
+WBEM_INFINITE
+RPC_C_AUTHN_WINNT
+RPC_C_AUTHZ_NONE
+VariantClear
+SafeArrayCreateVector
+SafeArrayGetLBound
+SafeArrayGetUBound
+SafeArrayAccessData
+SafeArrayUnaccessData
+SysFreeString
