@@ -94,39 +94,18 @@ internal sealed class EcProtocol : IEmbeddedController
     public byte Read(byte register)
     {
         byte? value = null;
-        Run([register], new Span<byte?>(ref value), written: null);
+        Run([register], new Span<byte?>(ref value));
         return value!.Value;
     }
 
     public int ReadBatch(ReadOnlySpan<byte> registers, Span<byte?> values) =>
-        registers.IsEmpty ? 0 : Run(registers, values, written: null);
-
-    public void Write(byte register, byte value) => Run([register], [], value);
+        registers.IsEmpty ? 0 : Run(registers, values);
 
     public byte WriteAndReadBack(byte register, byte value)
     {
-        ObjectDisposedException.ThrowIf(disposed, this);
-
-        for (var attempt = 1; ; attempt++)
-        {
-            busLock.Enter();
-            try
-            {
-                WaitUntilIdle();
-                Send(WriteCommand, register, value);
-                if (!CanContinue())
-                    WaitUntilIdle();
-
-                return Receive(register);
-            }
-            catch (TimeoutException) when (attempt < Attempts)
-            {
-            }
-            finally
-            {
-                busLock.Exit();
-            }
-        }
+        byte? kept = null;
+        Run([register], new Span<byte?>(ref kept), value);
+        return kept!.Value;
     }
 
     public void Dispose()
@@ -140,15 +119,15 @@ internal sealed class EcProtocol : IEmbeddedController
     }
 
     /// <summary>
-    /// Writes <paramref name="written"/> to the first register, or reads as many of the registers as one transaction can,
-    /// and at least the first.
+    /// Reads as many of the registers as one transaction can, and at least the first. Writes <paramref name="written"/> to
+    /// the first one before, when it is given.
     /// </summary>
     /// <remarks>
     /// When a transaction ends early, the caller decides whether to keep the completed reads or start over.
     /// </remarks>
-    /// <returns>How many registers it read or wrote.</returns>
+    /// <returns>How many registers it read.</returns>
     /// <exception cref="TimeoutException">Thrown when the first register didn't answer, or another program held the bus.</exception>
-    private int Run(ReadOnlySpan<byte> registers, Span<byte?> values, byte? written)
+    private int Run(ReadOnlySpan<byte> registers, Span<byte?> values, byte? written = null)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
 
@@ -162,7 +141,8 @@ internal sealed class EcProtocol : IEmbeddedController
                 if (written is { } value)
                 {
                     Send(WriteCommand, registers[0], value);
-                    return 1;
+                    if (!CanContinue())
+                        WaitUntilIdle();
                 }
 
                 do

@@ -440,7 +440,11 @@ public sealed class EcEvidenceTests
             return Temperature;
         }
 
-        public void Write(byte register, byte value) => Writes++;
+        public byte WriteAndReadBack(byte register, byte value)
+        {
+            Writes++;
+            return value;
+        }
 
         public void Dispose()
         {

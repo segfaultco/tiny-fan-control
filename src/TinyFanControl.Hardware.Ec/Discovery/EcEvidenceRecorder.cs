@@ -220,7 +220,7 @@ internal static class EcEvidenceRecorder
 
         public int ReadBatch(ReadOnlySpan<byte> registers, Span<byte?> values) => controller.ReadBatch(registers, values);
 
-        public void Write(byte register, byte value) =>
+        public byte WriteAndReadBack(byte register, byte value) =>
             throw new InvalidOperationException("Firmware-assisted reads never write to the embedded controller.");
 
         public void Dispose()

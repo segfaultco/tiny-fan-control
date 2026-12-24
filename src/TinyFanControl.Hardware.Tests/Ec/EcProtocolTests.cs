@@ -26,14 +26,6 @@ public sealed class EcProtocolTests
     }
 
     [Fact]
-    public void Write_SetsTheRegister()
-    {
-        controller.Write(0x2F, 0x80);
-
-        Assert.Equal(0x80, ports.Registers[0x2F]);
-    }
-
-    [Fact]
     public void WriteAndReadBack_WritesTheRegisterAndReturnsWhatTheControllerKept()
     {
         byte? written = null;
@@ -56,6 +48,19 @@ public sealed class EcProtocolTests
         Assert.Equal(0x07, controller.WriteAndReadBack(0x2F, 0x07));
         Assert.Equal((1, 1), (busLock.Entries, busLock.Exits));
         Assert.False(busLock.IsHeld);
+    }
+
+    [Theory]
+    [InlineData(true, 13)]
+    [InlineData(false, 12)]
+    public void WriteAndReadBack_AsksForTheStatusNoMoreThanItHasTo(bool shared, int accesses)
+    {
+        ports.AreSharedWithWindows = shared;
+        var ec = new EcProtocol(ports, busLock, TimeSpan.FromMilliseconds(5));
+
+        ec.WriteAndReadBack(0x2F, 0x07);
+
+        Assert.Equal(accesses, ports.Accesses);
     }
 
     [Fact]
@@ -115,7 +120,7 @@ public sealed class EcProtocolTests
     public void EveryTransaction_HoldsTheBusLock()
     {
         controller.Read(0x00);
-        controller.Write(0x2F, 0x07);
+        controller.WriteAndReadBack(0x2F, 0x07);
 
         Assert.Equal((2, 2), (busLock.Entries, busLock.Exits));
     }
@@ -166,15 +171,6 @@ public sealed class EcProtocolTests
 
         Assert.Throws<TimeoutException>(() => controller.Read(0x00));
         Assert.Equal((3, 3), (busLock.Entries, busLock.Exits));
-    }
-
-    [Fact]
-    public void Write_ThrowsWhenTheControllerNeverTakesTheByte()
-    {
-        ports.IsStuck = true;
-
-        Assert.Throws<TimeoutException>(() => controller.Write(0x2F, 0x80));
-        Assert.Equal(0, ports.Registers[0x2F]);
     }
 
     [Fact]
@@ -261,6 +257,31 @@ public sealed class EcProtocolTests
         Assert.Null(EcRegisters.TryReadWord(controller, 0x84, bigEndian: false));
         Assert.Equal([0x85, 0x85, 0x85], ports.AskedFor);
         Assert.Equal((3, 3), (busLock.Entries, busLock.Exits));
+    }
+
+    /// <param name="answered">After how many reads an event for Windows comes.</param>
+    [Theory]
+    [InlineData(null, 1, new byte[] { 0x84, 0x85, 0x84, 0x78, 0x79 })]
+    [InlineData(2, 3, new byte[] { 0x84, 0x85, 0x84, 0x85, 0x84, 0x78, 0x79 })]
+    [InlineData(3, 2, new byte[] { 0x84, 0x85, 0x84, 0x78, 0x79 })]
+    [InlineData(4, 2, new byte[] { 0x84, 0x85, 0x84, 0x78, 0x79 })]
+    public void TryReadWordAndOthers_ReadsAgainOnlyAWordThatWasCutShort(int? answered, int transactions, byte[] read)
+    {
+        (ports.Registers[0x84], ports.Registers[0x85]) = (0x12, 0x34);
+        (ports.Registers[0x78], ports.Registers[0x79]) = (48, 45);
+        ports.AfterRead = () =>
+        {
+            if (ports.AskedFor.Count == answered)
+                ports.EventPendingForStatusReads = 4;
+        };
+        Span<byte> registers = [0, 0, 0, 0x78, 0x79];
+        Span<byte?> values = new byte?[registers.Length];
+
+        Assert.Equal(0x1234, EcRegisters.TryReadWordAndOthers(controller, 0x84, bigEndian: true, registers, values));
+        Assert.Equal([48, 45], values[EcRegisters.WordReads..].ToArray());
+        Assert.Equal(read, ports.AskedFor);
+        Assert.Equal(0, ports.CommandsDuringAnEvent);
+        Assert.Equal((transactions, transactions), (busLock.Entries, busLock.Exits));
     }
 
     [Fact]
