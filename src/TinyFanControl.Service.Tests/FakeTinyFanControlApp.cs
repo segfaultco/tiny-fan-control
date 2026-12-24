@@ -17,8 +17,18 @@ internal sealed class FakeTinyFanControlApp : ITinyFanControlApp
     /// <summary>How describing the hardware fails, if it does.</summary>
     public Exception? DescribeFailure { get; set; }
 
-    /// <summary>Gets what each tick waits for, if anything.</summary>
-    public Task? Tick { get; init; }
+    /// <summary>Gets or sets what each tick waits for, if anything.</summary>
+    public Task? Tick { get; set; }
+
+    /// <summary>Gets what to call as each tick starts, if anything.</summary>
+    public Action? Ticking { get; init; }
+
+    public TimeSpan NextTickDelay { get; init; } = TimeSpan.FromMilliseconds(FanCurve.DefaultProbeIntervalMs);
+
+    public event Action? WakeRequested;
+
+    /// <summary>Gets what wakes the daemon, or null while none listens.</summary>
+    public Action? Wake => WakeRequested;
 
     public IReadOnlyCollection<FanDevice> Fans { get; } = Array.Empty<FanDevice>();
     public IReadOnlyCollection<FanCurve> FanCurves { get; } = Array.Empty<FanCurve>();
@@ -147,6 +157,10 @@ internal sealed class FakeTinyFanControlApp : ITinyFanControlApp
         return Task.CompletedTask;
     }
 
-    private Task ApplyCurves() => Tick ?? (
-        CurvesFail ? Task.FromException(new FanCurvesFailedException([new InvalidOperationException("No reading.")])) : Task.CompletedTask);
+    private Task ApplyCurves()
+    {
+        Ticking?.Invoke();
+        return Tick ?? (
+            CurvesFail ? Task.FromException(new FanCurvesFailedException([new InvalidOperationException("No reading.")])) : Task.CompletedTask);
+    }
 }

@@ -168,14 +168,10 @@ public interface ITinyFanControlApp : IDisposable
         /// single curve, its probe interval. <see cref="TimeSpan.MaxValue"/> means nothing needs ticking until
         /// <see cref="WakeRequested"/>.
         /// </summary>
-        TimeSpan NextTickDelay => TimeSpan.FromMilliseconds(FanCurve.DefaultProbeIntervalMs);
+        TimeSpan NextTickDelay { get; }
 
         /// <summary>Raised when state changed so an idle daemon should wake and re-evaluate its tick schedule.</summary>
-        event Action? WakeRequested
-        {
-                add { }
-                remove { }
-        }
+        event Action? WakeRequested;
 
         /// <summary>Hands every fan back to its firmware and saves the state.</summary>
         Task StopAsync(CancellationToken cancellationToken = default);
