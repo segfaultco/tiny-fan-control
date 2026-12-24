@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.ComponentModel;
+using TinyFanControl.Hardware.Framework.Native;
 using TinyFanControl.Hardware.Platform;
 
 namespace TinyFanControl.Hardware.Framework;
@@ -26,12 +27,12 @@ internal sealed class CrosEcDriver : ICrosEc
     private const int CommandHeaderSize = 5 * sizeof(uint);
 
     /// <summary>A host packet holds 256 bytes, of which its own header takes 8.</summary>
-    internal const int MaxData = 0x100 - 8;
+    internal const int MaxData = CrosEcNative.EC_LPC_HOST_PACKET_SIZE - 8;
 
     /// <summary>Offset and length, a 32-bit word each, before the bytes.</summary>
     private const int ReadMemoryHeaderSize = 2 * sizeof(uint);
 
-    internal const int MemoryMapSize = 0xFF;
+    internal const int MemoryMapSize = CrosEcNative.EC_MEMMAP_SIZE;
 
     private const uint NoResult = 0xFF;
 

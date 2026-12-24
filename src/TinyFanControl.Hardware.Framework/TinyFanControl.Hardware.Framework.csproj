@@ -9,4 +9,23 @@
     <InternalsVisibleTo Include="TinyFanControl.Hardware.Tests" />
   </ItemGroup>
 
+  <!-- Regenerates CrosEcNative.g.cs and CrosEcLayoutTests.g.cs from pinned ec_commands.h; not part of normal builds. -->
+  <Target Name="RegenerateNativeBindings">
+    <PropertyGroup>
+      <CrosEcCommit>ad41bf945927e186eaad768a9d51f45ada67b9b9</CrosEcCommit>
+      <CrosEcSha256>968C1DBA03174C8C3B73A7C59A8C084EE3D1A76EA979A0FB9886D85A56E0037C</CrosEcSha256>
+      <CrosEcHeaderDir>$(MSBuildProjectDirectory)\obj\native-headers\cros-ec</CrosEcHeaderDir>
+    </PropertyGroup>
+
+    <RemoveDir Directories="$(CrosEcHeaderDir)" />
+    <DownloadFile SourceUrl="https://raw.githubusercontent.com/coreboot/chrome-ec/$(CrosEcCommit)/include/ec_commands.h" DestinationFolder="$(CrosEcHeaderDir)" />
+    <VerifyFileHash File="$(CrosEcHeaderDir)\ec_commands.h" Algorithm="SHA256" Hash="$(CrosEcSha256)" />
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)\..\.." Command="dotnet tool restore" />
+    <!-- ClangSharp warns about 'Packed' and exits with 2, even though the structs come out packed. -->
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)\..\.." Command="dotnet ClangSharpPInvokeGenerator @src/TinyFanControl.Hardware.Framework/Native/generate.rsp" IgnoreExitCode="true">
+      <Output TaskParameter="ExitCode" PropertyName="ClangSharpExitCode" />
+    </Exec>
+    <Error Condition="'$(ClangSharpExitCode)' != '0' And '$(ClangSharpExitCode)' != '2'" Text="ClangSharpPInvokeGenerator exited with $(ClangSharpExitCode)." />
+  </Target>
+
 </Project>
