@@ -54,14 +54,7 @@ internal sealed class AtkAcpi : IAllyFirmware
     public void Dispose() => driver.Dispose();
 
     /// <summary>Lays a call out as the driver takes it: the method, the length of what follows, the device id, the payload.</summary>
-    internal static byte[] Request(uint method, uint deviceId, ReadOnlySpan<byte> payload)
-    {
-        var request = new byte[(3 * sizeof(uint)) + payload.Length];
-        WriteRequest(request, method, deviceId, payload);
-        return request;
-    }
-
-    private static void WriteRequest(Span<byte> destination, uint method, uint deviceId, ReadOnlySpan<byte> payload)
+    internal static void WriteRequest(Span<byte> destination, uint method, uint deviceId, ReadOnlySpan<byte> payload)
     {
         BinaryPrimitives.WriteUInt32LittleEndian(destination, method);
         BinaryPrimitives.WriteInt32LittleEndian(destination[4..], sizeof(uint) + payload.Length);

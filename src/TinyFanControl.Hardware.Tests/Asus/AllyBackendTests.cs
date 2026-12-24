@@ -51,14 +51,15 @@ public sealed class AllyBackendTests : IDisposable
     }
 
     [Fact]
-    public void Request_LaysACallOutAsTheDriverTakesIt()
+    public void WriteRequest_LaysACallOutAsTheDriverTakesIt()
     {
-        Assert.Equal(
-            "44535453" + "08000000" + "94001200" + "00000000",
-            Convert.ToHexString(AtkAcpi.Request(AtkAcpi.ReadMethod, 0x00120094, new byte[4])));
-        Assert.Equal(
-            "44455653" + "14000000" + "24001100" + "1E28323C46505A64" + "000A141E28323C63",
-            Convert.ToHexString(AtkAcpi.Request(AtkAcpi.WriteMethod, FakeAlly.CpuFanCurve, AllyFanCurve.Encode(Ramp))));
+        var read = new byte[16];
+        AtkAcpi.WriteRequest(read, AtkAcpi.ReadMethod, 0x00120094, new byte[4]);
+        Assert.Equal("44535453" + "08000000" + "94001200" + "00000000", Convert.ToHexString(read));
+
+        var write = new byte[28];
+        AtkAcpi.WriteRequest(write, AtkAcpi.WriteMethod, FakeAlly.CpuFanCurve, AllyFanCurve.Encode(Ramp));
+        Assert.Equal("44455653" + "14000000" + "24001100" + "1E28323C46505A64" + "000A141E28323C63", Convert.ToHexString(write));
     }
 
     [Theory]

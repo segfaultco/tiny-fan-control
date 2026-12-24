@@ -60,8 +60,13 @@ public sealed class DellBackendTests : IDisposable
     [Theory]
     [InlineData(0x10A3u, 0u, "04000000A3100000" + "0400000000000000" + "0400000000000000" + "0400000000000000")]
     [InlineData(0x01A3u, 0x0201u, "04000000A3010000" + "0400000001020000" + "0400000000000000" + "0400000000000000")]
-    public void Request_LaysACommandOutAsTheFirmwareTakesIt(uint command, uint argument, string expected) =>
-        Assert.Equal(expected, Convert.ToHexString(DellWmi.Request(command, argument)));
+    public void WriteRequest_LaysACommandOutAsTheFirmwareTakesIt(uint command, uint argument, string expected)
+    {
+        Span<byte> request = stackalloc byte[DellWmi.RequestSize];
+        DellWmi.WriteRequest(request, command, argument);
+
+        Assert.Equal(expected, Convert.ToHexString(request));
+    }
 
     [Theory]
     [InlineData("0400000039000000", 57u)]
@@ -72,12 +77,20 @@ public sealed class DellBackendTests : IDisposable
         Assert.Equal(expected, DellWmi.Decode(0x10A3, Convert.FromHexString(response)));
 
     [Fact]
+    public void WriteThermalRequest_LaysACallOutAsTheFirmwareTakesIt()
+    {
+        Span<byte> request = stackalloc byte[DellWmi.ThermalRequestSize];
+        DellWmi.WriteThermalRequest(request, operation: 0, argument: 0);
+
+        Assert.Equal("11001300" + "00000000" + new string('0', 72), Convert.ToHexString(request));
+    }
+
+    [Fact]
     public void DecodeThermal_ReadsARecordedResponse()
     {
         var response = Convert.FromHexString("1100130000000000000000000000000000000000000000000F00000001000000000000000000000000000000");
 
         Assert.Equal(new ThermalModes(Supported: 0xF, Current: 1, AcousticMode: 0), DellWmi.DecodeThermal(response));
-        Assert.Equal("11001300" + "00000000" + new string('0', 72), Convert.ToHexString(DellWmi.ThermalRequest(0, 0)));
     }
 
     [Fact]

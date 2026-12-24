@@ -24,15 +24,18 @@ internal sealed class LegionGoWmi : ILegionGoFirmware
     /// <summary>Gets the firmware, or <see langword="null"/> when Windows doesn't list its WMI classes.</summary>
     public static LegionGoWmi? TryOpen()
     {
-        var connection = WmiConnection.TryConnect(@"root\WMI");
-        var gameZone = connection?.TryFindFirst("LENOVO_GAMEZONE_DATA");
-        var fan = gameZone is null ? null : connection!.TryFindFirst("LENOVO_FAN_METHOD");
-        var other = fan is null ? null : connection!.TryFindFirst("LENOVO_OTHER_METHOD");
-        if (other is not null)
-            return new LegionGoWmi(connection!, gameZone!, fan!, other);
+        if (WmiConnection.TryConnect(@"root\WMI") is not { } connection)
+            return null;
+
+        if (connection.TryFindFirst("LENOVO_GAMEZONE_DATA") is { } gameZone &&
+            connection.TryFindFirst("LENOVO_FAN_METHOD") is { } fan &&
+            connection.TryFindFirst("LENOVO_OTHER_METHOD") is { } other)
+        {
+            return new LegionGoWmi(connection, gameZone, fan, other);
+        }
 
         // Nothing was read from the instances yet, so only the connection holds anything.
-        connection?.Dispose();
+        connection.Dispose();
         return null;
     }
 
