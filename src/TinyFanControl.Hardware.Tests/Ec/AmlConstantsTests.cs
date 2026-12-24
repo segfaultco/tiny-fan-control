@@ -11,10 +11,10 @@ public sealed class AmlConstantsTests
         .Field("ECOR", (null, 0x2F * 8), ("HFSP", 8), (null, (0x84 - 0x30) * 8), ("HSPD", 16));
 
     private static IReadOnlyDictionary<string, EcFieldConstants> Uses(byte[] table) =>
-        Aml.FindConstantUses(table, Aml.MapEmbeddedControllerFields(table));
+        Aml.FindUses(table, Aml.MapEmbeddedControllerFields(table)).Constants;
 
     [Fact]
-    public void FindConstantUses_GetsWhatTheCodeStoresAndCompares()
+    public void FindUses_GetsWhatTheCodeStoresAndCompares()
     {
         var table = Fan()
             .Store(0x80, @"\_SB.PCI0.LPCB.EC.HFSP")
@@ -31,7 +31,7 @@ public sealed class AmlConstantsTests
     }
 
     [Fact]
-    public void FindConstantUses_TakesAComparisonEitherWayRound()
+    public void FindUses_TakesAComparisonEitherWayRound()
     {
         var table = Fan().Compare("HFSP", 0x40, constantFirst: true).Build();
 
@@ -39,7 +39,7 @@ public sealed class AmlConstantsTests
     }
 
     [Fact]
-    public void FindConstantUses_KeepsOfOnesWhatTheFieldHolds()
+    public void FindUses_KeepsOfOnesWhatTheFieldHolds()
     {
         var table = Fan().Store(-1, "HFSP").Store(-1, "HSPD").Build();
 
@@ -50,7 +50,7 @@ public sealed class AmlConstantsTests
     }
 
     [Fact]
-    public void FindConstantUses_IgnoresNamesThatAreNoFieldOfTheController()
+    public void FindUses_IgnoresNamesThatAreNoFieldOfTheController()
     {
         var table = Fan().Store(0x80, "OTHR").Store(1, @"\_SB.PCI0.XHFS").Build();
 
@@ -58,7 +58,7 @@ public sealed class AmlConstantsTests
     }
 
     [Fact]
-    public void FindConstantUses_LeavesOutFieldsTheCodeNeverUsesWithAConstant()
+    public void FindUses_LeavesOutFieldsTheCodeNeverUsesWithAConstant()
     {
         var table = Fan().Store(0x80, "HFSP").Build();
 
@@ -66,7 +66,7 @@ public sealed class AmlConstantsTests
     }
 
     [Fact]
-    public void FindConstantUses_DoesNotReadAFieldListAsCode()
+    public void FindUses_DoesNotReadAFieldListAsCode()
     {
         // A field of no bits, its length encoded 0x70 0x00, then HFSP: the bytes of Store (Zero, HFSP).
         var table = new SyntheticAml()
@@ -74,13 +74,17 @@ public sealed class AmlConstantsTests
             .FieldBytes("ECOR", [.. "ABCD"u8, 0x70, 0x00, .. "HFSP"u8, 0x08])
             .Build();
 
-        Assert.NotNull(Aml.MapEmbeddedControllerFields(table)["HFSP"]);
+        var fields = Aml.MapEmbeddedControllerFields(table);
+        Assert.NotNull(fields["HFSP"]);
 
-        Assert.Empty(Uses(table));
+        var uses = Aml.FindUses(table, fields);
+
+        Assert.Empty(uses.Constants);
+        Assert.Empty(uses.Stored);
     }
 
     [Fact]
-    public void FindConstantUses_FindsNothingWithoutFields()
+    public void FindUses_FindsNothingWithoutFields()
     {
         var table = new SyntheticAml().Store(0x80, "HFSP").Build();
 
@@ -92,7 +96,7 @@ public sealed class AmlConstantsTests
     [InlineData(1)]
     [InlineData(37)]
     [InlineData(64)]
-    public void FindConstantUses_NeverThrowsOnATableCutShort(int cut)
+    public void FindUses_NeverThrowsOnATableCutShort(int cut)
     {
         var table = Fan().Store(0x80, @"\_SB.PCI0.LPCB.EC.HFSP").Compare("HFSP", 0x40).Build();
 
@@ -102,7 +106,7 @@ public sealed class AmlConstantsTests
     }
 
     [Fact]
-    public void FindConstantUses_NeverThrowsOnGarbage()
+    public void FindUses_NeverThrowsOnGarbage()
     {
         var random = new Random(7);
         var fields = Aml.MapEmbeddedControllerFields(Fan().Build());
@@ -111,7 +115,7 @@ public sealed class AmlConstantsTests
             var table = new byte[random.Next(0, 400)];
             random.NextBytes(table);
 
-            Assert.NotNull(Aml.FindConstantUses(table, fields));
+            Assert.NotNull(Aml.FindUses(table, fields));
         }
     }
 }

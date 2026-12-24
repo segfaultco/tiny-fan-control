@@ -68,7 +68,7 @@ public sealed class EcEvidenceTests
     }
 
     [Fact]
-    public void FindStoreTargets_FindsEveryFieldTheCodeStoresInto()
+    public void FindUses_FindsEveryFieldTheCodeStoresInto()
     {
         var table = new SyntheticAml()
             .Region("ECOR", space: 0x03, offset: 0)
@@ -80,9 +80,12 @@ public sealed class EcEvidenceTests
             .Compare("READ", 1)
             .Build();
 
-        var targets = Aml.FindStoreTargets(table, Aml.MapEmbeddedControllerFields(table));
+        var uses = Aml.FindUses(table, Aml.MapEmbeddedControllerFields(table));
 
-        Assert.Equal(["ARGS", "CNST", "LOCL", "NAME"], targets.Order());
+        Assert.Equal(["ARGS", "CNST", "LOCL", "NAME"], uses.Stored.Order());
+        Assert.Equal(["CNST", "READ"], uses.Constants.Keys.Order());
+        Assert.Equal([5L], uses.Constants["CNST"].Written);
+        Assert.Empty(uses.Constants["READ"].Written);
     }
 
     [Fact]
@@ -278,13 +281,13 @@ public sealed class EcEvidenceTests
 
         Assert.Empty(findings.Speeds);
         Assert.Null(findings.Proposal);
-        Assert.Contains(
-            EcEvidenceAnalysis.Describe(recording, findings),
-            line => line.StartsWith("TMP0 held at 85–85 °C", StringComparison.Ordinal) && line.Contains("limited the CPU's power"));
+        var conclusion = EcEvidenceAnalysis.Conclusion(recording, findings);
+        Assert.StartsWith("TMP0 held at 85–85 °C", conclusion);
+        Assert.Contains("limited the CPU's power", conclusion);
     }
 
     [Fact]
-    public async Task Describe_SaysTheFanAlreadyTurnedBeforeTheWork()
+    public async Task Conclusion_SaysTheFanAlreadyTurnedBeforeTheWork()
     {
         // As a ThinkPad X1 Carbon Gen 8 kept warm by a background scan: hot, cooling too slowly to wait for, its fan on.
         laptop.Temperature = 94;
@@ -294,9 +297,9 @@ public sealed class EcEvidenceTests
         var findings = Analyze(recording);
 
         Assert.Null(findings.Proposal);
-        var text = EcEvidenceAnalysis.Describe(recording, findings).ToArray();
-        Assert.Contains(text, line => line.StartsWith("No profile proposed: HSPD (0x84) already read", StringComparison.Ordinal) && line.Contains("cool"));
-        Assert.DoesNotContain(text, line => line.Contains("limited the CPU's power"));
+        var conclusion = EcEvidenceAnalysis.Conclusion(recording, findings);
+        Assert.StartsWith("No profile proposed: HSPD (0x84) already read", conclusion);
+        Assert.Contains("cool", conclusion);
     }
 
     [Fact]
@@ -328,17 +331,18 @@ public sealed class EcEvidenceTests
     }
 
     [Fact]
-    public async Task Describe_SaysWhatWasReadAndProposed()
+    public async Task EvidenceAndConclusion_SayWhatWasFoundAndProposed()
     {
-        var plan = EcFirmware.Of(Dsdt()).ReadPlan;
-        var recording = await RecordAsync(plan);
+        var recording = await RecordAsync(EcFirmware.Of(Dsdt()).ReadPlan);
 
-        var text = EcEvidenceAnalysis.Describe(recording, Analyze(recording)).ToArray();
+        var findings = Analyze(recording);
 
-        Assert.StartsWith("Read 6 declared fields (7 registers a pass)", text[0]);
+        var text = EcEvidenceAnalysis.Evidence(recording, findings).ToArray();
         Assert.Contains(text, line => line.StartsWith("Speed: HSPD (0x84)", StringComparison.Ordinal));
         Assert.Contains(text, line => line.Contains("HFSP (0x2F) held 0x80, its automatic value throughout."));
-        Assert.Contains(text, line => line.StartsWith("Proposed profile: speed 84h", StringComparison.Ordinal) && line.Contains("control 2Fh"));
+        var conclusion = EcEvidenceAnalysis.Conclusion(recording, findings);
+        Assert.StartsWith("Proposed profile: speed 84h", conclusion);
+        Assert.Contains("control 2Fh", conclusion);
     }
 
     /// <param name="reference">The reference temperature throughout, unless <paramref name="referenceIsTheCpu"/>.</param>
