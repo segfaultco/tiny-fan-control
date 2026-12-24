@@ -126,6 +126,35 @@ public sealed class TinyFanControlAppHeaderCheckTests : IDisposable
     }
 
     [Fact]
+    public async Task ResumeAsync_TakesTheFansBackWhenTheSleepStillWaitsForTheCheckToEnd()
+    {
+        using var app = await StartAsync();
+        await app.SaveFanCurveAsync(new FanCurveDefinition(null, "Curve", "sim:cpu", ["sim:turning"], [(20f, 30), (60f, 90)]), Token);
+        await app.StartHeaderCheckAsync(Token);
+        await UntilAsync(() => stopped.Percent is 100f);
+
+        // The machine sleeps in the middle of the check's read, which only ends once it is awake again.
+        var reading = new TaskCompletionSource<float?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var isReading = false;
+        app.Fans.Single(fan => fan.Id == "sim:stopped").RefreshHandler = _ =>
+        {
+            Volatile.Write(ref isReading, true);
+            return new ValueTask<float?>(reading.Task);
+        };
+        await UntilAsync(() => time.HasPendingTimers);
+        time.Advance(TinyFanControlApp.HeaderCheckReadInterval);
+        await UntilAsync(() => Volatile.Read(ref isReading));
+        var suspend = app.SuspendAsync(Token);
+        var resume = app.ResumeAsync(Token);
+        reading.SetResult(0f);
+        await Task.WhenAll(suspend, resume).WaitAsync(TimeSpan.FromSeconds(5), Token);
+
+        Assert.Equal(HeaderCheckState.Done, app.HeaderCheck.State);
+        Assert.True(stopped.IsAuto);
+        Assert.NotNull(turning.Percent);
+    }
+
+    [Fact]
     public async Task HeaderCheck_GivesWayToAFanBeingIdentified()
     {
         using var app = await StartAsync();
