@@ -42,9 +42,10 @@ internal sealed class EcFirmware
     public static EcFirmware Of(ReadOnlySpan<byte> dsdt)
     {
         var fields = Aml.MapEmbeddedControllerFields(dsdt);
-        var controls = ControlPatterns.Rank(Aml.FindConstantUses(dsdt, fields));
+        var uses = Aml.FindUses(dsdt, fields);
+        var controls = ControlPatterns.Rank(uses.Constants);
         var readable = controls.Select(candidate => candidate.Field.Name).ToHashSet(StringComparer.Ordinal);
-        return new EcFirmware(fields, controls, EcReadPlan.From(fields, Aml.FindStoreTargets(dsdt, fields), readable));
+        return new EcFirmware(fields, controls, EcReadPlan.From(fields, uses.Stored, readable));
     }
 
     /// <summary>

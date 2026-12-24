@@ -213,7 +213,7 @@ public sealed class EcDiscovery : IFanDiscovery
         var findings = EcEvidenceAnalysis.Analyze(recording, machine.SystemFamily, [found]);
         if (recording.StoppedBecause is not null || findings.Proposal is not { Fan.Control: { } control } inferred)
         {
-            var why = recording.StoppedBecause ?? EcEvidenceAnalysis.Describe(recording, findings).Last();
+            var why = recording.StoppedBecause ?? EcEvidenceAnalysis.Conclusion(recording, findings);
             Replace(proposal, proposal with { Use = null });
             return new DiscoveryTestOutcome(candidate, false, $"Nothing was written: the reads didn't find the fan this control drives. {why}", [], HandedBack: true);
         }

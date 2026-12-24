@@ -95,9 +95,15 @@ public sealed class RealEcReadTests
     private static IEnumerable<string> Report(MachineIdentity machine, EcRecording recording, EcEvidenceFindings findings)
     {
         yield return $"{machine.Manufacturer} {machine.SystemFamily} ({machine.Product}), firmware {machine.BiosVersion}";
-        foreach (var line in EcEvidenceAnalysis.Describe(recording, findings))
+        yield return $"Read {recording.Plan.Fields.Count} declared fields ({recording.Plan.ReadsPerPass} registers a pass) {recording.Samples.Count} times; " +
+            $"left out {recording.Plan.Skipped.Count}.";
+        if (recording.StoppedBecause is { } stopped)
+            yield return $"Stopped early: {stopped}";
+
+        foreach (var line in EcEvidenceAnalysis.Evidence(recording, findings))
             yield return line;
 
+        yield return EcEvidenceAnalysis.Conclusion(recording, findings);
         yield return "";
         yield return "Left out: " + string.Join(", ", recording.Plan.Skipped.Select(field => $"{field.Name} 0x{field.Offset:X2} ({field.Reason})"));
         yield return "";

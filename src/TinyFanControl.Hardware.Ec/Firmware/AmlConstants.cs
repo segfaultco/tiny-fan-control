@@ -8,6 +8,14 @@ namespace TinyFanControl.Hardware.Ec.Firmware;
 /// <param name="Compared">Constants it is compared with or masked by, e.g. <c>LEqual (HFSP, 0x40)</c>.</param>
 internal sealed record EcFieldConstants(EcField Field, IReadOnlySet<long> Written, IReadOnlySet<long> Compared);
 
+/// <summary>What the firmware's own code does with the fields of the embedded controller.</summary>
+/// <param name="Constants">The constants it stores into a field or compares it with, for each field it uses with one.</param>
+/// <param name="Stored">
+/// The fields it stores anything into: a constant, a local, an argument or another name. Most are commands and selectors,
+/// such as a battery page or an SMBus protocol byte, which <see cref="Discovery.EcReadPlan"/> leaves out.
+/// </param>
+internal sealed record EcFieldUses(IReadOnlyDictionary<string, EcFieldConstants> Constants, IReadOnlySet<string> Stored);
+
 internal static partial class Aml
 {
     private const byte StoreOp = 0x70;
@@ -29,33 +37,42 @@ internal static partial class Aml
     private const byte QWordPrefix = 0x0E;
 
     /// <summary>
-    /// Finds, for each field of <paramref name="fields"/>, the integer constants the table's code stores into it and
-    /// compares it with. A name is matched by its last segment, as the field lists name their fields. Only fields the code
-    /// uses with a constant are in the result.
+    /// Finds what the table's code does with each field of <paramref name="fields"/>. A name is matched by its last segment,
+    /// as the field lists name their fields.
     /// </summary>
     /// <remarks>
     /// The table is scanned for the opcodes rather than parsed as a whole, so a byte sequence that only looks like a store
-    /// could count; field lists, where that is likeliest, are skipped. Bounds are checked everywhere.
+    /// could count; field lists, where that is likeliest, are skipped. A store whose source is an expression isn't
+    /// recognized. Bounds are checked everywhere.
     /// </remarks>
-    public static IReadOnlyDictionary<string, EcFieldConstants> FindConstantUses(ReadOnlySpan<byte> table, EcFieldMap fields)
+    public static EcFieldUses FindUses(ReadOnlySpan<byte> table, EcFieldMap fields)
     {
         var written = new Dictionary<string, HashSet<long>>(StringComparer.Ordinal);
         var compared = new Dictionary<string, HashSet<long>>(StringComparer.Ordinal);
+        var stored = new HashSet<string>(StringComparer.Ordinal);
         if (fields.Fields.Count == 0)
-            return new Dictionary<string, EcFieldConstants>();
+            return new EcFieldUses(new Dictionary<string, EcFieldConstants>(), stored);
 
-        var code = new CodeCursor(FindFieldLists(table));
+        var fieldLists = FindFieldLists(table);
+        var nextList = 0;
         for (var position = HeaderLength; position < table.Length; position++)
         {
-            if (code.InFieldList(position))
+            // The field lists come in order, as the positions do.
+            while (nextList < fieldLists.Count && fieldLists[nextList].End <= position)
+                nextList++;
+
+            if (nextList < fieldLists.Count && position >= fieldLists[nextList].Start)
                 continue;
 
             switch (table[position])
             {
-                // Store (constant, field)
-                case StoreOp when TryReadInteger(table, position + 1, out var value, out var targetAt) &&
+                // Store (source, field)
+                case StoreOp when TryReadSimpleOperand(table, position + 1, out var constant, out var targetAt) &&
                                   TryReadField(table, targetAt, fields, out var target):
-                    Add(written, target, value);
+                    stored.Add(target.Name);
+                    if (constant is { } value)
+                        Add(written, target, value);
+
                     break;
 
                 // LEqual, LGreater, LLess or And with a field and a constant, either way round.
@@ -75,7 +92,7 @@ internal static partial class Aml
             }
         }
 
-        return written.Keys.Union(compared.Keys)
+        var constants = written.Keys.Union(compared.Keys)
             .Select(name => fields[name]!)
             .ToDictionary(
                 field => field.Name,
@@ -84,69 +101,26 @@ internal static partial class Aml
                     Masked(written.GetValueOrDefault(field.Name), field),
                     Masked(compared.GetValueOrDefault(field.Name), field)),
                 StringComparer.Ordinal);
+        return new EcFieldUses(constants, stored);
     }
 
-    /// <summary>
-    /// Finds the fields of <paramref name="fields"/> that the table's code stores anything into: a constant, a local, an
-    /// argument or another name. Those are commands and selectors to the embedded controller, such as a battery page or an
-    /// SMBus protocol byte, whose reading may be part of a handshake.
-    /// </summary>
-    /// <remarks>Scanned like <see cref="FindConstantUses"/>; a store whose source is an expression isn't recognized.</remarks>
-    public static IReadOnlySet<string> FindStoreTargets(ReadOnlySpan<byte> table, EcFieldMap fields)
+    /// <summary>Reads a constant, or skips a local, an argument or a name: the operands a store's source usually is.</summary>
+    private static bool TryReadSimpleOperand(ReadOnlySpan<byte> table, int position, out long? constant, out int next)
     {
-        var targets = new HashSet<string>(StringComparer.Ordinal);
-        if (fields.Fields.Count == 0)
-            return targets;
-
-        var code = new CodeCursor(FindFieldLists(table));
-        for (var position = HeaderLength; position < table.Length; position++)
-        {
-            if (code.InFieldList(position))
-                continue;
-
-            if (table[position] == StoreOp &&
-                TrySkipSimpleOperand(table, position + 1, out var targetAt) &&
-                TryReadField(table, targetAt, fields, out var target))
-            {
-                targets.Add(target.Name);
-            }
-        }
-
-        return targets;
-    }
-
-    /// <summary>
-    /// Tells, for positions that only ever grow, whether each is in a field list, which a scan for code skips: the lists
-    /// come in order, so one cursor is enough.
-    /// </summary>
-    private struct CodeCursor(List<FieldList> fieldLists)
-    {
-        private int next;
-
-        public bool InFieldList(int position)
-        {
-            while (next < fieldLists.Count && fieldLists[next].End <= position)
-                next++;
-
-            return next < fieldLists.Count && position >= fieldLists[next].Start;
-        }
-    }
-
-    /// <summary>Skips a constant, a local, an argument or a name, the operands a store's source usually is.</summary>
-    private static bool TrySkipSimpleOperand(ReadOnlySpan<byte> table, int position, out int next)
-    {
-        next = position;
-        if (position >= table.Length)
-            return false;
-
-        if (table[position] is >= LocalOp and <= LastArgOp)
+        constant = null;
+        if (position < table.Length && table[position] is >= LocalOp and <= LastArgOp)
         {
             next = position + 1;
             return true;
         }
 
-        return TryReadInteger(table, position, out _, out next) ||
-               (TryReadNameString(table, position, out var name, out next) && name.Length > 0);
+        if (TryReadInteger(table, position, out var value, out next))
+        {
+            constant = value;
+            return true;
+        }
+
+        return TryReadNameString(table, position, out var name, out next) && name.Length > 0;
     }
 
     private static void Add(Dictionary<string, HashSet<long>> uses, EcField field, long value)
@@ -170,8 +144,7 @@ internal static partial class Aml
     private static bool TryReadField(ReadOnlySpan<byte> table, int position, EcFieldMap fields, out EcField field, out int next)
     {
         field = null!;
-        next = position;
-        if (position >= table.Length || !TryReadNameString(table, position, out var name, out next) || name.Length == 0)
+        if (!TryReadNameString(table, position, out var name, out next) || name.Length == 0)
             return false;
 
         field = fields[LastSegment(name)]!;
