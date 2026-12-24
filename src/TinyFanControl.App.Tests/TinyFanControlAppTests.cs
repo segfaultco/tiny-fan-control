@@ -952,6 +952,37 @@ public sealed class TinyFanControlAppTests : IDisposable
         Assert.Equal(boostController.Snap(boost.Evaluate(temperatureC)), boostFan.Percent);
     }
 
+    /// <summary>A tick runs every few seconds for as long as the PC is on, so what it allocates never stops adding up.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Tick_AllocatesNothingWhileItDrivesEachKindOfFan(bool watched)
+    {
+#if DEBUG
+        Assert.Skip("In a Debug build every async method allocates: run this with -c Release.");
+#endif
+        using var app = await StartAsync(fleet);
+        await SaveCurvePerKindAsync(app);
+        var allocated = 0L;
+
+        // The first minute warms up. The second has everything in it that a tick only does now and then.
+        for (var tick = -40; tick < 40; tick++)
+        {
+            cpu.Temperature = tick % 2 == 0 ? 45f : 70f; // so that every fan gets another speed
+            PassTheProbeInterval();
+
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            var run = watched ? app.RefreshAsync(Token) : app.ApplyCurvesAsync(Token);
+            if (tick >= 0)
+                allocated += GC.GetAllocatedBytesForCurrentThread() - before;
+
+            Assert.True(run.IsCompleted); // on this thread, the only one that is measured
+            await run;
+        }
+
+        Assert.Equal(0, allocated);
+    }
+
     [Fact]
     public async Task InitAsync_ReleasesEveryKindOfFanAfterACrash()
     {
