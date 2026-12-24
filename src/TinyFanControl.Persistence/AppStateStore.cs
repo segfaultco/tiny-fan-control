@@ -76,8 +76,6 @@ public sealed class AppStateStore : IAppStateStore
         ArgumentNullException.ThrowIfNull(fans);
         ArgumentNullException.ThrowIfNull(sensors);
 
-        cancellationToken.ThrowIfCancellationRequested();
-
         var persistedState = await ReadStateAsync(cancellationToken).ConfigureAwait(false);
 
         var fansById = fans
@@ -93,39 +91,30 @@ public sealed class AppStateStore : IAppStateStore
         // A fan follows one curve; the first curve that claims it keeps it.
         var claimedFanIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        IEnumerable<FanDevice> ClaimFans(IEnumerable<string> fanIds)
-        {
-            foreach (var fanId in fanIds)
-            {
-                if (fansById.TryGetValue(fanId, out var fan) && fan.IsControllable && claimedFanIds.Add(fan.Id))
-                {
-                    yield return fan;
-                }
-            }
-        }
+        var curvesToKeep = new List<PersistedCurve>();
+        var fanIdsToKeep = new Dictionary<Guid, string[]>();
 
-        var keptMissingCurves = new List<PersistedCurve>();
-        missingFanIds = [];
-        // A fan that is there but can't be controlled now keeps its place in its curves until it can again.
-        bool IsFanMissing(string fanId) => !fansById.TryGetValue(fanId, out var fan) || !fan.IsControllable;
+        // A fan that is there but can't be controlled now counts as missing: it keeps its place in its curves until it can again.
+        FanDevice? ControllableFan(string fanId) => fansById.TryGetValue(fanId, out var fan) && fan.IsControllable ? fan : null;
 
         foreach (var persistedCurve in persistedState.Curves ?? [])
         {
             if (!sensorsById.TryGetValue(persistedCurve.SensorId, out var sensor))
             {
-                keptMissingCurves.Add(persistedCurve);
+                curvesToKeep.Add(persistedCurve);
                 continue;
             }
 
-            missingFanIds[persistedCurve.Id] = (persistedCurve.FanIds ?? []).Where(IsFanMissing).ToArray();
+            var fanIds = persistedCurve.FanIds ?? [];
+            fanIdsToKeep[persistedCurve.Id] = [.. fanIds.Where(fanId => ControllableFan(fanId) is null)];
 
             try
             {
                 var curve = new FanCurve(
                     persistedCurve.Name,
                     sensor,
-                    ClaimFans(persistedCurve.FanIds ?? []).ToArray(),
-                    ToTuples(persistedCurve.Points),
+                    [.. fanIds.Select(ControllableFan).OfType<FanDevice>().Where(fan => claimedFanIds.Add(fan.Id))],
+                    (persistedCurve.Points ?? []).Select(point => (point.TemperatureC, point.Percentage)),
                     // Older versions accepted more: such a curve is brought within the limits, not lost.
                     Math.Min(persistedCurve.TemperatureHysteresisC, FanCurve.MaximumTemperatureHysteresisC),
                     Math.Clamp(persistedCurve.ProbeIntervalMs, FanCurve.MinimumProbeIntervalMs, FanCurve.MaximumProbeIntervalMs),
@@ -147,7 +136,8 @@ public sealed class AppStateStore : IAppStateStore
             .Select(entry => fansById.TryGetValue(entry.Key, out var fan) ? fan.Id : entry.Key)
             .ToArray();
 
-        missingCurves = keptMissingCurves;
+        missingCurves = curvesToKeep;
+        missingFanIds = fanIdsToKeep;
 
         return new TinyFanControlState(curves, autoFanIds, persistedState.ThermalProfileId);
     }
@@ -155,8 +145,6 @@ public sealed class AppStateStore : IAppStateStore
     public async Task PersistAsync(TinyFanControlState state, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(state);
-
-        cancellationToken.ThrowIfCancellationRequested();
 
         // A fan the user gave to a curve now leaves whatever curve kept it while it was missing.
         var assignedFanIds = state.FanCurves.SelectMany(fanCurve => fanCurve.Fans).Select(fan => fan.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -185,9 +173,6 @@ public sealed class AppStateStore : IAppStateStore
             .ConfigureAwait(false);
     }
 
-    private static IEnumerable<(float TemperatureC, int Percentage)> ToTuples(IReadOnlyCollection<PersistedFanCurvePoint>? points) =>
-        (points ?? []).Select(p => (p.TemperatureC, p.Percentage));
-
     private async Task<PersistedAppState> ReadStateAsync(CancellationToken cancellationToken)
     {
         try
@@ -199,7 +184,7 @@ public sealed class AppStateStore : IAppStateStore
         {
             // Moved, for someone to repair: the next save would overwrite it.
             var movedTo = $"{FilePath}.unreadable";
-            await StoreFile.ReplaceWithRetryAsync(FilePath, movedTo, cancellationToken).ConfigureAwait(false);
+            await StoreFile.ReplaceAsync(FilePath, movedTo, cancellationToken).ConfigureAwait(false);
             Logger?.LogError(exception, "Nothing saved could be restored: the file can't be read. It is now {Path}.", movedTo);
             return new PersistedAppState();
         }
