@@ -147,6 +147,7 @@ public sealed partial class MachineModel : UserControl
     {
         Motion.ActivityChanged += UpdateSpins;
         Rebuild();
+        UiThreadContext.WaitForHeldLock();
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e)

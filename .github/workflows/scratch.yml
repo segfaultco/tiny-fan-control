@@ -6,34 +6,58 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 jobs:
-  # How often the service fails when its source is new
-  starts:
+  build:
     runs-on: windows-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        run: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: gh run download 51667287140 -R segfaultco/tiny-fan-control -n msi -D msi
-        env:
-          GH_TOKEN: ${{ github.token }}
-      - shell: powershell
-        run: .github/probe.ps1 starts
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.0.x
+      - run: dotnet build src/TinyFanControl.Installer -p:Version=0.0.3
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: msi
+          path: src/TinyFanControl.Installer/bin/Release/*.msi
+          retention-days: 3
 
-  # How often the app doesn't come up after an install: with the MSI as it was, and as it is now
-  cycles:
+  # How often the app dies at its first start, with the UI thread waiting as .NET does and as the fix does
+  first-starts:
+    needs: build
     runs-on: windows-latest
     strategy:
       fail-fast: false
       matrix:
-        msi: [51667287140, 51670723471]
         run: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: msi
+          path: msi
+      - shell: powershell
+        run: .github/probe.ps1 first-starts -rounds 60
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: dumps-${{ matrix.run }}
+          path: shots
+          if-no-files-found: ignore
+          retention-days: 3
+
+  # The same through the tests' harness, with an install before each start
+  cycles:
+    needs: build
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -44,9 +68,10 @@ jobs:
       - uses: microsoft/setup-WinAppCli@9288bd0729bd3f71e2ed1b9eb247dc91470b824e # v0.3.0
         with:
           version: v0.9.0
-      - run: gh run download ${{ matrix.msi }} -R segfaultco/tiny-fan-control -n msi -D msi
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: msi
+          path: msi
       - shell: powershell
         run: .github/probe.ps1 audit
       - run: |
@@ -58,7 +83,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: shots-${{ matrix.msi }}-${{ matrix.run }}
+          name: shots-${{ matrix.run }}
           path: shots
           if-no-files-found: ignore
           retention-days: 3

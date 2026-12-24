@@ -16,6 +16,13 @@ public sealed class ProbeTests
         var msi = await InstalledApp.MsiAsync();
         var cycles = int.Parse(Environment.GetEnvironmentVariable("CYCLES") ?? "3", CultureInfo.InvariantCulture);
         var failures = 0;
+        for (var i = 0; i < 5; i++)
+        {
+            var look = Stopwatch.StartNew();
+            var (_, output) = await Programs.TryRunAsync("winapp", "ui", "wait-for", "SkipButton", "--timeout", "1000", "-a", "NoSuchApp", "--on", "local");
+            await File.AppendAllTextAsync(log, $"winapp looked for an app that isn't there: {look.ElapsedMilliseconds} ms, {output.Trim().ReplaceLineEndings(" ")}{Environment.NewLine}");
+        }
+
         for (var cycle = 1; cycle <= cycles; cycle++)
         {
             var clock = Stopwatch.StartNew();
@@ -26,8 +33,13 @@ public sealed class ProbeTests
                 steps += $" installed {clock.Elapsed.TotalSeconds:F1}";
                 await Sandbox.PowerShellAsync(InstalledApp.Simulate);
                 steps += $" restarted {clock.Elapsed.TotalSeconds:F1}";
-                await Sandbox.LaunchAppAsync();
-                steps += $" launched {clock.Elapsed.TotalSeconds:F1}";
+                var gap = await Sandbox.PowerShellAsync($$"""
+                    Start-Process explorer.exe '"{{Sandbox.App}}"' -Wait
+                    $clock = [Diagnostics.Stopwatch]::StartNew()
+                    while (-not (Get-Process TinyFanControl.WinUI3 -ErrorAction SilentlyContinue)) { Start-Sleep -Milliseconds 5; if ($clock.Elapsed.TotalSeconds -gt 30) { 'never'; exit 0 } }
+                    [int]$clock.Elapsed.TotalMilliseconds
+                    """);
+                steps += $" launched {clock.Elapsed.TotalSeconds:F1} (its process came {gap.Trim()} ms after explorer.exe ended)";
                 await Sandbox.WaitForAsync("SkipButton", timeoutMs: 20_000);
                 steps += $" shown {clock.Elapsed.TotalSeconds:F1}";
                 await Sandbox.UiAsync("invoke", "SkipButton");

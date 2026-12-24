@@ -1,4 +1,4 @@
-param($what, $name = "tests")
+param($what, $name = "tests", [int]$rounds = 60)
 $ErrorActionPreference = 'Continue'
 $repository = Split-Path $PSScriptRoot
 $app = 'C:\Program Files\TinyFanControl\App\TinyFanControl.WinUI3.exe'
@@ -44,6 +44,45 @@ switch ($what) {
         reg add HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\Audit /v ProcessCreationIncludeCmdLine_Enabled /t REG_DWORD /d 1 /f
     }
     'why' { Show-Why $name 2 }
+    'first-starts' {
+        # How often the app survives its first start: waiting as .NET does by itself (1) and as the fix does (0), with WinUI's checks for nested messages off and on
+        $msi = (Get-Item msi\*.msi).FullName
+        $msiexec = Start-Process msiexec -ArgumentList '/i', $msi, '/qn' -Wait -PassThru
+        "installed: $($msiexec.ExitCode); $env:NUMBER_OF_PROCESSORS processors"
+        Set-ItemProperty $key -Name Environment -Type MultiString -Value 'TinyFanControl__Backends__sim__Enabled=true', 'Logging__EventLog__LogLevel__TinyFanControl=Debug'
+        Restart-Service TinyFanControlService -Force
+        $xaml = 'HKLM:\Software\Microsoft\WinUI\Xaml'
+        New-Item $xaml -Force | Out-Null
+        $env:TFC_WAITS = "$repository\waits.txt"
+        New-Item -ItemType Directory "$repository\shots" -Force | Out-Null
+        $results = foreach ($round in 1..$rounds) {
+            foreach ($checks in 0, 1) {
+                foreach ($pumps in '1', '0') {
+                    Set-ItemProperty $xaml -Name EnableReentrancyChecks -Type DWord -Value $checks
+                    $env:TFC_PUMP = $pumps
+                    Get-ChildItem "$env:LOCALAPPDATA\TinyFanControl" -ErrorAction SilentlyContinue | Where-Object Name -ne 'Dumps' | Remove-Item -Recurse -Force
+                    Remove-Item $env:TFC_WAITS -ErrorAction SilentlyContinue
+                    $process = Start-Process $app -PassThru
+                    $null = $process.Handle # so that its exit code can be read
+                    $ended = $process.WaitForExit(5000)
+                    if (-not $ended -and (Get-Process WerFault -ErrorAction SilentlyContinue)) { $ended = $process.WaitForExit(60000) }
+                    $process.Refresh()
+                    $code = if ($ended) { '0x{0:X8}' -f $process.ExitCode } elseif ($process.MainWindowHandle -eq 0) { 'no window' } else { 'fine' }
+                    [pscustomobject]@{ Checks = $checks; Pumps = $pumps; Result = $code; Waits = [int](Get-Content $env:TFC_WAITS -ErrorAction SilentlyContinue) }
+                    if ($ended) {
+                        Write-Host "$(Get-Date -Format HH:mm:ss) round $round, checks $checks, pumps ${pumps}: $code"
+                        if ($checks -eq 0) { Copy-Item "$env:LOCALAPPDATA\TinyFanControl\Dumps\*.dmp" "$repository\shots" -ErrorAction SilentlyContinue }
+                    }
+                    else { Stop-Process -Id $process.Id -Force }
+                    Start-Sleep -Milliseconds 200
+                }
+            }
+        }
+        $results | Group-Object Checks, Pumps | ForEach-Object {
+            $waited = @($_.Group | Where-Object Waits -gt 0)
+            "RESULT checks,pumps=$($_.Name): $($_.Count) starts, $(($_.Group | Group-Object Result | ForEach-Object { "$($_.Count) $($_.Name)" }) -join ', '); the UI thread waited in $($waited.Count) of them, at most $(($_.Group.Waits | Measure-Object -Maximum).Maximum) times"
+        }
+    }
     'starts' {
         $msi = (Get-Item msi\*.msi).FullName
         $msiexec = Start-Process msiexec -ArgumentList '/i', $msi, '/qn' -Wait -PassThru

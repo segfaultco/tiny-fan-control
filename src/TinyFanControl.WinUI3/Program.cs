@@ -46,7 +46,8 @@ public static partial class Program
 
         Application.Start(static callbackParams =>
         {
-            SynchronizationContext.SetSynchronizationContext(new Crash.ReportingContext(DispatcherQueue.GetForCurrentThread()));
+            UiThreadContext.Contend();
+            SynchronizationContext.SetSynchronizationContext(new UiThreadContext(DispatcherQueue.GetForCurrentThread()));
             _ = new App();
         });
     }
