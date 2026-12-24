@@ -18,40 +18,29 @@ public sealed partial class DemoDaemonClient
     private static readonly HeaderCheckDto IdleCheck = new(HeaderCheckStateDto.Idle, []);
 
     private HeaderCheckDto _headerCheck = IdleCheck;
-    private long _checkStartedAt;
 
-    /// <summary>A check shown as it is, for snapshots, instead of one that moves on with time.</summary>
-    private bool _checkFrozen;
+    /// <summary>When the last check started, or null: none has yet, or its state was set for a snapshot and stays as it is.</summary>
+    private long? _checkStartedAt;
 
-    public async Task<CurrentSnapshotMessage> StartHeaderCheckAsync(CancellationToken cancellationToken)
+    public Task<CurrentSnapshotMessage> StartHeaderCheckAsync(CancellationToken cancellationToken) => RunAsync(() =>
     {
-        await Task.Delay(300, cancellationToken).ConfigureAwait(false);
-        lock (_gate)
-        {
-            DiscoveryUnderGate();
-            RequireIdle();
+        RequireIdle();
 
-            // The speeds of the last snapshot, as the service reads them before it starts.
-            var silent = _fans
-                .Where(fan => fan.Control is not null && _rpms.TryGetValue(fan.Id, out var rpm) && rpm < 1)
-                .Select(fan => new HeaderCheckFanDto(fan.Id, HeaderCheckOutcomeDto.Waiting))
-                .ToArray();
-            _checkFrozen = false;
-            _checkStartedAt = Environment.TickCount64;
-            _headerCheck = new(silent.Length == 0 ? HeaderCheckStateDto.Done : HeaderCheckStateDto.Checking, silent);
-            if (_identifiedFanId is not null) EndCheckUnderGate();
-        }
+        // The speeds of the last snapshot, as the service reads them before it starts.
+        var silent = _fans
+            .Where(fan => fan.Control is not null && _rpms.TryGetValue(fan.Id, out var rpm) && rpm < 1)
+            .Select(fan => new HeaderCheckFanDto(fan.Id, HeaderCheckOutcomeDto.Waiting))
+            .ToArray();
+        _checkStartedAt = Environment.TickCount64;
+        _headerCheck = new(silent.Length == 0 ? HeaderCheckStateDto.Done : HeaderCheckStateDto.Checking, silent);
+        if (_identifiedFanId is not null) EndHeaderCheck();
+    }, cancellationToken);
 
-        return Snapshot();
-    }
+    public Task<CurrentSnapshotMessage> CancelHeaderCheckAsync(CancellationToken cancellationToken) =>
+        RunAsync(EndHeaderCheck, cancellationToken);
 
-    public async Task<CurrentSnapshotMessage> CancelHeaderCheckAsync(CancellationToken cancellationToken)
-    {
-        await Task.Delay(300, cancellationToken).ConfigureAwait(false);
-        lock (_gate) EndCheckUnderGate();
-
-        return Snapshot();
-    }
+    /// <summary>The fan the check runs at full speed now, or null.</summary>
+    private string? CheckingFanId => _headerCheck.Fans.FirstOrDefault(fan => fan.Outcome == HeaderCheckOutcomeDto.Checking)?.FanId;
 
     /// <summary>
     /// Debug snapshots only: shows the check of the fan headers in one state, held there. One of idle, checking, second
@@ -65,7 +54,7 @@ public sealed partial class DemoDaemonClient
 
         lock (_gate)
         {
-            _checkFrozen = true;
+            _checkStartedAt = null;
             _headerCheck = state.ToLowerInvariant() switch
             {
                 "checking" => new(HeaderCheckStateDto.Checking, Fans(HeaderCheckOutcomeDto.Checking, HeaderCheckOutcomeDto.Waiting)),
@@ -77,10 +66,10 @@ public sealed partial class DemoDaemonClient
         }
     }
 
-    /// <summary>Under the gate: ends a check that runs, as the service does when it is cancelled or gives way.</summary>
-    private void EndCheckUnderGate()
+    /// <summary>Ends a check that runs, as the service does when it is cancelled or gives way.</summary>
+    private void EndHeaderCheck()
     {
-        if (HeaderCheckUnderGate().State != HeaderCheckStateDto.Checking) return;
+        if (_headerCheck.State != HeaderCheckStateDto.Checking) return;
 
         _headerCheck = new(
             HeaderCheckStateDto.Done,
@@ -89,12 +78,12 @@ public sealed partial class DemoDaemonClient
                 .ToArray());
     }
 
-    /// <summary>Under the gate: the check now, each fan's outcome in once its time is up.</summary>
-    private HeaderCheckDto HeaderCheckUnderGate()
+    /// <summary>Brings a check that runs up to now: each fan's outcome is in once its time is up.</summary>
+    private void MoveHeaderCheckOn()
     {
-        if (_checkFrozen || _headerCheck.State != HeaderCheckStateDto.Checking) return _headerCheck;
+        if (_headerCheck.State != HeaderCheckStateDto.Checking || _checkStartedAt is not { } startedAt) return;
 
-        var elapsed = TimeSpan.FromMilliseconds(Environment.TickCount64 - _checkStartedAt);
+        var elapsed = TimeSpan.FromMilliseconds(Environment.TickCount64 - startedAt);
         var fans = new HeaderCheckFanDto[_headerCheck.Fans.Count];
         var end = TimeSpan.Zero;
         for (var i = 0; i < fans.Length; i++)
@@ -106,14 +95,8 @@ public sealed partial class DemoDaemonClient
                 : outcome with { Outcome = elapsed >= start ? HeaderCheckOutcomeDto.Checking : HeaderCheckOutcomeDto.Waiting };
         }
 
-        return _headerCheck = new(elapsed >= end ? HeaderCheckStateDto.Done : HeaderCheckStateDto.Checking, fans);
+        _headerCheck = new(elapsed >= end ? HeaderCheckStateDto.Done : HeaderCheckStateDto.Checking, fans);
     }
-
-    /// <summary>Under the gate: the fan the check runs at full speed now, or null.</summary>
-    private string? CheckingFanUnderGate() =>
-        _headerCheck.State == HeaderCheckStateDto.Checking
-            ? _headerCheck.Fans.FirstOrDefault(fan => fan.Outcome == HeaderCheckOutcomeDto.Checking)?.FanId
-            : null;
 
     /// <summary>What the check finds on a fan: every demo duty is taken, so a fan either spins or reports nothing.</summary>
     private HeaderCheckFanDto OutcomeOf(string fanId) =>
