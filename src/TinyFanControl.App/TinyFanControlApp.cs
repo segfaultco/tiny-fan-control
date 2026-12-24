@@ -2,7 +2,6 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using TinyFanControl.App.Control;
 using TinyFanControl.App.Hardware;
-using TinyFanControl.App.UseCases;
 using TinyFanControl.Core.Diagnostics;
 using TinyFanControl.Core.Hardware;
 using TinyFanControl.Core.Models;
@@ -120,16 +119,26 @@ public sealed partial class TinyFanControlApp(
     {
         using var turn = await TakeTurnWhenReadyAsync("saving a fan curve", cancellationToken).ConfigureAwait(false);
 
-        var output = SaveFanCurveUseCase.Execute(new SaveFanCurveInput(
-            definition,
-            Fans,
-            TemperatureSensors,
-            FanCurves,
-            Time));
-
-        fanCurves = [.. output.FanCurves];
+        ArgumentNullException.ThrowIfNull(definition);
+        var saved = definition.CreateCurve(Fans, TemperatureSensors, Time);
+        fanCurves = Put(fanCurves, saved);
         await ReplanAsync(cancellationToken).ConfigureAwait(false);
-        return output.FanCurve;
+        return saved;
+    }
+
+    /// <summary>
+    /// Puts <paramref name="saved"/> in the place of the curve with its id, or last. A fan follows at most one curve, so
+    /// its fans are taken out of every other one.
+    /// </summary>
+    internal static FanCurve[] Put(FanCurve[] curves, FanCurve saved)
+    {
+        var taken = saved.Fans.Select(fan => fan.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var updated = curves.Select(curve =>
+            curve.Id == saved.Id ? saved
+            : curve.Fans.Any(fan => taken.Contains(fan.Id)) ? curve.WithFans(curve.Fans.Where(fan => !taken.Contains(fan.Id)))
+            : curve);
+
+        return curves.Any(curve => curve.Id == saved.Id) ? [.. updated] : [.. updated, saved];
     }
 
     public async Task DeleteFanCurveAsync(
@@ -231,16 +240,7 @@ public sealed partial class TinyFanControlApp(
             return;
 
         await Hardware.OpenAsync(cancellationToken).ConfigureAwait(false);
-        var state = await StateStore.RehydrateAsync(
-            Hardware.Fans,
-            Hardware.TemperatureSensors,
-            cancellationToken).ConfigureAwait(false);
-
-        fanCurves = [.. state.FanCurves];
-        autoFanIds = new HashSet<string>(state.AutoFanIds, StringComparer.OrdinalIgnoreCase);
-        thermalProfileId = state.ThermalProfileId;
-        plans = PlanCurves();
-
+        await RestoreChoicesAsync(cancellationToken).ConfigureAwait(false);
         await SelectThermalProfileAsync(cancellationToken).ConfigureAwait(false);
         isReady = true;
     }
@@ -462,7 +462,11 @@ public sealed partial class TinyFanControlApp(
         {
             if (plan.Curve.Sensor.IsAsleep)
             {
-                await ReleaseAsleepAsync(plan, failures ??= [], cancellationToken).ConfigureAwait(false);
+                // Once, and to the firmware rather than the curve's lowest speed: a laptop's sleeping GPU shares its fans with
+                // a CPU that may be hot.
+                if (plan.IsActive)
+                    await ReleaseAsync(plan, failures ??= [], cancellationToken).ConfigureAwait(false);
+
                 continue;
             }
 
@@ -474,6 +478,7 @@ public sealed partial class TinyFanControlApp(
             {
                 TinyFanControlMetrics.CurveFailures.Add(1);
                 (failures ??= []).Add(exception);
+                plan.Curve.Reset(); // even if a release fails
                 await ReleaseAsync(plan, failures, cancellationToken).ConfigureAwait(false);
             }
         }
@@ -483,32 +488,15 @@ public sealed partial class TinyFanControlApp(
     }
 
     /// <summary>
-    /// Hands the fans of a curve whose sensor is asleep back to their firmware, once. They don't go to the curve's lowest
-    /// speed instead: a laptop's sleeping GPU shares its fans with a CPU that may be hot.
+    /// Hands every fan of <paramref name="plan"/> back to its firmware, as far as that works, and resets its curve once all
+    /// are. <paramref name="failures"/> gets why some aren't.
     /// </summary>
-    private static async Task ReleaseAsleepAsync(CurvePlan plan, List<Exception> failures, CancellationToken cancellationToken)
-    {
-        if (plan.Curve.TargetPercentage is null && !plan.Controllers.Any(controller => controller.IsAcquired))
-            return;
-
-        try
-        {
-            await FanController.ReleaseAllAsync(plan.Controllers, cancellationToken).ConfigureAwait(false);
-            plan.Curve.Reset(); // last, so that a release that fails is tried again
-        }
-        catch (AggregateException exception)
-        {
-            failures.AddRange(exception.InnerExceptions);
-        }
-    }
-
-    /// <summary>Hands every fan of <paramref name="plan"/> back to its firmware, as far as that works.</summary>
     private static async Task ReleaseAsync(CurvePlan plan, List<Exception> failures, CancellationToken cancellationToken)
     {
-        plan.Curve.Reset();
         try
         {
             await FanController.ReleaseAllAsync(plan.Controllers, cancellationToken).ConfigureAwait(false);
+            plan.Curve.Reset(); // last, so that a sleeping sensor's fans are released again after a failure
         }
         catch (AggregateException exception)
         {
@@ -528,14 +516,27 @@ public sealed partial class TinyFanControlApp(
         WakeRequested?.Invoke();
         await PersistChangesAsync(cancellationToken).ConfigureAwait(false);
 
-        var driven = plans.SelectMany(plan => plan.Controllers).ToHashSet();
-        var dropped = previous
-            .SelectMany(plan => plan.Controllers)
-            .Where(controller => controller.IsAcquired && !driven.Contains(controller))
-            .Distinct()
-            .ToArray();
+        await ReleaseDroppedAsync(previous, cancellationToken).ConfigureAwait(false);
+    }
 
-        await FanController.ReleaseAllAsync(dropped, cancellationToken).ConfigureAwait(false);
+    /// <summary>Hands back the controllers that <paramref name="previous"/> drove and the plan no longer does.</summary>
+    /// <exception cref="AggregateException">Thrown when some of them could not be released.</exception>
+    private Task ReleaseDroppedAsync(CurvePlan[] previous, CancellationToken cancellationToken) =>
+        FanController.ReleaseAllAsync(
+            previous
+                .SelectMany(plan => plan.Controllers)
+                .Where(controller => controller.IsAcquired)
+                .Except(plans.SelectMany(plan => plan.Controllers)),
+            cancellationToken);
+
+    /// <summary>Restores the saved choices onto the devices the hardware has now, and plans the curves.</summary>
+    private async Task RestoreChoicesAsync(CancellationToken cancellationToken)
+    {
+        var state = await StateStore.RehydrateAsync(Hardware.Fans, Hardware.TemperatureSensors, cancellationToken).ConfigureAwait(false);
+        fanCurves = [.. state.FanCurves];
+        autoFanIds = new HashSet<string>(state.AutoFanIds, StringComparer.OrdinalIgnoreCase);
+        thermalProfileId = state.ThermalProfileId;
+        plans = PlanCurves();
     }
 
     /// <summary>Plans the curves, without the fan being identified: nothing else may drive it meanwhile.</summary>

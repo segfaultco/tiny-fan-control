@@ -482,6 +482,35 @@ public sealed class TinyFanControlAppTests : IDisposable
     }
 
     [Fact]
+    public async Task ApplyCurvesAsync_ReleasesTheFansOfASleepingSensorOnceAndTriesAgainWhenThatFails()
+    {
+        var vendor = new FakeBackend("vendor");
+        using var app = new TinyFanControlApp(new HardwareRuntime([vendor, machine]), new AppStateStore(StatePath, time: time), time);
+        await app.InitAsync(Token);
+        await SaveCurveAsync(app, "sim:gpu", "vendor:fan");
+        await app.ApplyCurvesAsync(Token);
+        Assert.NotNull(vendor.Session!.Duty);
+        var releases = vendor.Session.Releases;
+        var curveFailures = 0L;
+        using var listener = new MeterListener();
+        listener.SetMeasurementEventCallback<long>((_, count, _, _) => curveFailures += count);
+        listener.EnableMeasurementEvents(TinyFanControlMetrics.CurveFailures);
+
+        gpu.IsAsleep = true;
+        vendor.ReleaseFailure = new IOException("The firmware stopped answering.");
+        var failure = await Assert.ThrowsAsync<FanCurvesFailedException>(() => NextTickAsync(app));
+        Assert.Same(vendor.ReleaseFailure, Assert.Single(failure.InnerExceptions));
+
+        vendor.ReleaseFailure = null;
+        await NextTickAsync(app);
+        await NextTickAsync(app);
+
+        Assert.Null(vendor.Session.Duty);
+        Assert.Equal(releases + 1, vendor.Session.Releases);
+        Assert.Equal(0, curveFailures); // the curve didn't fail, only the release
+    }
+
+    [Fact]
     public async Task StopAsync_ReleasesEveryFanThenSavesTheCurves()
     {
         using (var app = await StartAsync())
