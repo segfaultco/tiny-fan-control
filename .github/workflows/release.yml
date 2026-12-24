@@ -42,7 +42,7 @@ jobs:
         with:
           dotnet-version: 11.0.x
       - name: Test
-        run: dotnet test --solution TinyFanControl.slnx
+        run: dotnet test --solution TinyFanControl.slnx -c Release
       - name: Build the MSI
         run: dotnet build src/TinyFanControl.Installer
       - name: Package the symbols

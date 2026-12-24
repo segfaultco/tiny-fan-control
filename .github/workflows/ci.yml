@@ -19,7 +19,8 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 11.0.x
-      - run: dotnet test --solution TinyFanControl.slnx
+      # What ships is a Release build, and only there can a test see that a tick allocates nothing.
+      - run: dotnet test --solution TinyFanControl.slnx -c Release
 
   installer:
     name: Build the MSI
