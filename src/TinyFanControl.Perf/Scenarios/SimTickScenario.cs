@@ -21,47 +21,40 @@ internal sealed class SimTickScenario : IScenario
         var warmup = options.Int("warmup", 3);
         var spacingMs = options.Int("spacing-ms", 2000);
         var watched = options.Flag("watched");
-        var statePath = AppFactory.TempStatePath();
+        using var folder = new TempFolder();
 
-        try
+        var machine = SimulatedBackend.CreateShowcase();
+        var cpu = machine.Sensors[0];
+        using var app = await AppFactory.CreateWithCurvesAsync(folder.StatePath, machine);
+
+        var allocated = 0L;
+        var writesBefore = 0;
+        var synchronousTicks = 0;
+        for (var tick = -warmup; tick < ticks; tick++)
         {
-            var machine = SimulatedBackend.CreateShowcase();
-            var cpu = machine.Sensors[0];
-            using var app = await AppFactory.CreateWithCurvesAsync(statePath, machine);
+            if (tick == 0)
+                writesBefore = machine.Writes;
 
-            var allocated = 0L;
-            var writesBefore = 0;
-            var synchronousTicks = 0;
-            for (var tick = -warmup; tick < ticks; tick++)
+            cpu.Temperature = tick % 2 == 0 ? 45f : 70f;
+            await Task.Delay(spacingMs); // Sensors refresh at most every 2 s, like the daemon's tick.
+
+            // A tick that completes synchronously stays on this thread, so this counts all it allocates.
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            var applied = watched ? app.RefreshAsync() : app.ApplyCurvesAsync();
+            var after = GC.GetAllocatedBytesForCurrentThread();
+            var synchronous = applied.IsCompleted;
+            await applied;
+            if (tick >= 0)
             {
-                if (tick == 0)
-                    writesBefore = machine.Writes;
-
-                cpu.Temperature = tick % 2 == 0 ? 45f : 70f;
-                await Task.Delay(spacingMs); // Sensors refresh at most every 2 s, like the daemon's tick.
-
-                // A tick that completes synchronously stays on this thread, so this counts all it allocates.
-                var before = GC.GetAllocatedBytesForCurrentThread();
-                var applied = watched ? app.RefreshAsync() : app.ApplyCurvesAsync();
-                var after = GC.GetAllocatedBytesForCurrentThread();
-                var synchronous = applied.IsCompleted;
-                await applied;
-                if (tick >= 0)
-                {
-                    allocated += after - before;
-                    synchronousTicks += synchronous ? 1 : 0;
-                }
+                allocated += after - before;
+                synchronousTicks += synchronous ? 1 : 0;
             }
+        }
 
-            report.Add("ticks", ticks);
-            report.Add("synchronous_ticks", synchronousTicks);
-            report.Add("writes_per_tick", (double)(machine.Writes - writesBefore) / ticks, "F1");
-            report.Add("alloc_bytes_per_tick", allocated / ticks);
-            return 0;
-        }
-        finally
-        {
-            AppFactory.DeleteState(statePath);
-        }
+        report.Add("ticks", ticks);
+        report.Add("synchronous_ticks", synchronousTicks);
+        report.Add("writes_per_tick", (double)(machine.Writes - writesBefore) / ticks, "F1");
+        report.Add("alloc_bytes_per_tick", allocated / ticks);
+        return 0;
     }
 }

@@ -16,25 +16,18 @@ internal sealed class UncleanExitScenario : IScenario
 
     public async Task<int> RunAsync(Options options, Report report)
     {
-        var statePath = AppFactory.TempStatePath();
+        using var folder = new TempFolder();
 
-        try
-        {
-            var app = AppFactory.Create(statePath, SimulatedHardware.Create(includeTemperatureSensor: true));
-            await app.InitAsync();
-            await app.SaveFanCurveAsync(new FanCurveDefinition(null, "Bench", SimulatedHardware.SensorId, [SimulatedHardware.FanId], [(30f, 20), (90f, 100)]));
+        var app = AppFactory.Create(folder.StatePath, SimulatedHardware.Create(includeTemperatureSensor: true));
+        await app.InitAsync();
+        await app.SaveFanCurveAsync(new FanCurveDefinition(null, "Bench", SimulatedHardware.SensorId, [SimulatedHardware.FanId], [(30f, 20), (90f, 100)]));
 
-            // No StopAsync: the process "ends" here.
-            var restarted = AppFactory.Create(statePath, SimulatedHardware.Create(includeTemperatureSensor: true));
-            await restarted.InitAsync();
+        // No StopAsync: the process "ends" here.
+        var restarted = AppFactory.Create(folder.StatePath, SimulatedHardware.Create(includeTemperatureSensor: true));
+        await restarted.InitAsync();
 
-            var kept = restarted.FanCurves.Count;
-            report.Add("curves_kept", $"{kept}/1");
-            return 0;
-        }
-        finally
-        {
-            AppFactory.DeleteState(statePath);
-        }
+        var kept = restarted.FanCurves.Count;
+        report.Add("curves_kept", $"{kept}/1");
+        return 0;
     }
 }

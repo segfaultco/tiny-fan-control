@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using TinyFanControl.App;
 using TinyFanControl.App.Hardware;
@@ -74,6 +75,50 @@ internal sealed class Report
     public void Add(string key, int value) => Add(key, value.ToString(CultureInfo.InvariantCulture));
 
     public void Add(string key, double value, string format = "F2") => Add(key, value.ToString(format, CultureInfo.InvariantCulture));
+
+    /// <summary>What a process used over <paramref name="ticks"/>, and what it holds now.</summary>
+    public void AddProcess(Process process, (ulong Cycles, long Wakeups) used, double ticks, string prefix = "")
+    {
+        process.Refresh();
+        Add($"{prefix}cpu_mcycles_per_tick", used.Cycles / 1e6 / ticks, "F3");
+        Add($"{prefix}wakeups_per_tick", used.Wakeups / ticks);
+        Add($"{prefix}private_mb", process.PrivateMemorySize64 / 1048576.0, "F1");
+        Add($"{prefix}working_set_mb", process.WorkingSet64 / 1048576.0, "F1");
+        Add($"{prefix}threads", process.Threads.Count);
+        Add($"{prefix}handles", process.HandleCount);
+    }
+}
+
+/// <summary>A folder of a run's own, so that it never touches the user's real configuration. Deleted when disposed.</summary>
+internal sealed class TempFolder : IDisposable
+{
+    public string FullName { get; } = Directory.CreateTempSubdirectory("tfcperf-").FullName;
+
+    /// <summary>The service's state file, in this folder.</summary>
+    public string StatePath => Path.Combine(FullName, AppStateStore.StateFileName);
+
+    public void Dispose()
+    {
+        try
+        {
+            Directory.Delete(FullName, recursive: true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // A file something still held: the temp folder is cleaned up eventually anyway.
+        }
+    }
+}
+
+internal static class ProcessExtensions
+{
+    /// <summary>Ends the process and what it started by force, unless it has exited, and waits until it is gone.</summary>
+    public static void Stop(this Process process)
+    {
+        if (process.HasExited) return;
+        process.Kill(entireProcessTree: true);
+        process.WaitForExit();
+    }
 }
 
 /// <summary>A controllable fan and, optionally, a temperature sensor with no hardware behind them.</summary>
@@ -109,15 +154,5 @@ internal static class AppFactory
         }
 
         return app;
-    }
-
-    /// <summary>A unique state file path, so a run never touches the user's real configuration.</summary>
-    public static string TempStatePath() =>
-        Path.Combine(Path.GetTempPath(), "tfcperf", Guid.NewGuid().ToString("N"), "tinyfancontrol-state.json");
-
-    public static void DeleteState(string statePath)
-    {
-        var directory = Path.GetDirectoryName(statePath);
-        if (directory is not null && Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
     }
 }

@@ -20,7 +20,7 @@ internal sealed class ServiceScenario : IScenario
     internal const int MinWarmupSeconds = 15;
 
     /// <summary>How often the service ticks with default curves. With --probe-ms, "per tick" still means per 2 s.</summary>
-    private static readonly TimeSpan Tick = TimeSpan.FromSeconds(2);
+    internal static readonly TimeSpan Tick = TimeSpan.FromSeconds(2);
 
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
 
@@ -52,39 +52,28 @@ internal sealed class ServiceScenario : IScenario
             return 1;
         }
 
-        var statePath = AppFactory.TempStatePath();
+        using var folder = new TempFolder();
+        var curves = await WriteStateAsync(folder.StatePath, probeIntervals);
+        using var service = Start(exe, options.PassThrough, folder.StatePath);
         try
         {
-            var curves = await WriteStateAsync(statePath, probeIntervals);
-            using var service = Start(exe, options.PassThrough, statePath);
-            try
-            {
-                await WaitUntilReadyAsync(curves);
-                await RunForAsync(service, warmup, pollInterval);
-                await MeasureAsync(service, window, pollInterval, report);
-                return 0;
-            }
-            catch (Exception exception)
-            {
-                // A service that dies fails a request first, so give it a moment to be gone.
-                if (service.WaitForExit(1000))
-                    report.Add("service_exited", $"0x{service.ExitCode:X8}");
-                else
-                    Console.Error.WriteLine($"The service could not be measured: {exception.Message}");
-                return 1;
-            }
-            finally
-            {
-                if (!service.HasExited)
-                {
-                    service.Kill();
-                    service.WaitForExit();
-                }
-            }
+            await WaitUntilReadyAsync(curves);
+            await RunForAsync(service, warmup, pollInterval);
+            await MeasureAsync(service, window, pollInterval, report);
+            return 0;
+        }
+        catch (Exception exception)
+        {
+            // A service that dies fails a request first, so give it a moment to be gone.
+            if (service.WaitForExit(1000))
+                report.Add("service_exited", $"0x{service.ExitCode:X8}");
+            else
+                Console.Error.WriteLine($"The service could not be measured: {exception.Message}");
+            return 1;
         }
         finally
         {
-            AppFactory.DeleteState(statePath);
+            service.Stop();
         }
     }
 
@@ -136,25 +125,17 @@ internal sealed class ServiceScenario : IScenario
     private static async Task MeasureAsync(Process service, TimeSpan window, TimeSpan? pollInterval, Report report)
     {
         var cpuStart = service.TotalProcessorTime;
-        var cyclesStart = ProcessActivity.Cycles(service);
-        var wakeupsStart = ProcessActivity.Wakeups(service);
+        var activity = new ProcessActivity(service);
         var start = Stopwatch.GetTimestamp();
 
         var requests = await RunForAsync(service, window, pollInterval);
 
         var ticks = Stopwatch.GetElapsedTime(start) / Tick;
-        var cycles = ProcessActivity.Cycles(service) - cyclesStart;
-        var wakeups = ProcessActivity.Between(wakeupsStart, ProcessActivity.Wakeups(service));
+        var used = activity.SoFar();
         var cpu = service.TotalProcessorTime - cpuStart;
-        service.Refresh();
         report.Add("requests", requests);
         report.Add("cpu_ms_per_tick", cpu.TotalMilliseconds / ticks, "F3");
-        report.Add("cpu_mcycles_per_tick", cycles / 1e6 / ticks, "F3");
-        report.Add("wakeups_per_tick", wakeups / ticks, "F2");
-        report.Add("private_mb", service.PrivateMemorySize64 / 1048576.0, "F1");
-        report.Add("working_set_mb", service.WorkingSet64 / 1048576.0, "F1");
-        report.Add("threads", service.Threads.Count);
-        report.Add("handles", service.HandleCount);
+        report.AddProcess(service, used, ticks);
         report.Add("icu_loaded", service.Modules.Cast<ProcessModule>().Any(IsIcu) ? 1 : 0);
     }
 
