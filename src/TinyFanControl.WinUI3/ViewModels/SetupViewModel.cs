@@ -461,7 +461,7 @@ public sealed partial class SetupViewModel : ObservableObject
             : Machines.PlacedSummary(placed, Fans.Count);
         var hint = SelectedFan switch
         {
-            _ when Page == SetupPage.FindControls => Fans.Count == 0 && Discovery.IsTested && Discovery.TestPassed && Discovery.IsHandedBack
+            _ when Page == SetupPage.FindControls => Fans.Count == 0 && Discovery is { IsTested: true, Test: { Passed: true, IsHandedBack: true } }
                 ? Strings.HintUseControl : "",
             _ when Fans.Count == 0 => Strings.HintNoFans,
             { } fan when placing && _hovered != FanPosition.None => Strings.HintPlaceHere.With(fan.Fan.ShortName, Machines.Label(_hovered)),

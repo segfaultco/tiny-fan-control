@@ -200,7 +200,7 @@ internal static class DebugSnapshot
                     }
 
                     await Task.Delay(300);
-                    if (discovery == "accepted" && setup.Discovery.PassedCandidate is { } passed) await setup.Discovery.AcceptAsync(passed);
+                    if (discovery == "accepted" && setup.Discovery.Test?.PassedCandidate is { } passed) await setup.Discovery.AcceptAsync(passed);
 
                     if (Environment.GetEnvironmentVariable("TINYFANCONTROL_SNAPSHOT_EVIDENCE") == "1" &&
                         setup.Discovery.Candidates.FirstOrDefault() is { } candidate)

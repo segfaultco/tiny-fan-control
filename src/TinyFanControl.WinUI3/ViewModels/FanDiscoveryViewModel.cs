@@ -100,6 +100,59 @@ public sealed record DiscoveryLevelItem(string Label, string SpeedText, double F
     public override string ToString() => $"{Label}: {SpeedText}";
 }
 
+/// <summary>How a test went, and what the user can do next. Its summary comes from the service.</summary>
+public sealed class DiscoveryTestItem
+{
+    private readonly DiscoveryTestDto _dto;
+
+    /// <param name="dto">The test.</param>
+    /// <param name="candidates">What the search found, the candidate tested included.</param>
+    public DiscoveryTestItem(DiscoveryTestDto dto, IReadOnlyList<DiscoveryCandidateItem> candidates)
+    {
+        _dto = dto;
+
+        var tested = candidates.FirstOrDefault(item => item.Index == dto.Candidate);
+        CandidateSummary = tested?.Summary ?? "";
+        PassedCandidate = dto.Passed ? tested : null;
+        NextSteps = !dto.HandedBack ? Strings.NothingSavedFirmware
+            : candidates.Any(item => item != tested && item.CanTest) ? Strings.NothingSavedTest
+            : Strings.NothingSavedSearch;
+
+        var fastest = dto.Levels.Max(level => level.Rpm) ?? 0;
+        Levels = dto.Levels.Select(level => DiscoveryLevelItem.FromDto(level, fastest)).ToArray();
+    }
+
+    public bool Passed => _dto.Passed;
+    public bool Failed => !Passed;
+
+    /// <summary>False when the fan wasn't seen back under its firmware's control after the test.</summary>
+    public bool IsHandedBack => _dto.HandedBack;
+    public bool IsNotHandedBack => !IsHandedBack;
+
+    public string Title => !IsHandedBack ? Strings.TestUnconfirmed
+        : Passed ? Strings.TestResponded : Strings.TestNotPassed;
+
+    /// <summary>What happened in the test.</summary>
+    public string Summary => _dto.Summary;
+
+    /// <summary>The candidate tested, as the list names it.</summary>
+    public string CandidateSummary { get; }
+
+    /// <summary>The candidate tested if it passed, which the "Use this control" action uses.</summary>
+    public DiscoveryCandidateItem? PassedCandidate { get; }
+
+    /// <summary>The ways on after a failed test, from what else the search found.</summary>
+    public string NextSteps { get; }
+
+    public IReadOnlyList<DiscoveryLevelItem> Levels { get; }
+
+    public bool HasLevels => Levels.Count > 0;
+
+    /// <summary>Whether <paramref name="other"/> says the same: each snapshot carries a new copy of the same test.</summary>
+    public bool Matches(DiscoveryTestDto other) =>
+        _dto with { Levels = other.Levels } == other && _dto.Levels.SequenceEqual(other.Levels);
+}
+
 /// <summary>
 /// The "Find fan controls" step: looks for the machine's fan controls in the service, tests one with the user's
 /// consent, and uses it. Shown only while the service reports no fan it can control and can look for one.
@@ -114,8 +167,8 @@ public sealed partial class FanDiscoveryViewModel : ObservableObject
     private readonly MainViewModel _owner;
     private bool _left;
 
-    /// <summary>The test whose outcome was put aside to see the candidates again, by <see cref="TestKey"/>.</summary>
-    private string? _dismissedTest;
+    /// <summary>Whether <see cref="Test"/> was put aside to see the candidates again.</summary>
+    private bool _testDismissed;
 
     public FanDiscoveryViewModel(MainViewModel owner)
     {
@@ -218,39 +271,9 @@ public sealed partial class FanDiscoveryViewModel : ObservableObject
 
     public bool HasCommandError => CommandError.Length > 0;
 
+    /// <summary>How the last test since the search went, or null when there is none.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(TestFailed), nameof(TestTitle))]
-    public partial bool TestPassed { get; private set; }
-
-    public bool TestFailed => !TestPassed;
-
-    public string TestTitle => !IsHandedBack ? Strings.TestUnconfirmed
-        : TestPassed ? Strings.TestResponded : Strings.TestNotPassed;
-
-    /// <summary>The ways on after a failed test, from what else the search found.</summary>
-    [ObservableProperty]
-    public partial string TestNextSteps { get; private set; } = "";
-
-    /// <summary>What happened in the test, from the service.</summary>
-    [ObservableProperty]
-    public partial string TestSummary { get; private set; } = "";
-
-    /// <summary>The candidate tested, as the list names it.</summary>
-    [ObservableProperty]
-    public partial string TestedSummary { get; private set; } = "";
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasLevels))]
-    public partial IReadOnlyList<DiscoveryLevelItem> Levels { get; private set; } = [];
-
-    public bool HasLevels => Levels.Count > 0;
-
-    /// <summary>False when the fan wasn't seen back under its firmware's control after the test.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsNotHandedBack), nameof(TestTitle))]
-    public partial bool IsHandedBack { get; private set; } = true;
-
-    public bool IsNotHandedBack => !IsHandedBack;
+    public partial DiscoveryTestItem? Test { get; private set; }
 
     /// <summary>What was accepted since the search, or empty.</summary>
     [ObservableProperty]
@@ -258,9 +281,6 @@ public sealed partial class FanDiscoveryViewModel : ObservableObject
     public partial string AcceptedText { get; private set; } = "";
 
     public bool IsAccepted => AcceptedText.Length > 0;
-
-    /// <summary>The candidate whose test passed, which the "Use this control" action uses.</summary>
-    public DiscoveryCandidateItem? PassedCandidate { get; private set; }
 
     /// <summary>Raised when the user clicks a candidate's Test / Use button.</summary>
     public event Action<DiscoveryCandidateItem>? CandidateActionRequested;
@@ -283,14 +303,15 @@ public sealed partial class FanDiscoveryViewModel : ObservableObject
         var status = _owner.Service.State.Discovery;
         if (status is null)
         {
-            Show(DiscoveryView.Idle);
+            Test = null;
+            View = DiscoveryView.Idle;
             return;
         }
 
         // Keep focus and open evidence across identical snapshots.
-        if (Candidates.Count != status.Candidates.Count || Candidates.Where((item, i) => !item.Matches(status.Candidates[i])).Any())
+        var isNewList = Candidates.Count != status.Candidates.Count || Candidates.Where((item, i) => !item.Matches(status.Candidates[i])).Any();
+        if (isNewList)
             Candidates = status.Candidates.Select((candidate, i) => new DiscoveryCandidateItem(candidate, i == 0, OnCandidateActionRequested)).ToArray();
-        var candidates = Candidates;
 
         if (!status.Notes.SequenceEqual(Notes)) Notes = status.Notes;
         Error = status.Error ?? "";
@@ -312,32 +333,22 @@ public sealed partial class FanDiscoveryViewModel : ObservableObject
             IsStarting = status.State is DiscoveryStateDto.Discovering or DiscoveryStateDto.Testing;
         }
 
-        if (status.LastTest is { } test)
-        {
-            TestPassed = test.Passed;
-            TestSummary = test.Summary;
-            TestedSummary = candidates.FirstOrDefault(item => item.Index == test.Candidate)?.Summary ?? "";
-            var fastest = test.Levels.Max(level => level.Rpm) ?? 0;
-            var levels = test.Levels.Select(level => DiscoveryLevelItem.FromDto(level, fastest)).ToArray();
-            if (!levels.SequenceEqual(Levels)) Levels = levels;
-            IsHandedBack = test.HandedBack;
-            PassedCandidate = test.Passed ? candidates.FirstOrDefault(item => item.Index == test.Candidate) : null;
-            TestNextSteps = test.HandedBack ? NextSteps(candidates, test.Candidate) : Strings.NothingSavedFirmware;
-        }
+        if (status is not { State: DiscoveryStateDto.Ready, LastTest: { } test }) Test = null;
+        else if (isNewList || Test?.Matches(test) != true) Test = new DiscoveryTestItem(test, Candidates);
 
-        AcceptedText = status.AcceptedCandidate is { } accepted && candidates.FirstOrDefault(item => item.Index == accepted) is { } used
+        AcceptedText = status.AcceptedCandidate is { } accepted && Candidates.FirstOrDefault(item => item.Index == accepted) is { } used
             ? Strings.AcceptedControl.With(used.Summary)
             : "";
 
-        Show(status.State switch
+        View = status.State switch
         {
             DiscoveryStateDto.Discovering => DiscoveryView.Discovering,
             DiscoveryStateDto.Testing => DiscoveryView.Testing,
             DiscoveryStateDto.Failed => DiscoveryView.Failed,
-            DiscoveryStateDto.Ready when status.LastTest is { } last && TestKey(last) != _dismissedTest => DiscoveryView.Tested,
+            DiscoveryStateDto.Ready when Test is not null && !_testDismissed => DiscoveryView.Tested,
             DiscoveryStateDto.Ready => DiscoveryView.Ready,
             _ => DiscoveryView.Idle,
-        });
+        };
     }
 
     public Task StartAsync() => RunAsync(() => _owner.Service.StartDiscoveryAsync());
@@ -357,7 +368,7 @@ public sealed partial class FanDiscoveryViewModel : ObservableObject
     /// <summary>Puts the last test's outcome aside, to see the candidates again.</summary>
     public void ShowCandidates()
     {
-        _dismissedTest = _owner.Service.State.Discovery?.LastTest is { } test ? TestKey(test) : null;
+        _testDismissed = true;
         CommandError = "";
         RefreshLive();
     }
@@ -384,17 +395,7 @@ public sealed partial class FanDiscoveryViewModel : ObservableObject
     }
 
     /// <summary>A new search or test brings its outcome up again.</summary>
-    private void Show(DiscoveryView view)
-    {
-        if (view is not (DiscoveryView.Ready or DiscoveryView.Tested)) _dismissedTest = null;
-        View = view;
-    }
-
-    private static string NextSteps(IReadOnlyList<DiscoveryCandidateItem> candidates, int tested) =>
-        candidates.Any(item => item.Index != tested && item.CanTest) ? Strings.NothingSavedTest : Strings.NothingSavedSearch;
-
-    /// <summary>Each snapshot carries a new copy of the same test.</summary>
-    private static string TestKey(DiscoveryTestDto test) => $"{test.Candidate}|{test.Passed}|{test.Summary}";
+    partial void OnTestChanged(DiscoveryTestItem? value) => _testDismissed = false;
 
     /// <returns>Whether the service took the command.</returns>
     private async Task<bool> RunAsync(Func<Task> command)
