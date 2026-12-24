@@ -39,6 +39,13 @@ public sealed partial class TinyFanControlApp(
     /// </summary>
     private readonly SemaphoreSlim gate = new(1, 1);
 
+    /// <summary>
+    /// Sleeping and waking take their turn here first, so that they happen in the order they came. A suspend can't wait for
+    /// a discovery run under <see cref="gate"/>, which the run needs to end: a resume that came meanwhile would overtake it,
+    /// and the fans would stay released with the machine awake.
+    /// </summary>
+    private readonly SemaphoreSlim powerGate = new(1, 1);
+
     /// <summary>Between a successful <see cref="InitAsync"/> and <see cref="StopAsync"/>.</summary>
     private bool isReady;
 
@@ -311,6 +318,9 @@ public sealed partial class TinyFanControlApp(
 
     public async Task SuspendAsync(CancellationToken cancellationToken = default)
     {
+        await powerGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        using var inOrder = new Turn(powerGate);
+
         // A test must not drive its fan while the machine sleeps; a search must not load the CPU on the way down.
         using var turn = await TakeTurnAfterDiscoveryAsync(cancellationToken).ConfigureAwait(false);
 
@@ -320,6 +330,8 @@ public sealed partial class TinyFanControlApp(
 
     public async Task ResumeAsync(CancellationToken cancellationToken = default)
     {
+        await powerGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        using var inOrder = new Turn(powerGate);
         using var turn = await TakeTurnAsync(cancellationToken).ConfigureAwait(false);
 
         suspended = false;
@@ -617,6 +629,7 @@ public sealed partial class TinyFanControlApp(
         Volatile.Read(ref discoveryRun)?.Cancel();
         Hardware.Dispose();
         gate.Dispose();
+        powerGate.Dispose();
     }
 
     /// <param name="ByCheck">Whether the check of the headers runs it, rather than a client.</param>
