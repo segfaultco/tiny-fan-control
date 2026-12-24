@@ -131,6 +131,43 @@ public sealed class AppStateStoreTests : IDisposable
         Assert.Equal(1500, restored.ProbeIntervalMs);
     }
 
+    /// <summary>Whoever updates keeps their curves: with a field renamed, this file would count as unreadable.</summary>
+    [Fact]
+    public async Task RehydrateAsync_ReadsWhatVersion002Saved()
+    {
+        await File.WriteAllTextAsync(FilePath, """
+            {
+              "curves": [
+                {
+                  "id": "3f2504e0-4f89-11d3-9a0c-0305e82c3301",
+                  "name": "Case fans",
+                  "sensorId": "lhm:cpu",
+                  "fanIds": [ "lhm:fan-1" ],
+                  "temperatureHysteresisC": 2.5,
+                  "probeIntervalMs": 3000,
+                  "points": [ { "temperatureC": 30, "percentage": 25 }, { "temperatureC": 70.5, "percentage": 90 } ]
+                }
+              ],
+              "fanModes": { "lhm:fan-2": "auto" },
+              "thermalProfileId": "sim:profile/quiet"
+            }
+            """, TestContext.Current.CancellationToken);
+
+        var state = await new AppStateStore(FilePath).RehydrateAsync(
+            [ControllableFan("lhm:fan-1")],
+            [new TemperatureSensor("lhm:cpu")],
+            TestContext.Current.CancellationToken);
+
+        var curve = Assert.Single(state.FanCurves);
+        Assert.Equal(
+            (Guid.Parse("3f2504e0-4f89-11d3-9a0c-0305e82c3301"), "Case fans", "lhm:cpu", 2.5f, 3000),
+            (curve.Id, curve.Name, curve.Sensor.Id, curve.TemperatureHysteresisC, curve.ProbeIntervalMs));
+        Assert.Equal(["lhm:fan-1"], curve.Fans.Select(fan => fan.Id));
+        Assert.Equal([(30f, 25), (70.5f, 90)], curve.Points);
+        Assert.Equal(["lhm:fan-2"], state.AutoFanIds);
+        Assert.Equal("sim:profile/quiet", state.ThermalProfileId);
+    }
+
     [Fact]
     public async Task RehydrateAsync_IgnoresUnknownFieldsAndTheNextSaveDropsThem()
     {
