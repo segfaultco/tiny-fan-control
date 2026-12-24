@@ -1,16 +1,17 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
 namespace TinyFanControl.Perf;
 
-/// <summary>What a process costs while it runs: CPU cycles, and wakeups.</summary>
+/// <summary>What a process costs from when this is made: CPU cycles, and wakeups.</summary>
 /// <remarks>
 /// A wakeup is a context switch: a thread waking to run, which is what keeps a CPU out of its deep sleep states. Windows
 /// counts them per thread, so a thread that exits between two snapshots takes its count along.
 /// </remarks>
-internal static partial class ProcessActivity
+internal sealed partial class ProcessActivity(Process process)
 {
     private const int SystemProcessInformation = 5;
     private const uint InfoLengthMismatch = 0xC0000004;
@@ -22,12 +23,24 @@ internal static partial class ProcessActivity
     private const int ThreadIdOffset = 0x30; // ClientId.UniqueThread
     private const int ContextSwitchesOffset = 0x40;
 
+    private readonly ulong _cycles = Cycles(process);
+    private readonly Dictionary<long, long> _wakeups = Wakeups(process);
+
+    /// <summary>Gets what the process cost since this was made.</summary>
+    /// <remarks>Inlined: a scenario that measures its own process would otherwise pay for compiling this.</remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public (ulong Cycles, long Wakeups) SoFar() => new ProcessActivity(process).Since(this);
+
+    // A thread missing from the start began in between.
+    private (ulong Cycles, long Wakeups) Since(ProcessActivity start) =>
+        (_cycles - start._cycles, _wakeups.Sum(thread => thread.Value - start._wakeups.GetValueOrDefault(thread.Key)));
+
     /// <summary>Gets the CPU cycles the process's threads have used, the exited ones included.</summary>
-    public static ulong Cycles(Process process) =>
+    private static ulong Cycles(Process process) =>
         QueryProcessCycleTime(process.SafeHandle, out var cycles) ? cycles : throw new Win32Exception();
 
     /// <summary>Gets the context switches of each thread of the process, by thread id.</summary>
-    public static Dictionary<long, long> Wakeups(Process process)
+    private static Dictionary<long, long> Wakeups(Process process)
     {
         if (!Environment.Is64BitProcess) throw new PlatformNotSupportedException("Wakeups are only read in a 64-bit process.");
 
@@ -53,10 +66,6 @@ internal static partial class ProcessActivity
             }
         }
     }
-
-    /// <summary>The context switches between two snapshots. A thread first seen in the second started in between.</summary>
-    public static long Between(Dictionary<long, long> before, Dictionary<long, long> after) =>
-        after.Sum(thread => thread.Value - before.GetValueOrDefault(thread.Key));
 
     private static Dictionary<long, long> ThreadsOf(nint buffer, int processId)
     {

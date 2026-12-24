@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Microsoft.Win32;
+using TinyFanControl.Perf.Scenarios;
 
 namespace TinyFanControl.Perf;
 
@@ -61,7 +62,7 @@ internal sealed partial class Verify : IScenario
             throw new UsageException("A Debug build would measure Debug code: dotnet run --project src/TinyFanControl.Perf -c Release -- verify");
 
         var runs = options.Int("runs", 3);
-        var warmup = options.Int("warmup-s", 60, min: 15); // The service scenario's own minimum.
+        var warmup = options.Int("warmup-s", 60, min: ServiceScenario.MinWarmupSeconds);
         var window = options.Int("seconds", 60);
         var label = options.String("label") ?? "local";
         var updateBaseline = options.Flag("update-baseline");
@@ -153,8 +154,7 @@ internal sealed partial class Verify : IScenario
             ("idle-tick", ["idle-tick", .. timing]),
         };
 
-        var samples = new Dictionary<string, List<decimal>>();
-        var order = new List<string>();
+        var samples = new OrderedDictionary<string, List<decimal>>(); // In the order the scenarios print them.
         for (var i = 1; i <= runs; i++)
         {
             foreach (var (name, args) in scenarios)
@@ -169,12 +169,7 @@ internal sealed partial class Verify : IScenario
                     if (separator < 0 || !decimal.TryParse(line[(separator + 1)..], NumberStyles.Float, Invariant, out var value)) continue;
 
                     var key = $"{name}.{line[..separator]}";
-                    if (!samples.TryGetValue(key, out var values))
-                    {
-                        samples[key] = values = [];
-                        order.Add(key);
-                    }
-
+                    if (!samples.TryGetValue(key, out var values)) samples[key] = values = [];
                     values.Add(value);
                 }
             }
@@ -211,7 +206,7 @@ internal sealed partial class Verify : IScenario
             json.WriteEndObject();
 
             json.WriteStartObject("metrics");
-            foreach (var key in order) json.WriteNumber(key, Median(samples[key]));
+            foreach (var (key, values) in samples) json.WriteNumber(key, Median(values));
             json.WriteEndObject();
             json.WriteEndObject();
         }

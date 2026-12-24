@@ -21,46 +21,39 @@ internal sealed class PersistScenario : IScenario
     {
         var iterations = options.Int("iterations", 10);
         var holdMs = options.Int("hold-ms", 300);
-        var statePath = AppFactory.TempStatePath();
+        using var folder = new TempFolder();
 
-        try
+        var store = new AppStateStore(folder.StatePath);
+        var sensor = new TemperatureSensor("sensor");
+        var fan = new FanDevice("fan") { FanController = new DutyController("control") };
+        var state = new TinyFanControlState([new FanCurve(fan, sensor, [(30f, 20), (80f, 100)])], [], null);
+        await store.PersistAsync(state);
+
+        var failures = 0;
+        var worst = TimeSpan.Zero;
+        for (var i = 0; i < iterations; i++)
         {
-            var store = new AppStateStore(statePath);
-            var sensor = new TemperatureSensor("sensor");
-            var fan = new FanDevice("fan") { FanController = new DutyController("control") };
-            var state = new TinyFanControlState([new FanCurve(fan, sensor, [(30f, 20), (80f, 100)])], [], null);
-            await store.PersistAsync(state);
+            var holder = new FileStream(folder.StatePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            var release = Task.Delay(holdMs).ContinueWith(_ => holder.Dispose(), TaskScheduler.Default);
 
-            var failures = 0;
-            var worst = TimeSpan.Zero;
-            for (var i = 0; i < iterations; i++)
+            var start = Stopwatch.GetTimestamp();
+            try
             {
-                var holder = new FileStream(statePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-                var release = Task.Delay(holdMs).ContinueWith(_ => holder.Dispose(), TaskScheduler.Default);
-
-                var start = Stopwatch.GetTimestamp();
-                try
-                {
-                    await store.PersistAsync(state);
-                }
-                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-                {
-                    failures++;
-                }
-
-                var elapsed = Stopwatch.GetElapsedTime(start);
-                if (elapsed > worst) worst = elapsed;
-                await release;
+                await store.PersistAsync(state);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                failures++;
             }
 
-            report.Add("persist_ok", iterations - failures);
-            report.Add("persist_failed", failures);
-            report.Add("persist_worst_ms", worst.TotalMilliseconds, "F0");
-            return 0;
+            var elapsed = Stopwatch.GetElapsedTime(start);
+            if (elapsed > worst) worst = elapsed;
+            await release;
         }
-        finally
-        {
-            AppFactory.DeleteState(statePath);
-        }
+
+        report.Add("persist_ok", iterations - failures);
+        report.Add("persist_failed", failures);
+        report.Add("persist_worst_ms", worst.TotalMilliseconds, "F0");
+        return 0;
     }
 }

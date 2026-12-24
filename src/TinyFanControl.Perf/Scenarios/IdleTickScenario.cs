@@ -38,93 +38,84 @@ internal sealed class IdleTickScenario : IScenario
         var window = TimeSpan.FromSeconds(options.Int("seconds", 60));
         var sensorFilter = options.String("sensor") ?? "";
         var groups = GroupsOf(options.String("groups"));
-        var statePath = AppFactory.TempStatePath();
+        using var folder = new TempFolder();
 
-        try
+        // On the simulated sensor, the hardware is only opened: what LibreHardwareMonitor costs while nothing reads it.
+        var simulatedSensor = sensorFilter.Equals("sim", StringComparison.OrdinalIgnoreCase);
+        var lhm = new LhmBackend(groups, NullLogger.Instance);
+        using var app = AppFactory.Create(folder.StatePath, lhm, SimulatedHardware.Create(includeTemperatureSensor: simulatedSensor));
+        await app.InitAsync();
+        await app.RefreshAsync(); // The daemon's full refresh right after init.
+
+        // Unelevated, some sensors (e.g. per-core MSR temperatures) give no reading; a curve on one only fails safe.
+        var sensor = app.TemperatureSensors
+            .Where(s => s.Id.Contains(sensorFilter, StringComparison.OrdinalIgnoreCase) && s.CurrentTemperature is not null)
+            .OrderByDescending(s => s.Id.Contains("cpu", StringComparison.OrdinalIgnoreCase))
+            .FirstOrDefault();
+        if (sensor is null)
         {
-            // On the simulated sensor, the hardware is only opened: what LibreHardwareMonitor costs while nothing reads it.
-            var simulatedSensor = sensorFilter.Equals("sim", StringComparison.OrdinalIgnoreCase);
-            var lhm = new LhmBackend(groups, NullLogger.Instance);
-            using var app = AppFactory.Create(statePath, lhm, SimulatedHardware.Create(includeTemperatureSensor: simulatedSensor));
-            await app.InitAsync();
-            await app.RefreshAsync(); // The daemon's full refresh right after init.
-
-            // Unelevated, some sensors (e.g. per-core MSR temperatures) give no reading; a curve on one only fails safe.
-            var sensor = app.TemperatureSensors
-                .Where(s => s.Id.Contains(sensorFilter, StringComparison.OrdinalIgnoreCase) && s.CurrentTemperature is not null)
-                .OrderByDescending(s => s.Id.Contains("cpu", StringComparison.OrdinalIgnoreCase))
-                .FirstOrDefault();
-            if (sensor is null)
-            {
-                Console.Error.WriteLine($"No temperature sensor with a reading matches '{sensorFilter}'. Sensors: {string.Join(", ", app.TemperatureSensors.Select(s => s.Id))}");
-                return 1;
-            }
-
-            await app.SaveFanCurveAsync(new FanCurveDefinition(null, "Bench", sensor.Id, [SimulatedHardware.FanId], [(30f, 20), (90f, 100)]));
-            report.Add("curve_sensor", sensor.Id);
-            report.Add("elevated", Environment.IsPrivilegedProcess ? 1 : 0);
-
-            // Counts the real chips read. It allocates nothing, so it does not disturb alloc_bytes_per_tick.
-            var hardwareUpdates = 0L;
-            using var listener = new MeterListener();
-            listener.SetMeasurementEventCallback<long>((_, updates, tags, _) =>
-            {
-                if (!SimulatedBackend.BackendId.Equals(tags[0].Value)) hardwareUpdates += updates;
-            });
-            listener.EnableMeasurementEvents(TinyFanControlMetrics.HardwareUpdates);
-
-            using var timer = new PeriodicTimer(Tick);
-            for (var start = Stopwatch.GetTimestamp(); Stopwatch.GetElapsedTime(start) < warmup;)
-            {
-                await timer.WaitForNextTickAsync();
-                await app.ApplyCurvesAsync();
-            }
-
-            using var process = Process.GetCurrentProcess();
-            hardwareUpdates = 0;
-            var ticks = 0;
-            var tickTime = TimeSpan.Zero;
-            var cyclesBefore = ProcessActivity.Cycles(process);
-            var wakeupsBefore = ProcessActivity.Wakeups(process);
-            var allocatedBefore = GC.GetTotalAllocatedBytes(precise: true);
-            var compiledBefore = System.Runtime.JitInfo.GetCompiledMethodCount();
-            for (var start = Stopwatch.GetTimestamp(); Stopwatch.GetElapsedTime(start) < window;)
-            {
-                await timer.WaitForNextTickAsync();
-                var tickStart = Stopwatch.GetTimestamp();
-                await app.ApplyCurvesAsync(); // What the daemon calls on an unwatched tick.
-                tickTime += Stopwatch.GetElapsedTime(tickStart);
-                ticks++;
-            }
-
-            // First, before the code below compiles.
-            var compiled = System.Runtime.JitInfo.GetCompiledMethodCount() - compiledBefore;
-
-            // Every thread's allocations and cycles, not only the tick's: a background thread costs as much.
-            var allocated = GC.GetTotalAllocatedBytes(precise: true) - allocatedBefore;
-            var cycles = ProcessActivity.Cycles(process) - cyclesBefore;
-            var wakeups = ProcessActivity.Between(wakeupsBefore, ProcessActivity.Wakeups(process));
-
-            report.Add("ticks", ticks);
-            report.Add("idle_tick_ms", tickTime.TotalMilliseconds / ticks);
-            report.Add("cpu_mcycles_per_tick", cycles / 1e6 / ticks, "F3");
-            report.Add("wakeups_per_tick", (double)wakeups / ticks);
-            report.Add("alloc_bytes_per_tick", (double)allocated / ticks);
-            report.Add("hw_updates_per_tick", (double)hardwareUpdates / ticks);
-            report.Add("jit_methods", (int)compiled); // Above 0, the window paid for compiling too.
-            if (DiscreteGpuOff() is { } off) report.Add("dgpu_off", off ? 1 : 0);
-
-            process.Refresh();
-            report.Add("threads", process.Threads.Count);
-            report.Add("handles", process.HandleCount);
-            report.Add("managed_heap_kb", GC.GetTotalMemory(forceFullCollection: true) / 1024);
-            report.Add("private_mb", process.PrivateMemorySize64 / (1024.0 * 1024.0), "F1");
-            return 0;
+            Console.Error.WriteLine($"No temperature sensor with a reading matches '{sensorFilter}'. Sensors: {string.Join(", ", app.TemperatureSensors.Select(s => s.Id))}");
+            return 1;
         }
-        finally
+
+        await app.SaveFanCurveAsync(new FanCurveDefinition(null, "Bench", sensor.Id, [SimulatedHardware.FanId], [(30f, 20), (90f, 100)]));
+        report.Add("curve_sensor", sensor.Id);
+        report.Add("elevated", Environment.IsPrivilegedProcess ? 1 : 0);
+
+        // Counts the real chips read. It allocates nothing, so it does not disturb alloc_bytes_per_tick.
+        var hardwareUpdates = 0L;
+        using var listener = new MeterListener();
+        listener.SetMeasurementEventCallback<long>((_, updates, tags, _) =>
         {
-            AppFactory.DeleteState(statePath);
+            if (!SimulatedBackend.BackendId.Equals(tags[0].Value)) hardwareUpdates += updates;
+        });
+        listener.EnableMeasurementEvents(TinyFanControlMetrics.HardwareUpdates);
+
+        using var timer = new PeriodicTimer(Tick);
+        for (var start = Stopwatch.GetTimestamp(); Stopwatch.GetElapsedTime(start) < warmup;)
+        {
+            await timer.WaitForNextTickAsync();
+            await app.ApplyCurvesAsync();
         }
+
+        using var process = Process.GetCurrentProcess();
+        hardwareUpdates = 0;
+        var ticks = 0;
+        var tickTime = TimeSpan.Zero;
+        var activity = new ProcessActivity(process);
+        var allocatedBefore = GC.GetTotalAllocatedBytes(precise: true);
+        var compiledBefore = System.Runtime.JitInfo.GetCompiledMethodCount();
+        for (var start = Stopwatch.GetTimestamp(); Stopwatch.GetElapsedTime(start) < window;)
+        {
+            await timer.WaitForNextTickAsync();
+            var tickStart = Stopwatch.GetTimestamp();
+            await app.ApplyCurvesAsync(); // What the daemon calls on an unwatched tick.
+            tickTime += Stopwatch.GetElapsedTime(tickStart);
+            ticks++;
+        }
+
+        // First, before the code below compiles.
+        var compiled = System.Runtime.JitInfo.GetCompiledMethodCount() - compiledBefore;
+
+        // Every thread's allocations and cycles, not only the tick's: a background thread costs as much.
+        var allocated = GC.GetTotalAllocatedBytes(precise: true) - allocatedBefore;
+        var used = activity.SoFar();
+
+        report.Add("ticks", ticks);
+        report.Add("idle_tick_ms", tickTime.TotalMilliseconds / ticks);
+        report.Add("cpu_mcycles_per_tick", used.Cycles / 1e6 / ticks, "F3");
+        report.Add("wakeups_per_tick", (double)used.Wakeups / ticks);
+        report.Add("alloc_bytes_per_tick", (double)allocated / ticks);
+        report.Add("hw_updates_per_tick", (double)hardwareUpdates / ticks);
+        report.Add("jit_methods", (int)compiled); // Above 0, the window paid for compiling too.
+        if (DiscreteGpuOff() is { } off) report.Add("dgpu_off", off ? 1 : 0);
+
+        process.Refresh();
+        report.Add("threads", process.Threads.Count);
+        report.Add("handles", process.HandleCount);
+        report.Add("managed_heap_kb", GC.GetTotalMemory(forceFullCollection: true) / 1024);
+        report.Add("private_mb", process.PrivateMemorySize64 / (1024.0 * 1024.0), "F1");
+        return 0;
     }
 
     /// <summary>The LibreHardwareMonitor groups named, or all of them, as the service opens by default.</summary>

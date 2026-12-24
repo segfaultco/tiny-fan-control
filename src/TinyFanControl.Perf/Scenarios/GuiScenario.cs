@@ -40,11 +40,7 @@ internal sealed partial class GuiScenario : IScenario
                 return 1;
             }
 
-            foreach (var process in running)
-            {
-                process.Kill(entireProcessTree: true);
-                process.WaitForExit();
-            }
+            foreach (var process in running) process.Stop();
         }
 
         var launch = Stopwatch.StartNew();
@@ -95,11 +91,7 @@ internal sealed partial class GuiScenario : IScenario
         }
         finally
         {
-            if (!app.HasExited)
-            {
-                app.Kill(entireProcessTree: true);
-                app.WaitForExit();
-            }
+            app.Stop();
         }
     }
 

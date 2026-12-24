@@ -24,9 +24,6 @@ internal sealed partial class AppScenario : IScenario
 
     private const uint WmClose = 0x0010;
 
-    /// <summary>How often the service ticks with default curves.</summary>
-    private static readonly TimeSpan Tick = TimeSpan.FromSeconds(2);
-
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
 
     public string Name => "app";
@@ -60,76 +57,63 @@ internal sealed partial class AppScenario : IScenario
             return 1;
         }
 
-        var statePath = AppFactory.TempStatePath();
-        var appData = Directory.CreateTempSubdirectory("tfcperf-app-").FullName;
+        using var folder = new TempFolder();
+        using var appData = new TempFolder();
+        var curves = await ServiceScenario.WriteStateAsync(folder.StatePath);
+
+        // A finished setup, so the window opens on the curves and not on the setup.
+        await File.WriteAllTextAsync(Path.Combine(appData.FullName, "machine.json"), """{ "kind": "Tower", "fans": {} }""");
+
+        using var service = ServiceScenario.Start(serviceExe, [], folder.StatePath);
+        Process? app = null;
         try
         {
-            var curves = await ServiceScenario.WriteStateAsync(statePath);
+            await ServiceScenario.WaitUntilReadyAsync(curves);
+            app = StartApp(appExe, appData.FullName, tray);
+            if (!tray) await WaitForWindowAsync(app, visible: true);
 
-            // A finished setup, so the window opens on the curves and not on the setup.
-            await File.WriteAllTextAsync(Path.Combine(appData, "machine.json"), """{ "kind": "Tower", "fans": {} }""");
-
-            using var service = ServiceScenario.Start(serviceExe, [], statePath);
-            Process? app = null;
-            try
+            if (cycles > 0)
             {
-                await ServiceScenario.WaitUntilReadyAsync(curves);
-                app = StartApp(appExe, appData, tray);
-                if (!tray) await WaitForWindowAsync(app, visible: true);
-
-                if (cycles > 0)
-                {
-                    await CycleAsync(appExe, app, cycles, settle, report);
-                    return 0;
-                }
-
-                if (closed)
-                {
-                    await Task.Delay(settle);
-                    await CloseWindowAsync(app);
-                }
-
-                await RunForAsync(warmup, service, app);
-
-                var serviceActivity = new Activity(service);
-                var appActivity = new Activity(app);
-                var start = Stopwatch.GetTimestamp();
-                await RunForAsync(window, service, app);
-                var ticks = Stopwatch.GetElapsedTime(start) / Tick;
-
-                // A window that closed, or showed again, would have measured another case.
-                app.Refresh();
-                var shown = app.MainWindowHandle != 0;
-                if (shown != (!tray && !closed)) throw new InvalidOperationException(shown ? "The app's window showed again." : "The app's window closed.");
-
-                report.Add("window", shown ? 1 : 0);
-                serviceActivity.Report(report, "service", ticks);
-                appActivity.Report(report, "app", ticks);
+                await CycleAsync(appExe, app, cycles, settle, report);
                 return 0;
             }
-            catch (Exception exception) when (exception is TimeoutException or InvalidOperationException)
+
+            if (closed)
             {
-                Console.Error.WriteLine($"Could not measure: {exception.Message}");
-                return 1;
+                await Task.Delay(settle);
+                await CloseWindowAsync(app);
             }
-            finally
-            {
-                Stop(app);
-                Stop(service);
-                app?.Dispose();
-            }
+
+            await RunForAsync(warmup, service, app);
+
+            var serviceActivity = new ProcessActivity(service);
+            var appActivity = new ProcessActivity(app);
+            var start = Stopwatch.GetTimestamp();
+            await RunForAsync(window, service, app);
+            var ticks = Stopwatch.GetElapsedTime(start) / ServiceScenario.Tick;
+            var serviceUsed = serviceActivity.SoFar();
+            var appUsed = appActivity.SoFar();
+
+            // A window that closed, or showed again, would have measured another case.
+            app.Refresh();
+            var shown = app.MainWindowHandle != 0;
+            if (shown != (!tray && !closed)) throw new InvalidOperationException(shown ? "The app's window showed again." : "The app's window closed.");
+
+            report.Add("window", shown ? 1 : 0);
+            report.AddProcess(service, serviceUsed, ticks, "service.");
+            report.AddProcess(app, appUsed, ticks, "app.");
+            return 0;
+        }
+        catch (Exception exception) when (exception is TimeoutException or InvalidOperationException)
+        {
+            Console.Error.WriteLine($"Could not measure: {exception.Message}");
+            return 1;
         }
         finally
         {
-            AppFactory.DeleteState(statePath);
-            try
-            {
-                Directory.Delete(appData, recursive: true);
-            }
-            catch (IOException)
-            {
-                // A file the app still held: the temp folder is cleaned up eventually anyway.
-            }
+            app?.Stop();
+            service.Stop();
+            app?.Dispose();
         }
     }
 
@@ -228,34 +212,7 @@ internal sealed partial class AppScenario : IScenario
         if (app.HasExited) throw new InvalidOperationException($"The app exited (0x{app.ExitCode:X8}).");
     }
 
-    private static void Stop(Process? process)
-    {
-        if (process is null || process.HasExited) return;
-        process.Kill(entireProcessTree: true);
-        process.WaitForExit();
-    }
-
     [LibraryImport("user32.dll", EntryPoint = "PostMessageW")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool PostMessage(nint hWnd, uint msg, nint wParam, nint lParam);
-
-    /// <summary>A process's CPU and wakeups from when this was made.</summary>
-    private sealed class Activity(Process process)
-    {
-        private readonly ulong _cycles = ProcessActivity.Cycles(process);
-        private readonly Dictionary<long, long> _wakeups = ProcessActivity.Wakeups(process);
-
-        public void Report(Report report, string prefix, double ticks)
-        {
-            var cycles = ProcessActivity.Cycles(process) - _cycles;
-            var wakeups = ProcessActivity.Between(_wakeups, ProcessActivity.Wakeups(process));
-            process.Refresh();
-            report.Add($"{prefix}.cpu_mcycles_per_tick", cycles / 1e6 / ticks, "F3");
-            report.Add($"{prefix}.wakeups_per_tick", wakeups / ticks, "F2");
-            report.Add($"{prefix}.private_mb", process.PrivateMemorySize64 / 1048576.0, "F1");
-            report.Add($"{prefix}.working_set_mb", process.WorkingSet64 / 1048576.0, "F1");
-            report.Add($"{prefix}.threads", process.Threads.Count);
-            report.Add($"{prefix}.handles", process.HandleCount);
-        }
-    }
 }
