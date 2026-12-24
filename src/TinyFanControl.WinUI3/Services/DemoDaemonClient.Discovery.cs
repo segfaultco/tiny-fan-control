@@ -21,11 +21,11 @@ public sealed partial class DemoDaemonClient
     private const string LaptopCpu = "Intel Core i7-10610U";
     private const string FoundFanId = "ec:fan/0";
 
-    private static readonly (string Id, string Hardware, HardwareKindDto Kind, string Name, float BaseTemperatureC)[] LaptopSensors =
+    private static readonly DemoSensor[] LaptopSensors =
     [
-        ("lhm:temp-cpu", LaptopCpu, HardwareKindDto.Cpu, "CPU Package", 52f),
-        ("lhm:temp-cpu-core", LaptopCpu, HardwareKindDto.Cpu, "Core Max", 54f),
-        ("lhm:temp-battery", Laptop, HardwareKindDto.Motherboard, "Battery", 31f),
+        new("lhm:temp-cpu", LaptopCpu, HardwareKindDto.Cpu, "CPU Package", 52f, Phase: 0),
+        new("lhm:temp-cpu-core", LaptopCpu, HardwareKindDto.Cpu, "Core Max", 54f, Phase: 1),
+        new("lhm:temp-battery", Laptop, HardwareKindDto.Motherboard, "Battery", 31f, Phase: 2),
     ];
 
     private static readonly CurrentSnapshotMessage.BackendDto[] LaptopBackends =
@@ -76,19 +76,17 @@ public sealed partial class DemoDaemonClient
 
     private DiscoveryDto _discovery = Initial;
 
-    /// <summary>What runs: nothing, the search or the test, and since when.</summary>
-    private DiscoveryStateDto _running = DiscoveryStateDto.Idle;
-    private long _runStartedAt;
+    /// <summary>When the last search or test started, or null: none has yet, or its state was set for a snapshot and stays as it is.</summary>
+    private long? _runStartedAt;
     private int _testing;
 
-    /// <summary>A state shown as it is, for snapshots, instead of one that moves on with time.</summary>
-    private bool _frozen;
+    private bool IsSearchingOrTesting => _runStartedAt is not null && _discovery.State is DiscoveryStateDto.Discovering or DiscoveryStateDto.Testing;
 
     public Task<CurrentSnapshotMessage> StartDiscoveryAsync(CancellationToken cancellationToken) => RunDiscoveryAsync(() =>
     {
         RequireIdle();
         _discovery = Initial with { State = DiscoveryStateDto.Discovering };
-        Run(DiscoveryStateDto.Discovering);
+        _runStartedAt = Environment.TickCount64;
     }, cancellationToken);
 
     public Task<CurrentSnapshotMessage> TestDiscoveryCandidateAsync(int candidate, CancellationToken cancellationToken) => RunDiscoveryAsync(() =>
@@ -98,7 +96,7 @@ public sealed partial class DemoDaemonClient
 
         _testing = candidate;
         _discovery = _discovery with { State = DiscoveryStateDto.Testing, Progress = null, LastTest = null, Error = null };
-        Run(DiscoveryStateDto.Testing);
+        _runStartedAt = Environment.TickCount64;
     }, cancellationToken);
 
     public Task<CurrentSnapshotMessage> AcceptDiscoveryCandidateAsync(int candidate, CancellationToken cancellationToken) => RunDiscoveryAsync(() =>
@@ -108,20 +106,18 @@ public sealed partial class DemoDaemonClient
         if (!found.TestPassed) throw new DaemonException("This candidate's control hasn't passed a test yet.");
 
         _fans.RemoveAll(fan => fan.Id == FoundFanId);
-        _fans.Add((FoundFanId, Laptop, HardwareKindDto.Motherboard, "Fan", FoundControl, MeasuredLevels[^1].Rpm));
+        _fans.Add(new(FoundFanId, Laptop, HardwareKindDto.Motherboard, "Fan", FoundControl, MeasuredLevels[^1].Rpm));
         _backends = AcceptedBackends;
         _discovery = _discovery with { AcceptedCandidate = candidate, Error = null };
     }, cancellationToken);
 
     public Task<CurrentSnapshotMessage> CancelDiscoveryAsync(CancellationToken cancellationToken) => RunDiscoveryAsync(() =>
     {
-        _discovery = _running switch
-        {
-            DiscoveryStateDto.Discovering => Initial,
-            DiscoveryStateDto.Testing => _discovery with { State = DiscoveryStateDto.Ready, Progress = null, Error = "The test was cancelled." },
-            _ => _discovery,
-        };
-        _running = DiscoveryStateDto.Idle;
+        if (!IsSearchingOrTesting) return;
+
+        _discovery = _discovery.State == DiscoveryStateDto.Discovering
+            ? Initial
+            : _discovery with { State = DiscoveryStateDto.Ready, Progress = null, Error = "The test was cancelled." };
     }, cancellationToken);
 
     /// <summary>
@@ -133,8 +129,7 @@ public sealed partial class DemoDaemonClient
     {
         lock (_gate)
         {
-            _frozen = true;
-            _running = DiscoveryStateDto.Idle;
+            _runStartedAt = null;
             var ready = Initial with { State = DiscoveryStateDto.Ready, Candidates = FoundCandidates };
             _discovery = state.ToLowerInvariant() switch
             {
@@ -179,23 +174,16 @@ public sealed partial class DemoDaemonClient
         }
     }
 
-    /// <summary>Under the gate: the discovery now, moved on to its outcome when its time is up.</summary>
-    private DiscoveryDto? DiscoveryUnderGate()
+    /// <summary>Brings a search or a test that runs up to now: how far it is, or its outcome when its time is up.</summary>
+    private void MoveDiscoveryOn()
     {
-        if (!IsLaptop) return null;
-        if (_frozen || _running == DiscoveryStateDto.Idle) return _discovery;
+        if (!IsSearchingOrTesting || _runStartedAt is not { } startedAt) return;
 
-        var done = (float)((Environment.TickCount64 - _runStartedAt) / (_running == DiscoveryStateDto.Testing ? TestTime : SearchTime).TotalMilliseconds);
-        if (done >= 1f)
-        {
-            _discovery = _running == DiscoveryStateDto.Testing
-                ? Passed(_discovery)
-                : _discovery with { State = DiscoveryStateDto.Ready, Progress = null, Candidates = FoundCandidates };
-            _running = DiscoveryStateDto.Idle;
-            return _discovery;
-        }
-
-        return _discovery = _discovery with { Progress = _running == DiscoveryStateDto.Testing ? TestProgress(done) : SearchProgress(done) };
+        var testing = _discovery.State == DiscoveryStateDto.Testing;
+        var done = (float)((Environment.TickCount64 - startedAt) / (testing ? TestTime : SearchTime).TotalMilliseconds);
+        _discovery = done < 1f ? _discovery with { Progress = testing ? TestProgress(done) : SearchProgress(done) }
+            : testing ? Passed(_discovery)
+            : _discovery with { State = DiscoveryStateDto.Ready, Progress = null, Candidates = FoundCandidates };
     }
 
     /// <summary>The same words as the service's search.</summary>
@@ -222,33 +210,19 @@ public sealed partial class DemoDaemonClient
             true),
     };
 
-    private async Task<CurrentSnapshotMessage> RunDiscoveryAsync(Action change, CancellationToken cancellationToken)
+    private Task<CurrentSnapshotMessage> RunDiscoveryAsync(Action change, CancellationToken cancellationToken) => RunAsync(() =>
     {
-        await Task.Delay(300, cancellationToken).ConfigureAwait(false);
-        if (!IsLaptop) throw new DaemonException("This service can't look for fan controls on this machine.");
+        if (!_isLaptop) throw new DaemonException("This service can't look for fan controls on this machine.");
 
-        lock (_gate)
-        {
-            _frozen = false;
-            DiscoveryUnderGate();
-            change();
-        }
-
-        return Snapshot();
-    }
-
-    private void Run(DiscoveryStateDto running)
-    {
-        _running = running;
-        _runStartedAt = Environment.TickCount64;
-    }
+        change();
+    }, cancellationToken);
 
     private void RequireIdle()
     {
-        if (HeaderCheckUnderGate().State == HeaderCheckStateDto.Checking)
+        if (_headerCheck.State == HeaderCheckStateDto.Checking)
             throw new DaemonException("The fan headers are being checked; wait for the check to end, or cancel it.");
 
-        if (_running != DiscoveryStateDto.Idle)
+        if (IsSearchingOrTesting)
             throw new DaemonException("A search or a test of fan controls is running; wait for it to end, or cancel it.");
     }
 

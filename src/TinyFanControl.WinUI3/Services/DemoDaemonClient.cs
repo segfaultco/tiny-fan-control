@@ -45,30 +45,28 @@ public sealed partial class DemoDaemonClient : IDaemonClient
         (float[])[30f, 40f, 50f, 60f, 70f, 80f, 90f],
         (int[])[20, 20, 20, 20, 20, 20, 20]);
 
-    private static readonly (string Id, string Hardware, HardwareKindDto Kind, string Name, FanControlDto? Control, float MaxRpm)[] TowerFans =
+    private static readonly DemoFan[] TowerFans =
     [
-        ("demo:fan-1", Board, HardwareKindDto.Motherboard, "Fan #1", Duty, 2200f),
-        ("demo:fan-2", Board, HardwareKindDto.Motherboard, "Fan #2", Duty, 1600f),
-        ("demo:fan-3", Board, HardwareKindDto.Motherboard, "Fan #3", Boost, 1500f),
-        ("demo:fan-4", Board, HardwareKindDto.Motherboard, "Fan #4", Levels, 1400f),
-        ("demo:fan-5", Board, HardwareKindDto.Motherboard, "Fan #5", null, 1200f),
-        ("demo:fan-6", Board, HardwareKindDto.Motherboard, "Fan #6", Duty, 1300f),
-        ("demo:fan-7", Board, HardwareKindDto.Motherboard, "Fan #7", Duty, 0f),
-        ("demo:fan-gpu", Gpu, HardwareKindDto.Gpu, "Fan", FirmwareCurve, 3000f),
+        new("demo:fan-1", Board, HardwareKindDto.Motherboard, "Fan #1", Duty, 2200f),
+        new("demo:fan-2", Board, HardwareKindDto.Motherboard, "Fan #2", Duty, 1600f),
+        new("demo:fan-3", Board, HardwareKindDto.Motherboard, "Fan #3", Boost, 1500f),
+        new("demo:fan-4", Board, HardwareKindDto.Motherboard, "Fan #4", Levels, 1400f),
+        new("demo:fan-5", Board, HardwareKindDto.Motherboard, "Fan #5", null, 1200f),
+
+        // Reads 0 RPM at the duty the firmware gives it.
+        new("demo:fan-6", Board, HardwareKindDto.Motherboard, "Fan #6", Duty, 1300f, StopsBelow: 50f),
+
+        // A header with nothing on it, which reads 0 RPM at any duty.
+        new("demo:fan-7", Board, HardwareKindDto.Motherboard, "Fan #7", Duty, 0f),
+        new("demo:fan-gpu", Gpu, HardwareKindDto.Gpu, "Fan", FirmwareCurve, 3000f),
     ];
 
-    /// <summary>
-    /// Fans that stop below a duty, in percent, as many do to be quiet: Fan #6 reads 0 RPM at the duty the firmware gives
-    /// it. Fan #7 is a header with nothing on it, which reads 0 RPM at any duty.
-    /// </summary>
-    private static readonly Dictionary<string, float> StopsBelow = new(StringComparer.OrdinalIgnoreCase) { ["demo:fan-6"] = 50f };
-
-    private static readonly (string Id, string Hardware, HardwareKindDto Kind, string Name, float BaseTemperatureC)[] TowerSensors =
+    private static readonly DemoSensor[] TowerSensors =
     [
-        ("demo:temp-cpu", Cpu, HardwareKindDto.Cpu, "Core (Tctl/Tdie)", 52f),
-        ("demo:temp-gpu", Gpu, HardwareKindDto.Gpu, "GPU Core", 58f),
-        ("demo:temp-gpu-hotspot", Gpu, HardwareKindDto.Gpu, "GPU Hot Spot", 66f),
-        ("demo:temp-board", Board, HardwareKindDto.Motherboard, "Temperature #1", 36f),
+        new("demo:temp-cpu", Cpu, HardwareKindDto.Cpu, "Core (Tctl/Tdie)", 52f, Phase: 0),
+        new("demo:temp-gpu", Gpu, HardwareKindDto.Gpu, "GPU Core", 58f, Phase: 1),
+        new("demo:temp-gpu-hotspot", Gpu, HardwareKindDto.Gpu, "GPU Hot Spot", 66f, Phase: 2),
+        new("demo:temp-board", Board, HardwareKindDto.Motherboard, "Temperature #1", 36f, Phase: 3),
     ];
 
     /// <summary>The demo machine as if the setup had run: a tower with every fan placed.</summary>
@@ -97,42 +95,30 @@ public sealed partial class DemoDaemonClient : IDaemonClient
         ("demo:profile/performance", "Performance"),
     ];
 
-    private readonly object _gate = new();
+    /// <summary>
+    /// Taken once by every call, for all it does with the state after its delay. So a private method that touches the state
+    /// runs under it, and never takes it itself.
+    /// </summary>
+    private readonly Lock _gate = new();
 
     // Insertion order is list order, as in the service.
-    private readonly List<(string Id, FanCurve Curve)> _curves =
+    private readonly List<DemoCurve> _curves =
     [
-        ("6f0c3a52-58b6-4f7e-9a51-1d6c0f6a2c01", new("CPU", "demo:temp-cpu", (string[])["demo:fan-1", "demo:fan-2", "demo:fan-4"], CurvePresets.Default.Points, FanCurve.DefaultHysteresisC, FanCurve.DefaultProbeIntervalMs)),
-        ("0d4b8e7f-2f13-4c55-8a9e-6b1f8d2e7c02", new("Graphics card", "demo:temp-gpu", (string[])["demo:fan-gpu"], CurvePresets.All[0].Points, FanCurve.DefaultHysteresisC, FanCurve.DefaultProbeIntervalMs)),
-        ("9a7c1e35-7b2d-4f08-b6c4-3e5d2a1f9c03", new("Exhaust", "demo:temp-board", (string[])["demo:fan-3"], CurvePresets.All[0].Points, FanCurve.DefaultHysteresisC, FanCurve.DefaultProbeIntervalMs)),
+        new("6f0c3a52-58b6-4f7e-9a51-1d6c0f6a2c01", new("CPU", "demo:temp-cpu", (string[])["demo:fan-1", "demo:fan-2", "demo:fan-4"], CurvePresets.Default.Points, FanCurve.DefaultHysteresisC, FanCurve.DefaultProbeIntervalMs)),
+        new("0d4b8e7f-2f13-4c55-8a9e-6b1f8d2e7c02", new("Graphics card", "demo:temp-gpu", (string[])["demo:fan-gpu"], CurvePresets.All[0].Points, FanCurve.DefaultHysteresisC, FanCurve.DefaultProbeIntervalMs)),
+        new("9a7c1e35-7b2d-4f08-b6c4-3e5d2a1f9c03", new("Exhaust", "demo:temp-board", (string[])["demo:fan-3"], CurvePresets.All[0].Points, FanCurve.DefaultHysteresisC, FanCurve.DefaultProbeIntervalMs)),
     ];
 
     private readonly HashSet<string> _autoFanIds = ["demo:fan-2"];
 
-    /// <summary>The fans reported, under the gate: a laptop's fan shows up once its control is accepted.</summary>
-    private readonly List<(string Id, string Hardware, HardwareKindDto Kind, string Name, FanControlDto? Control, float MaxRpm)> _fans;
+    private readonly bool _isLaptop;
 
-    private readonly (string Id, string Hardware, HardwareKindDto Kind, string Name, float BaseTemperatureC)[] _sensors;
+    /// <summary>The fans reported: a laptop's fan shows up once its control is accepted.</summary>
+    private readonly List<DemoFan> _fans;
+
+    private readonly DemoSensor[] _sensors;
 
     private CurrentSnapshotMessage.BackendDto[] _backends;
-
-    /// <param name="laptop">A laptop whose fan nothing controls yet, in place of the tower with every kind of control.</param>
-    /// <param name="noCurves">Start with no curves, as on a first run; the laptop always does.</param>
-    public DemoDaemonClient(bool laptop = false, bool noCurves = false)
-    {
-        IsLaptop = laptop;
-        _fans = laptop ? [] : [.. TowerFans];
-        _sensors = laptop ? LaptopSensors : TowerSensors;
-        _backends = laptop ? LaptopBackends : TowerBackends;
-        if (laptop || noCurves)
-        {
-            _curves.Clear();
-            _autoFanIds.Clear();
-        }
-    }
-
-    /// <summary>True for the laptop, whose snapshots say what looking for its fan's control is doing.</summary>
-    public bool IsLaptop { get; }
 
     private string _activeProfileId = "demo:profile/balanced";
 
@@ -146,113 +132,87 @@ public sealed partial class DemoDaemonClient : IDaemonClient
     private readonly Dictionary<string, double> _rpms = [];
     private long _rpmsAt;
 
-    /// <summary>The temperature each curve's speed was set at, which its hysteresis is measured from.</summary>
-    private readonly Dictionary<string, float> _heldAt = [];
+    /// <param name="laptop">A laptop whose fan nothing controls yet, in place of the tower with every kind of control.</param>
+    /// <param name="noCurves">Start with no curves, as on a first run; the laptop always does.</param>
+    public DemoDaemonClient(bool laptop = false, bool noCurves = false)
+    {
+        _isLaptop = laptop;
+        _fans = laptop ? [] : [.. TowerFans];
+        _sensors = laptop ? LaptopSensors : TowerSensors;
+        _backends = laptop ? LaptopBackends : TowerBackends;
+        if (laptop || noCurves)
+        {
+            _curves.Clear();
+            _autoFanIds.Clear();
+        }
+    }
 
-    public Task<CurrentSnapshotMessage> GetSnapshotAsync(CancellationToken cancellationToken) =>
-        Task.FromResult(Snapshot());
+    public Task<CurrentSnapshotMessage> GetSnapshotAsync(CancellationToken cancellationToken)
+    {
+        lock (_gate) return Task.FromResult(Snapshot());
+    }
 
     public Task<string> GetDiagnosticsAsync(CancellationToken cancellationToken) =>
         Task.FromResult("The hardware is made up, for --demo.");
 
-    public async Task<CurrentSnapshotMessage> SaveCurveAsync(SaveFanCurveMessage message, CancellationToken cancellationToken)
+    public Task<CurrentSnapshotMessage> SaveCurveAsync(SaveFanCurveMessage message, CancellationToken cancellationToken) => RunAsync(() =>
     {
-        var curveId = message.CurveId;
-        var curve = new FanCurve(
+        if (message.FanIds.FirstOrDefault(id => !IsControllable(id)) is { } stuck)
+        {
+            throw new DaemonException($"Fan '{stuck}' does not support speed updates.");
+        }
+
+        if (message.FanIds.Contains("demo:fan-gpu") && message.SensorId != FirmwareCurveSensorId)
+        {
+            throw new DaemonException($"The firmware of fan 'demo:fan-gpu' reads '{FirmwareCurveSensorId}'; its curve must too.");
+        }
+
+        // A saved curve starts over: its next reading sets the speed.
+        var saved = new DemoCurve(message.CurveId, new FanCurve(
             message.Name,
             message.SensorId,
             message.FanIds,
             message.Points.Select(CurvePoint.FromDto).ToArray(),
             message.TemperatureHysteresisC,
-            message.ProbeIntervalMs);
+            message.ProbeIntervalMs));
 
-        await Task.Delay(300, cancellationToken).ConfigureAwait(false);
-        if (curve.FanIds.FirstOrDefault(id => !FansNow().Any(fan => fan.Id == id && fan.Control is not null)) is { } stuck)
+        // A fan follows one curve: take this curve's fans out of the others.
+        foreach (var other in _curves)
         {
-            throw new DaemonException($"Fan '{stuck}' does not support speed updates.");
+            other.Curve = other.Curve with { FanIds = other.Curve.FanIds.Where(id => !message.FanIds.Contains(id)).ToArray() };
         }
 
-        if (curve.FanIds.Contains("demo:fan-gpu") && curve.SensorId != FirmwareCurveSensorId)
-        {
-            throw new DaemonException($"The firmware of fan 'demo:fan-gpu' reads '{FirmwareCurveSensorId}'; its curve must too.");
-        }
+        var index = _curves.FindIndex(curve => curve.Id == saved.Id);
+        if (index >= 0) _curves[index] = saved;
+        else _curves.Add(saved);
+    }, cancellationToken);
 
-        lock (_gate)
-        {
-            // A fan follows one curve: take this curve's fans out of the others.
-            for (var i = 0; i < _curves.Count; i++)
-            {
-                var (id, other) = _curves[i];
-                if (id != curveId && other.FanIds.Any(curve.FanIds.Contains))
-                {
-                    _curves[i] = (id, other with { FanIds = other.FanIds.Where(fan => !curve.FanIds.Contains(fan)).ToArray() });
-                }
-            }
+    public Task<CurrentSnapshotMessage> DeleteCurveAsync(string curveId, CancellationToken cancellationToken) =>
+        RunAsync(() => _curves.RemoveAll(curve => curve.Id == curveId), cancellationToken);
 
-            // A saved curve starts over: its next reading sets the speed.
-            _heldAt.Remove(curveId);
-
-            var index = _curves.FindIndex(entry => entry.Id == curveId);
-            if (index >= 0) _curves[index] = (curveId, curve);
-            else _curves.Add((curveId, curve));
-        }
-
-        return Snapshot();
-    }
-
-    public async Task<CurrentSnapshotMessage> DeleteCurveAsync(string curveId, CancellationToken cancellationToken)
+    public Task<CurrentSnapshotMessage> SetFanModeAsync(string fanId, FanModeDto mode, CancellationToken cancellationToken) => RunAsync(() =>
     {
-        await Task.Delay(300, cancellationToken).ConfigureAwait(false);
-        lock (_gate) _curves.RemoveAll(entry => entry.Id == curveId);
-        return Snapshot();
-    }
+        if (!IsControllable(fanId)) throw new DaemonException($"Fan '{fanId}' can only be monitored.");
 
-    public async Task<CurrentSnapshotMessage> SetFanModeAsync(string fanId, FanModeDto mode, CancellationToken cancellationToken)
+        if (mode == FanModeDto.Auto) _autoFanIds.Add(fanId);
+        else _autoFanIds.Remove(fanId);
+    }, cancellationToken);
+
+    public Task<CurrentSnapshotMessage> SetThermalProfileAsync(string profileId, CancellationToken cancellationToken) => RunAsync(() =>
     {
-        await Task.Delay(300, cancellationToken).ConfigureAwait(false);
-        if (!FansNow().Any(fan => fan.Id == fanId && fan.Control is not null))
-        {
-            throw new DaemonException($"Fan '{fanId}' can only be monitored.");
-        }
+        if (!Profiles.Any(profile => profile.Id == profileId)) throw new DaemonException($"No thermal profile has the id '{profileId}'.");
 
-        lock (_gate)
-        {
-            if (mode == FanModeDto.Auto) _autoFanIds.Add(fanId);
-            else _autoFanIds.Remove(fanId);
-        }
+        _activeProfileId = profileId;
+    }, cancellationToken);
 
-        return Snapshot();
-    }
-
-    public async Task<CurrentSnapshotMessage> SetThermalProfileAsync(string profileId, CancellationToken cancellationToken)
+    public Task<CurrentSnapshotMessage> IdentifyFanAsync(string? fanId, CancellationToken cancellationToken) => RunAsync(() =>
     {
-        await Task.Delay(300, cancellationToken).ConfigureAwait(false);
-        if (!Profiles.Any(profile => profile.Id == profileId))
-        {
-            throw new DaemonException($"No thermal profile has the id '{profileId}'.");
-        }
+        if (fanId is not null && !IsControllable(fanId)) throw new DaemonException($"Fan '{fanId}' can only be monitored.");
 
-        lock (_gate) _activeProfileId = profileId;
-        return Snapshot();
-    }
-
-    public async Task<CurrentSnapshotMessage> IdentifyFanAsync(string? fanId, CancellationToken cancellationToken)
-    {
-        await Task.Delay(100, cancellationToken).ConfigureAwait(false);
-        if (fanId is not null && !FansNow().Any(fan => fan.Id == fanId && fan.Control is not null))
-        {
-            throw new DaemonException($"Fan '{fanId}' can only be monitored.");
-        }
-
-        lock (_gate)
-        {
-            _identifiedFanId = fanId;
-            _identifiedAt = Environment.TickCount64;
-            if (fanId is not null) EndCheckUnderGate();
-        }
-
-        return Snapshot();
-    }
+        _identifiedFanId = fanId;
+        _identifiedAt = Environment.TickCount64;
+        if (fanId is not null) EndHeaderCheck();
+    }, cancellationToken, delayMs: 100);
 
     public Task<CurrentSnapshotMessage> CheckForUpdatesAsync(CancellationToken cancellationToken) =>
         UpdateAsync(status => status with { LastChecked = DateTimeOffset.Now, CheckError = null }, cancellationToken);
@@ -264,168 +224,126 @@ public sealed partial class DemoDaemonClient : IDaemonClient
     public Task<CurrentSnapshotMessage> SetUpdateChecksAsync(bool automatic, CancellationToken cancellationToken) =>
         UpdateAsync(status => status with { AutomaticChecks = automatic }, cancellationToken);
 
-    private async Task<CurrentSnapshotMessage> UpdateAsync(Func<UpdateStatusDto, UpdateStatusDto> change, CancellationToken cancellationToken)
+    private Task<CurrentSnapshotMessage> UpdateAsync(Func<UpdateStatusDto, UpdateStatusDto> change, CancellationToken cancellationToken) =>
+        RunAsync(() => _update = change(_update ?? throw new DaemonException("This version of TinyFanControl doesn't update itself.")), cancellationToken);
+
+    /// <summary>Does what a command asks after a moment, as the service takes one, and answers with what came of it.</summary>
+    private async Task<CurrentSnapshotMessage> RunAsync(Action change, CancellationToken cancellationToken, int delayMs = 300)
     {
-        await Task.Delay(300, cancellationToken).ConfigureAwait(false);
+        await Task.Delay(delayMs, cancellationToken).ConfigureAwait(false);
         lock (_gate)
         {
-            _update = change(_update ?? throw new DaemonException("This version of TinyFanControl doesn't update itself."));
+            MoveOn();
+            change();
+            return Snapshot();
         }
-
-        return Snapshot();
     }
 
-    /// <summary>The temperature the curve's speed is set at after a reading, held within its hysteresis as in the service.</summary>
-    private float HoldUnderGate(string curveId, FanCurve curve, float temperatureC)
+    /// <summary>
+    /// Brings what goes on by itself up to now. It goes by the clock, so a command can call it before its change and again
+    /// for its answer. The download goes by the number of snapshots, so it isn't here.
+    /// </summary>
+    private void MoveOn()
     {
-        if (!_heldAt.TryGetValue(curveId, out var heldAt) || Math.Abs(temperatureC - heldAt) >= curve.HysteresisC)
-        {
-            _heldAt[curveId] = heldAt = temperatureC;
-        }
-
-        return heldAt;
+        if (Environment.TickCount64 - _identifiedAt >= IdentifyLimitMs) _identifiedFanId = null;
+        MoveDiscoveryOn();
+        MoveHeaderCheckOn();
     }
 
     private CurrentSnapshotMessage Snapshot()
     {
-        var seconds = Environment.TickCount64 / 1000.0;
-        var temperatures = _sensors.Select((_, i) => TemperatureAt(i, seconds)).ToArray();
+        MoveOn();
+        if (_update is { Phase: UpdatePhaseDto.Downloading, Percent: var percent })
+        {
+            _update = percent < 100 ? _update with { Percent = percent + 10 } : _update with { Phase = UpdatePhaseDto.Installing };
+        }
+
+        var now = Environment.TickCount64;
+        var seconds = now / 1000.0;
+        foreach (var curve in _curves)
+        {
+            if (SensorOf(curve) is { } sensor) curve.Read(sensor.TemperatureAt(seconds));
+        }
 
         // Like the service, the last 30 s only for what the curves read.
-        HashSet<string> boundIds;
-        lock (_gate) boundIds = [.. _curves.SelectMany(entry => entry.Curve.FanIds.Append(entry.Curve.SensorId))];
-
+        HashSet<string> boundIds = [.. _curves.SelectMany(curve => curve.Curve.FanIds.Append(curve.Curve.SensorId))];
         var sensors = _sensors
-            .Select((sensor, i) => new CurrentSnapshotMessage.TemperatureSensorDto(
-                sensor.Id,
-                $"{sensor.Hardware} - {sensor.Name}",
-                sensor.Hardware,
-                sensor.Kind,
-                temperatures[i],
-                boundIds.Contains(sensor.Id) ? Recent(seconds, at => TemperatureAt(i, at)) : []))
+            .Select(sensor =>
+            {
+                var temperature = sensor.TemperatureAt(seconds);
+                return new CurrentSnapshotMessage.TemperatureSensorDto(
+                    sensor.Id,
+                    $"{sensor.Hardware} - {sensor.Name}",
+                    sensor.Hardware,
+                    sensor.Kind,
+                    temperature,
+                    boundIds.Contains(sensor.Id) ? Recent(seconds, temperature, sensor.TemperatureAt) : []);
+            })
             .ToArray();
+        var checkedFanId = CheckingFanId;
+        var fans = _fans
+            .Select(fan => Report(fan, now, atFullSpeed: fan.Id == _identifiedFanId || fan.Id == checkedFanId, hasHistory: boundIds.Contains(fan.Id)))
+            .ToArray();
+        _rpmsAt = now;
 
-        var curves = new List<CurrentSnapshotMessage.FanCurveDto>();
-        var curveByFan = new Dictionary<string, (FanCurve Curve, float Percentage)>();
-        HashSet<string> autoFanIds;
-        string activeProfileId;
-        string? identifiedFanId;
-        HeaderCheckDto headerCheck;
-        string? checkingFanId;
-
-        lock (_gate)
-        {
-            foreach (var (id, curve) in _curves)
-            {
-                var sensorIndex = Array.FindIndex(_sensors, sensor => sensor.Id == curve.SensorId);
-                float? heldAt = sensorIndex >= 0 ? HoldUnderGate(id, curve, temperatures[sensorIndex]) : null;
-                var percentage = heldAt is { } held ? (float)CurveMath.Evaluate(curve.Points, held) : UnmanagedPercentage;
-                foreach (var fanId in curve.FanIds) curveByFan[fanId] = (curve, percentage);
-
-                curves.Add(new CurrentSnapshotMessage.FanCurveDto(
-                    id,
-                    curve.Name,
-                    curve.SensorId,
-                    curve.FanIds.ToArray(),
-                    curve.HysteresisC,
-                    curve.ProbeIntervalMs,
-                    percentage,
-                    heldAt,
-                    curve.Points.Select(point => point.ToDto()).ToArray()));
-            }
-
-            autoFanIds = [.. _autoFanIds];
-            activeProfileId = _activeProfileId;
-
-            if (Environment.TickCount64 - _identifiedAt >= IdentifyLimitMs) _identifiedFanId = null;
-            identifiedFanId = _identifiedFanId;
-            headerCheck = HeaderCheckUnderGate();
-            checkingFanId = CheckingFanUnderGate();
-        }
-
-        var fans = FansNow().Select(fan =>
-        {
-            var driven = fan.Control is not null && !autoFanIds.Contains(fan.Id) && curveByFan.ContainsKey(fan.Id);
-            var (curve, percentage) = driven ? curveByFan[fan.Id] : ((FanCurve?)null, UnmanagedPercentage);
-            float? applied = null;
-            int? level = null;
-            int[]? table = null;
-
-            if (driven)
-            {
-                switch (fan.Control!.Kind)
-                {
-                    case ControlKindDto.Duty:
-                        applied = percentage;
-                        break;
-                    case ControlKindDto.Boost:
-                        applied = Math.Clamp(percentage, 0f, fan.Control.MaxPercent);
-                        percentage = RunningPercentage(fan.Control, percentage);
-                        break;
-                    case ControlKindDto.Levels:
-                        level = CurveMath.LevelFor(fan.Control.Levels, percentage);
-                        applied = percentage = RunningPercentage(fan.Control, percentage);
-                        break;
-                    case ControlKindDto.FirmwareCurve:
-                        table = CurveMath.Resample(curve!.Points, fan.Control);
-                        break;
-                }
-            }
-
-            if (fan.Id == identifiedFanId || fan.Id == checkingFanId) percentage = 100f;
-
-            var rpm = SpinToward(fan.Id, percentage < StopsBelow.GetValueOrDefault(fan.Id) ? 0f : fan.MaxRpm * percentage / 100f);
-            var recent = boundIds.Contains(fan.Id) ? Recent(seconds, at => RpmAt(fan, driven ? curve : null, at, seconds, rpm)) : [];
-
-            return new CurrentSnapshotMessage.FanDeviceDto(
-                fan.Id,
-                $"{fan.Hardware} - {fan.Name}",
-                fan.Hardware,
-                fan.Kind,
-                fan.Control,
-                autoFanIds.Contains(fan.Id) ? FanModeDto.Auto : FanModeDto.Curve,
-                rpm,
-                applied,
-                level,
-                table,
-                null, // the demo's fans run every duty they are set to
-                recent);
-        }).ToArray();
-
-        UpdateStatusDto? update;
-        DiscoveryDto? discovery;
-        CurrentSnapshotMessage.BackendDto[] backends;
-        lock (_gate)
-        {
-            _rpmsAt = Environment.TickCount64;
-
-            if (_update is { Phase: UpdatePhaseDto.Downloading, Percent: var percent })
-            {
-                _update = percent < 100 ? _update with { Percent = percent + 10 } : _update with { Phase = UpdatePhaseDto.Installing };
-            }
-
-            update = _update;
-            discovery = DiscoveryUnderGate();
-            backends = _backends;
-        }
-
+        var curves = _curves
+            .Select(curve => new CurrentSnapshotMessage.FanCurveDto(
+                curve.Id,
+                curve.Curve.Name,
+                curve.Curve.SensorId,
+                curve.Curve.FanIds.ToArray(),
+                curve.Curve.HysteresisC,
+                curve.Curve.ProbeIntervalMs,
+                curve.Percentage,
+                curve.HeldAtC,
+                curve.Curve.Points.Select(point => point.ToDto()).ToArray()))
+            .ToArray();
         var profiles = Profiles
-            .Select(profile => new CurrentSnapshotMessage.ThermalProfileDto(profile.Id, profile.Name, profile.Id == activeProfileId))
+            .Select(profile => new CurrentSnapshotMessage.ThermalProfileDto(profile.Id, profile.Name, profile.Id == _activeProfileId))
             .ToArray();
 
-        return new CurrentSnapshotMessage(backends, sensors, curves, fans, profiles, identifiedFanId, update, discovery, headerCheck);
+        return new CurrentSnapshotMessage(_backends, sensors, curves, fans, profiles, _identifiedFanId, _update, _isLaptop ? _discovery : null, _headerCheck);
     }
 
-    /// <summary>
-    /// A sensor's reading at a moment: a slow drift so the chart's live marker visibly moves, a quicker wobble, and
-    /// for the CPU a load that comes and goes about once a minute.
-    /// </summary>
-    private float TemperatureAt(int sensorIndex, double seconds)
+    /// <summary>What a fan reports now, spun up or down since the last snapshot.</summary>
+    private CurrentSnapshotMessage.FanDeviceDto Report(DemoFan fan, long now, bool atFullSpeed, bool hasHistory)
     {
-        var drift = 6 * Math.Sin((seconds / 8) + (sensorIndex * 2));
-        var wobble = 0.8 * Math.Sin((seconds * 1.3) + sensorIndex);
-        var load = _sensors[sensorIndex].Kind == HardwareKindDto.Cpu ? 14 * Math.Max(0, Math.Sin(seconds / 10)) : 0;
-        return _sensors[sensorIndex].BaseTemperatureC + (float)(drift + wobble + load);
+        var isAuto = _autoFanIds.Contains(fan.Id);
+        var curve = fan.Control is null || isAuto ? null : _curves.Find(curve => curve.Curve.FanIds.Contains(fan.Id));
+        var percentage = UnmanagedPercentage;
+        (float? Percentage, int? Level, int[]? Table) applied = default;
+        if (curve is not null && fan.Control is { } control)
+        {
+            var given = curve.Percentage;
+            percentage = RunningPercentage(control, given);
+            applied = control.Kind switch
+            {
+                ControlKindDto.Duty => (given, null, null),
+                ControlKindDto.Boost => (Math.Clamp(given, 0f, control.MaxPercent), null, null),
+                ControlKindDto.Levels => (percentage, CurveMath.LevelFor(control.Levels, given), null),
+                ControlKindDto.FirmwareCurve => (null, null, CurveMath.Resample(curve.Curve.Points, control)),
+                _ => default,
+            };
+        }
+
+        // Some of the way from the last snapshot's speed.
+        var goal = fan.RpmAt(atFullSpeed ? 100f : percentage);
+        var last = _rpms.GetValueOrDefault(fan.Id, goal);
+        var rpm = (float)(_rpms[fan.Id] = goal + ((last - goal) * Math.Exp(-((now - _rpmsAt) / 1000d) / SpinUpSeconds)));
+
+        return new CurrentSnapshotMessage.FanDeviceDto(
+            fan.Id,
+            $"{fan.Hardware} - {fan.Name}",
+            fan.Hardware,
+            fan.Kind,
+            fan.Control,
+            isAuto ? FanModeDto.Auto : FanModeDto.Curve,
+            rpm,
+            applied.Percentage,
+            applied.Level,
+            applied.Table,
+            null, // the demo's fans run every duty they are set to
+            hasHistory ? RecentRpm(fan, curve, now / 1000.0, rpm) : []);
     }
 
     /// <summary>
@@ -439,59 +357,93 @@ public sealed partial class DemoDaemonClient : IDaemonClient
         _ => given,
     };
 
-    /// <summary>The last 30 s of a reading, one sample a service tick, ending now.</summary>
-    private static float?[] Recent(double seconds, Func<double, float> at)
+    /// <summary>
+    /// The last 30 s of a fan, ending with what it reports now. Before that, what its curve gave at each moment's reading,
+    /// with a little of the jitter a tachometer has. Hysteresis and spin-up are left out.
+    /// </summary>
+    private float?[] RecentRpm(DemoFan fan, DemoCurve? curve, double seconds, float rpmNow)
+    {
+        var sensor = curve is null ? null : SensorOf(curve);
+        return Recent(seconds, rpmNow, at =>
+        {
+            var percentage = curve is not null && sensor is not null && fan.Control is { } control
+                ? RunningPercentage(control, curve.PercentageAt(sensor.TemperatureAt(at)))
+                : UnmanagedPercentage;
+            var jitter = 1 + (0.015 * Math.Sin(at * 7.1));
+            return (float)(fan.RpmAt(percentage) * jitter);
+        });
+    }
+
+    /// <summary>The last 30 s of a reading, one sample a service tick, ending with <paramref name="now"/>.</summary>
+    private static float?[] Recent(double seconds, float now, Func<double, float> at)
     {
         const int Length = CurrentSnapshotMessage.HistoryLength;
         const double Interval = CurrentSnapshotMessage.HistoryIntervalMs / 1000.0;
         var recent = new float?[Length];
-        for (var i = 0; i < Length; i++)
+        for (var i = 0; i < Length - 1; i++)
         {
             recent[i] = at(seconds - ((Length - 1 - i) * Interval));
         }
 
+        recent[^1] = now;
         return recent;
     }
 
-    /// <summary>
-    /// What a fan turned at a moment: now, what it reports; before, what its curve gave at that moment's reading, with
-    /// a little of the jitter a tachometer has. Hysteresis and spin-up are left out.
-    /// </summary>
-    private float RpmAt(
-        (string Id, string Hardware, HardwareKindDto Kind, string Name, FanControlDto? Control, float MaxRpm) fan,
-        FanCurve? curve,
-        double at,
-        double now,
-        float rpmNow)
-    {
-        if (at >= now) return rpmNow;
+    private bool IsControllable(string fanId) => _fans.Exists(fan => fan.Id == fanId && fan.Control is not null);
 
-        var percentage = UnmanagedPercentage;
-        var sensorIndex = curve is null ? -1 : Array.FindIndex(_sensors, sensor => sensor.Id == curve.SensorId);
-        if (curve is not null && sensorIndex >= 0 && fan.Control is { } control)
+    private DemoSensor? SensorOf(DemoCurve curve) => Array.Find(_sensors, sensor => sensor.Id == curve.Curve.SensorId);
+
+    /// <param name="StopsBelow">The duty, in percent, below which it stops, as many fans do to be quiet.</param>
+    private sealed record DemoFan(
+        string Id,
+        string Hardware,
+        HardwareKindDto Kind,
+        string Name,
+        FanControlDto? Control,
+        float MaxRpm,
+        float StopsBelow = 0f)
+    {
+        public float RpmAt(float percentage) => percentage < StopsBelow ? 0f : MaxRpm * percentage / 100f;
+    }
+
+    /// <param name="Phase">Sets its drift and wobble apart from the other sensors'.</param>
+    private sealed record DemoSensor(string Id, string Hardware, HardwareKindDto Kind, string Name, float BaseTemperatureC, int Phase)
+    {
+        /// <summary>
+        /// Its reading at a moment: a slow drift so the chart's live marker visibly moves, a quicker wobble, and for the CPU
+        /// a load that comes and goes about once a minute.
+        /// </summary>
+        public float TemperatureAt(double seconds)
         {
-            percentage = RunningPercentage(control, (float)CurveMath.Evaluate(curve.Points, TemperatureAt(sensorIndex, at)));
+            var drift = 6 * Math.Sin((seconds / 8) + (Phase * 2));
+            var wobble = 0.8 * Math.Sin((seconds * 1.3) + Phase);
+            var load = Kind == HardwareKindDto.Cpu ? 14 * Math.Max(0, Math.Sin(seconds / 10)) : 0;
+            return BaseTemperatureC + (float)(drift + wobble + load);
         }
-
-        if (percentage < StopsBelow.GetValueOrDefault(fan.Id)) return 0f;
-
-        var jitter = 1 + (0.015 * Math.Sin(at * 7.1));
-        return (float)(fan.MaxRpm * percentage / 100 * jitter);
     }
 
-    private (string Id, string Hardware, HardwareKindDto Kind, string Name, FanControlDto? Control, float MaxRpm)[] FansNow()
+    private sealed class DemoCurve(string id, FanCurve curve)
     {
-        lock (_gate) return [.. _fans];
-    }
+        public string Id => id;
 
-    /// <summary>The fan's speed now, some of the way from the last snapshot's to <paramref name="rpm"/>.</summary>
-    private float SpinToward(string fanId, float rpm)
-    {
-        lock (_gate)
+        public FanCurve Curve { get; set; } = curve;
+
+        /// <summary>The temperature its speed was set at, which its hysteresis is measured from; null before its first reading.</summary>
+        public float? HeldAtC { get; private set; }
+
+        /// <summary>The speed it gives there, or an unmanaged fan's before its first reading.</summary>
+        public float Percentage { get; private set; } = UnmanagedPercentage;
+
+        /// <summary>The speed it gives at a reading, without its hysteresis.</summary>
+        public float PercentageAt(float temperatureC) => (float)CurveMath.Evaluate(Curve.Points, temperatureC);
+
+        /// <summary>Takes a reading, which sets the speed unless it is within the hysteresis, as in the service.</summary>
+        public void Read(float temperatureC)
         {
-            var seconds = (Environment.TickCount64 - _rpmsAt) / 1000d;
-            var last = _rpms.GetValueOrDefault(fanId, rpm);
-            return (float)(_rpms[fanId] = rpm + ((last - rpm) * Math.Exp(-seconds / SpinUpSeconds)));
+            if (HeldAtC is { } heldAt && Math.Abs(temperatureC - heldAt) < Curve.HysteresisC) return;
+
+            HeldAtC = temperatureC;
+            Percentage = PercentageAt(temperatureC);
         }
     }
 }
