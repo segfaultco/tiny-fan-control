@@ -132,7 +132,19 @@ public sealed partial class TinyFanControlApp
             reopenFailure = exception;
         }
 
+        var previous = plans;
         await RestoreChoicesAsync(CancellationToken.None).ConfigureAwait(false);
+        try
+        {
+            await ReleaseDroppedAsync(previous, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (AggregateException exception)
+        {
+            Logger.LogError(exception, "Some fans the curves no longer drive could not be handed back to their firmware.");
+        }
+
+        // Last: handing a fan back can change the firmware's mode.
+        await SelectThermalProfileAsync(CancellationToken.None).ConfigureAwait(false);
         UpdateDiscovery(status => status with { AcceptedCandidate = reopenFailure is null ? candidate : null, Error = null });
 
         if (reopenFailure is not null)
@@ -267,39 +279,6 @@ public sealed partial class TinyFanControlApp
         {
             Logger.LogError(exception, "The curves could not take the fans back after a test; the next tick tries again.");
         }
-    }
-
-    /// <summary>
-    /// Restores the saved choices onto the devices the hardware has now, after a backend was opened again, and hands
-    /// back the controllers the new plan no longer drives.
-    /// </summary>
-    private async Task RestoreChoicesAsync(CancellationToken cancellationToken)
-    {
-        var state = await StateStore.RehydrateAsync(Hardware.Fans, Hardware.TemperatureSensors, cancellationToken).ConfigureAwait(false);
-        var previous = plans;
-        fanCurves = [.. state.FanCurves];
-        autoFanIds = new HashSet<string>(state.AutoFanIds, StringComparer.OrdinalIgnoreCase);
-        thermalProfileId = state.ThermalProfileId;
-        plans = PlanCurves();
-
-        var driven = plans.SelectMany(plan => plan.Controllers).ToHashSet();
-        var dropped = previous
-            .SelectMany(plan => plan.Controllers)
-            .Where(controller => controller.IsAcquired && !driven.Contains(controller))
-            .Distinct()
-            .ToArray();
-
-        try
-        {
-            await FanController.ReleaseAllAsync(dropped, cancellationToken).ConfigureAwait(false);
-        }
-        catch (AggregateException exception)
-        {
-            Logger.LogError(exception, "Some fans the curves no longer drive could not be handed back to their firmware.");
-        }
-
-        if (MayDrive)
-            await SelectThermalProfileAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

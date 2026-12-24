@@ -117,29 +117,8 @@ public sealed class HardwareRuntime : IDisposable
             RefreshBackendStatuses();
     }
 
-    private void RefreshBackendStatuses()
-    {
-        var count = 0;
-        foreach (var backend in backends)
-        {
-            if (backend.Status is not null) count++;
-        }
-
-        if (count == 0)
-        {
-            backendStatuses = [];
-            return;
-        }
-
-        var next = new BackendStatus[count];
-        var index = 0;
-        foreach (var backend in backends)
-        {
-            if (backend.Status is { } status) next[index++] = status;
-        }
-
-        backendStatuses = next;
-    }
+    private void RefreshBackendStatuses() =>
+        backendStatuses = [.. backends.Select(backend => backend.Status).OfType<BackendStatus>()];
 
     /// <summary>Selects the thermal profile with <paramref name="profileId"/>, if a backend has it.</summary>
     public async Task SelectThermalProfileAsync(string profileId, CancellationToken cancellationToken = default)

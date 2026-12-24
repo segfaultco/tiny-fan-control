@@ -24,4 +24,42 @@ public sealed record FanCurveDefinition(
     IReadOnlyCollection<string> FanIds,
     IReadOnlyCollection<(float TemperatureC, int Percentage)> Points,
     float TemperatureHysteresisC = FanCurve.DefaultTemperatureHysteresisC,
-    int ProbeIntervalMs = FanCurve.DefaultProbeIntervalMs);
+    int ProbeIntervalMs = FanCurve.DefaultProbeIntervalMs)
+{
+    /// <summary>Creates the curve on the devices the definition names, among those the machine has.</summary>
+    /// <exception cref="ArgumentException">Thrown when the definition is not valid.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when the sensor or a fan is unknown, or the curve can't drive a fan.</exception>
+    internal FanCurve CreateCurve(
+        IReadOnlyCollection<FanDevice> fans,
+        IReadOnlyCollection<TemperatureSensor> sensors,
+        TimeProvider? time = null)
+    {
+        if (string.IsNullOrWhiteSpace(SensorId))
+            throw new ArgumentException("A fan curve needs a temperature sensor.", nameof(SensorId));
+
+        ArgumentNullException.ThrowIfNull(FanIds);
+        ArgumentNullException.ThrowIfNull(Points);
+
+        var sensor = sensors.FirstOrDefault(candidate => string.Equals(candidate.Id, SensorId, StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidOperationException($"Temperature sensor '{SensorId}' was not found.");
+
+        var driven = new List<FanDevice>(FanIds.Count);
+        foreach (var fanId in FanIds.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var fan = fans.GetControllable(fanId);
+
+            // The firmware reads its own sensor; a curve drawn against another one would not be what the fan runs.
+            if (fan.FanController is FirmwareCurveController { Shape.SensorId: { } firmwareSensorId }
+                && !string.Equals(firmwareSensorId, sensor.Id, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException(
+                    $"Fan '{fanId}' runs its curve in firmware, which reads sensor '{firmwareSensorId}'; the curve must read it too.");
+            }
+
+            driven.Add(fan);
+        }
+
+        var name = string.IsNullOrWhiteSpace(Name) && driven.Count > 0 ? FanCurve.DefaultNameFor(driven[0]) : Name;
+        return new FanCurve(name, sensor, driven, Points, TemperatureHysteresisC, ProbeIntervalMs, Id, time);
+    }
+}
