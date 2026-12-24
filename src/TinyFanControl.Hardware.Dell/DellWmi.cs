@@ -12,6 +12,8 @@ internal sealed class DellWmi : IDellFirmware
 
     private const uint RunMethod = 1;
     private const int ListSize = 512;
+    internal const int RequestSize = 32;
+    internal const int ThermalRequestSize = 44;
 
     private static readonly Guid FanInterface = new("F1DDEE52-063C-4784-A11E-8A06684B9B01");
     private static readonly Guid ListInterface = new("8A42EA14-4F2A-FD45-6422-0087F7A7E608");
@@ -43,20 +45,25 @@ internal sealed class DellWmi : IDellFirmware
         return null;
     }
 
-    public byte[] ReadList(uint method) => lists.Execute(ListInstance, method, stackalloc byte[sizeof(uint)], ListSize);
+    public byte[] ReadList(uint method)
+    {
+        var list = new byte[ListSize];
+        lists.Execute(ListInstance, method, stackalloc byte[sizeof(uint)], list);
+        return list;
+    }
 
     public uint? Run(uint command, uint argument)
     {
-        Span<byte> request = stackalloc byte[32];
-        Span<byte> response = stackalloc byte[32];
+        Span<byte> request = stackalloc byte[RequestSize];
+        Span<byte> response = stackalloc byte[RequestSize];
         WriteRequest(request, command, argument);
         return TryExecute(fans, FanInstance, request, response) ? Decode(command, response) : null;
     }
 
     public ThermalModes? RunThermal(uint operation, uint argument)
     {
-        Span<byte> request = stackalloc byte[44];
-        Span<byte> response = stackalloc byte[44];
+        Span<byte> request = stackalloc byte[ThermalRequestSize];
+        Span<byte> response = stackalloc byte[ThermalRequestSize];
         WriteThermalRequest(request, operation, argument);
         return TryExecute(thermal, ThermalInstance, request, response) ? DecodeThermal(response) : null;
     }
@@ -69,14 +76,7 @@ internal sealed class DellWmi : IDellFirmware
     }
 
     /// <summary>Lays a command out as four processor registers, each after its size: EAX the command, EBX its argument.</summary>
-    internal static byte[] Request(uint command, uint argument)
-    {
-        var request = new byte[32];
-        WriteRequest(request, command, argument);
-        return request;
-    }
-
-    private static void WriteRequest(Span<byte> request, uint command, uint argument)
+    internal static void WriteRequest(Span<byte> request, uint command, uint argument)
     {
         for (var register = 0; register < 4; register++)
             BinaryPrimitives.WriteUInt32LittleEndian(request[(register * 8)..], sizeof(uint));
@@ -93,14 +93,7 @@ internal sealed class DellWmi : IDellFirmware
     }
 
     /// <summary>Lays a thermal call out: its class and number, four inputs, then room for four results.</summary>
-    internal static byte[] ThermalRequest(uint operation, uint argument)
-    {
-        var request = new byte[44];
-        WriteThermalRequest(request, operation, argument);
-        return request;
-    }
-
-    private static void WriteThermalRequest(Span<byte> request, uint operation, uint argument)
+    internal static void WriteThermalRequest(Span<byte> request, uint operation, uint argument)
     {
         const ushort thermalClass = 17;
         const ushort thermalCall = 19;

@@ -33,12 +33,13 @@ internal sealed class FrameworkSession : IHardwareSession
     private readonly string[] sensorNames;
     private readonly DrivenMark drivenMark;
 
-    // By the fan's index in the memory map: driven by this run, or maybe by a run that crashed.
+    /// <summary>By the fan's index in the memory map: driven by this run, or maybe by a run that crashed.</summary>
     private readonly bool[] driven = new bool[CrosEcMemoryMap.FanCount];
-    private readonly bool[] owed = new bool[CrosEcMemoryMap.FanCount];
 
     // What the last update read, stored in one reused buffer so ticks allocate nothing.
     private readonly byte[] readingsBuffer = new byte[CrosEcMemoryMap.ReadingsSize];
+
+    /// <summary>False until the first update, although opening the session reads the memory map into the same buffer.</summary>
     private bool hasReadings;
 
     /// <summary>The devices whose readings one read of the memory map gives.</summary>
@@ -50,8 +51,9 @@ internal sealed class FrameworkSession : IHardwareSession
     {
         this.controller = controller;
         this.drivenMark = drivenMark;
-        var map = controller.ReadMemory(0, CrosEcMemoryMap.ReadingsSize);
-        if (!CrosEcMemoryMap.HasSignature(map.AsSpan(CrosEcMemoryMap.Id)))
+        controller.ReadMemory(0, readingsBuffer);
+        ReadOnlySpan<byte> map = readingsBuffer;
+        if (!CrosEcMemoryMap.HasSignature(map[CrosEcMemoryMap.Id..]))
             throw new InvalidOperationException("The embedded controller has no ChromeOS EC memory map.");
 
         thermalVersion = map[CrosEcMemoryMap.ThermalVersion];
@@ -62,7 +64,7 @@ internal sealed class FrameworkSession : IHardwareSession
                  (CrosEcCommands.VersionsOf(controller, CrosEcCommands.AutomaticFanControl) & 0b10) != 0;
         var drivable = perFan || fanIndexes.Length == 1;
         foreach (var index in fanIndexes)
-            owed[index] = drivable && drivenMark.IsSet;
+            driven[index] = drivable && drivenMark.IsSet;
 
         Fans = fanIndexes.Select(index => CreateFan(model, index, drivable)).ToArray();
         FanControllers = Fans.Select(fan => fan.FanController).OfType<FanController>().ToArray();
@@ -169,6 +171,8 @@ internal sealed class FrameworkSession : IHardwareSession
         var duty = (uint)(int)MathF.Round(percent);
         if (perFan)
         {
+            // The duty and the fan's index, 32 bits each, as framework_tool sends them. The header declares the index a
+            // byte; the controller reads it first, so the rest is padding.
             Span<byte> payload = stackalloc byte[8];
             BinaryPrimitives.WriteUInt32LittleEndian(payload, duty);
             BinaryPrimitives.WriteUInt32LittleEndian(payload[4..], (uint)fan);
@@ -187,21 +191,14 @@ internal sealed class FrameworkSession : IHardwareSession
     private Task Release(int fan)
     {
         ThrowIfDisposed();
-        if (driven[fan] || owed[fan])
+        if (driven[fan])
         {
-            if (perFan)
-            {
-                ReadOnlySpan<byte> payload = [(byte)fan];
-                Send(CrosEcCommands.AutomaticFanControl, payload, "handing the fan back");
-            }
-            else
-            {
-                Send(CrosEcCommands.AutomaticFanControl, ReadOnlySpan<byte>.Empty, "handing the fan back");
-            }
+            ReadOnlySpan<byte> index = [(byte)fan];
+            Send(CrosEcCommands.AutomaticFanControl, perFan ? index : [], "handing the fan back");
         }
 
-        driven[fan] = owed[fan] = false;
-        if (!driven.Contains(true) && !owed.Contains(true))
+        driven[fan] = false;
+        if (!driven.Contains(true))
             drivenMark.Clear();
 
         return Task.CompletedTask;

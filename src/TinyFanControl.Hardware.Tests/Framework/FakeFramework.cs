@@ -70,10 +70,10 @@ internal sealed class FakeFramework : ICrosEc
 
     public void SetMemory(int offset, byte value) => map[offset] = value;
 
-    public byte[] ReadMemory(int offset, int length)
+    public void ReadMemory(int offset, Span<byte> destination)
     {
         Reads++;
-        return map.AsSpan(offset, length).ToArray();
+        map.AsSpan(offset, destination.Length).CopyTo(destination);
     }
 
     public byte[]? Run(ushort command, byte version, ReadOnlySpan<byte> request)

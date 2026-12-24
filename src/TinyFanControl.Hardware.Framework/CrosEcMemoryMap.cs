@@ -104,14 +104,6 @@ internal static class CrosEcCommands
     /// <summary>A sensor's name, 32 bytes, and its type.</summary>
     public const ushort TemperatureSensorInfo = 0x0070;
 
-    public static byte[] Duty(int percent) => LittleEndian((uint)percent);
-
-    /// <summary>
-    /// The duty and the fan's index, 32 bits each, as framework_tool sends them. The header declares the index a byte;
-    /// the controller reads it first, so the rest is padding.
-    /// </summary>
-    public static byte[] Duty(int percent, int fan) => [.. LittleEndian((uint)percent), .. LittleEndian((uint)fan)];
-
     /// <summary>The command versions a controller takes, a bit each, or only version 0 when it can't tell.</summary>
     public static uint VersionsOf(ICrosEc controller, ushort command) =>
         controller.Run(GetCommandVersions, 0, [(byte)command]) is { Length: >= 4 } mask ? BinaryPrimitives.ReadUInt32LittleEndian(mask) : 1;
@@ -126,12 +118,5 @@ internal static class CrosEcCommands
         var end = field.IndexOf((byte)0);
         var name = Encoding.ASCII.GetString(end < 0 ? field : field[..end]).Trim();
         return name.Length == 0 ? null : (name, info[32]);
-    }
-
-    private static byte[] LittleEndian(uint value)
-    {
-        var bytes = new byte[sizeof(uint)];
-        BinaryPrimitives.WriteUInt32LittleEndian(bytes, value);
-        return bytes;
     }
 }

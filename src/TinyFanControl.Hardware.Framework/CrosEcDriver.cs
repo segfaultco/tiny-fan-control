@@ -55,7 +55,9 @@ internal sealed class CrosEcDriver : ICrosEc
         var driver = new CrosEcDriver(device);
         try
         {
-            if (CrosEcMemoryMap.HasSignature(driver.ReadMemory(CrosEcMemoryMap.Id, 2)))
+            Span<byte> id = stackalloc byte[2];
+            driver.ReadMemory(CrosEcMemoryMap.Id, id);
+            if (CrosEcMemoryMap.HasSignature(id))
                 return driver;
         }
         catch (Win32Exception)
@@ -64,13 +66,6 @@ internal sealed class CrosEcDriver : ICrosEc
 
         driver.Dispose();
         return null;
-    }
-
-    public byte[] ReadMemory(int offset, int length)
-    {
-        var result = new byte[length];
-        ReadMemory(offset, result);
-        return result;
     }
 
     public void ReadMemory(int offset, Span<byte> destination)

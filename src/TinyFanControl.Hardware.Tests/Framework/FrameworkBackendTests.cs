@@ -80,6 +80,18 @@ public sealed class FrameworkBackendTests : IDisposable
     }
 
     [Fact]
+    public async Task Refresh_GivesNoReadingBeforeTheFirstUpdate()
+    {
+        using var session = await Backend().OpenAsync(Token);
+
+        await session.TemperatureSensors[0].Refresh(Token);
+        await session.Fans[0].Refresh(Token);
+
+        Assert.Null(session.TemperatureSensors[0].CurrentTemperature);
+        Assert.Null(session.Fans[0].CurrentSpeed);
+    }
+
+    [Fact]
     public async Task UpdateAsync_ReadsKelvinLess200AndRpm()
     {
         using var session = await Backend().OpenAsync(Token);

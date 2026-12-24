@@ -27,15 +27,7 @@ internal sealed partial class WmiInterface : SafeHandleZeroOrMinusOneIsInvalid
         return null;
     }
 
-    /// <exception cref="Win32Exception">Thrown when Windows can't run the method.</exception>
-    public byte[] Execute(string instance, uint method, ReadOnlySpan<byte> input, int outputSize)
-    {
-        var output = new byte[outputSize];
-        Execute(instance, method, input, output);
-        return output;
-    }
-
-    /// <summary>Zero-allocation span overload for fixed-size WMI calls.</summary>
+    /// <summary>Runs a method, whose results go to the start of <paramref name="output"/>.</summary>
     /// <exception cref="Win32Exception">Thrown when Windows can't run the method.</exception>
     public unsafe void Execute(string instance, uint method, ReadOnlySpan<byte> input, Span<byte> output)
     {
