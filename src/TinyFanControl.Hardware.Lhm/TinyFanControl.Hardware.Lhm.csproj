@@ -18,4 +18,29 @@
     <InternalsVisibleTo Include="tfcperf" />
   </ItemGroup>
 
+  <!-- Regenerates AdlxNative.g.cs and AdlxLayoutTests.g.cs from pinned AMD ADLX headers; not part of normal builds. -->
+  <Target Name="RegenerateNativeBindings">
+    <PropertyGroup>
+      <AdlxCommit>58f816d5e2d362cdd8ab6962bda0d16d0705d79f</AdlxCommit>
+      <AdlxHeaderDir>$(MSBuildProjectDirectory)\obj\native-headers\adlx</AdlxHeaderDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <AdlxHeader Include="ADLX.h" Sha256="A7FD218B772F7955D5E88FBB14CEAE5F3A281BE5BDC7BDB6AE0372FC36DBBD36" />
+      <AdlxHeader Include="ADLXDefines.h" Sha256="CEDDBBF3B1A2FE92C1614CC1FCEF4D37A2D9D02668BFCEF07F3596DDE8E3B17F" />
+      <AdlxHeader Include="ADLXStructures.h" Sha256="E19A1384ED226B9DA29848E625DD122FB3CF29BBC208DF62DD244947087EF63E" />
+      <AdlxHeader Include="ADLXVersion.h" Sha256="7532D1DC988602F6593EE632855D23E3057A25DCE1DA1A11A038B1265BD8BDD4" />
+      <AdlxHeader Include="IChangedEvent.h" Sha256="CCA43DE0A038A381CB937944441A7DE7809D14FE5C935353B2623330A26527D2" />
+      <AdlxHeader Include="ICollections.h" Sha256="2F38E038A12B000955D47345CBF33F5155EEF874E7BDFE7431A1408080CDE1F9" />
+      <AdlxHeader Include="IGPUManualFanTuning.h" Sha256="018FFDED29423302E5F489B8C8DF62481C7C278BFBBFC87C8329D8513E80B740" />
+      <AdlxHeader Include="IGPUTuning.h" Sha256="BE772160C1D20586272A043EB7ADD050253C4E59C0AC96C0961FD74466D8270C" />
+      <AdlxHeader Include="ISystem.h" Sha256="7FE4D9874B2F0A2C4852B4516D49EF1F2006C0B814B22EE6D2D986AE13C2FBD0" />
+    </ItemGroup>
+
+    <RemoveDir Directories="$(AdlxHeaderDir)" />
+    <DownloadFile SourceUrl="https://raw.githubusercontent.com/GPUOpen-LibrariesAndSDKs/ADLX/$(AdlxCommit)/SDK/Include/%(AdlxHeader.Identity)" DestinationFolder="$(AdlxHeaderDir)" />
+    <VerifyFileHash File="$(AdlxHeaderDir)\%(AdlxHeader.Identity)" Algorithm="SHA256" Hash="%(AdlxHeader.Sha256)" />
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)\..\.." Command="dotnet tool restore" />
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)\..\.." Command="dotnet ClangSharpPInvokeGenerator @src/TinyFanControl.Hardware.Lhm/Adlx/Native/generate.rsp" />
+  </Target>
+
 </Project>
