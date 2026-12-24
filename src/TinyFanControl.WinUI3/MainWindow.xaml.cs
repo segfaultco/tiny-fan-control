@@ -47,10 +47,12 @@ public sealed partial class MainWindow : WindowEx
 
     private readonly WindowMessageMonitor _messages;
     private readonly nint _hwnd;
-    private nint _displayPowerNotify;
-    private bool _wtsRegistered;
-    private nint _cloakHook;
-    private WinEventProc? _cloakCallback;
+    private readonly nint _displayPowerNotify;
+    private readonly bool _wtsRegistered;
+    private readonly nint _cloakHook;
+
+    /// <summary>What Windows calls when it cloaks the window, kept here from being collected.</summary>
+    private readonly WinEventProc _cloakCallback;
     private bool _windowVisible = true;
     private bool _displayOff;
     private bool _sessionLocked;
@@ -82,9 +84,9 @@ public sealed partial class MainWindow : WindowEx
 
         // Windows sends the window no message when DWM cloaks or uncloaks it (e.g. switching virtual desktops).
         var threadId = GetWindowThreadProcessId(_hwnd, out var processId);
+        _cloakCallback = OnWinEvent;
         if (threadId != 0)
         {
-            _cloakCallback = OnWinEvent;
             _cloakHook = SetWinEventHook(
                 EventObjectCloaked,
                 EventObjectUncloaked,
@@ -93,7 +95,6 @@ public sealed partial class MainWindow : WindowEx
                 processId,
                 threadId,
                 WinEventOutOfContext);
-            if (_cloakHook == 0) _cloakCallback = null;
         }
 
         UpdateWindowShown();
@@ -135,25 +136,9 @@ public sealed partial class MainWindow : WindowEx
             viewModel.Settings.PropertyChanged -= OnSettingsPropertyChanged;
             _messages.WindowMessageReceived -= OnWindowMessageReceived;
             _messages.Dispose();
-            if (_displayPowerNotify != 0)
-            {
-                UnregisterPowerSettingNotification(_displayPowerNotify);
-                _displayPowerNotify = 0;
-            }
-
-            if (_wtsRegistered)
-            {
-                WTSUnRegisterSessionNotification(_hwnd);
-                _wtsRegistered = false;
-            }
-
-            if (_cloakHook != 0)
-            {
-                UnhookWinEvent(_cloakHook);
-                _cloakHook = 0;
-            }
-
-            _cloakCallback = null;
+            if (_displayPowerNotify != 0) UnregisterPowerSettingNotification(_displayPowerNotify);
+            if (_wtsRegistered) WTSUnRegisterSessionNotification(_hwnd);
+            if (_cloakHook != 0) UnhookWinEvent(_cloakHook);
         };
 
         // First run: nothing is known about the machine yet, so the setup comes first.
@@ -376,41 +361,28 @@ public sealed partial class MainWindow : WindowEx
         switch (e.Message.MessageId)
         {
             case WmPowerBroadcast when e.Message.WParam == PbtPowerSettingChange && e.Message.LParam != 0:
-                var settingGuid = Marshal.PtrToStructure<Guid>(e.Message.LParam);
-                if (settingGuid == GuidConsoleDisplayState)
-                {
-                    var state = Marshal.ReadInt32(e.Message.LParam, 20);
-                    _displayOff = state == 0;
-                    UpdateWindowShown();
-                }
-
+                if (Marshal.PtrToStructure<Guid>(e.Message.LParam) != GuidConsoleDisplayState) return;
+                _displayOff = Marshal.ReadInt32(e.Message.LParam, 20) == 0;
                 break;
 
-            case WmWtsSessionChange:
-                if (e.Message.WParam == WtsSessionLock)
-                {
-                    _sessionLocked = true;
-                    UpdateWindowShown();
-                }
-                else if (e.Message.WParam == WtsSessionUnlock)
-                {
-                    _sessionLocked = false;
-                    UpdateWindowShown();
-                }
-
+            case WmWtsSessionChange when e.Message.WParam is WtsSessionLock or WtsSessionUnlock:
+                _sessionLocked = e.Message.WParam == WtsSessionLock;
                 break;
 
             case WmActivate:
                 // The low word is 0 when another window takes over.
                 FanSpin.SetWindowActive((e.Message.WParam & 0xFFFF) != 0);
-                UpdateWindowShown();
                 break;
 
             case WmShowWindow:
             case WmDwmNcRenderingChanged:
-                UpdateWindowShown();
                 break;
+
+            default:
+                return;
         }
+
+        UpdateWindowShown();
     }
 
     private void OnWinEvent(nint hWinEventHook, uint eventType, nint hwnd, int idObject, int idChild, uint idEventThread, uint dwmsEventTime)
