@@ -508,38 +508,38 @@
                             <InfoBar
                                 x:Uid="NotHandedBackBar"
                                 IsClosable="False"
-                                IsOpen="{x:Bind ViewModel.Discovery.IsNotHandedBack, Mode=OneWay}"
+                                IsOpen="{x:Bind ViewModel.Discovery.Test.IsNotHandedBack, Mode=OneWay}"
                                 Severity="Error"/>
                             <StackPanel Spacing="4">
                                 <TextBlock
                                     AutomationProperties.HeadingLevel="Level3"
                                     Style="{StaticResource BodyStrongTextBlockStyle}"
-                                    Text="{x:Bind ViewModel.Discovery.TestTitle, Mode=OneWay}"
+                                    Text="{x:Bind ViewModel.Discovery.Test.Title, Mode=OneWay}"
                                     TextWrapping="Wrap"/>
                                 <TextBlock
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                     Style="{StaticResource CaptionTextBlockStyle}"
-                                    Text="{x:Bind ViewModel.Discovery.TestedSummary, Mode=OneWay}"
+                                    Text="{x:Bind ViewModel.Discovery.Test.CandidateSummary, Mode=OneWay}"
                                     TextWrapping="Wrap"/>
                             </StackPanel>
-                            <TextBlock Text="{x:Bind ViewModel.Discovery.TestSummary, Mode=OneWay}" TextWrapping="Wrap"/>
+                            <TextBlock Text="{x:Bind ViewModel.Discovery.Test.Summary, Mode=OneWay}" TextWrapping="Wrap"/>
 
                             <TextBlock
-                                Text="{x:Bind ViewModel.Discovery.TestNextSteps, Mode=OneWay}"
+                                Text="{x:Bind ViewModel.Discovery.Test.NextSteps, Mode=OneWay}"
                                 TextWrapping="Wrap"
-                                Visibility="{x:Bind ViewModel.Discovery.TestFailed, Mode=OneWay}"/>
+                                Visibility="{x:Bind ViewModel.Discovery.Test.Failed, Mode=OneWay}"/>
                             <StackPanel
                                 Margin="0,4"
                                 Orientation="Horizontal"
                                 Spacing="8"
-                                Visibility="{x:Bind ViewModel.Discovery.IsHandedBack, Mode=OneWay}">
+                                Visibility="{x:Bind ViewModel.Discovery.Test.IsHandedBack, Mode=OneWay}">
                                 <Button
                                     x:Name="UseTestedButton"
                                     x:Uid="UseTestedButton"
                                     Click="OnUseTestedClicked"
                                     IsEnabled="{x:Bind ViewModel.Discovery.CanAct, Mode=OneWay}"
                                     Style="{StaticResource AccentButtonStyle}"
-                                    Visibility="{x:Bind ViewModel.Discovery.TestPassed, Mode=OneWay}"/>
+                                    Visibility="{x:Bind ViewModel.Discovery.Test.Passed, Mode=OneWay}"/>
                                 <Button
                                     x:Name="BackToCandidatesButton"
                                     x:Uid="BackToCandidatesButton"
@@ -548,7 +548,7 @@
                             </StackPanel>
 
                             <!-- The speed each level gave, as measured. -->
-                            <StackPanel Margin="0,4,0,0" Spacing="4" Visibility="{x:Bind ViewModel.Discovery.HasLevels, Mode=OneWay}">
+                            <StackPanel Margin="0,4,0,0" Spacing="4" Visibility="{x:Bind ViewModel.Discovery.Test.HasLevels, Mode=OneWay}">
                                 <TextBlock
                                     x:Uid="MeasuredSpeedHeading"
                                     AutomationProperties.HeadingLevel="Level3"
@@ -556,7 +556,7 @@
                                 <ItemsControl
                                     x:Uid="MeasuredSpeedList"
                                     IsTabStop="False"
-                                    ItemsSource="{x:Bind ViewModel.Discovery.Levels, Mode=OneWay}">
+                                    ItemsSource="{x:Bind ViewModel.Discovery.Test.Levels, Mode=OneWay}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="vm:DiscoveryLevelItem">
                                             <Grid Padding="0,1" ColumnSpacing="12">

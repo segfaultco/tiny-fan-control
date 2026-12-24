@@ -388,7 +388,7 @@ public sealed partial class SetupView : UserControl
 
     private async void OnUseTestedClicked(object sender, RoutedEventArgs e)
     {
-        if (ViewModel.Discovery.PassedCandidate is { } candidate) await ViewModel.Discovery.AcceptAsync(candidate);
+        if (ViewModel.Discovery.Test?.PassedCandidate is { } candidate) await ViewModel.Discovery.AcceptAsync(candidate);
     }
 
     private void OnBackToCandidatesClicked(object sender, RoutedEventArgs e) => ViewModel.Discovery.ShowCandidates();
