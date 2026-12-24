@@ -40,7 +40,8 @@ The developer's machine may have TinyFanControl installed and running, with real
   driver (NVIDIA's NvApi, AMD's ADLX) are the exception: the GPU's firmware still protects it.
 - The project is MPL-2.0. Don't copy code or data from other fan tools or Linux drivers: most are GPL, so use them as protocol
   documentation only.
-- An idle tick costs nothing: no allocations, one wakeup. Information events stay out of the event log.
+- An idle tick costs nothing: no allocations, one wakeup. The tests check the allocations, but only in Release, as in CI:
+  `dotnet test --project src/TinyFanControl.App.Tests -c Release`. Information events stay out of the event log.
 
 ## Native AOT
 
