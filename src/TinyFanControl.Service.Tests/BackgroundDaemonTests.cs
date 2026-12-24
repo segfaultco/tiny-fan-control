@@ -62,6 +62,64 @@ public sealed class BackgroundDaemonTests
     }
 
     [Fact]
+    public async Task Daemon_SleepsWhileNothingIsDue_AndTicksOnceHoweverManyWakeIt()
+    {
+        using var ticks = new SemaphoreSlim(0);
+        var ended = false;
+        var app = new FakeTinyFanControlApp { NextTickDelay = TimeSpan.MaxValue, Ticking = () => ticks.Release() };
+        using var daemon = new BackgroundDaemon(app, new ClientActivity(), NullLogger<BackgroundDaemon>.Instance)
+        {
+            WatchdogPeriod = TimeSpan.FromMilliseconds(500),
+            FailFast = (_, _) => ended = true,
+        };
+
+        await daemon.StartAsync(CancellationToken.None);
+        await Task.Delay(2500, TestContext.Current.CancellationToken); // longer than between two ticks, and than the watchdog waits
+        Assert.False(ended);
+        Assert.Equal(1, app.RefreshCallCount); // the full refresh right after init
+        Assert.Equal(0, app.ApplyCurvesCallCount);
+        Assert.True(await ticks.WaitAsync(0, TestContext.Current.CancellationToken));
+
+        // The tick waits until all of them have called, or a late one would rightly start another.
+        var tick = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        app.Tick = tick.Task;
+        var wake = app.Wake!;
+        var go = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var wakers = Enumerable.Range(0, 8).Select(async _ =>
+        {
+            await go.Task;
+            wake();
+        }).ToArray();
+        go.SetResult();
+        await Task.WhenAll(wakers);
+        Assert.True(await ticks.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        tick.SetResult();
+        Assert.False(await ticks.WaitAsync(300, TestContext.Current.CancellationToken));
+        await daemon.StopAsync(CancellationToken.None);
+
+        Assert.Equal(1, app.ApplyCurvesCallCount);
+        Assert.Null(app.Wake);
+        wake(); // one that was on its way as the daemon stopped
+    }
+
+    [Fact]
+    public async Task Daemon_WakesWhenAClientStartsToWatch()
+    {
+        using var ticks = new SemaphoreSlim(0);
+        var app = new FakeTinyFanControlApp { NextTickDelay = TimeSpan.MaxValue, Ticking = () => ticks.Release() };
+        var activity = new ClientActivity();
+        using var daemon = new BackgroundDaemon(app, activity, NullLogger<BackgroundDaemon>.Instance);
+
+        await daemon.StartAsync(CancellationToken.None);
+        Assert.True(await ticks.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken)); // the refresh right after init
+        Assert.False(await ticks.WaitAsync(300, TestContext.Current.CancellationToken));
+        activity.RecordRequest();
+
+        Assert.True(await ticks.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        await daemon.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
     public async Task Daemon_KeepsTickingWhenACurveFails_AndWarnsOnce()
     {
         var app = new FakeTinyFanControlApp { CurvesFail = true };

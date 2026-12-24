@@ -28,6 +28,12 @@ public sealed class BackgroundDaemon(
     /// </summary>
     private const double TimerTolerance = 1 - FanCurve.DueFraction - 0.02 - CoalescingTime.Window;
 
+    /// <summary>
+    /// Ends a sleep. Without a maximum and never disposed, so that a wake can't fail: several may come at once, or as the
+    /// service stops. That leaks nothing, because nobody asks for its wait handle.
+    /// </summary>
+    private readonly SemaphoreSlim wakeSignal = new(0);
+
     /// <summary>When every reading was last refreshed.</summary>
     private long refreshedTimestamp;
 
@@ -72,24 +78,6 @@ public sealed class BackgroundDaemon(
         Logger.LogInformation("TinyFanControl service starting.");
 
         using var watchdog = new Watchdog(WatchdogPeriod, () => FailFast("The TinyFanControl service hangs.", null));
-        using var wakeSignal = new SemaphoreSlim(0, 1);
-
-        void Wake()
-        {
-            if (wakeSignal.CurrentCount == 0)
-            {
-                try
-                {
-                    wakeSignal.Release();
-                }
-                catch (SemaphoreFullException)
-                {
-                }
-                catch (ObjectDisposedException)
-                {
-                }
-            }
-        }
 
         App.WakeRequested += Wake;
         ClientActivity.Watched += Wake;
@@ -98,7 +86,7 @@ public sealed class BackgroundDaemon(
             await App.InitAsync(stoppingToken).ConfigureAwait(false);
             watchdog.Feed();
             await TickAsync(readEverything: true, stoppingToken).ConfigureAwait(false);
-            await RunLoopAsync(watchdog, wakeSignal, stoppingToken).ConfigureAwait(false);
+            await RunLoopAsync(watchdog, stoppingToken).ConfigureAwait(false);
         }
         finally
         {
@@ -109,7 +97,7 @@ public sealed class BackgroundDaemon(
         }
     }
 
-    private async Task RunLoopAsync(Watchdog watchdog, SemaphoreSlim wakeSignal, CancellationToken stoppingToken)
+    private async Task RunLoopAsync(Watchdog watchdog, CancellationToken stoppingToken)
     {
         PeriodicTimer? timer = null;
         var firedTimestamp = 0L;
@@ -124,7 +112,7 @@ public sealed class BackgroundDaemon(
                     timer?.Dispose();
                     timer = null;
 
-                    await SleepAsync(watchdog, wakeSignal, stoppingToken).ConfigureAwait(false);
+                    await SleepAsync(watchdog, stoppingToken).ConfigureAwait(false);
                 }
                 else
                 {
@@ -174,7 +162,14 @@ public sealed class BackgroundDaemon(
         return elapsed >= RefreshInterval * FanCurve.DueFraction ? TimeSpan.Zero : RefreshInterval - elapsed;
     }
 
-    private async Task SleepAsync(Watchdog watchdog, SemaphoreSlim wakeSignal, CancellationToken stoppingToken)
+    private void Wake()
+    {
+        // Nothing takes the signals while the daemon ticks on its timer, so they would pile up.
+        if (wakeSignal.CurrentCount == 0)
+            wakeSignal.Release();
+    }
+
+    private async Task SleepAsync(Watchdog watchdog, CancellationToken stoppingToken)
     {
         // Drain any stale wake signal before sleeping, then recheck conditions so no wake is lost.
         while (wakeSignal.Wait(0)) { }
@@ -184,10 +179,8 @@ public sealed class BackgroundDaemon(
             return;
 
         watchdog.Pause();
-        if (delay == TimeSpan.MaxValue)
-            await wakeSignal.WaitAsync(stoppingToken).ConfigureAwait(false);
-        else
-            await wakeSignal.WaitAsync(delay, stoppingToken).ConfigureAwait(false); // CoalescingTime's timer would wake a thread more.
+        // A wait with an end uses the semaphore's own timer: CoalescingTime's would wake a thread more.
+        await wakeSignal.WaitAsync(delay == TimeSpan.MaxValue ? Timeout.InfiniteTimeSpan : delay, stoppingToken).ConfigureAwait(false);
         watchdog.Feed();
     }
 
