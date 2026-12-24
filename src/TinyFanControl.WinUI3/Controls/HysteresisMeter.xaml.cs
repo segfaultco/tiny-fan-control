@@ -134,40 +134,27 @@ public sealed partial class HysteresisMeter : UserControl
 
     private void DrawCells(HoldBand hold, int now)
     {
-        _off.Clear();
-        _coolerCaps.Clear();
-        _heldCells.Clear();
-        _heldCaps.Clear();
-        _warmerCells.Clear();
-        _warmerCaps.Clear();
-        _nowCells.Clear();
-        _nowCaps.Clear();
-
         for (var column = -Half; column <= Half; column++)
         {
             var offset = column * HoldBand.StepC;
 
             // One row lit on the cool side, so it is all cap.
-            var (rows, cells, caps) = Math.Abs(offset) < hold.HysteresisC || column == 0 ? (HeldRows, _heldCells, _heldCaps)
+            var (lit, cells, caps) = Math.Abs(offset) < hold.HysteresisC || column == 0 ? (HeldRows, _heldCells, _heldCaps)
                 : offset < 0 ? (CoolerRows, _coolerCaps, _coolerCaps)
                 : (WarmerRows, _warmerCells, _warmerCaps);
             if (column == now) (cells, caps) = (_nowCells, _nowCaps);
 
-            for (var row = 0; row < Rows; row++)
-            {
-                var target = row >= rows ? _off : row == rows - 1 ? caps : cells;
-                DotMatrix.AddCell(target, Center + (column * Pitch) - (Cell / 2), 1 + ((Rows - 1 - row) * Pitch), Cell);
-            }
+            DotMatrix.AddColumn(_off, cells, caps, left: Center + (column * Pitch) - (Cell / 2), top: 1, Rows, lit, Pitch, Cell);
         }
 
-        OffCells.Data = DotMatrix.Parse(_off);
-        CoolerCaps.Data = DotMatrix.Parse(_coolerCaps);
-        HeldCells.Data = DotMatrix.Parse(_heldCells);
-        HeldCaps.Data = DotMatrix.Parse(_heldCaps);
-        WarmerCells.Data = DotMatrix.Parse(_warmerCells);
-        WarmerCaps.Data = DotMatrix.Parse(_warmerCaps);
-        NowCells.Data = DotMatrix.Parse(_nowCells);
-        NowCaps.Data = DotMatrix.Parse(_nowCaps);
+        DotMatrix.Draw(OffCells, _off);
+        DotMatrix.Draw(CoolerCaps, _coolerCaps);
+        DotMatrix.Draw(HeldCells, _heldCells);
+        DotMatrix.Draw(HeldCaps, _heldCaps);
+        DotMatrix.Draw(WarmerCells, _warmerCells);
+        DotMatrix.Draw(WarmerCaps, _warmerCaps);
+        DotMatrix.Draw(NowCells, _nowCells);
+        DotMatrix.Draw(NowCaps, _nowCaps);
     }
 
     private void DrawGrips(HoldBand hold)

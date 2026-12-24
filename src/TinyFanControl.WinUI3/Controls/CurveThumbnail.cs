@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using TinyFanControl.WinUI3.Models;
 
@@ -31,12 +30,7 @@ public sealed partial class CurveThumbnail : UserControl
         Height = (Rows * Pitch) - (Pitch - Cell);
         IsTabStop = false;
         IsHitTestVisible = false;
-
         Content = _cells.Surface;
-
-        _cells.ApplyBrushes(this);
-        ActualThemeChanged += (_, _) => _cells.ApplyBrushes(this);
-        Loaded += (_, _) => _cells.ApplyBrushes(this);
     }
 
     /// <remarks>Kept as a CLR property so <c>{x:Bind}</c> does not marshal managed arrays across the WinRT ABI.</remarks>
