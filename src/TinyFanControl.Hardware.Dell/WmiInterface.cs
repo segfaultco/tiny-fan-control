@@ -29,16 +29,12 @@ internal sealed partial class WmiInterface : SafeHandleZeroOrMinusOneIsInvalid
 
     /// <summary>Runs a method, whose results go to the start of <paramref name="output"/>.</summary>
     /// <exception cref="Win32Exception">Thrown when Windows can't run the method.</exception>
-    public unsafe void Execute(string instance, uint method, ReadOnlySpan<byte> input, Span<byte> output)
+    public void Execute(string instance, uint method, ReadOnlySpan<byte> input, Span<byte> output)
     {
         var size = (uint)output.Length;
-        fixed (byte* inPtr = input)
-        fixed (byte* outPtr = output)
-        {
-            var error = WmiExecuteMethod(this, instance, method, (uint)input.Length, inPtr, ref size, outPtr);
-            if (error != 0)
-                throw new Win32Exception((int)error);
-        }
+        var error = WmiExecuteMethod(this, instance, method, (uint)input.Length, input, ref size, output);
+        if (error != 0)
+            throw new Win32Exception((int)error);
     }
 
     protected override bool ReleaseHandle() => WmiCloseBlock(handle) == 0;
@@ -49,7 +45,7 @@ internal sealed partial class WmiInterface : SafeHandleZeroOrMinusOneIsInvalid
 
     [LibraryImport("advapi32.dll", EntryPoint = "WmiExecuteMethodW", StringMarshalling = StringMarshalling.Utf16)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    private static unsafe partial uint WmiExecuteMethod(WmiInterface target, string instance, uint method, uint inputSize, byte* input, ref uint outputSize, byte* output);
+    private static partial uint WmiExecuteMethod(WmiInterface target, string instance, uint method, uint inputSize, ReadOnlySpan<byte> input, ref uint outputSize, Span<byte> output);
 
     [LibraryImport("advapi32.dll")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
