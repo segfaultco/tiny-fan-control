@@ -26,11 +26,6 @@ public sealed record CurveOverlay(
             Strings.OverlayCaption(table.Length),
             steps);
     }
-
-    /// <summary>Why the fan doesn't run the curve as drawn, and when the line is there at all.</summary>
-    public static (string Reason, string When) ExplainFirmwareTable(string fan, FanControlDto firmware) => (
-        Strings.OverlayReason.With(fan, firmware.FirmwareTemperaturesC.Count),
-        Strings.OverlayWhen);
 }
 
 /// <summary>The most a boost fan adds over auto, as the chart marks it.</summary>
