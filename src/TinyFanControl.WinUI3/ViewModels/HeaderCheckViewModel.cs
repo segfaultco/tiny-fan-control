@@ -29,22 +29,19 @@ public sealed class HeaderCheckViewModel(MainViewModel owner)
         state.HeaderCheck?.Fans.FirstOrDefault(fan => string.Equals(fan.FanId, fanId, StringComparison.OrdinalIgnoreCase))?.Outcome;
 
     /// <summary>
-    /// Whether to start the check: once per visit to the fans, when some fan the service can drive reads 0 RPM and no
-    /// check has told about it yet.
+    /// Starts the check: once per visit to the fans, when some fan the service can drive reads 0 RPM and no check has told
+    /// about it yet.
     /// </summary>
-    public bool IsNeeded()
+    public void StartIfNeeded()
     {
         var state = owner.Service.State;
-        if (_started || !_starting.IsCompleted || _left || !owner.IsConnected || state.HeaderCheck is null || IsChecking) return false;
+        if (_started || !_starting.IsCompleted || _left || !owner.IsConnected || state.HeaderCheck is null || IsChecking) return;
 
-        return state.Fans.Any(fan => fan.IsControllable && fan.Rpm is < 1f && OutcomeOf(state, fan.Id) is null or HeaderCheckOutcomeDto.NotChecked);
-    }
-
-    /// <summary>Starts the check, once <see cref="IsNeeded"/> said so.</summary>
-    public void Start()
-    {
-        _started = true;
-        _starting = StartAsync();
+        if (state.Fans.Any(fan => fan.IsControllable && fan.Rpm is < 1f && OutcomeOf(state, fan.Id) is null or HeaderCheckOutcomeDto.NotChecked))
+        {
+            _started = true;
+            _starting = StartAsync();
+        }
     }
 
     /// <summary>The user spins up a fan, which ends the check: it may start again for the fans it didn't reach.</summary>
