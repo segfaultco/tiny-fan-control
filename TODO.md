@@ -16,6 +16,8 @@ Only what is still open. When something is done, delete its entry: git history k
 - **ThinkPad.** The built-in profile has no `EcValidation`, not even for the X1 Carbon Gen 8 that discovery works on, so
   every owner goes through discovery: [thinkpad.md](.issue/hw/thinkpad.md#still-open). The app's "Find fan controls"
   step has only run against the demo.
+- **A PC joined to Microsoft Entra ID.** After an update from the app, the app is open again in the tray. Tested only with a
+  made-up account, which Task Scheduler can't open it for.
 
 ## More laptops
 

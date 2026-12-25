@@ -137,8 +137,12 @@ internal sealed class TrayApp(string exePath, string taskPath, ILogger<TrayApp> 
 
         using (token)
         using (var identity = new WindowsIdentity(token.DangerousGetHandle()))
-            return identity.User is { } user && user.IsAccountSid() ? user.Value : null;
+            return identity.User is { } user && IsPerson(user) ? user.Value : null;
     }
+
+    /// <remarks>Windows calls only S-1-5-21 an account's SID. Users of Microsoft Entra ID, a work or school account, have S-1-12-1.</remarks>
+    internal static bool IsPerson(SecurityIdentifier user) =>
+        user.IsAccountSid() || user.Value.StartsWith("S-1-12-1-", StringComparison.Ordinal);
 
     [DllImport("kernel32.dll", EntryPoint = "QueryFullProcessImageNameW", ExactSpelling = true, CharSet = CharSet.Unicode)]
     [return: MarshalAs(UnmanagedType.Bool)]

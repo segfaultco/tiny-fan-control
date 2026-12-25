@@ -82,6 +82,19 @@ public sealed class TrayAppTests : IDisposable
         Assert.Equal([CurrentUser], CreateTrayApp().GetUsers());
     }
 
+    [Theory]
+    [InlineData("S-1-5-21-1004336348-1177238915-682003330-1001", true)] // on this PC, or in a domain
+    [InlineData("S-1-12-1-1234567890-1234567891-1234567892-1234567893", true)] // in Microsoft Entra ID
+    [InlineData("S-1-5-18", false)] // SYSTEM
+    [InlineData("S-1-5-19", false)] // LOCAL SERVICE
+    [InlineData("S-1-5-80-1-2-3-4-5", false)] // a service's own account
+    public void IsOpenedAgainOnlyForPeople(string user, bool isPerson)
+    {
+        Directory.CreateDirectory(folder);
+
+        Assert.Equal(isPerson, TrayApp.IsPerson(new SecurityIdentifier(user)));
+    }
+
     [Fact]
     public void IsOpenedAgainAsTheUserAndWithoutTheirAdministratorRights()
     {
