@@ -62,7 +62,7 @@ public sealed class TinyFanControlService(IDaemonClient client)
         try
         {
             var snapshot = await client.GetSnapshotAsync(cancellationToken).ConfigureAwait(false);
-            Publish(sequence, _ => FromSnapshot(snapshot));
+            Publish(sequence, FromSnapshot(snapshot));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -70,7 +70,7 @@ public sealed class TinyFanControlService(IDaemonClient client)
         catch (Exception ex)
         {
             // Keep the last fans so open drafts survive a dropped connection.
-            Publish(sequence, state => state with { Connection = ConnectionStatus.Disconnected, Error = ex.Message });
+            Publish(sequence, State with { Connection = ConnectionStatus.Disconnected, Error = ex.Message });
         }
     }
 
@@ -172,10 +172,10 @@ public sealed class TinyFanControlService(IDaemonClient client)
 
     private async Task RunCommandAsync(Task<CurrentSnapshotMessage> command)
     {
-        var snapshot = await command.ConfigureAwait(false);
+        var answer = FromSnapshot(await command.ConfigureAwait(false));
 
         // A refresh that started before the command must not overwrite its answer with older state.
-        Publish(Interlocked.Increment(ref _sequence), _ => FromSnapshot(snapshot));
+        Publish(Interlocked.Increment(ref _sequence), answer);
     }
 
     private async Task PollAsync(CancellationToken cancellationToken)
@@ -209,27 +209,20 @@ public sealed class TinyFanControlService(IDaemonClient client)
         if (client is PipeDaemonClient pipeClient) pipeClient.CloseConnection();
     }
 
-    /// <summary>Applies <paramref name="update"/> unless a newer request has started since <paramref name="sequence"/>.</summary>
-    private void Publish(int sequence, Func<ControlState, ControlState> update)
+    /// <summary>Takes <paramref name="state"/> as the latest unless a newer request has started since <paramref name="sequence"/>.</summary>
+    private void Publish(int sequence, ControlState state)
     {
-        var changed = true;
         lock (_gate)
         {
             if (sequence != Volatile.Read(ref _sequence)) return;
-            var previous = _state;
-            var next = update(previous);
-            _state = next;
 
             // Suppress duplicate UI sync storms when consecutive polls fail with the exact same disconnect error.
-            if (previous.Connection == ConnectionStatus.Disconnected &&
-                next.Connection == ConnectionStatus.Disconnected &&
-                string.Equals(previous.Error, next.Error, StringComparison.Ordinal))
-            {
-                changed = false;
-            }
+            if (state == _state) return;
+
+            _state = state;
         }
 
-        if (changed) Changed?.Invoke();
+        Changed?.Invoke();
     }
 
     private static ControlState FromSnapshot(CurrentSnapshotMessage snapshot)
