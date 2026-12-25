@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Xunit;
 
 namespace TinyFanControl.Ipc.Tests;
@@ -28,7 +29,7 @@ public sealed class WireFormatTests
                         "lhm:fan-1", "NCT6798D - Fan #1", "NCT6798D", HardwareKindDto.Memory,
                         new(ControlKindDto.Boost, 95f, [new("Max", 90f)], [40f, 60f], [20, 30]),
                         FanModeDto.Auto, 1234f, 64f, 2, [35, 55], 43f, [1200f, null]),
-                    new("lhm:fan-2", "RX 9070 - Fan", "RX 9070", HardwareKindDto.Gpu, null, FanModeDto.Curve, null, null, null, null, null),
+                    new("lhm:fan-2", "RX 9070 - Fan", "RX 9070", HardwareKindDto.Gpu, null, FanModeDto.Curve, null, null, null, null, null, []),
                 ],
                 Profiles: [new("ec:profile/quiet", "Quiet", true)],
                 IdentifiedFanId: "lhm:fan-1",
@@ -93,15 +94,35 @@ public sealed class WireFormatTests
         await using var written = new MemoryStream();
         await new StreamProtocol().WriteAsync(written, message, TestContext.Current.CancellationToken);
 
-        await using var payload = new MemoryStream();
-        await using var writer = new BinaryWriter(payload);
-        foreach (dynamic field in fields)
-            writer.Write(field);
+        Assert.Equal(BytesOf(type, fields), written.ToArray());
+    }
 
-        Assert.Equal([type, .. BitConverter.GetBytes((int)payload.Length), .. payload.ToArray()], written.ToArray());
+    [Theory]
+    [MemberData(nameof(Messages))]
+    public async Task ReadAsync_GivesTheMessageBack(IMessage message, byte type, object[] fields)
+    {
+        await using var stream = new MemoryStream(BytesOf(type, fields));
+
+        var read = await new StreamProtocol().ReadAsync(stream, TestContext.Current.CancellationToken);
+
+        Assert.Equal(stream.Length, stream.Position);
+        Assert.IsType(message.GetType(), read);
+        Assert.Equal(Json(message), Json(read)); // the records hold lists, which compare by reference
+
+        static string Json(IMessage value) => JsonSerializer.Serialize<object>(value);
     }
 
     [Fact]
     public void Messages_HasEveryType() =>
         Assert.Equal(Enum.GetValues<IMessage.IpcMessageType>(), Messages.Select(row => row.Data.Item1.Identifier));
+
+    private static byte[] BytesOf(byte type, object[] fields)
+    {
+        using var payload = new MemoryStream();
+        using var writer = new BinaryWriter(payload);
+        foreach (dynamic field in fields)
+            writer.Write(field);
+
+        return [type, .. BitConverter.GetBytes((int)payload.Length), .. payload.ToArray()];
+    }
 }
