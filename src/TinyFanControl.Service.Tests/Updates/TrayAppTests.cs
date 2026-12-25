@@ -12,7 +12,7 @@ namespace TinyFanControl.Service.Tests.Updates;
 /// <summary>The app here is a copy of Windows' ping, under a name that no other program has.</summary>
 public sealed class TrayAppTests : IDisposable
 {
-    private readonly string folder = Path.Combine(Path.GetTempPath(), "tinyfancontrol-tests", Guid.NewGuid().ToString("N"));
+    private readonly string folder = Directory.CreateTempSubdirectory("tinyfancontrol-tests-").FullName;
     private readonly string name = $"tinyfancontrol-{Guid.NewGuid():N}.exe";
     private readonly List<Process> started = [];
 
@@ -57,7 +57,6 @@ public sealed class TrayAppTests : IDisposable
     [Fact]
     public async Task DoesNotWaitForAnAppThatIsNotOpen()
     {
-        Directory.CreateDirectory(folder);
         var trayApp = CreateTrayApp(TimeSpan.FromMinutes(1));
 
         await trayApp.CloseAsync(Token).WaitAsync(TimeSpan.FromSeconds(10), Token);
@@ -90,16 +89,12 @@ public sealed class TrayAppTests : IDisposable
     [InlineData("S-1-5-80-1-2-3-4-5", false)] // a service's own account
     public void IsOpenedAgainOnlyForPeople(string user, bool isPerson)
     {
-        Directory.CreateDirectory(folder);
-
         Assert.Equal(isPerson, TrayApp.IsPerson(new SecurityIdentifier(user)));
     }
 
     [Fact]
     public void IsOpenedAgainAsTheUserAndWithoutTheirAdministratorRights()
     {
-        Directory.CreateDirectory(folder);
-
         var task = CreateTrayApp().TaskFor(CurrentUser, new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero));
 
         Assert.Equal(CurrentUser, Value("UserId"));
