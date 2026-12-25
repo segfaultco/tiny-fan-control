@@ -5,7 +5,8 @@ namespace TinyFanControl.Hardware.Ec.Profiles;
 
 /// <summary>
 /// A ThinkPad: its firmware declares the fan mode in <c>HFSP</c> and the fan's speed in <c>HSPD</c>. Its own code writes
-/// 0x80 to hand the fan back and 7 for the top level, and tests for 0x40, full speed. Facts: <c>.issue/hw/thinkpad.md</c>.
+/// 0x80 to hand the fan back and 7 for the top level, and on newer models tests for 0x40, full speed.
+/// Facts: <c>.issue/hw/thinkpad.md</c>.
 /// </summary>
 /// <param name="validations">Where it was verified. None yet: the X1 Carbon Gen 8 findings are unverified.</param>
 internal sealed class ThinkPadProfile(IReadOnlyList<EcValidation> validations) : IBuiltInProfile
