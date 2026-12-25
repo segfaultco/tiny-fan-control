@@ -79,10 +79,9 @@ internal static class EcEvidenceRecorder
         var reader = new ReadOnly(controller);
         var samples = new List<EcEvidenceSample>();
         var start = time.GetTimestamp();
-        string? stopped = null;
 
-        // One pass, then the wait before the next; false once a field didn't answer.
-        async Task<bool> PassAsync(bool loaded, string phase, float done, string text)
+        // One pass, then the wait before the next. Gives why reading must stop, once a field didn't answer.
+        async Task<string?> PassAsync(bool loaded, string phase, float done, string text)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var passStart = time.GetTimestamp();
@@ -93,10 +92,7 @@ internal static class EcEvidenceRecorder
             {
                 var field = plan.Fields[index];
                 if (Read(reader, field) is not { } value)
-                {
-                    stopped = $"{field.Name} (0x{field.Register:X2}) didn't answer, so reading stopped.";
-                    return false;
-                }
+                    return $"{field.Name} (0x{field.Register:X2}) didn't answer, so reading stopped.";
 
                 values[index] = value;
                 if ((index + 1) % FieldsBetweenPauses == 0)
@@ -108,7 +104,7 @@ internal static class EcEvidenceRecorder
             if (timings.SampleEvery - time.GetElapsedTime(passStart) is { Ticks: > 0 } rest)
                 await Task.Delay(rest, time, cancellationToken).ConfigureAwait(false);
 
-            return true;
+            return null;
         }
 
         // A baseline taken while the laptop still cools from earlier work, its fan still turning, hides the rise the work
@@ -119,7 +115,7 @@ internal static class EcEvidenceRecorder
             var (done, text) = idling < timings.Idle
                 ? (0.1f * (float)(idling / timings.Idle), "Reading the fan's fields while the CPU idles")
                 : (0.1f, "Waiting for the laptop to cool down from earlier work");
-            if (!await PassAsync(false, "Idle", done, text).ConfigureAwait(false))
+            if (await PassAsync(false, "Idle", done, text).ConfigureAwait(false) is { } stopped)
                 return new EcRecording(plan, samples, stopped);
         }
 
@@ -135,7 +131,7 @@ internal static class EcEvidenceRecorder
                     ? "Making the CPU work, until the fan speeds up"
                     : "The fan speeds up: letting its speed settle";
                 var done = 0.1f + 0.75f * (float)(working / timings.LoadLimit);
-                if (!await PassAsync(true, "Load", done, text).ConfigureAwait(false))
+                if (await PassAsync(true, "Load", done, text).ConfigureAwait(false) is { } stopped)
                     return new EcRecording(plan, samples, stopped);
 
                 if (respondedAt is null && FanResponded(plan, samples, idleSamples))
@@ -147,7 +143,7 @@ internal static class EcEvidenceRecorder
         while (time.GetElapsedTime(coolStart) < timings.CoolDown)
         {
             var done = 0.85f + 0.15f * (float)(time.GetElapsedTime(coolStart) / timings.CoolDown);
-            if (!await PassAsync(false, "Cool-down", done, "Reading the fan's fields while the CPU cools down").ConfigureAwait(false))
+            if (await PassAsync(false, "Cool-down", done, "Reading the fan's fields while the CPU cools down").ConfigureAwait(false) is { } stopped)
                 return new EcRecording(plan, samples, stopped);
         }
 
