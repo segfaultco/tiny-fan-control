@@ -16,7 +16,7 @@ namespace TinyFanControl.App.Control;
 /// is too slow is the risk, one that is too fast is only noise.
 /// </para>
 /// </remarks>
-internal sealed class QuantizedStrategy : IFanControlStrategy
+internal sealed class QuantizedStrategy(LevelController controller, TimeProvider time) : IFanControlStrategy
 {
     /// <summary>How long a fan stays at a level before it may step down.</summary>
     internal static readonly TimeSpan MinimumDwell = TimeSpan.FromSeconds(10);
@@ -24,18 +24,8 @@ internal sealed class QuantizedStrategy : IFanControlStrategy
     /// <summary>The band around each boundary, as a fraction of the gap between its two levels.</summary>
     private const float BandFraction = 0.2f;
 
-    private readonly LevelController controller;
-    private readonly TimeProvider time;
-
     /// <summary>When the fan reached its level; a new plan starts the dwell over rather than step down at once.</summary>
-    private long levelTimestamp;
-
-    public QuantizedStrategy(LevelController controller, TimeProvider time)
-    {
-        this.controller = controller;
-        this.time = time;
-        levelTimestamp = time.GetTimestamp();
-    }
+    private long levelTimestamp = time.GetTimestamp();
 
     public FanController Controller => controller;
 
