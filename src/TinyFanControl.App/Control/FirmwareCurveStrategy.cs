@@ -11,29 +11,18 @@ namespace TinyFanControl.App.Control;
 /// Firmware drops a table without saying so: when the thermal profile changes, from here, a hotkey or the vendor's own
 /// app, or when the charger is plugged in. Until the next upload the fan runs on the firmware's own curve.
 /// </remarks>
-internal sealed class FirmwareCurveStrategy : IFanControlStrategy
+internal sealed class FirmwareCurveStrategy(FirmwareCurveController controller, FirmwareCurveTable table, TimeProvider time) : IFanControlStrategy
 {
     /// <summary>The longest the firmware runs its own curve after it dropped the table.</summary>
     internal static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(30);
 
-    private readonly FirmwareCurveController controller;
-    private readonly TimeProvider time;
-
     /// <summary>When the table was last uploaded, or this plan was made.</summary>
-    private long uploadTimestamp;
-
-    public FirmwareCurveStrategy(FirmwareCurveController controller, FirmwareCurveTable table, TimeProvider time)
-    {
-        this.controller = controller;
-        this.time = time;
-        Table = table;
-        uploadTimestamp = time.GetTimestamp();
-    }
+    private long uploadTimestamp = time.GetTimestamp();
 
     public FanController Controller => controller;
 
     /// <summary>Gets the curve resampled onto the firmware's temperature steps: what the fan runs.</summary>
-    public FirmwareCurveTable Table { get; }
+    public FirmwareCurveTable Table { get; } = table;
 
     /// <summary>Gets how long until the next upload. Until then nothing here has to run: the firmware follows its own sensor.</summary>
     /// <remarks>Like a curve's probe, it is due a little early, so that it shares a tick that runs anyway.</remarks>
