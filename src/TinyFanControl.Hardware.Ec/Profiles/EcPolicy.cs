@@ -23,12 +23,8 @@ internal sealed record EcValidation(string SystemFamily, IReadOnlyList<string> B
 }
 
 /// <summary>Where the profile the service may use comes from, which says how the user opts in to its control.</summary>
-internal abstract record EcSource
+internal closed record EcSource
 {
-    private EcSource()
-    {
-    }
-
     /// <summary>A built-in profile, validated for this model and firmware: a saved choice holds the opt-in.</summary>
     public sealed record BuiltIn(string Id, int Version) : EcSource
     {
