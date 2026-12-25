@@ -20,9 +20,6 @@ namespace TinyFanControl.WinUI3.Controls;
 /// </remarks>
 public sealed partial class HysteresisMeter : UserControl
 {
-    private HoldBand? _hold;
-    private string _unit = "";
-
     private const int Rows = 4;
     private const double Pitch = 8;
     private const double Cell = 6;
@@ -69,11 +66,11 @@ public sealed partial class HysteresisMeter : UserControl
     /// <summary>The curve's band, which is what it shows.</summary>
     public HoldBand? Hold
     {
-        get => _hold;
+        get;
         set
         {
-            if (Equals(_hold, value)) return;
-            _hold = value;
+            if (Equals(field, value)) return;
+            field = value;
             Redraw();
         }
     }
@@ -81,14 +78,14 @@ public sealed partial class HysteresisMeter : UserControl
     /// <summary>The unit its temperatures are in, which changes them.</summary>
     public string Unit
     {
-        get => _unit;
+        get;
         set
         {
-            if (string.Equals(_unit, value, StringComparison.Ordinal)) return;
-            _unit = value;
+            if (string.Equals(field, value, StringComparison.Ordinal)) return;
+            field = value;
             Redraw();
         }
-    }
+    } = "";
 
     /// <summary>The middle of the middle column. The strip is as wide as the control.</summary>
     private double Center => Math.Floor(ActualWidth / 2);

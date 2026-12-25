@@ -12,9 +12,6 @@ namespace TinyFanControl.WinUI3.Controls;
 /// <summary>Small outline picture of a fan, processor, graphics card or other sensor source.</summary>
 public sealed partial class DeviceIcon : UserControl
 {
-    private DeviceIconKind _kind = DeviceIconKind.Fan;
-    private double _spinRpm;
-
     private Path? _blades;
     private FanSpin? _spin;
 
@@ -45,23 +42,23 @@ public sealed partial class DeviceIcon : UserControl
 
     public DeviceIconKind Kind
     {
-        get => _kind;
+        get;
         set
         {
-            if (_kind == value) return;
-            _kind = value;
+            if (field == value) return;
+            field = value;
             ShowKind();
         }
-    }
+    } = DeviceIconKind.Fan;
 
     /// <summary>A fan's measured speed. Above zero, a fan icon's blades turn, faster for a faster fan.</summary>
     public double SpinRpm
     {
-        get => _spinRpm;
+        get;
         set
         {
-            if (_spinRpm == value) return;
-            _spinRpm = value;
+            if (field == value) return;
+            field = value;
             UpdateSpin();
         }
     }
