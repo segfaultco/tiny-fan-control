@@ -32,6 +32,22 @@ internal sealed unsafe class AdlxLibrary : IAdlx
         this.terminate = terminate;
 
         var text = new StringBuilder($"ADLX {version >> 48}.{(version >> 32) & 0xFFFF}.{(version >> 16) & 0xFFFF}.{version & 0xFFFF}, started: {NameOf(started)}\n");
+        try
+        {
+            OpenFans(system, text);
+        }
+        catch
+        {
+            Dispose();
+            throw;
+        }
+
+        description = text.ToString();
+    }
+
+    /// <summary>Opens the fan of each GPU that ADLX tunes, and adds what it said of each GPU to <paramref name="text"/>.</summary>
+    private void OpenFans(IADLXSystem* system, StringBuilder text)
+    {
         IADLXGPUList* gpus = null;
         IADLXGPUTuningServices* tuning = null;
         try
@@ -67,25 +83,11 @@ internal sealed unsafe class AdlxLibrary : IAdlx
                 }
             }
         }
-        catch
-        {
-            ReleaseOf(gpus);
-            ReleaseOf(tuning);
-            gpus = null;
-            tuning = null;
-            foreach (var fan in fans)
-                fan.Close();
-
-            terminate();
-            throw;
-        }
         finally
         {
             ReleaseOf(gpus);
             ReleaseOf(tuning);
         }
-
-        description = text.ToString();
     }
 
     public IReadOnlyList<IRadeonFan> Fans => fans;

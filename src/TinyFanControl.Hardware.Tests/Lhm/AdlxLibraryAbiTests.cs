@@ -90,7 +90,7 @@ public sealed unsafe class AdlxLibraryAbiTests : IDisposable
     }
 
     [Fact]
-    public void Open_AcceptsAlreadyInitializedAndCleansUpOnMidOpenFailure()
+    public void Open_AcceptsAlreadyInitialized()
     {
         stub.InitializeResult = ADLX_RESULT.ADLX_ALREADY_INITIALIZED;
         using (var library = stub.Open(out _))
@@ -100,10 +100,15 @@ public sealed unsafe class AdlxLibraryAbiTests : IDisposable
         }
 
         Assert.Equal(ADLX_RESULT.ADLX_OK, stub.TerminateResult);
+    }
 
+    [Fact]
+    public void Open_CleansUpOnMidOpenFailure()
+    {
         stub.GetTuningServicesResult = ADLX_RESULT.ADLX_FAIL;
-        var failed = stub.Open(out var why);
-        Assert.Null(failed);
+
+        Assert.Null(stub.Open(out var why));
+
         Assert.Contains("ADLX_FAIL", why);
         Assert.Equal(ADLX_RESULT.ADLX_OK, stub.TerminateResult);
     }
