@@ -48,18 +48,14 @@ public sealed class BackgroundDaemon(
     /// <summary>Whether the last tick had a curve fail, so that one that keeps failing is logged once.</summary>
     private bool curvesFailing;
 
-    private ITinyFanControlApp App { get; } = app ?? throw new ArgumentNullException(nameof(app));
-    private ILogger<BackgroundDaemon> Logger { get; } = logger ?? throw new ArgumentNullException(nameof(logger));
-    private ClientActivity ClientActivity { get; } = clientActivity ?? throw new ArgumentNullException(nameof(clientActivity));
-
-    private bool IsDiscovering => App.Discovery?.State is DiscoveryState.Discovering or DiscoveryState.Testing;
+    private bool IsDiscovering => app.Discovery?.State is DiscoveryState.Discovering or DiscoveryState.Testing;
 
     /// <summary>
     /// Whether anyone needs the readings no curve does. Fan RPMs and unbound sensors are only shown to clients, and reading
     /// them wakes hardware, e.g. a sleeping laptop dGPU for each GPU temperature query. Discovery reads the CPU's
     /// temperatures as they are, so they are read for it.
     /// </summary>
-    private bool NeedsEveryReading => ClientActivity.IsWatched || IsDiscovering;
+    private bool NeedsEveryReading => clientActivity.IsWatched || IsDiscovering;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -75,25 +71,25 @@ public sealed class BackgroundDaemon(
 
     private async Task RunAsync(CancellationToken stoppingToken)
     {
-        Logger.LogInformation("TinyFanControl service starting.");
+        logger.LogInformation("TinyFanControl service starting.");
 
         using var watchdog = new Watchdog(WatchdogPeriod, () => FailFast("The TinyFanControl service hangs.", null));
 
-        App.WakeRequested += Wake;
-        ClientActivity.Watched += Wake;
+        app.WakeRequested += Wake;
+        clientActivity.Watched += Wake;
         try
         {
-            await App.InitAsync(stoppingToken).ConfigureAwait(false);
+            await app.InitAsync(stoppingToken).ConfigureAwait(false);
             watchdog.Feed();
             await TickAsync(readEverything: true, stoppingToken).ConfigureAwait(false);
             await RunLoopAsync(watchdog, stoppingToken).ConfigureAwait(false);
         }
         finally
         {
-            App.WakeRequested -= Wake;
-            ClientActivity.Watched -= Wake;
-            await App.StopAsync(CancellationToken.None).ConfigureAwait(false);
-            Logger.LogInformation("TinyFanControl service stopped.");
+            app.WakeRequested -= Wake;
+            clientActivity.Watched -= Wake;
+            await app.StopAsync(CancellationToken.None).ConfigureAwait(false);
+            logger.LogInformation("TinyFanControl service stopped.");
         }
     }
 
@@ -145,7 +141,7 @@ public sealed class BackgroundDaemon(
     /// </summary>
     private TimeSpan NextTickDelay()
     {
-        var delay = App.NextTickDelay;
+        var delay = app.NextTickDelay;
         if (NeedsEveryReading && UntilRefresh() is var refresh && refresh < delay)
             delay = refresh;
 
@@ -193,16 +189,16 @@ public sealed class BackgroundDaemon(
         var start = Stopwatch.GetTimestamp();
         try
         {
-            await (readEverything ? App.RefreshAsync(cancellationToken) : App.ApplyCurvesAsync(cancellationToken)).ConfigureAwait(false);
+            await (readEverything ? app.RefreshAsync(cancellationToken) : app.ApplyCurvesAsync(cancellationToken)).ConfigureAwait(false);
             if (curvesFailing)
-                Logger.LogInformation("Every fan curve works again.");
+                logger.LogInformation("Every fan curve works again.");
 
             curvesFailing = false;
         }
         catch (FanCurvesFailedException exception)
         {
             if (!curvesFailing)
-                Logger.LogWarning(exception, "A fan curve failed; its fans are under firmware control until it recovers.");
+                logger.LogWarning(exception, "A fan curve failed; its fans are under firmware control until it recovers.");
 
             curvesFailing = true;
         }

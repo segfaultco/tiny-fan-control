@@ -12,9 +12,6 @@ namespace TinyFanControl.Service;
 [SupportedOSPlatform("windows")]
 public sealed class PowerEvents(ITinyFanControlApp app, ILogger<PowerEvents> logger)
 {
-    private ITinyFanControlApp App { get; } = app ?? throw new ArgumentNullException(nameof(app));
-    private ILogger<PowerEvents> Logger { get; } = logger ?? throw new ArgumentNullException(nameof(logger));
-
     /// <summary>
     /// Handles a power event. Only a suspend and the automatic resume, which Windows sends on every wake, matter;
     /// the others complete at once.
@@ -26,23 +23,23 @@ public sealed class PowerEvents(ITinyFanControlApp app, ILogger<PowerEvents> log
             switch (status)
             {
                 case PowerBroadcastStatus.Suspend:
-                    await App.SuspendAsync().ConfigureAwait(false);
-                    Logger.LogInformation("Suspending: every fan is back under firmware control.");
+                    await app.SuspendAsync().ConfigureAwait(false);
+                    logger.LogInformation("Suspending: every fan is back under firmware control.");
                     break;
 
                 case PowerBroadcastStatus.ResumeAutomatic:
-                    await App.ResumeAsync().ConfigureAwait(false);
-                    Logger.LogInformation("Resumed: the curves drive their fans again.");
+                    await app.ResumeAsync().ConfigureAwait(false);
+                    logger.LogInformation("Resumed: the curves drive their fans again.");
                     break;
             }
         }
         catch (FanCurvesFailedException exception)
         {
-            Logger.LogWarning(exception, "A fan curve failed on resume; its fans are under firmware control until it recovers.");
+            logger.LogWarning(exception, "A fan curve failed on resume; its fans are under firmware control until it recovers.");
         }
         catch (Exception exception)
         {
-            Logger.LogError(exception, "Handling the power event {Status} failed.", status);
+            logger.LogError(exception, "Handling the power event {Status} failed.", status);
         }
     }
 }
