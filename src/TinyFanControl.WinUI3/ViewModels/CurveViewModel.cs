@@ -21,6 +21,9 @@ public sealed partial class CurveViewModel : ObservableObject
     private const double DraftTolerance = 0.001;
 
     private readonly MainViewModel _owner;
+
+    // Kept, because a refresh would allocate it anew.
+    private readonly Func<FanViewModel, bool> _isDegradedHere;
     private CurveInfo _info;
     private bool _batching;
     private bool _draftChangedInBatch;
@@ -34,6 +37,7 @@ public sealed partial class CurveViewModel : ObservableObject
         _owner = owner;
         _info = info;
         Id = info.Id;
+        _isDegradedHere = fan => fan.IsDegraded && Has(fan);
         Points.CollectionChanged += (_, _) => OnDraftChanged();
         Fans.CollectionChanged += (_, _) => OnFansChanged();
         ResetDraft();
@@ -429,7 +433,7 @@ public sealed partial class CurveViewModel : ObservableObject
         TargetText = Format.Percent(_info.TargetPercentage);
         HasTarget = _info.TargetPercentage is not null;
         UpdateCommandStates();
-        DegradedFans = MainViewModel.FansWhere(Fans, static fan => fan.IsDegraded, DegradedFans);
+        DegradedFans = MainViewModel.FansWhere(Fans, _isDegradedHere, DegradedFans);
         if (_owner.IsTrayFlyoutOpen) UpdateLanes();
         RefreshChart();
     }
@@ -481,7 +485,7 @@ public sealed partial class CurveViewModel : ObservableObject
         {
             var fan = Fans[i];
             hash.Add(fan.Id, StringComparer.OrdinalIgnoreCase);
-            hash.Add(fan.IsAuto);
+            hash.Add(Follows(fan));
             hash.Add(fan.Control);
         }
 
@@ -818,12 +822,18 @@ public sealed partial class CurveViewModel : ObservableObject
     /// </summary>
     private FanViewModel? OverlaidFan() => FirstFollowing(ControlKindDto.FirmwareCurve);
 
+    /// <summary>Whether the service has the fan on this curve, not just the draft.</summary>
+    internal bool Has(FanViewModel fan) => string.Equals(fan.CurveId, Id, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Whether the draft drives the fan once applied: a fan on Auto follows a curve it joins.</summary>
+    private bool Follows(FanViewModel fan) => !fan.IsAuto || !Has(fan);
+
     /// <summary>The first fan, in order, that is left to the curve and runs it with <paramref name="kind"/>.</summary>
     private FanViewModel? FirstFollowing(ControlKindDto kind)
     {
         foreach (var fan in Fans)
         {
-            if (!fan.IsAuto && fan.Control?.Kind == kind) return fan;
+            if (Follows(fan) && fan.Control?.Kind == kind) return fan;
         }
 
         return null;
@@ -835,7 +845,7 @@ public sealed partial class CurveViewModel : ObservableObject
         var any = false;
         foreach (var fan in Fans)
         {
-            if (fan.IsAuto) continue;
+            if (!Follows(fan)) continue;
             if (fan.Control?.Kind != kind) return false;
             any = true;
         }
@@ -849,7 +859,7 @@ public sealed partial class CurveViewModel : ObservableObject
         var count = 0;
         foreach (var fan in Fans)
         {
-            if (!fan.IsAuto && fan.Control is { Kind: not ControlKindDto.Duty }) count++;
+            if (Follows(fan) && fan.Control is { Kind: not ControlKindDto.Duty }) count++;
         }
 
         return count;
@@ -866,7 +876,7 @@ public sealed partial class CurveViewModel : ObservableObject
         var fansByLimit = new SortedDictionary<double, List<string>>();
         foreach (var fan in Fans)
         {
-            if (fan.IsAuto || fan.Control is not { } control) continue;
+            if (!Follows(fan) || fan.Control is not { } control) continue;
 
             if (!fansByLimit.TryGetValue(control.MaxPercent, out var names))
             {

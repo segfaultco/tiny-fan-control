@@ -23,12 +23,15 @@ public interface ITinyFanControlApp : IDisposable
         /// <summary>Gets whether the app drives the fan with <paramref name="fanId"/> or leaves it to its firmware.</summary>
         FanMode GetFanMode(string fanId);
 
-        /// <summary>Creates a curve, or replaces the one with the same id. Its fans leave any other curve.</summary>
+        /// <summary>
+        /// Creates a curve, or replaces the one with the same id. Its fans leave any other curve. A fan that joins or
+        /// leaves the curve is no longer on <see cref="FanMode.Auto"/>; the others keep their mode.
+        /// </summary>
         Task<FanCurve> SaveFanCurveAsync(
                 FanCurveDefinition definition,
                 CancellationToken cancellationToken = default);
 
-        /// <summary>Removes a curve. Its fans go back to their firmware. Unknown ids are ignored.</summary>
+        /// <summary>Removes a curve. Its fans go back to their firmware, and follow the next curve they get. Unknown ids are ignored.</summary>
         Task DeleteFanCurveAsync(
                 Guid curveId,
                 CancellationToken cancellationToken = default);
