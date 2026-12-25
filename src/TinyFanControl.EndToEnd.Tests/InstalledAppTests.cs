@@ -46,6 +46,27 @@ public sealed class InstalledAppTests : IAsyncLifetime
         await Sandbox.WaitForAsync("ProfilePicker", profileName);
     }
 
+    /// <summary>A fan can be away for a while: its backend didn't open, or its USB controller is unplugged.</summary>
+    [Fact(Explicit = true)]
+    public async Task SetupKeepsThePlaceOfAFanTheServiceDoesNotReport()
+    {
+        // "Rear" is how older versions saved a lone place: the app writes "Rear 1", which tells that it saved.
+        await InstalledApp.ReopenAsync("""{ "kind": "Tower", "fans": { "sim:case": "Rear", "usb:away": "Front 2" } }""");
+
+        await Sandbox.UiAsync("invoke", "MachineButton");
+        await Sandbox.WaitForAsync("Edit machine and fan placement");
+        await Sandbox.UiAsync("invoke", "Edit machine and fan placement", "--type", "Button");
+        await Sandbox.WaitForAsync("Next: fan positions");
+        await Sandbox.UiAsync("invoke", "NextButton");
+        await Sandbox.WaitForAsync("Finish setup");
+        await Sandbox.UiAsync("invoke", "NextButton");
+        await Sandbox.WaitForAsync("MachineButton"); // back on the main page, once the setup is saved
+
+        var saved = await InstalledApp.SavedMachineAsync();
+        Assert.Contains("\"sim:case\": \"Rear 1\"", saved);
+        Assert.Contains("\"usb:away\": \"Front 2\"", saved);
+    }
+
     /// <summary>The whole way from a crash to what a tester sends: Windows keeps the dump, and the command line finds it all.</summary>
     [Fact(Explicit = true)]
     public async Task DiagnosticsHaveTheCrashOfTheService()

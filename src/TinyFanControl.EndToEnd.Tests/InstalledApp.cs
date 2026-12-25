@@ -82,6 +82,23 @@ internal static class InstalledApp
         await Sandbox.WaitForAsync("UnassignedToggle");
     }
 
+    /// <summary>Where the app keeps the machine setup, in the sandbox's PowerShell.</summary>
+    private const string MachineFile = @"$env:LOCALAPPDATA\TinyFanControl\machine.json";
+
+    /// <summary>Opens the app again, with <paramref name="machine"/> as the setup it saved before.</summary>
+    public static async Task ReopenAsync(string machine)
+    {
+        await Sandbox.PowerShellAsync($"""
+            Get-Process TinyFanControl.WinUI3 -ErrorAction SilentlyContinue | Stop-Process -Force -PassThru | Wait-Process
+            Set-Content {MachineFile} '{machine}'
+            """);
+        await Sandbox.LaunchAppAsync();
+        await Sandbox.WaitForAsync("Connected", timeoutMs: 60_000);
+    }
+
+    /// <summary>The machine setup as the app saved it.</summary>
+    public static Task<string> SavedMachineAsync() => Sandbox.PowerShellAsync($"Get-Content {MachineFile}");
+
     /// <summary>Builds the MSI of <paramref name="version"/> from this checkout, and returns where it is.</summary>
     /// <remarks>Building another version deletes it, so copy it to keep it.</remarks>
     public static async Task<string> BuildMsiAsync(string version)

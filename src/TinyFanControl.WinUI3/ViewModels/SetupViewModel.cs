@@ -235,23 +235,20 @@ public sealed partial class SetupViewModel : ObservableObject
         SelectedFan = Fans.FirstOrDefault(fan => string.Equals(fan.Fan.Id, fanId, StringComparison.OrdinalIgnoreCase)) ?? SelectedFan;
 
     /// <summary>
-    /// The setup as a profile to save. A fan the check hasn't reached yet keeps the place it had; one it set apart loses it.
+    /// The setup as a profile to save. A fan that isn't listed keeps the place it had while there is room there: the check
+    /// hasn't reached it, or the service doesn't report it for now. One the check set apart loses it.
     /// </summary>
     public MachineProfile ToProfile()
     {
-        var places = Fans.Where(fan => fan.Position != FanPosition.None)
-            .ToDictionary(fan => fan.Fan.Id, fan => fan.Place, StringComparer.OrdinalIgnoreCase);
         var state = _owner.Service.State;
-        foreach (var fan in _owner.Fans)
-        {
-            if (Fans.All(listed => listed.Fan != fan) && !IsSetApart(state, fan.Id) &&
-                _picked.TryGetValue(fan.Id, out var place) && Machines.Fits(Kind, place.Position))
-            {
-                places[fan.Id] = place;
-            }
-        }
+        var listed = Fans.ToDictionary(fan => fan.Fan.Id, fan => fan.Place, StringComparer.OrdinalIgnoreCase);
 
-        return new(Kind, places);
+        // Those whose slot a listed fan took come last, so that they don't take another one's.
+        var unlisted = _picked
+            .Where(fan => !listed.ContainsKey(fan.Key) && !IsSetApart(state, fan.Key))
+            .OrderBy(fan => listed.ContainsValue(fan.Value));
+
+        return new(Kind, Machines.Settle(Kind, listed.Concat(unlisted).Select(fan => (fan.Key, fan.Value))));
     }
 
     /// <summary>Picks up fans that came or went and new readings. Called after every sync of the owner.</summary>
