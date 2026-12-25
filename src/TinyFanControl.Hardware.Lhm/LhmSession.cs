@@ -409,10 +409,10 @@ internal sealed class LhmSession : IHardwareSession
 
         if (group.OffSince is null)
         {
-            // It isn't read from here on, so a reading it missed on its way off must not count until it is on again.
+            // A missed sample on the way to sleep is normal, but an expired reading must stay missing.
             group.OffSince = time.GetTimestamp();
             foreach (var source in group.Sources)
-                source.MissingSince = null;
+                (source.Reading, source.MissingSince) = (ReadingOf(source), null);
         }
 
         return true;
