@@ -1,4 +1,3 @@
-using System.Runtime.Versioning;
 using System.ServiceProcess;
 using TinyFanControl.App;
 
@@ -9,7 +8,6 @@ namespace TinyFanControl.Service;
 /// often resets on resume, so nothing written before the sleep can be trusted after it.
 /// </summary>
 /// <remarks>Failures are logged, never thrown: a power event has nobody to report them to.</remarks>
-[SupportedOSPlatform("windows")]
 public sealed class PowerEvents(ITinyFanControlApp app, ILogger<PowerEvents> logger)
 {
     private ITinyFanControlApp App { get; } = app ?? throw new ArgumentNullException(nameof(app));

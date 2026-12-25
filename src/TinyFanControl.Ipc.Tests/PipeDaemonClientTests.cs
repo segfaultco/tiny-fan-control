@@ -1,11 +1,9 @@
 using System.IO.Pipes;
-using System.Runtime.Versioning;
 using Xunit;
 
 namespace TinyFanControl.Ipc.Tests;
 
 /// <summary>Asks a stand-in for the service, over a real pipe whose name no other test or service uses.</summary>
-[SupportedOSPlatform("windows")]
 public sealed class PipeDaemonClientTests
 {
     private readonly string pipeName = $"tinyfancontrol-tests-{Guid.NewGuid():N}";
