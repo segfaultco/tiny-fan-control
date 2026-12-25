@@ -105,22 +105,21 @@ public sealed class AttachFanCurveCommand : Command
 
         foreach (var point in result.Tokens.SelectMany(token => token.Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)))
         {
-            var pair = point.Split(':', StringSplitOptions.TrimEntries);
-            if (pair.Length != 2)
+            if (point.Split(':', StringSplitOptions.TrimEntries) is not [var temperature, var percent])
             {
                 result.AddError($"Invalid point '{point}'. Use temp:percent format.");
                 return null;
             }
 
-            if (!float.TryParse(pair[0], out var temperatureC))
+            if (!float.TryParse(temperature, out var temperatureC))
             {
-                result.AddError($"Invalid temperature '{pair[0]}' in point '{point}'.");
+                result.AddError($"Invalid temperature '{temperature}' in point '{point}'.");
                 return null;
             }
 
-            if (!int.TryParse(pair[1], out var percentage))
+            if (!int.TryParse(percent, out var percentage))
             {
-                result.AddError($"Invalid percentage '{pair[1]}' in point '{point}'.");
+                result.AddError($"Invalid percentage '{percent}' in point '{point}'.");
                 return null;
             }
 
