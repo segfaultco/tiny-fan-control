@@ -34,7 +34,7 @@ public sealed partial class TinyFanControlApp
         RequireDiscoveryIdle();
         SetDiscovery(DiscoveryStatus.Initial with { State = DiscoveryState.Discovering });
         WakeRequested?.Invoke();
-        StartRun(async token =>
+        StartBackground(async token =>
         {
             try
             {
@@ -55,7 +55,7 @@ public sealed partial class TinyFanControlApp
                 Logger.LogError(exception, "Looking for the machine's fan controls failed.");
                 return DiscoveryStatus.Initial with { State = DiscoveryState.Failed, Error = exception.Message };
             }
-        });
+        }, publish: SetDiscovery);
     }
 
     public async Task TestDiscoveryCandidateAsync(int candidate, CancellationToken cancellationToken = default)
@@ -85,7 +85,7 @@ public sealed partial class TinyFanControlApp
         SetDiscovery(ready with { State = DiscoveryState.Testing });
         WakeRequested?.Invoke();
         var referenceTemperature = ReferenceTemperature();
-        StartRun(async token =>
+        StartBackground(async token =>
         {
             try
             {
@@ -105,7 +105,7 @@ public sealed partial class TinyFanControlApp
                 Logger.LogError(exception, "Testing fan control candidate {Candidate} failed.", candidate);
                 return ready with { Error = exception.Message };
             }
-        });
+        }, publish: SetDiscovery);
     }
 
     public async Task AcceptDiscoveryCandidateAsync(int candidate, CancellationToken cancellationToken = default)
@@ -225,19 +225,13 @@ public sealed partial class TinyFanControlApp
             ?? throw new ArgumentOutOfRangeException(nameof(index), index, "The last search found no such candidate.");
     }
 
-    /// <summary>Runs a search or a test in the background. Called under the gate, while none runs.</summary>
-    private void StartRun(Func<CancellationToken, Task<DiscoveryStatus>> work) => StartBackground(async token =>
-    {
-        var result = await work(token).ConfigureAwait(false);
-        return () => SetDiscovery(result);
-    });
-
     /// <summary>
     /// Runs a search, a test or a check of the fan headers in the background: one at a time, and each is stopped and
     /// waited for before the machine sleeps or the service stops. Called under the gate, while none runs.
     /// </summary>
-    /// <param name="work">Does the work, and gives what tells clients how it went, which runs under the gate once it is over.</param>
-    private void StartBackground(Func<CancellationToken, Task<Action>> work)
+    /// <param name="work">Does the work, and gives how it went.</param>
+    /// <param name="publish">Tells clients how it went. Runs under the gate, once the work is over.</param>
+    private void StartBackground<T>(Func<CancellationToken, Task<T>> work, Action<T> publish)
     {
         var run = new DiscoveryRun();
         Volatile.Write(ref discoveryRun, run);
@@ -245,14 +239,14 @@ public sealed partial class TinyFanControlApp
         {
             try
             {
-                var publish = await work(run.Token).ConfigureAwait(false);
+                var result = await work(run.Token).ConfigureAwait(false);
                 using var turn = await TakeTurnAsync(CancellationToken.None).ConfigureAwait(false);
                 if (discoveryHoldsFans)
                     await GiveFansBackToCurvesAsync().ConfigureAwait(false);
 
                 // Once clients see it ended, the next request must be able to use the result immediately.
                 Volatile.Write(ref discoveryRun, null);
-                publish();
+                publish(result);
             }
             catch (Exception exception)
             {
