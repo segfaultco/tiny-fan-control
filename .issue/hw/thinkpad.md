@@ -26,6 +26,9 @@ Windows knows of no fan: `root\WMI` has only Lenovo's BIOS settings, and there i
 The firmware's own code writes 7 to `HFSP` for the top level and 0x80 to hand the fan back to the EC, and compares it with
 0x40, full speed ("MAX F…" in its debug output). It never uses `HSPD`.
 
+Older ThinkPads write 0, 7 and 0x80 to it but never name 0x40: 23 of the 41 ThinkPads in the public ACPI dumps of
+[linuxhw/ACPI](https://github.com/linuxhw/ACPI), from the T420 to the T480 and the X1 Carbon 6th. They get the levels 0–7 only.
+
 ## Reaching the EC
 
 Through PawnIO's signed modules, embedded unmodified from PawnIO.Modules release 0.2.12 (LGPL): `LpcACPIEC` for the

@@ -14,29 +14,18 @@ internal sealed class SyntheticAml
     public static Func<EcFirmware?> Firmware(Func<byte[]?> read) => () => read() is { } table ? EcFirmware.Of(table) : null;
 
     /// <summary>A table laid out as a ThinkPad X1 Carbon Gen 8's declares its fan and temperatures.</summary>
-    public static byte[] ThinkPad() => new SyntheticAml()
-        .Region("ECOR", space: 0x03, offset: 0)
-        .Field(
-            "ECOR",
-            (null, 0x2F * 8),
-            ("HFSP", 8),
-            (null, (0x78 - 0x30) * 8),
-            ("TMP0", 8),
-            ("TMP1", 8),
-            ("TMP2", 8),
-            (null, 8),
-            ("TMP3", 8),
-            ("TMP4", 8),
-            ("TMP5", 8),
-            (null, (0x84 - 0x7F) * 8),
-            ("HSPD", 16))
-        .Build();
+    public static byte[] ThinkPad() => ThinkPadTable().Build();
 
     /// <summary>
     /// <see cref="ThinkPad"/>'s table with the code that drives its fan: it writes 0x80 (automatic), 0 and 7 to <c>HFSP</c>
     /// and tests it for 0x40 (full speed), as the X1 Carbon Gen 8's does.
     /// </summary>
-    public static byte[] ThinkPadWithItsCode() => new SyntheticAml()
+    public static byte[] ThinkPadWithItsCode() => ThinkPadTable().Store(0x80, "HFSP").Store(0, "HFSP").Store(7, "HFSP").Compare("HFSP", 0x40).Build();
+
+    /// <summary>The same without the test for 0x40: older ThinkPads, such as the X230 and the T480, never name full speed.</summary>
+    public static byte[] ThinkPadWithoutFullSpeed() => ThinkPadTable().Store(0x80, "HFSP").Store(0, "HFSP").Store(7, "HFSP").Build();
+
+    private static SyntheticAml ThinkPadTable() => new SyntheticAml()
         .Region("ECOR", space: 0x03, offset: 0)
         .Field(
             "ECOR",
@@ -51,12 +40,7 @@ internal sealed class SyntheticAml
             ("TMP4", 8),
             ("TMP5", 8),
             (null, (0x84 - 0x7F) * 8),
-            ("HSPD", 16))
-        .Store(0x80, "HFSP")
-        .Store(0, "HFSP")
-        .Store(7, "HFSP")
-        .Compare("HFSP", 0x40)
-        .Build();
+            ("HSPD", 16));
 
     /// <summary>Declares an operation region: <c>OperationRegion (name, space, offset, 0x100)</c>.</summary>
     public SyntheticAml Region(string name, byte space, byte offset)

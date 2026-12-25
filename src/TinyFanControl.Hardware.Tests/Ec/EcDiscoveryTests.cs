@@ -140,6 +140,27 @@ public sealed class EcDiscoveryTests : IDisposable
     }
 
     [Fact]
+    public async Task AcceptFound_OnAThinkPadThatNeverNamesFullSpeed_UsesOnlyTheValuesItsFirmwareDoes()
+    {
+        HeatsUnderLoad();
+        var discovery = await DiscoveredAsync(Discovery(dsdt: SyntheticAml.ThinkPadWithoutFullSpeed, profiles: BuiltInProfiles.All));
+
+        Assert.True((await discovery.TestAsync(0, Reference, null, Token)).Passed);
+        discovery.Accept(0);
+        var own = Assert.Single((await discovery.DiscoverAsync(null, Token)).Candidates);
+        Assert.Equal("Your fan profile", own.Kind);
+        Assert.True((await discovery.TestAsync(own.Index, Reference, null, Token)).Passed);
+        discovery.Accept(own.Index);
+
+        Assert.DoesNotContain(device.Written, write => write.Value == 0x40);
+        Assert.Null(Store.RehydrateDeviceProfile().Device!.Confirms);
+        using var session = await Backend(SyntheticAml.ThinkPadWithoutFullSpeed, BuiltInProfiles.All).OpenAsync(Token);
+        var controller = Assert.IsType<LevelController>(Assert.Single(session.Fans).FanController);
+        Assert.Equal(["0", "1", "2", "3", "4", "5", "6", "7"], controller.Levels.Select(level => level.Label));
+        Assert.Equal(100f, controller.Levels[^1].Percent);
+    }
+
+    [Fact]
     public async Task Discover_WithTheDevicesProfile_OffersItAsTheUsersOwn()
     {
         Store.PersistDeviceProfile(EcDeviceProfileTests.Device());

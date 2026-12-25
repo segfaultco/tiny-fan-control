@@ -241,11 +241,13 @@ public sealed class EcDiscovery : IFanDiscovery
 
     /// <summary>
     /// The levels to test <paramref name="control"/> with: where a built-in profile reads the same speed through the same
-    /// control, its levels and their names, and it is recorded as confirmed; otherwise the control's own.
+    /// control, its levels and their names, and it is recorded as confirmed; otherwise the control's own, also when the
+    /// built-in one writes a value this firmware's code doesn't use, such as full speed on an older ThinkPad.
     /// </summary>
     private (EcFanControl Control, string? Confirms) AllLevels(EcFirmware current, EcFanProfile fan, EcFanControl control) =>
         BuiltInProfiles.Match(profiles, machine, current.Fields) is ({ } builtIn, { Fan: { Control: { } known } shipped }, _) &&
         known.Register == control.Register && known.AutoValue == control.AutoValue &&
+        known.AllowedValues.IsSubsetOf(control.AllowedValues) &&
         shipped.RpmRegister == fan.RpmRegister && shipped.RpmWidth == fan.RpmWidth && shipped.RpmBigEndian == fan.RpmBigEndian
             ? (known, $"{builtIn.Id} v{builtIn.Version}")
             : (control, null);
