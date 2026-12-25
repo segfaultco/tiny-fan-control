@@ -29,8 +29,7 @@ public sealed class StoreFileTests : IDisposable
         StoreFile.Write(FilePath, new Note("kept"), NoteContext.Default.Note);
 
         var released = HoldFor(TimeSpan.FromMilliseconds(300));
-        Assert.True(StoreFile.TryRead(FilePath, NoteContext.Default.Note, out var note));
-        Assert.Equal(new Note("kept"), note);
+        Assert.Equal(new Note("kept"), StoreFile.Read(FilePath, NoteContext.Default.Note).Value);
         await released;
 
         released = HoldFor(TimeSpan.FromMilliseconds(300));
@@ -46,7 +45,7 @@ public sealed class StoreFileTests : IDisposable
         using var holder = Hold();
 
         var reading = StoreFile.ReadAsync(FilePath, NoteContext.Default.Note, token);
-        Assert.Throws<IOException>(() => StoreFile.TryRead(FilePath, NoteContext.Default.Note, out _));
+        Assert.Throws<IOException>(() => StoreFile.Read(FilePath, NoteContext.Default.Note));
         await Assert.ThrowsAsync<IOException>(() => reading);
     }
 
@@ -58,13 +57,12 @@ public sealed class StoreFileTests : IDisposable
     public async Task Read_TellsAMalformedFileFromAMissingOne(string content)
     {
         var token = TestContext.Current.CancellationToken;
-        Assert.False(StoreFile.TryRead(FilePath, NoteContext.Default.Note, out _));
+        Assert.Null(StoreFile.Read(FilePath, NoteContext.Default.Note).Value);
         Assert.Null(await StoreFile.ReadAsync(FilePath, NoteContext.Default.Note, token));
 
         File.WriteAllText(FilePath, content);
 
-        Assert.True(StoreFile.TryRead(FilePath, NoteContext.Default.Note, out var note));
-        Assert.Null(note);
+        Assert.IsType<Malformed>(StoreFile.Read(FilePath, NoteContext.Default.Note).Value);
         await Assert.ThrowsAsync<JsonException>(() => StoreFile.ReadAsync(FilePath, NoteContext.Default.Note, token));
     }
 
@@ -73,8 +71,7 @@ public sealed class StoreFileTests : IDisposable
     {
         File.WriteAllText(FilePath, """{ "text": "kept" }""", Encoding.UTF8); // writes the mark
 
-        Assert.True(StoreFile.TryRead(FilePath, NoteContext.Default.Note, out var note));
-        Assert.Equal(new Note("kept"), note);
+        Assert.Equal(new Note("kept"), StoreFile.Read(FilePath, NoteContext.Default.Note).Value);
         Assert.Equal(new Note("kept"), await StoreFile.ReadAsync(FilePath, NoteContext.Default.Note, TestContext.Current.CancellationToken));
     }
 
