@@ -152,6 +152,32 @@ public sealed class TinyFanControlCliTests
     }
 
     [Theory]
+    [InlineData("1,5")] // which was 15
+    [InlineData("0,5")]
+    [InlineData("-1")]
+    [InlineData("20.5")]
+    [InlineData("NaN")]
+    public async Task AttachCurve_RejectsAHysteresisWithADecimalCommaOrOutOfRange(string hysteresis)
+    {
+        Assert.Equal(1, await RunAsync(
+            "attach-curve", "--fan-id", "sim:case", "--sensor-id", "sim:cpu", "--points", "30:25", "--hysteresis-c", hysteresis));
+
+        Assert.Empty(service.Sent);
+        Assert.Contains("--hysteresis-c must be a number from 0 to 20, with a point for decimals, such as 1.5.", error.ToString());
+    }
+
+    [Theory]
+    [InlineData("0", 0f)]
+    [InlineData("20", 20f)]
+    public async Task AttachCurve_TakesTheSmallestAndTheLargestHysteresis(string hysteresis, float expected)
+    {
+        Assert.Equal(0, await RunAsync(
+            "attach-curve", "--fan-id", "sim:case", "--sensor-id", "sim:cpu", "--points", "30:25", "--hysteresis-c", hysteresis));
+
+        Assert.Equal(expected, Assert.IsType<SaveFanCurveMessage>(Assert.Single(service.Sent)).TemperatureHysteresisC);
+    }
+
+    [Theory]
     [InlineData("1499")]
     [InlineData("60001")]
     [InlineData("soon")]
