@@ -243,10 +243,10 @@ public sealed partial class SetupViewModel : ObservableObject
         var state = _owner.Service.State;
         var listed = Fans.ToDictionary(fan => fan.Fan.Id, fan => fan.Place, StringComparer.OrdinalIgnoreCase);
 
-        // Those whose slot a listed fan took come last, so that they don't take another one's.
+        // A fan whose slot is taken or no longer fits must not displace one that can keep its slot.
         var unlisted = _picked
             .Where(fan => !listed.ContainsKey(fan.Key) && !IsSetApart(state, fan.Key))
-            .OrderBy(fan => listed.ContainsValue(fan.Value));
+            .OrderBy(fan => listed.ContainsValue(fan.Value) || fan.Value.Slot >= Machines.Capacity(Kind, fan.Value.Position));
 
         return new(Kind, Machines.Settle(Kind, listed.Concat(unlisted).Select(fan => (fan.Key, fan.Value))));
     }
