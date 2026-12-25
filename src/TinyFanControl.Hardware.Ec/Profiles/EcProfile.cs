@@ -100,7 +100,7 @@ public sealed record EcFanControl(byte Register, byte AutoValue, byte? FullValue
         for (var index = 0; index < Levels.Count; index++)
         {
             var percent = Levels[index].Percent;
-            if (!float.IsFinite(percent) || percent is < 0f or > 100f)
+            if (percent is not (>= 0f and <= 100f))
                 return "A level's percentage is outside 0–100 %.";
 
             if (index > 0 && percent <= Levels[index - 1].Percent)
