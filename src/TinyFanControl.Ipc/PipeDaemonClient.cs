@@ -136,7 +136,7 @@ public sealed class PipeDaemonClient : IDaemonClient, IDisposable
                 catch (Exception exception) when (
                     exception is IOException or ObjectDisposedException
                     && !cancellationToken.IsCancellationRequested
-                    && (!written || IsPureRead(message)))
+                    && (!written || message is RequestSnapshotMessage or RequestDiagnosticsMessage))
                 {
                     // The service has restarted or closed an idle connection, so ask again below, over a new one.
                     // StreamProtocol.WriteAsync sends the whole frame in one write without a separate flush, so a failed write
@@ -162,7 +162,14 @@ public sealed class PipeDaemonClient : IDaemonClient, IDisposable
                 throw;
             }
 
-            throw WrapException(exception);
+            throw new DaemonException(
+                exception switch
+                {
+                    OperationCanceledException => "The TinyFanControl service isn't answering. Make sure it is installed and running.",
+                    EndOfStreamException => "The TinyFanControl service closed the connection without answering. Its log has the details.",
+                    _ => exception.Message,
+                },
+                exception);
         }
         finally
         {
@@ -176,17 +183,4 @@ public sealed class PipeDaemonClient : IDaemonClient, IDisposable
         _connection?.Pipe.Dispose();
         _connection = null;
     }
-
-    private static bool IsPureRead(IMessage message) =>
-        message is RequestSnapshotMessage or RequestDiagnosticsMessage;
-
-    private static DaemonException WrapException(Exception exception) =>
-        new(
-            exception switch
-            {
-                OperationCanceledException => "The TinyFanControl service isn't answering. Make sure it is installed and running.",
-                EndOfStreamException => "The TinyFanControl service closed the connection without answering. Its log has the details.",
-                _ => exception.Message,
-            },
-            exception);
 }
