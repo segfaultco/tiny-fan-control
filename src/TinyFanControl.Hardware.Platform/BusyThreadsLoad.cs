@@ -109,9 +109,6 @@ public sealed class BusyThreadsLoad(int workers) : ICpuLoad
         /// <summary>Asks Windows not to run this thread in efficiency mode (EcoQoS). Without it, nothing changes.</summary>
         private static unsafe void KeepFullSpeed()
         {
-            if (!OperatingSystem.IsWindows())
-                return;
-
             var state = new THREAD_POWER_THROTTLING_STATE
             {
                 Version = PInvoke.THREAD_POWER_THROTTLING_CURRENT_VERSION,

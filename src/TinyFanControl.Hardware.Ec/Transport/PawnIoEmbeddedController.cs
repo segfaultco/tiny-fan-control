@@ -20,13 +20,8 @@ internal static class PawnIoEmbeddedController
     /// Without the rights, the driver can't be opened and neither set of ports is. With them, the standard module loads on
     /// any machine, so only a read that completes proves that a controller is there.
     /// </remarks>
-    public static IEmbeddedController? TryOpen(byte register)
-    {
-        if (!OperatingSystem.IsWindows())
-            return null;
-
-        return Choose(TryOpen(PawnIoEcPorts.TryOpenThinkPad(), register), TryOpen(PawnIoEcPorts.TryOpenStandard(), register), register);
-    }
+    public static IEmbeddedController? TryOpen(byte register) =>
+        Choose(TryOpen(PawnIoEcPorts.TryOpenThinkPad(), register), TryOpen(PawnIoEcPorts.TryOpenStandard(), register), register);
 
     /// <summary>
     /// Picks a ThinkPad's own ports, unless <paramref name="register"/> reads something else there than through the standard

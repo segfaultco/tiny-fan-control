@@ -42,8 +42,7 @@ internal sealed class RadeonFans : IDisposable
     /// </remarks>
     public static RadeonFans Open(string? drivenMarkPath, ILogger logger)
     {
-        var why = "ADLX needs Windows.";
-        var adlx = OperatingSystem.IsWindows() ? AdlxLibrary.TryOpen(out why) : null;
+        var adlx = AdlxLibrary.TryOpen(out var why);
         return new RadeonFans(
             adlx,
             why,

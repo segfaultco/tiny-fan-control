@@ -1,4 +1,3 @@
-using System.Runtime.Versioning;
 using Microsoft.Win32;
 
 namespace TinyFanControl.Hardware.Platform;
@@ -8,10 +7,7 @@ namespace TinyFanControl.Hardware.Platform;
 /// machine type such as "20U9004HIX".</param>
 public sealed record MachineIdentity(string Manufacturer, string Product, string Board, string BiosVersion, string SystemFamily = "")
 {
-    public static MachineIdentity Current() => OperatingSystem.IsWindows() ? FromRegistry() : new("", "", "", "");
-
-    [SupportedOSPlatform("windows")]
-    private static MachineIdentity FromRegistry()
+    public static MachineIdentity Current()
     {
         using var bios = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\BIOS");
         return new(
@@ -22,6 +18,5 @@ public sealed record MachineIdentity(string Manufacturer, string Product, string
             ValueOf(bios, "SystemFamily"));
     }
 
-    [SupportedOSPlatform("windows")]
     private static string ValueOf(RegistryKey? key, string name) => (key?.GetValue(name) as string)?.Trim() ?? "";
 }

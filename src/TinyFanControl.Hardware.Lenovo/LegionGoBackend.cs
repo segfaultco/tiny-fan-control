@@ -18,7 +18,7 @@ public sealed class LegionGoBackend : IHardwareBackend
     /// <param name="options">Whether the backend may be opened.</param>
     /// <param name="drivenMarkPath">The file that remembers, across a crash, that the fan may be driven.</param>
     public LegionGoBackend(ExperimentalOptions options, string drivenMarkPath)
-        : this(options, drivenMarkPath, MachineIdentity.Current(), () => OperatingSystem.IsWindows() ? LegionGoWmi.TryOpen() : null)
+        : this(options, drivenMarkPath, MachineIdentity.Current(), LegionGoWmi.TryOpen)
     {
     }
 

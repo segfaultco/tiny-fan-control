@@ -44,9 +44,7 @@ public sealed class LhmBackend : IHardwareBackend
 
     public LhmOptions Options { get; }
 
-    public BackendProbe Probe() => OperatingSystem.IsWindows()
-        ? BackendProbe.Supported("LibreHardwareMonitor reads this machine's sensors.")
-        : BackendProbe.Unsupported("LibreHardwareMonitor needs Windows.");
+    public BackendProbe Probe() => BackendProbe.Supported("LibreHardwareMonitor reads this machine's sensors.");
 
     public Task<IHardwareSession> OpenAsync(CancellationToken cancellationToken)
     {
