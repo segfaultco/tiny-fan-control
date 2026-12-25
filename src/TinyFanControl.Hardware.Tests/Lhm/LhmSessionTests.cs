@@ -190,9 +190,10 @@ public sealed class LhmSessionTests
         Assert.Equal(opening + 1, gpu.Updates);
     }
 
-    /// <summary>A GPU on its way off may miss a reading first. That is no failure, neither then nor once it is on again.</summary>
-    [Fact]
-    public async Task UpdateAsync_ForgetsAReadingMissedBeforeTheGpuWentOff()
+    [Theory]
+    [InlineData(2, 45f)]
+    [InlineData(10, null)]
+    public async Task UpdateAsync_KeepsOnlyReadingsStillValidWhenTheGpuWentOff(int secondsMissing, float? expected)
     {
         var gpu = new FakeHardware(HardwareType.GpuNvidia, "GPU", "gpu", "0");
         var core = gpu.AddSensor(SensorType.Temperature, "temperature", 0, 45f);
@@ -205,16 +206,21 @@ public sealed class LhmSessionTests
         await session.UpdateAsync(ReadScope.All, Token);
 
         isOff = true;
-        time.Advance(TimeSpan.FromSeconds(2));
+        time.Advance(TimeSpan.FromSeconds(secondsMissing));
         await session.UpdateAsync(ReadScope.All, Token);
         time.Advance(TimeSpan.FromSeconds(9));
         await session.UpdateAsync(ReadScope.All, Token);
         await sensor.Refresh(Token);
         Assert.False(sensor.IsAsleep);
-        Assert.Equal(45f, sensor.CurrentTemperature);
+        Assert.Equal(expected, sensor.CurrentTemperature);
 
         isOff = false;
         time.Advance(TimeSpan.FromMinutes(30));
+        await session.UpdateAsync(ReadScope.All, Token);
+        await sensor.Refresh(Token);
+        Assert.Equal(expected, sensor.CurrentTemperature);
+
+        core.GetsNothing = false;
         await session.UpdateAsync(ReadScope.All, Token);
         await sensor.Refresh(Token);
         Assert.Equal(45f, sensor.CurrentTemperature);
