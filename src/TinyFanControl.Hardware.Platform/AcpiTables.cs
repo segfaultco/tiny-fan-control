@@ -20,7 +20,7 @@ public static class AcpiTables
     public static byte[]? Read(string signature)
     {
         ArgumentNullException.ThrowIfNull(signature);
-        if (!OperatingSystem.IsWindows() || signature.Length != 4)
+        if (signature.Length != 4)
             return null;
 
         Span<byte> name = stackalloc byte[4];

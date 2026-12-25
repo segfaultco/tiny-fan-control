@@ -20,7 +20,7 @@ public sealed class DellBackend : IHardwareBackend
     /// <param name="options">Whether the backend may be opened on a Dell it wasn't tested on.</param>
     /// <param name="drivenMarkPath">The file that remembers, across a crash, that the fans may be driven.</param>
     public DellBackend(ExperimentalOptions options, string drivenMarkPath)
-        : this(options, drivenMarkPath, MachineIdentity.Current(), () => OperatingSystem.IsWindows() ? DellWmi.TryOpen() : null)
+        : this(options, drivenMarkPath, MachineIdentity.Current(), DellWmi.TryOpen)
     {
     }
 

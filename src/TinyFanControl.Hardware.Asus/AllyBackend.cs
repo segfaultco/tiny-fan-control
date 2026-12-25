@@ -19,7 +19,7 @@ public sealed class AllyBackend : IHardwareBackend
     /// <param name="options">Whether the backend may be opened.</param>
     /// <param name="drivenMarkPath">The file that remembers, across a crash, that the fans may be driven.</param>
     public AllyBackend(ExperimentalOptions options, string drivenMarkPath)
-        : this(options, drivenMarkPath, MachineIdentity.Current(), () => OperatingSystem.IsWindows() ? AtkAcpi.TryOpen() : null)
+        : this(options, drivenMarkPath, MachineIdentity.Current(), AtkAcpi.TryOpen)
     {
     }
 
