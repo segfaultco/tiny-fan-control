@@ -146,15 +146,20 @@ public sealed class AppStateStore : IAppStateStore
     {
         ArgumentNullException.ThrowIfNull(state);
 
-        // A fan the user gave to a curve now leaves whatever curve kept it while it was missing.
+        // Forget a moved fan in both caches so deleting its new curve cannot restore the old assignment.
         var assignedFanIds = state.FanCurves.SelectMany(fanCurve => fanCurve.Fans).Select(fan => fan.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        string[] Unassigned(IEnumerable<string> ids) => [.. ids.Where(id => !assignedFanIds.Contains(id))];
+        foreach (var (curveId, ids) in missingFanIds)
+            missingFanIds[curveId] = Unassigned(ids);
+        missingCurves = [.. missingCurves.Select(curve => curve with { FanIds = Unassigned(curve.FanIds ?? []) })];
+
         var persistedCurves = state.FanCurves
             .Select(fanCurve => new PersistedCurve
             {
                 Id = fanCurve.Id,
                 Name = fanCurve.Name,
                 SensorId = fanCurve.Sensor.Id,
-                FanIds = [.. fanCurve.Fans.Select(fan => fan.Id), .. missingFanIds.GetValueOrDefault(fanCurve.Id, []).Where(fanId => !assignedFanIds.Contains(fanId))],
+                FanIds = [.. fanCurve.Fans.Select(fan => fan.Id), .. missingFanIds.GetValueOrDefault(fanCurve.Id, [])],
                 TemperatureHysteresisC = fanCurve.TemperatureHysteresisC,
                 ProbeIntervalMs = fanCurve.ProbeIntervalMs,
                 Points = fanCurve.Points.Select(p => new PersistedFanCurvePoint { TemperatureC = p.TemperatureC, Percentage = p.Percentage }).ToArray(),
@@ -163,7 +168,6 @@ public sealed class AppStateStore : IAppStateStore
 
         var persistedState = new PersistedAppState
         {
-            // The missing curves come last: a fan that moved to another curve meanwhile stays with it.
             Curves = [.. persistedCurves, .. missingCurves],
             FanModes = state.AutoFanIds.ToDictionary(fanId => fanId, _ => FanMode.Auto, StringComparer.OrdinalIgnoreCase),
             ThermalProfileId = state.ThermalProfileId,

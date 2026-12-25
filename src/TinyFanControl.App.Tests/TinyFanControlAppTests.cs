@@ -734,6 +734,25 @@ public sealed class TinyFanControlAppTests : IDisposable
     }
 
     [Fact]
+    public async Task DeleteFanCurveAsync_DoesNotGiveAFanBackToACurveWhoseSensorWasMissing()
+    {
+        using (var app = await StartAsync())
+            await SaveCurveAsync(app, "sim:gpu", "sim:case");
+
+        using (var app = await StartAsync(new SimulatedBackend([cpu], [caseFan])))
+        {
+            var replacement = await SaveCurveAsync(app, "sim:cpu", "sim:case");
+            await app.SetFanModeAsync("sim:case", FanMode.Auto, Token);
+            await app.DeleteFanCurveAsync(replacement.Id, Token);
+        }
+
+        using var restarted = await StartAsync();
+        await restarted.ApplyCurvesAsync(Token);
+        Assert.True(caseFan.IsAuto);
+        Assert.Empty(Assert.Single(restarted.FanCurves).Fans);
+    }
+
+    [Fact]
     public async Task SaveFanCurveAsync_KeepsAFanOnAutoWhenItsOwnCurveIsEdited()
     {
         using var app = await StartAsync();
