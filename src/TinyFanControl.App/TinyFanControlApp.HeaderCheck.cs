@@ -58,14 +58,18 @@ public sealed partial class TinyFanControlApp
             HeaderCheckState.Checking,
             [.. fans.Select(fan => new HeaderCheckResult(fan.Id, HeaderCheckOutcome.Waiting))]);
         WakeRequested?.Invoke();
-        StartBackground(token => CheckHeadersAsync(fans, token));
+        StartBackground(token => CheckHeadersAsync(fans, token), publish: done =>
+        {
+            headerCheckStatus = done;
+            WakeRequested?.Invoke();
+        });
     }
 
     public Task CancelHeaderCheckAsync(CancellationToken cancellationToken = default) =>
         CancelRunAsync(headerCheck: true, cancellationToken);
 
     /// <summary>Checks each of <paramref name="fans"/> in turn. Never throws: how it went is in what it returns.</summary>
-    private async Task<Action> CheckHeadersAsync(FanDevice[] fans, CancellationToken cancellationToken)
+    private async Task<HeaderCheckStatus> CheckHeadersAsync(FanDevice[] fans, CancellationToken cancellationToken)
     {
         var results = headerCheckStatus.Fans.ToArray();
         for (var i = 0; i < fans.Length; i++)
@@ -97,12 +101,7 @@ public sealed partial class TinyFanControlApp
                 results[i] = results[i] with { Outcome = HeaderCheckOutcome.NotChecked };
         }
 
-        var done = new HeaderCheckStatus(HeaderCheckState.Done, results);
-        return () =>
-        {
-            headerCheckStatus = done;
-            WakeRequested?.Invoke();
-        };
+        return new HeaderCheckStatus(HeaderCheckState.Done, results);
     }
 
     /// <summary>
