@@ -40,6 +40,9 @@ internal sealed class AllySession : IHardwareSession
     private readonly IAllyFirmware firmware;
     private readonly DrivenMark drivenMark;
 
+    /// <summary>In the order of FanMap: whether the fan may run a curve sent by this run, or by one that crashed.</summary>
+    private readonly bool[] driven = new bool[FanMap.Length];
+
     // What the last update read; speeds in the order of FanMap.
     private readonly float?[] fanSpeeds = new float?[FanMap.Length];
     private float? cpuTemperature;
@@ -53,6 +56,7 @@ internal sealed class AllySession : IHardwareSession
     {
         this.firmware = firmware;
         this.drivenMark = drivenMark;
+        Array.Fill(driven, drivenMark.IsSet);
 
         Fans = FanMap.Select((fan, index) => new FanDevice($"{AllyBackend.BackendId}:{fan.LocalId}")
         {
@@ -61,8 +65,8 @@ internal sealed class AllySession : IHardwareSession
             HardwareKind = HardwareKind.Motherboard,
             FanController = new FirmwareCurveController($"{AllyBackend.BackendId}:{fan.LocalId}", AllyFanCurve.Shape)
             {
-                UploadHandler = (table, _) => Upload(fan.CurveDevice, table),
-                ReleaseHandler = ReleaseAsync,
+                UploadHandler = (table, _) => Upload(index, table),
+                ReleaseHandler = token => ReleaseAsync(index, token),
             },
             RefreshHandler = _ => ValueTask.FromResult(fanSpeeds[index]),
         }).ToArray();
@@ -120,27 +124,30 @@ internal sealed class AllySession : IHardwareSession
         firmware.Dispose();
     }
 
-    private Task Upload(uint curveDevice, FirmwareCurveTable table)
+    private Task Upload(int fan, FirmwareCurveTable table)
     {
         ThrowIfDisposed();
         drivenMark.Set();
-        firmware.Write(curveDevice, AllyFanCurve.Encode(table));
+        driven[fan] = true;
+        firmware.Write(FanMap[fan].CurveDevice, AllyFanCurve.Encode(table));
         return Task.CompletedTask;
     }
 
     /// <summary>Makes the firmware drop the curves, by selecting a mode, even the one it is in.</summary>
     /// <remarks>
     /// That drops both fans' curves. A fan that should keep its own runs on the firmware's until its strategy uploads
-    /// it again.
+    /// it again. A curve that keeps failing releases its fan on every tick, which must not cost the other fan its curve
+    /// each time.
     /// </remarks>
-    private async Task ReleaseAsync(CancellationToken cancellationToken)
+    private async Task ReleaseAsync(int fan, CancellationToken cancellationToken)
     {
         ThrowIfDisposed();
-        if (!drivenMark.IsSet)
+        if (!driven[fan])
             return;
 
         await SelectModeAsync(mode, cancellationToken).ConfigureAwait(false);
         drivenMark.Clear();
+        Array.Clear(driven); // last, so that a mark that can't be deleted is tried again
     }
 
     private Task SelectProfileAsync(string profileId, CancellationToken cancellationToken)
