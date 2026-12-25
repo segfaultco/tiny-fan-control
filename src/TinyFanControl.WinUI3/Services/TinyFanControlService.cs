@@ -238,24 +238,28 @@ public sealed class TinyFanControlService(IDaemonClient client)
             .Select(sensor => new SensorInfo(sensor.Id, sensor.Name, sensor.HardwareName, sensor.HardwareKind, sensor.CurrentTemperature, sensor.Recent))
             .ToArray();
 
+        var curves = snapshot.FanCurves
+            .Select(curve => new CurveInfo(
+                curve.Id,
+                new FanCurve(
+                    curve.Name,
+                    curve.SensorId,
+                    curve.FanIds,
+                    curve.Points
+                        .Select(CurvePoint.FromDto)
+                        .OrderBy(point => point.TemperatureC)
+                        .ToArray(),
+                    curve.TemperatureHysteresisC,
+                    curve.ProbeIntervalMs),
+                curve.TargetPercentage,
+                curve.TargetTemperatureC))
+            .ToArray();
+
         var curveByFan = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var curves = snapshot.FanCurves.Select(dto =>
+        foreach (var curve in curves)
         {
-            foreach (var fanId in dto.FanIds) curveByFan.TryAdd(fanId, dto.Id);
-
-            var curve = new FanCurve(
-                dto.Name,
-                dto.SensorId,
-                dto.FanIds,
-                dto.Points
-                    .Select(CurvePoint.FromDto)
-                    .OrderBy(point => point.TemperatureC)
-                    .ToArray(),
-                dto.TemperatureHysteresisC,
-                dto.ProbeIntervalMs);
-
-            return new CurveInfo(dto.Id, curve, dto.TargetPercentage, dto.TargetTemperatureC);
-        }).ToArray();
+            foreach (var fanId in curve.Curve.FanIds) curveByFan.TryAdd(fanId, curve.Id);
+        }
 
         var fans = snapshot.Fans
             .Select(fan => new FanInfo(
