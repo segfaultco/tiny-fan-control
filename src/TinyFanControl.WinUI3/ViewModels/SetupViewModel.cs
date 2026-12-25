@@ -89,8 +89,7 @@ public sealed partial class SetupViewModel : ObservableObject
         Discovery.Accepted += OnControlAccepted;
         HeaderCheck = new HeaderCheckViewModel(owner);
         IsFirstRun = existing is null && !owner.IsProfileUnread;
-        _picked = existing?.Fans.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.OrdinalIgnoreCase)
-            ?? new Dictionary<string, FanPlace>(StringComparer.OrdinalIgnoreCase);
+        _picked = existing?.Fans.ToDictionary(StringComparer.OrdinalIgnoreCase) ?? new(StringComparer.OrdinalIgnoreCase);
 
         Choices = Machines.All.Select(kind => new MachineChoice(kind)).ToArray();
         Kind = existing?.Kind ?? guess;
@@ -181,7 +180,7 @@ public sealed partial class SetupViewModel : ObservableObject
 
     public IReadOnlyList<string> PositionLabels { get; private set; } = [];
 
-    public IReadOnlyList<FanPosition> PositionOptions { get; private set; } = [];
+    public FanPosition[] PositionOptions { get; private set; } = [];
 
     /// <summary>Places the fan being placed, then moves on to the next fan that has no place yet.</summary>
     public void PlaceSelected(FanPlace place)
@@ -384,7 +383,7 @@ public sealed partial class SetupViewModel : ObservableObject
 
     private void RebuildFans()
     {
-        PositionOptions = (FanPosition[])[FanPosition.None, .. Machines.Positions(Kind)];
+        PositionOptions = [FanPosition.None, .. Machines.Positions(Kind)];
         PositionLabels = PositionOptions.Select(Machines.Label).ToArray();
 
         var selectedId = SelectedFan?.Fan.Id;
@@ -540,10 +539,10 @@ public sealed partial class FanPlacementViewModel : ObservableObject
     /// <summary>The place as an index into <see cref="PositionLabels"/>, for the row's combo box.</summary>
     public int PositionIndex
     {
-        get => Math.Max(0, IndexOf(Position));
+        get => Math.Max(0, Array.IndexOf(_owner.PositionOptions, Position));
         set
         {
-            if (value < 0 || value >= _owner.PositionOptions.Count || value == PositionIndex) return;
+            if (value < 0 || value >= _owner.PositionOptions.Length || value == PositionIndex) return;
 
             _owner.SelectedFan = this;
             MoveTo(new FanPlace(_owner.PositionOptions[value], 0));
@@ -605,15 +604,5 @@ public sealed partial class FanPlacementViewModel : ObservableObject
         IsSpinning = _owner.Finder.SpinningFan == Fan;
         CanSpinUp = Fan.IsControllable && _owner.Finder.IsConnected;
         Detail = IsSpinning ? _owner.Finder.TimeLeftText : Fan.HardwareName;
-    }
-
-    private int IndexOf(FanPosition position)
-    {
-        for (var i = 0; i < _owner.PositionOptions.Count; i++)
-        {
-            if (_owner.PositionOptions[i] == position) return i;
-        }
-
-        return -1;
     }
 }
