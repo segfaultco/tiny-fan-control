@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Xunit;
@@ -51,6 +52,7 @@ public sealed class StoreFileTests : IDisposable
 
     [Theory]
     [InlineData("")]
+    [InlineData("\uFEFF")] // only a byte order mark
     [InlineData("null")]
     [InlineData("{ \"text\": ")]
     public async Task Read_TellsAMalformedFileFromAMissingOne(string content)
@@ -64,6 +66,16 @@ public sealed class StoreFileTests : IDisposable
         Assert.True(StoreFile.TryRead(FilePath, NoteContext.Default.Note, out var note));
         Assert.Null(note);
         await Assert.ThrowsAsync<JsonException>(() => StoreFile.ReadAsync(FilePath, NoteContext.Default.Note, token));
+    }
+
+    [Fact]
+    public async Task Read_TakesAFileThatWasSavedWithAByteOrderMark()
+    {
+        File.WriteAllText(FilePath, """{ "text": "kept" }""", Encoding.UTF8); // writes the mark
+
+        Assert.True(StoreFile.TryRead(FilePath, NoteContext.Default.Note, out var note));
+        Assert.Equal(new Note("kept"), note);
+        Assert.Equal(new Note("kept"), await StoreFile.ReadAsync(FilePath, NoteContext.Default.Note, TestContext.Current.CancellationToken));
     }
 
     [Fact]

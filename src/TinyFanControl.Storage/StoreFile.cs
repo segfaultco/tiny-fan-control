@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 
@@ -87,7 +88,12 @@ public static class StoreFile
             return null;
         }
 
-        return JsonSerializer.Deserialize(content, typeInfo) ?? throw new JsonException("There is nothing in it.");
+        // Some editors, and Windows PowerShell's utf8, put a byte order mark first. The serializer skips it only in a stream.
+        ReadOnlySpan<byte> json = content;
+        if (json.StartsWith(Encoding.UTF8.Preamble))
+            json = json[Encoding.UTF8.Preamble.Length..];
+
+        return JsonSerializer.Deserialize(json, typeInfo) ?? throw new JsonException("There is nothing in it.");
     }
 
     private static void WriteAndReplace<T>(string path, T value, JsonTypeInfo<T> typeInfo, CancellationToken cancellationToken)
