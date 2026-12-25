@@ -6,8 +6,6 @@ namespace TinyFanControl.Service.Updates;
 /// <summary>Runs the update engine, for as long as the service runs, and is all that the rest of the service knows of it.</summary>
 public sealed class UpdateWorker(UpdateEngine engine) : BackgroundService
 {
-    private UpdateEngine Engine { get; } = engine ?? throw new ArgumentNullException(nameof(engine));
-
     private CachedStatus? _cachedStatus;
 
     private sealed class CachedStatus(UpdateStatus source, UpdateStatusDto dto)
@@ -21,7 +19,7 @@ public sealed class UpdateWorker(UpdateEngine engine) : BackgroundService
     {
         get
         {
-            var status = Engine.Status;
+            var status = engine.Status;
             var cached = Volatile.Read(ref _cachedStatus);
             if (cached is not null && ReferenceEquals(cached.Source, status))
             {
@@ -49,16 +47,16 @@ public sealed class UpdateWorker(UpdateEngine engine) : BackgroundService
         switch (request)
         {
             case CheckForUpdatesMessage:
-                Engine.RequestCheck();
+                engine.RequestCheck();
                 break;
             case InstallUpdateMessage:
-                Engine.RequestInstall();
+                engine.RequestInstall();
                 break;
             case SetUpdateChecksMessage set:
-                Engine.SetAutomaticChecks(set.Automatic);
+                engine.SetAutomaticChecks(set.Automatic);
                 break;
         }
     }
 
-    protected override Task ExecuteAsync(CancellationToken stoppingToken) => Engine.RunAsync(stoppingToken);
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) => engine.RunAsync(stoppingToken);
 }
