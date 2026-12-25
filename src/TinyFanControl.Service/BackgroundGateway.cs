@@ -5,6 +5,7 @@ using TinyFanControl.Service.Updates;
 
 namespace TinyFanControl.Service;
 
+/// <param name="updates">The updater, which most builds don't have; see <see cref="UpdateServices"/>.</param>
 public sealed class BackgroundGateway(
    ITinyFanControlApp app,
    ClientActivity clientActivity,
@@ -34,18 +35,11 @@ public sealed class BackgroundGateway(
     /// <summary>The name this gateway listens on; tests use their own, apart from a running service's.</summary>
     internal string ListeningPipeName { get; init; } = ServicePipe.Name;
 
-    private ITinyFanControlApp App { get; } = app ?? throw new ArgumentNullException(nameof(app));
-    private ILogger<BackgroundGateway> Logger { get; } = logger ?? throw new ArgumentNullException(nameof(logger));
-    private ClientActivity ClientActivity { get; } = clientActivity ?? throw new ArgumentNullException(nameof(clientActivity));
-    private IConfiguration Configuration { get; } = configuration ?? throw new ArgumentNullException(nameof(configuration));
     private StreamProtocol Protocol { get; } = new();
-
-    /// <summary>The updater, which most builds don't have; see <see cref="UpdateServices"/>.</summary>
-    private UpdateWorker? Updates { get; } = updates;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        Logger.LogInformation("IPC host listening on pipe {PipeName}.", ListeningPipeName);
+        logger.LogInformation("IPC host listening on pipe {PipeName}.", ListeningPipeName);
         try
         {
             await AcceptClientsAsync(stoppingToken).ConfigureAwait(false);
@@ -54,7 +48,7 @@ public sealed class BackgroundGateway(
         {
         }
 
-        Logger.LogInformation("IPC host stopped.");
+        logger.LogInformation("IPC host stopped.");
     }
 
     /// <summary>
@@ -112,7 +106,7 @@ public sealed class BackgroundGateway(
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             if (exception.HResult != PipeClosing)
-                Logger.LogError(exception, "Waiting for IPC connection failed.");
+                logger.LogError(exception, "Waiting for IPC connection failed.");
 
             return false;
         }
@@ -139,11 +133,11 @@ public sealed class BackgroundGateway(
         }
         catch (OperationCanceledException) when (!stoppingToken.IsCancellationRequested)
         {
-            Logger.LogWarning("Hung up on a client that took longer than {Patience}.", ClientPatience);
+            logger.LogWarning("Hung up on a client that took longer than {Patience}.", ClientPatience);
         }
         catch (ProtocolMismatchException exception)
         {
-            Logger.LogWarning("A client on another protocol version connected: {Reason}", exception.Message);
+            logger.LogWarning("A client on another protocol version connected: {Reason}", exception.Message);
         }
         catch (IOException)
         {
@@ -151,7 +145,7 @@ public sealed class BackgroundGateway(
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            Logger.LogError(exception, "IPC request handling failed.");
+            logger.LogError(exception, "IPC request handling failed.");
         }
     }
 
@@ -167,7 +161,7 @@ public sealed class BackgroundGateway(
             }
             catch (Exception exception)
             {
-                Logger.LogError(exception, "Creating pipe {PipeName} failed; trying again in {Delay}.", ListeningPipeName, ListenRetryDelay);
+                logger.LogError(exception, "Creating pipe {PipeName} failed; trying again in {Delay}.", ListeningPipeName, ListenRetryDelay);
             }
 
             await Task.Delay(ListenRetryDelay, cancellationToken).ConfigureAwait(false);
@@ -182,53 +176,53 @@ public sealed class BackgroundGateway(
             await (message switch
             {
                 RequestSnapshotMessage => StartWatchingAsync(cancellationToken),
-                SaveFanCurveMessage save => App.SaveFanCurveAsync(DefinitionOf(save), cancellationToken),
-                DeleteFanCurveMessage delete => App.DeleteFanCurveAsync(ParseCurveId(delete.CurveId), cancellationToken),
-                SetFanModeMessage set => App.SetFanModeAsync(set.FanId, (FanMode)set.Mode, cancellationToken),
-                SetThermalProfileMessage set => App.SetThermalProfileAsync(set.ProfileId, cancellationToken),
-                IdentifyFanMessage identify => App.IdentifyFanAsync(identify.FanId, cancellationToken),
+                SaveFanCurveMessage save => app.SaveFanCurveAsync(DefinitionOf(save), cancellationToken),
+                DeleteFanCurveMessage delete => app.DeleteFanCurveAsync(ParseCurveId(delete.CurveId), cancellationToken),
+                SetFanModeMessage set => app.SetFanModeAsync(set.FanId, (FanMode)set.Mode, cancellationToken),
+                SetThermalProfileMessage set => app.SetThermalProfileAsync(set.ProfileId, cancellationToken),
+                IdentifyFanMessage identify => app.IdentifyFanAsync(identify.FanId, cancellationToken),
                 CheckForUpdatesMessage or InstallUpdateMessage or SetUpdateChecksMessage => UpdateAsync(message),
-                StartDiscoveryMessage => App.StartDiscoveryAsync(cancellationToken),
-                TestDiscoveryCandidateMessage test => App.TestDiscoveryCandidateAsync(test.Candidate, cancellationToken),
-                AcceptDiscoveryCandidateMessage accept => App.AcceptDiscoveryCandidateAsync(accept.Candidate, cancellationToken),
-                CancelDiscoveryMessage => App.CancelDiscoveryAsync(cancellationToken),
-                StartHeaderCheckMessage => App.StartHeaderCheckAsync(cancellationToken),
-                CancelHeaderCheckMessage => App.CancelHeaderCheckAsync(cancellationToken),
+                StartDiscoveryMessage => app.StartDiscoveryAsync(cancellationToken),
+                TestDiscoveryCandidateMessage test => app.TestDiscoveryCandidateAsync(test.Candidate, cancellationToken),
+                AcceptDiscoveryCandidateMessage accept => app.AcceptDiscoveryCandidateAsync(accept.Candidate, cancellationToken),
+                CancelDiscoveryMessage => app.CancelDiscoveryAsync(cancellationToken),
+                StartHeaderCheckMessage => app.StartHeaderCheckAsync(cancellationToken),
+                CancelHeaderCheckMessage => app.CancelHeaderCheckAsync(cancellationToken),
                 _ => throw new InvalidDataException($"Unsupported IPC message type: {message.Identifier}."),
             }).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            Logger.LogError(exception, "A client's {Request} request failed.", message.Identifier);
+            logger.LogError(exception, "A client's {Request} request failed.", message.Identifier);
             return new RequestFailedMessage(ReasonOf(exception));
         }
 
         if (message is not RequestSnapshotMessage)
-            Logger.LogDebug("Done for a client: {Request}", message);
+            logger.LogDebug("Done for a client: {Request}", message);
 
-        return Snapshots.Of(App, Updates?.Status);
+        return Snapshots.Of(app, updates?.Status);
     }
 
     private Task UpdateAsync(IMessage request)
     {
-        if (Updates is null)
+        if (updates is null)
             throw new InvalidOperationException("This version of TinyFanControl doesn't update itself.");
 
-        Updates.Handle(request);
+        updates.Handle(request);
         return Task.CompletedTask;
     }
 
     private async Task<IMessage> DiagnoseAsync(CancellationToken cancellationToken) =>
-        new DiagnosticsMessage(await ServiceReport.WriteAsync(App, Configuration, cancellationToken).ConfigureAwait(false));
+        new DiagnosticsMessage(await ServiceReport.WriteAsync(app, configuration, cancellationToken).ConfigureAwait(false));
 
     /// <summary>With nobody watching, the daemon reads only what the curves need; whoever looks first gets the rest read now.</summary>
     private async Task StartWatchingAsync(CancellationToken cancellationToken)
     {
-        if (!ClientActivity.IsWatched)
+        if (!clientActivity.IsWatched)
         {
             try
             {
-                await App.RefreshAsync(cancellationToken).ConfigureAwait(false);
+                await app.RefreshAsync(cancellationToken).ConfigureAwait(false);
             }
             catch (FanCurvesFailedException)
             {
@@ -236,7 +230,7 @@ public sealed class BackgroundGateway(
             }
         }
 
-        ClientActivity.RecordRequest();
+        clientActivity.RecordRequest();
     }
 
     /// <summary>The exception's message, without the parameter name that .NET adds to an argument's.</summary>
