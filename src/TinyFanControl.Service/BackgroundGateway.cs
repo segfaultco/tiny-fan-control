@@ -22,8 +22,14 @@ public sealed class BackgroundGateway(
     /// <summary>How long a persistent client connection stays open waiting for its next poll.</summary>
     private static readonly TimeSpan IdlePatience = TimeSpan.FromSeconds(15);
 
-    /// <summary>One worker for the persistent UI app and one for CLI/diagnostics; any other waits for one of the two.</summary>
-    internal int MaxConcurrentClients { get; init; } = 2;
+    /// <summary>What Windows answers when a client connected and left before the gateway got to it: ERROR_NO_DATA.</summary>
+    private const int PipeClosing = unchecked((int)0x800700E8);
+
+    /// <summary>
+    /// How many clients may be connected at once: the app, and each command line that keeps showing something. It only bounds what
+    /// a program that never hangs up can take; a client beyond it waits until another leaves.
+    /// </summary>
+    internal int MaxConcurrentClients { get; init; } = 16;
 
     /// <summary>The name this gateway listens on; tests use their own, apart from a running service's.</summary>
     internal string ListeningPipeName { get; init; } = ServicePipe.Name;
@@ -42,15 +48,7 @@ public sealed class BackgroundGateway(
         Logger.LogInformation("IPC host listening on pipe {PipeName}.", ListeningPipeName);
         try
         {
-            // The others open their instance once the first has made sure that no other process holds the name.
-            var first = await OpenPipeAsync(firstInstanceOnly: true, stoppingToken).ConfigureAwait(false);
-            var workers = new Task[MaxConcurrentClients];
-            for (var i = 0; i < workers.Length; i++)
-            {
-                workers[i] = ServeClientsAsync(i == 0 ? first : null, stoppingToken);
-            }
-
-            await Task.WhenAll(workers).ConfigureAwait(false);
+            await AcceptClientsAsync(stoppingToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
@@ -59,42 +57,85 @@ public sealed class BackgroundGateway(
         Logger.LogInformation("IPC host stopped.");
     }
 
-    /// <summary>Serves one client after another, over each pipe for as long as it can take the next.</summary>
-    /// <param name="first">The pipe to start with, if it is open already.</param>
-    private async Task ServeClientsAsync(NamedPipeServerStream? first, CancellationToken stoppingToken)
+    /// <summary>
+    /// Serves each client over a pipe of its own, while one more waits for the next client. A client may stay connected for as
+    /// long as it runs, so none may have to wait for another to leave. An idle service has only the one pipe open.
+    /// </summary>
+    private async Task AcceptClientsAsync(CancellationToken stoppingToken)
     {
-        while (true)
+        var clients = new List<Task>();
+        NamedPipeServerStream? waiting = await OpenPipeAsync(firstInstanceOnly: true, stoppingToken).ConfigureAwait(false);
+        try
         {
-            await using var pipe = first ?? await OpenPipeAsync(firstInstanceOnly: false, stoppingToken).ConfigureAwait(false);
-            first = null;
-            while (await ServeClientAsync(pipe, stoppingToken).ConfigureAwait(false))
+            while (true)
             {
+                var connected = await WaitForClientAsync(waiting, stoppingToken).ConfigureAwait(false);
+
+                // Tried once while this one still holds the name, so that no other process can take it.
+                var next = OpenPipeAsync(firstInstanceOnly: false, stoppingToken);
+                clients.RemoveAll(client => client.IsCompleted);
+                if (connected)
+                {
+                    clients.Add(ServeClientAsync(waiting, stoppingToken));
+                    waiting = null; // closed there, not below while it is still served
+                }
+                else
+                {
+                    await waiting.DisposeAsync().ConfigureAwait(false);
+                }
+
+                waiting = await next.ConfigureAwait(false);
+                if (clients.Count == MaxConcurrentClients)
+                {
+                    await Task.WhenAny(clients).ConfigureAwait(false);
+                }
             }
+        }
+        finally
+        {
+            if (waiting is not null)
+            {
+                await waiting.DisposeAsync().ConfigureAwait(false);
+            }
+
+            await Task.WhenAll(clients).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<bool> WaitForClientAsync(NamedPipeServerStream pipe, CancellationToken stoppingToken)
+    {
+        try
+        {
+            await pipe.WaitForConnectionAsync(stoppingToken).ConfigureAwait(false);
+            return true;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            if (exception.HResult != PipeClosing)
+                Logger.LogError(exception, "Waiting for IPC connection failed.");
+
+            return false;
         }
     }
 
     /// <summary>
-    /// Waits for a client and serves it until it leaves or goes quiet. Returns whether the pipe can take the next: not while
-    /// the client may still have to read its last answer, which disconnecting the pipe, unlike closing it, throws away.
+    /// Serves a client until it leaves or goes quiet, then closes its pipe. Not disconnects it, which would throw away an
+    /// answer that the client still has to read.
     /// </summary>
-    private async Task<bool> ServeClientAsync(NamedPipeServerStream pipe, CancellationToken stoppingToken)
+    private async Task ServeClientAsync(NamedPipeServerStream pipe, CancellationToken stoppingToken)
     {
-        var connected = false;
+        await using var closing = pipe;
+
+        // Leaves the loop that accepts clients: a slow answer must not hold up the next one.
+        await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
         try
         {
-            await pipe.WaitForConnectionAsync(stoppingToken).ConfigureAwait(false);
-            connected = true;
             await Protocol.ServeSessionAsync(
                 pipe,
                 request => request is RequestDiagnosticsMessage ? DiagnoseAsync(stoppingToken) : HandleAsync(request, stoppingToken),
                 ClientPatience,
                 IdlePatience,
                 stoppingToken).ConfigureAwait(false);
-            if (!stoppingToken.IsCancellationRequested)
-            {
-                pipe.Disconnect();
-                return true;
-            }
         }
         catch (OperationCanceledException) when (!stoppingToken.IsCancellationRequested)
         {
@@ -104,16 +145,14 @@ public sealed class BackgroundGateway(
         {
             Logger.LogWarning("A client on another protocol version connected: {Reason}", exception.Message);
         }
-        catch (IOException) when (connected)
+        catch (IOException)
         {
             // The client is gone, e.g. because its process ended.
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            Logger.LogError(exception, connected ? "IPC request handling failed." : "Waiting for IPC connection failed.");
+            Logger.LogError(exception, "IPC request handling failed.");
         }
-
-        return false;
     }
 
     private async Task<NamedPipeServerStream> OpenPipeAsync(bool firstInstanceOnly, CancellationToken cancellationToken)
@@ -123,7 +162,8 @@ public sealed class BackgroundGateway(
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                return ServicePipe.Listen(ListeningPipeName, MaxConcurrentClients, firstInstanceOnly);
+                // One more, which waits for the next client.
+                return ServicePipe.Listen(ListeningPipeName, MaxConcurrentClients + 1, firstInstanceOnly);
             }
             catch (Exception exception)
             {

@@ -84,6 +84,15 @@ public sealed class BackgroundGatewayTests : IAsyncLifetime
         AssertComplete(await ReadAsync(slow));
     }
 
+    /// <summary>The app's window, <c>list --watch</c> and <c>discover</c> stay connected: they ask again every second or two.</summary>
+    [Fact]
+    public async Task AnswersANewClientWhileOthersStayConnected()
+    {
+        using PipeDaemonClient window = Client(), list = Client(), discover = Client();
+        foreach (var client in new[] { window, list, discover, window, list, discover })
+            AssertComplete(await client.GetSnapshotAsync(Token));
+    }
+
     [Fact]
     public async Task AnswersAfterAClientThatHungUpWithoutARequest()
     {
@@ -93,6 +102,27 @@ public sealed class BackgroundGatewayTests : IAsyncLifetime
         }
 
         await AssertAnswersAsync();
+    }
+
+    [Fact]
+    public async Task AnswersTheNextClientOnceOneLeavesButNotOneThatGaveUpBefore()
+    {
+        await ServeOneAtATimeAsync();
+        using var staying = Client();
+        await staying.GetSnapshotAsync(Token);
+        await using (var impatient = await ConnectAsync())
+        {
+            await protocol.WriteAsync(impatient, new HelloMessage(StreamProtocol.Version), Token);
+            await protocol.WriteAsync(impatient, new StartHeaderCheckMessage(), Token);
+        }
+
+        var next = AssertAnswersAsync();
+        Assert.False(next.IsCompleted);
+        staying.CloseConnection();
+
+        await next;
+        Assert.Empty(app.HeaderCheckCalls);
+        Assert.Equal(0, errors.Count);
     }
 
     [Fact]
@@ -395,6 +425,8 @@ public sealed class BackgroundGatewayTests : IAsyncLifetime
     }
 
     private Task<IMessage> ReadAsync(Stream client) => protocol.ReadAsync(client, Token).WaitAsync(Patience, Token);
+
+    private PipeDaemonClient Client() => new() { PipeName = pipeName };
 
     /// <summary>Connects as the app does.</summary>
     private Task<NamedPipeClientStream> ConnectAsync() => ServicePipe.ConnectAsync(pipeName, Token);
