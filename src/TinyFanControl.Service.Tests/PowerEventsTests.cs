@@ -1,11 +1,9 @@
-using System.Runtime.Versioning;
 using System.ServiceProcess;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace TinyFanControl.Service.Tests;
 
-[SupportedOSPlatform("windows")]
 public sealed class PowerEventsTests
 {
     [Fact]

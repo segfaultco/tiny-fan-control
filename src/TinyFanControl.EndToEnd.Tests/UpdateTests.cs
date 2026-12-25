@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using System.Runtime.Versioning;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Xunit;
@@ -12,7 +11,6 @@ namespace TinyFanControl.EndToEnd.Tests;
 /// builds three MSIs, and waits twice for the check for updates that the service makes 5 minutes after it starts.
 /// </summary>
 [Collection(nameof(Sandbox))]
-[SupportedOSPlatform("windows")]
 public sealed partial class UpdateTests
 {
     private const string First = "1.0.0";
