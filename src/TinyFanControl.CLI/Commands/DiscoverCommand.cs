@@ -78,18 +78,18 @@ public sealed class DiscoverCommand : Command
                 result.AddError("--output is where --export writes: add --export.");
         });
 
-        SetAction(async (result, cancellationToken) =>
+        SetAction((result, cancellationToken) =>
         {
             if (result.GetValue(ExportOption))
-                return await ExportAsync(result.GetRequiredValue(OutputOption)).ConfigureAwait(false);
+                return ExportAsync(result.GetRequiredValue(OutputOption));
             if (result.GetValue(CancelOption))
-                return await CancelAsync(cancellationToken).ConfigureAwait(false);
+                return CancelAsync(cancellationToken);
             if (result.GetValue(AcceptOption) is { } accept)
-                return await AcceptAsync(accept, cancellationToken).ConfigureAwait(false);
+                return AcceptAsync(accept, cancellationToken);
             if (result.GetValue(TestOption) is { } test)
-                return await TestAsync(test, result.GetValue(YesOption), cancellationToken).ConfigureAwait(false);
+                return TestAsync(test, result.GetValue(YesOption), cancellationToken);
 
-            return await SearchAsync(cancellationToken).ConfigureAwait(false);
+            return SearchAsync(cancellationToken);
         });
     }
 
