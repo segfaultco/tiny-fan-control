@@ -18,14 +18,18 @@ internal sealed class LegionGoSession : IHardwareSession
     private const string FanId = $"{LegionGoBackend.BackendId}:fan";
     private const string CpuTemperatureId = $"{LegionGoBackend.BackendId}:temperature/cpu";
     private const string ProfilesId = $"{LegionGoBackend.BackendId}:profiles";
+    private const string QuietId = $"{LegionGoBackend.BackendId}:profile/quiet";
+    private const string BalancedId = $"{LegionGoBackend.BackendId}:profile/balanced";
+    private const string PerformanceId = $"{LegionGoBackend.BackendId}:profile/performance";
+    private const string CustomId = $"{LegionGoBackend.BackendId}:profile/custom";
 
     // No other mode may be written: 0xE0 ("Extreme") is unfinished in the firmware, with power limits of 0 W.
     private static readonly (uint Mode, ThermalProfile Profile)[] Modes =
     [
-        (QuietMode, new($"{LegionGoBackend.BackendId}:profile/quiet", "Quiet")),
-        (BalancedMode, new($"{LegionGoBackend.BackendId}:profile/balanced", "Balanced")),
-        (PerformanceMode, new($"{LegionGoBackend.BackendId}:profile/performance", "Performance")),
-        (CustomMode, new($"{LegionGoBackend.BackendId}:profile/custom", "Custom")),
+        (QuietMode, new(QuietId, "Quiet")),
+        (BalancedMode, new(BalancedId, "Balanced")),
+        (PerformanceMode, new(PerformanceId, "Performance")),
+        (CustomMode, new(CustomId, "Custom")),
     ];
 
     private readonly ILegionGoFirmware firmware;
@@ -176,10 +180,10 @@ internal sealed class LegionGoSession : IHardwareSession
 
     private static string? ProfileIdOf(uint? mode) => mode switch
     {
-        QuietMode => Modes[0].Profile.Id,
-        BalancedMode => Modes[1].Profile.Id,
-        PerformanceMode => Modes[2].Profile.Id,
-        CustomMode => Modes[3].Profile.Id,
+        QuietMode => QuietId,
+        BalancedMode => BalancedId,
+        PerformanceMode => PerformanceId,
+        CustomMode => CustomId,
         _ => null,
     };
 
