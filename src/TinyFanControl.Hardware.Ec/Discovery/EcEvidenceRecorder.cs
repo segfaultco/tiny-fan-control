@@ -186,10 +186,12 @@ internal static class EcEvidenceRecorder
         if (samples.Count < 2 * SettleWindow)
             return true;
 
+        var earlier = samples[^(2 * SettleWindow)..^SettleWindow];
+        var latest = samples[^SettleWindow..];
         for (var index = 0; index < plan.Fields.Count; index++)
         {
-            var before = Median.Of(samples.Skip(samples.Count - 2 * SettleWindow).Take(SettleWindow).Select(sample => (double)sample.Values[index]));
-            var now = Median.Of(samples.TakeLast(SettleWindow).Select(sample => (double)sample.Values[index]));
+            var before = Median.Of(earlier.Select(sample => (double)sample.Values[index]));
+            var now = Median.Of(latest.Select(sample => (double)sample.Values[index]));
             if (before - now > (plan.Fields[index].Width == 16 ? EcEvidenceAnalysis.MinRise : 1))
                 return true;
         }

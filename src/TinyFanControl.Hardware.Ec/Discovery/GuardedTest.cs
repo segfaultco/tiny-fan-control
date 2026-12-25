@@ -261,8 +261,8 @@ internal static class GuardedTest
         if (reads.Count < 2 * SteadyReads)
             return false;
 
-        var last = reads.TakeLast(SteadyReads).ToArray();
-        var before = reads.Skip(reads.Count - 2 * SteadyReads).Take(SteadyReads).ToArray();
+        var last = reads[^SteadyReads..];
+        var before = reads[^(2 * SteadyReads)..^SteadyReads];
         var (now, then) = (Median.Of(last), Median.Of(before));
         var tolerance = Math.Max(SteadyRpm, Math.Max(now, then) * SteadyShare);
         return last.Max() - last.Min() <= tolerance && Math.Abs(now - then) <= tolerance;
