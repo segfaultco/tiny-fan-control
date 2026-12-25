@@ -324,6 +324,11 @@ public sealed class AppStateStoreTests : IDisposable
         Assert.Equal(["Moved", "Taker"], controlled.FanCurves.Select(curve => curve.Name));
         Assert.Equal(["lhm:fan"], controlled.FanCurves.First().Fans.Select(fan => fan.Id));
         Assert.Equal(["ec:fan/0"], controlled.FanCurves.Last().Fans.Select(fan => fan.Id));
+
+        // Deleting the new curve in the same session must not restore the old assignment.
+        await store.PersistAsync(monitored with { FanCurves = [monitored.FanCurves.First()] }, token);
+        var restored = await new AppStateStore(FilePath).RehydrateAsync([lhmFan, .. ecFans], [cpu], token);
+        Assert.Equal(["lhm:fan"], Assert.Single(restored.FanCurves).Fans.Select(fan => fan.Id));
     }
 
     private static FanDevice ControllableFan(string id) => new(id) { FanController = new DutyController(id) };
