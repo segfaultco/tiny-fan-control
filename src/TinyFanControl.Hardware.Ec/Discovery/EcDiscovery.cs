@@ -168,7 +168,6 @@ public sealed class EcDiscovery : IFanDiscovery
                 Recheck(proposal);
                 store.PersistSelection(EcSelection.For(source, machine, control: true));
             },
-            _ => throw new InvalidOperationException($"No way to use a control from {authority.Source}."),
         };
         Replace(proposal, proposal with { Use = use });
         return outcome;
