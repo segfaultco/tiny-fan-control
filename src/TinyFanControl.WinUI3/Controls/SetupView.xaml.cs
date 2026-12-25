@@ -449,10 +449,6 @@ public sealed partial class SetupView : UserControl
         };
     }
 
-    /// <summary>Debug snapshots only: shows the step at <paramref name="step"/>, counted from 1 among this machine's.</summary>
-    internal void DebugShowStep(int step) =>
-        ViewModel.Page = ViewModel.Pages[Math.Clamp(step - 1, 0, ViewModel.Pages.Count - 1)];
-
     /// <summary>Debug snapshots only: opens the test's dialog for the first candidate that can be tested.</summary>
     internal Task DebugShowTestDialogAsync() =>
         ViewModel.Discovery.Candidates.FirstOrDefault(candidate => candidate.CanTest) is { } candidate
