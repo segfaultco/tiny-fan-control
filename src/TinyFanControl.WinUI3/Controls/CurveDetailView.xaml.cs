@@ -161,6 +161,16 @@ public sealed partial class CurveDetailView : UserControl
         if (sender is FrameworkElement { Tag: FanViewModel fan }) fan.SetModeCommand.Execute(FanModeDto.Auto);
     }
 
+    /// <summary>
+    /// Hides the mode for a fan that Apply has yet to put on the curve: a mode is set at once, and Apply would end Auto.
+    /// </summary>
+    private void OnFanMenuOpening(object? sender, object e)
+    {
+        if (Curve is not { } curve || sender is not MenuFlyout { Items: [var mode, var separator, { Tag: FanViewModel fan }] }) return;
+
+        mode.Visibility = separator.Visibility = curve.Has(fan) ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void OnRemoveFanClicked(object sender, RoutedEventArgs e)
     {
         if (Curve is { } curve && sender is FrameworkElement { Tag: FanViewModel fan }) curve.RemoveFan(fan);

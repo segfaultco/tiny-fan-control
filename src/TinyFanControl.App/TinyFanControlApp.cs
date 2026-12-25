@@ -128,7 +128,7 @@ public sealed partial class TinyFanControlApp(
 
         ArgumentNullException.ThrowIfNull(definition);
         var saved = definition.CreateCurve(Fans, TemperatureSensors, Time);
-        fanCurves = Put(fanCurves, saved);
+        ReplaceCurves(Put(fanCurves, saved));
         await ReplanAsync(cancellationToken).ConfigureAwait(false);
         return saved;
     }
@@ -154,11 +154,22 @@ public sealed partial class TinyFanControlApp(
     {
         using var turn = await TakeTurnWhenReadyAsync("deleting a fan curve", cancellationToken).ConfigureAwait(false);
 
-        fanCurves = fanCurves
-            .Where(curve => curve.Id != curveId)
-            .ToArray();
-
+        ReplaceCurves([.. fanCurves.Where(curve => curve.Id != curveId)]);
         await ReplanAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Replaces the curves, and ends <see cref="FanMode.Auto"/> for every fan whose curve changed.</summary>
+    private void ReplaceCurves(FanCurve[] updated)
+    {
+        var stillAuto = autoFanIds
+            .Where(fanId => CurveOf(fanCurves, fanId) == CurveOf(updated, fanId))
+            .ToHashSet(autoFanIds.Comparer);
+
+        fanCurves = updated;
+        autoFanIds = stillAuto;
+
+        static Guid? CurveOf(FanCurve[] curves, string fanId) => curves
+            .FirstOrDefault(curve => curve.Fans.Any(fan => fan.Id.Equals(fanId, StringComparison.OrdinalIgnoreCase)))?.Id;
     }
 
     public async Task SetFanModeAsync(
