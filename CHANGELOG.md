@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.0.3](https://github.com/segfaultco/tiny-fan-control/compare/v0.0.2...v0.0.3) (2026-12-25)
+
+
+### Bug Fixes
+
+* **app:** keep the places of fans that are away when the machine setup finishes ([e4ead5e](https://github.com/segfaultco/tiny-fan-control/commit/e4ead5e9ca06aadf52b30486a0640b009fcab6ec))
+* **app:** keep valid fan slots when changing machine type ([c3c91e4](https://github.com/segfaultco/tiny-fan-control/commit/c3c91e4671cd7e38747a69834559ee6cd0ae07f5))
+* **app:** let a curve drive a fan that was left to its firmware before ([f9553be](https://github.com/segfaultco/tiny-fan-control/commit/f9553befbfe0f390f7ac0d53097eb24cd8d53250))
+* **cli:** refuse a curve's hysteresis with a decimal comma instead of reading 1,5 as 15 ([a4e77cf](https://github.com/segfaultco/tiny-fan-control/commit/a4e77cf97e51c8815a10c8671fb1701b0c33bf80))
+* **hardware:** keep a ROG Ally fan on its curve while the other fan's curve fails ([879fdcb](https://github.com/segfaultco/tiny-fan-control/commit/879fdcb16cb18e57d4a57ef392bb2cb9e49da109))
+* **hardware:** keep expired GPU readings missing across sleep ([4834c9d](https://github.com/segfaultco/tiny-fan-control/commit/4834c9daea0f9eedbc11189834923bbcd78cf72f))
+* **hardware:** let owners of older ThinkPads use the fan control that passed its test ([b4d46dd](https://github.com/segfaultco/tiny-fan-control/commit/b4d46ddbba2ad8ab16bf86f51f95adf582967d13))
+* **hardware:** stop driving fans from the last reading of a sensor that went silent ([d254095](https://github.com/segfaultco/tiny-fan-control/commit/d2540956272191814a8882e5d432df8cbe255ed1))
+* **service:** answer the command line while the app and another command stay connected ([3f92cd8](https://github.com/segfaultco/tiny-fan-control/commit/3f92cd8980c415dc55bb3a86196ea67299c152f2))
+* **service:** open the app again after an update for users of Microsoft Entra ID ([363bf1e](https://github.com/segfaultco/tiny-fan-control/commit/363bf1e35db99c9edd75001946cd9dc5fec7e2e6))
+* **service:** run the curves after a sleep that cut a fan test or header check short ([5c308d4](https://github.com/segfaultco/tiny-fan-control/commit/5c308d457570fb4472395405e7540c1fb4cd0e44))
+* **storage:** keep the curves when their file was edited and saved with a byte order mark ([ee2dba3](https://github.com/segfaultco/tiny-fan-control/commit/ee2dba3b4eb4aef6e107d7cbaf8a53b69661e22d))
+* **storage:** prevent old curves from reclaiming reassigned fans ([f79d531](https://github.com/segfaultco/tiny-fan-control/commit/f79d5315a0a50f2910469f5d96cf53d9d76937a4))
+
 ## [0.0.2](https://github.com/segfaultco/tiny-fan-control/compare/v0.0.1...v0.0.2) (2026-12-23)
 
 
