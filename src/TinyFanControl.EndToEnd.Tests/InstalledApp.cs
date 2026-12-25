@@ -104,18 +104,12 @@ internal static class InstalledApp
     public static async Task<string> BuildMsiAsync(string version)
     {
         var installer = Path.Combine(RepositoryRoot(), "src", "TinyFanControl.Installer");
-        var build = new ProcessStartInfo("dotnet") { UseShellExecute = false };
-        // No build servers: MSBuild's reused nodes would outlive the tests and hold the runner's output open.
-        foreach (var arg in new[] { "build", installer, $"-p:Version={version}", "--disable-build-servers", "-nologo", "-v", "q" })
-        {
-            build.ArgumentList.Add(arg);
-        }
 
-        using var process = Process.Start(build) ?? throw new InvalidOperationException("dotnet didn't start.");
-        await process.WaitForExitAsync();
-        if (process.ExitCode != 0)
+        // No build servers: MSBuild's reused nodes would outlive the tests and hold the runner's output open.
+        var build = await Process.RunAsync("dotnet", ["build", installer, $"-p:Version={version}", "--disable-build-servers", "-nologo", "-v", "q"]);
+        if (build.ExitCode != 0)
         {
-            throw new InvalidOperationException($"Building the MSI failed with {process.ExitCode}.");
+            throw new InvalidOperationException($"Building the MSI failed with {build.ExitCode}.");
         }
 
         return Path.Combine(installer, "bin", "Release", $"TinyFanControl-{version}-x64.msi");
