@@ -18,7 +18,7 @@ public sealed class FrameworkBackend : IHardwareBackend
     /// <param name="options">Whether the backend may be opened on a Framework it wasn't tested on.</param>
     /// <param name="drivenMarkPath">The file that remembers, across a crash, that the fans may be driven.</param>
     public FrameworkBackend(ExperimentalOptions options, string drivenMarkPath)
-        : this(options, drivenMarkPath, MachineIdentity.Current(), () => OperatingSystem.IsWindows() ? CrosEcDriver.TryOpen() : null)
+        : this(options, drivenMarkPath, MachineIdentity.Current(), CrosEcDriver.TryOpen)
     {
     }
 
