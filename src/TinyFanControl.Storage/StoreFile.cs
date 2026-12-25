@@ -17,8 +17,8 @@ public static class StoreFile
     /// <summary>How long to retry while another process holds the file open.</summary>
     private static readonly TimeSpan RetryBudget = TimeSpan.FromSeconds(3);
 
-    private static readonly TimeSpan FirstRetryDelay = TimeSpan.FromMilliseconds(20);
-    private static readonly TimeSpan LongestRetryDelay = TimeSpan.FromMilliseconds(250);
+    private const int FirstRetryDelayMs = 20;
+    private const int LongestRetryDelayMs = 250;
 
     /// <summary>The file called <paramref name="fileName"/> in the folder of the file at <paramref name="path"/>.</summary>
     public static string NextTo(string path, string fileName) =>
@@ -124,7 +124,7 @@ public static class StoreFile
     private static T Retry<T>(Func<T> attempt, Func<Exception, bool> mayPass, CancellationToken cancellationToken)
     {
         var started = Stopwatch.GetTimestamp();
-        for (var delay = FirstRetryDelay; ; delay = LongerThan(delay))
+        for (var delayMs = FirstRetryDelayMs; ; delayMs = Math.Min(delayMs * 2, LongestRetryDelayMs))
         {
             try
             {
@@ -135,12 +135,10 @@ public static class StoreFile
             }
 
             // Cancelable, because a service that stops hands the fans back only once a client's save is over.
-            cancellationToken.WaitHandle.WaitOne(delay);
+            cancellationToken.WaitHandle.WaitOne(delayMs);
             cancellationToken.ThrowIfCancellationRequested();
         }
     }
-
-    private static TimeSpan LongerThan(TimeSpan delay) => delay * 2 < LongestRetryDelay ? delay * 2 : LongestRetryDelay;
 
     private static bool IsHeldOpen(Exception exception) =>
         exception is IOException { HResult: ErrorSharingViolation or ErrorLockViolation };
