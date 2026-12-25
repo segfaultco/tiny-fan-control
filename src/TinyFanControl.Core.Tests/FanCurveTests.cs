@@ -9,43 +9,16 @@ public sealed class FanCurveTests
     [Fact]
     public void Constructor_SortsPointsByTemperature()
     {
-        var fan = new FanDevice("fan-1")
-        {
-            FanController = new DutyController("control-1")
-            {
-                SetDutyHandler = (_, _) => Task.CompletedTask
-            }
-        };
-        var sensor = new TemperatureSensor("sensor-1");
+        var curve = new FanCurve("Case", new TemperatureSensor("sensor-1"), [], [(50f, 80), (20f, 30), (35f, 55)]);
 
-        var curve = new FanCurve(
-                    fan,
-                    sensor,
-                     [(50f, 80), (20f, 30), (35f, 55)]);
-
-        Assert.Collection(
-                    curve.Points,
-                     point => Assert.Equal((20f, 30), point),
-                     point => Assert.Equal((35f, 55), point),
-                     point => Assert.Equal((50f, 80), point));
+        Assert.Equal([(20f, 30), (35f, 55), (50f, 80)], curve.Points);
     }
 
     [Fact]
     public void Constructor_ThrowsWhenTemperaturesDuplicate()
     {
-        var fan = new FanDevice("fan-1")
-        {
-            FanController = new DutyController("control-1")
-            {
-                SetDutyHandler = (_, _) => Task.CompletedTask
-            }
-        };
-        var sensor = new TemperatureSensor("sensor-1");
-
-        var exception = Assert.Throws<ArgumentException>(() => new FanCurve(
-                    fan,
-                    sensor,
-                    [(20f, 30), (20f, 60)]));
+        var exception = Assert.Throws<ArgumentException>(() =>
+            new FanCurve("Case", new TemperatureSensor("sensor-1"), [], [(20f, 30), (20f, 60)]));
 
         Assert.Contains("unique", exception.Message, StringComparison.OrdinalIgnoreCase);
     }
@@ -55,10 +28,8 @@ public sealed class FanCurveTests
     [InlineData(float.PositiveInfinity)]
     public void Constructor_ThrowsWhenATemperatureIsNotFinite(float temperature)
     {
-        var exception = Assert.Throws<ArgumentException>(() => new FanCurve(
-                    new FanDevice("fan-1"),
-                    new TemperatureSensor("sensor-1"),
-                    [(temperature, 30), (50f, 75)]));
+        var exception = Assert.Throws<ArgumentException>(() =>
+            new FanCurve("Case", new TemperatureSensor("sensor-1"), [], [(temperature, 30), (50f, 75)]));
 
         Assert.Contains("finite", exception.Message);
     }
@@ -68,19 +39,7 @@ public sealed class FanCurveTests
     [InlineData(101, 100)]
     public void Constructor_ClampsPercentageToRange(int inputPercentage, int expectedPercentage)
     {
-        var fan = new FanDevice("fan-1")
-        {
-            FanController = new DutyController("control-1")
-            {
-                SetDutyHandler = (_, _) => Task.CompletedTask
-            }
-        };
-        var sensor = new TemperatureSensor("sensor-1");
-
-        var curve = new FanCurve(
-                    fan,
-                    sensor,
-                     [(20f, inputPercentage), (50f, 75)]);
+        var curve = new FanCurve("Case", new TemperatureSensor("sensor-1"), [], [(20f, inputPercentage), (50f, 75)]);
 
         Assert.Equal(expectedPercentage, curve.Points[0].Percentage);
     }
@@ -93,20 +52,8 @@ public sealed class FanCurveTests
     [InlineData(float.NegativeInfinity)]
     public void Constructor_ThrowsWhenTemperatureHysteresisIsInvalid(float invalidHysteresis)
     {
-        var fan = new FanDevice("fan-1")
-        {
-            FanController = new DutyController("control-1")
-            {
-                SetDutyHandler = (_, _) => Task.CompletedTask
-            }
-        };
-        var sensor = new TemperatureSensor("sensor-1");
-
-        Assert.Throws<ArgumentOutOfRangeException>(() => new FanCurve(
-                    fan,
-                    sensor,
-                     [(20f, 30), (50f, 75)],
-                    invalidHysteresis));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new FanCurve("Case", new TemperatureSensor("sensor-1"), [], [(20f, 30), (50f, 75)], invalidHysteresis));
     }
 
     [Fact]
@@ -132,23 +79,8 @@ public sealed class FanCurveTests
     [InlineData(80f, 75d)]
     public async Task UpdateTargetAsync_ComputesExpectedPercentage(float currentTemperature, double expectedPercentage)
     {
-        var fan = new FanDevice("fan-1")
-        {
-            FanController = new DutyController("control-1")
-            {
-                SetDutyHandler = (_, _) => Task.CompletedTask
-            }
-        };
-
-        var sensor = new TemperatureSensor("sensor-1")
-        {
-            RefreshHandler = _ => ValueTask.FromResult<float?>(currentTemperature)
-        };
-
-        var curve = new FanCurve(
-                    fan,
-                    sensor,
-                     [(20f, 30), (50f, 75)]);
+        var sensor = new TemperatureSensor("sensor-1") { RefreshHandler = _ => ValueTask.FromResult<float?>(currentTemperature) };
+        var curve = new FanCurve("Case", sensor, [], [(20f, 30), (50f, 75)]);
 
         await curve.UpdateTargetAsync(TestContext.Current.CancellationToken);
 
@@ -159,19 +91,7 @@ public sealed class FanCurveTests
     [Fact]
     public async Task UpdateTargetAsync_ThrowsWhenSensorTemperatureUnavailable()
     {
-        var fan = new FanDevice("fan-1")
-        {
-            FanController = new DutyController("control-1")
-            {
-                SetDutyHandler = (_, _) => Task.CompletedTask
-            }
-        };
-        var sensor = new TemperatureSensor("sensor-1");
-
-        var curve = new FanCurve(
-                    fan,
-                    sensor,
-                     [(20f, 30), (50f, 75)]);
+        var curve = new FanCurve("Case", new TemperatureSensor("sensor-1"), [], [(20f, 30), (50f, 75)]);
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => curve.UpdateTargetAsync(TestContext.Current.CancellationToken).AsTask());
 
@@ -181,23 +101,8 @@ public sealed class FanCurveTests
     [Fact]
     public async Task UpdateTargetAsync_UsesSinglePointCurvePercentage()
     {
-        var fan = new FanDevice("fan-1")
-        {
-            FanController = new DutyController("control-1")
-            {
-                SetDutyHandler = (_, _) => Task.CompletedTask
-            }
-        };
-
-        var sensor = new TemperatureSensor("sensor-1")
-        {
-            RefreshHandler = _ => ValueTask.FromResult<float?>(88f)
-        };
-
-        var curve = new FanCurve(
-                    fan,
-                    sensor,
-                     [(42f, 61)]);
+        var sensor = new TemperatureSensor("sensor-1") { RefreshHandler = _ => ValueTask.FromResult<float?>(88f) };
+        var curve = new FanCurve("Case", sensor, [], [(42f, 61)]);
 
         await curve.UpdateTargetAsync(TestContext.Current.CancellationToken);
 
@@ -207,14 +112,6 @@ public sealed class FanCurveTests
     [Fact]
     public async Task UpdateTargetAsync_KeepsTheTargetWithinTemperatureHysteresis()
     {
-        var fan = new FanDevice("fan-1")
-        {
-            FanController = new DutyController("control-1")
-            {
-                SetDutyHandler = (_, _) => Task.CompletedTask
-            }
-        };
-
         var nextTemperature = 20f;
         var sensor = new TemperatureSensor("sensor-1")
         {
@@ -222,7 +119,7 @@ public sealed class FanCurveTests
         };
 
         var time = new ManualTime();
-        var curve = new FanCurve("Case", sensor, [fan], [(20f, 30), (50f, 75)], temperatureHysteresisC: 2f, time: time);
+        var curve = new FanCurve("Case", sensor, [], [(20f, 30), (50f, 75)], temperatureHysteresisC: 2f, time: time);
 
         await curve.UpdateTargetAsync(TestContext.Current.CancellationToken);
         Assert.Equal(30f, curve.TargetPercentage);
@@ -250,15 +147,6 @@ public sealed class FanCurveTests
     public async Task UpdateTargetAsync_UsesCachedSensorTemperature()
     {
         var refreshCount = 0;
-
-        var fan = new FanDevice("fan-1")
-        {
-            FanController = new DutyController("control-1")
-            {
-                SetDutyHandler = (_, _) => Task.CompletedTask
-            }
-        };
-
         var sensor = new TemperatureSensor("sensor-1")
         {
             RefreshHandler = _ =>
@@ -267,11 +155,7 @@ public sealed class FanCurveTests
                 return ValueTask.FromResult<float?>(30f);
             }
         };
-
-        var curve = new FanCurve(
-                    fan,
-                    sensor,
-                     [(20f, 30), (50f, 75)]);
+        var curve = new FanCurve("Case", sensor, [], [(20f, 30), (50f, 75)]);
 
         await curve.UpdateTargetAsync(TestContext.Current.CancellationToken);
         await curve.UpdateTargetAsync(TestContext.Current.CancellationToken);
@@ -287,18 +171,11 @@ public sealed class FanCurveTests
         var time = new ManualTime();
         var distinctTargets = new HashSet<float>();
         var temperature = 20f;
-        var fan = new FanDevice("fan-1")
-        {
-            FanController = new DutyController("control-1")
-            {
-                SetDutyHandler = (_, _) => Task.CompletedTask
-            }
-        };
         var sensor = new TemperatureSensor("sensor-1")
         {
             RefreshHandler = _ => ValueTask.FromResult<float?>(temperature += 5)
         };
-        var curve = new FanCurve("Case", sensor, [fan], [(0f, 0), (1000f, 100)], 0f, periodMs, time: time);
+        var curve = new FanCurve("Case", sensor, [], [(0f, 0), (1000f, 100)], 0f, periodMs, time: time);
 
         await curve.UpdateTargetAsync(TestContext.Current.CancellationToken);
         if (curve.TargetPercentage is { } initialTarget)
