@@ -203,23 +203,20 @@ public sealed partial class SetupView : UserControl
     {
         var page = ViewModel.Page;
         var skipping = page == SetupPage.FindControls && !ViewModel.Discovery.IsAccepted;
-        NextButton.Content = page switch
+        var (text, name) = page switch
         {
-            SetupPage.Fans => Strings.Finish,
-            _ when skipping => Strings.SkipStep,
-            _ => Strings.Next,
+            SetupPage.Fans => (Strings.Finish, Strings.FinishSetup),
+            _ when skipping => (Strings.SkipStep, Strings.SkipFinding),
+            _ when ViewModel.NextPage == SetupPage.FindControls => (Strings.Next, Strings.NextFind),
+            _ => (Strings.Next, Strings.NextPositions),
         };
+        NextButton.Content = text;
+        AutomationProperties.SetName(NextButton, name);
+
         // While it looks or tests, Cancel on the step is the way out: the fan may be at a level the test wrote.
         var running = page == SetupPage.FindControls && ViewModel.Discovery.IsRunning;
         NextButton.IsEnabled = BackButton.IsEnabled = !running && !ViewModel.Discovery.IsBusy;
         NextButton.Style = ThemeResources.Style(skipping ? "DefaultButtonStyle" : "AccentButtonStyle");
-        AutomationProperties.SetName(NextButton, page switch
-        {
-            SetupPage.Fans => Strings.FinishSetup,
-            _ when skipping => Strings.SkipFinding,
-            _ when ViewModel.NextPage == SetupPage.FindControls => Strings.NextFind,
-            _ => Strings.NextPositions,
-        });
     }
 
     private void ShowHelp()
