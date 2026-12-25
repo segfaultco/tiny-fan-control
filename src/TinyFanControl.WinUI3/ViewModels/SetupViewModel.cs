@@ -338,9 +338,7 @@ public sealed partial class SetupViewModel : ObservableObject
     /// </summary>
     private void StartHeaderCheck()
     {
-        if (Finder.IsRunning || !HeaderCheck.IsNeeded()) return;
-
-        HeaderCheck.Start();
+        if (!Finder.IsRunning) HeaderCheck.StartIfNeeded();
     }
 
     partial void OnSelectedFanChanged(FanPlacementViewModel? value)
