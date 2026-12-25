@@ -1,10 +1,8 @@
 using System.Runtime.InteropServices;
-using System.Runtime.Versioning;
 
 namespace TinyFanControl.Hardware.Lenovo;
 
 /// <summary>A Legion Go's firmware through WMI, which needs no driver.</summary>
-[SupportedOSPlatform("windows")]
 internal sealed class LegionGoWmi : ILegionGoFirmware
 {
     private readonly WmiConnection connection;

@@ -1,5 +1,4 @@
 using System.IO.Pipes;
-using System.Runtime.Versioning;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using Microsoft.Extensions.Configuration;
@@ -14,7 +13,6 @@ using Xunit;
 namespace TinyFanControl.Service.Tests;
 
 /// <summary>Drives a real gateway over a real pipe, whose name no other test or service uses.</summary>
-[SupportedOSPlatform("windows")]
 public sealed class BackgroundGatewayTests : IAsyncLifetime
 {
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);

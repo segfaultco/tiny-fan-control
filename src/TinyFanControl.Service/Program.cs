@@ -5,7 +5,6 @@ using TinyFanControl.Service.Updates;
 
 namespace TinyFanControl.Service;
 
-[System.Runtime.Versioning.SupportedOSPlatform("windows")]
 public static class Program
 {
     public static async Task Main(string[] args)
