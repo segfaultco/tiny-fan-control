@@ -41,7 +41,7 @@ public sealed partial class TinyFanControlApp
 
         // Read now rather than trust the last refresh: no client may have watched since.
         await Hardware.UpdateAsync(ReadScope.All, cancellationToken).ConfigureAwait(false);
-        foreach (var fan in Hardware.FanArray)
+        foreach (var fan in Hardware.Fans)
         {
             await fan.Refresh(cancellationToken).ConfigureAwait(false);
         }

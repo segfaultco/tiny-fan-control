@@ -273,17 +273,17 @@ public sealed partial class TinyFanControlApp(
 
         await Hardware.UpdateAsync(ReadScope.All, cancellationToken).ConfigureAwait(false);
 
-        foreach (var fan in Hardware.FanArray)
+        foreach (var fan in Hardware.Fans)
         {
             await fan.Refresh(cancellationToken).ConfigureAwait(false);
         }
 
-        foreach (var sensor in Hardware.SensorArray)
+        foreach (var sensor in Hardware.TemperatureSensors)
         {
             await sensor.Refresh(cancellationToken).ConfigureAwait(false);
         }
 
-        foreach (var control in Hardware.ProfileArray)
+        foreach (var control in Hardware.ThermalProfiles)
         {
             await control.Refresh(cancellationToken).ConfigureAwait(false);
         }
