@@ -18,7 +18,6 @@ internal static class ThemeResources
     private static readonly string[] LightNames = ["Light"];
     private static readonly string[] DarkNames = ["Dark", "Default"];
     private static readonly Dictionary<(ElementTheme Theme, string Key), Brush> Cache = [];
-    private static bool _cachedHighContrast;
 
     /// <summary>An application-level style resource by key.</summary>
     [DynamicWindowsRuntimeCast(typeof(Style))]
@@ -30,39 +29,29 @@ internal static class ThemeResources
         Brush(element, key) is SolidColorBrush brush ? brush.Color : Colors.Gray;
 
     /// <summary>The brush as <paramref name="element"/>'s theme has it. It doesn't follow later theme changes.</summary>
-    [DynamicWindowsRuntimeCast(typeof(Brush))]
     public static Brush Brush(FrameworkElement element, string key)
     {
-        var highContrast = Accessibility.HighContrast;
-        if (highContrast != _cachedHighContrast)
+        // High contrast overrides every theme.
+        if (Accessibility.HighContrast)
         {
             Cache.Clear();
-            _cachedHighContrast = highContrast;
+            return FromApp(key);
         }
 
         var theme = element.ActualTheme;
-        if (!highContrast && Cache.TryGetValue((theme, key), out var cached))
-        {
-            return cached;
-        }
+        if (Cache.TryGetValue((theme, key), out var cached)) return cached;
 
         var app = Application.Current;
         var appTheme = app.RequestedTheme == ApplicationTheme.Light ? ElementTheme.Light : ElementTheme.Dark;
-
-        // High contrast overrides every theme.
-        Brush result;
-        if (theme != appTheme && !highContrast && Find(app.Resources, theme, key) is { } themed)
-        {
-            result = themed;
-        }
-        else
-        {
-            result = app.Resources.TryGetValue(key, out var value) && value is Brush brush ? brush : new SolidColorBrush(Colors.Gray);
-        }
-
-        if (!highContrast) Cache[(theme, key)] = result;
-        return result;
+        var brush = (theme != appTheme ? Find(app.Resources, theme, key) : null) ?? FromApp(key);
+        Cache[(theme, key)] = brush;
+        return brush;
     }
+
+    /// <summary>The brush as the app's resources have it, or gray when they have none.</summary>
+    [DynamicWindowsRuntimeCast(typeof(Brush))]
+    private static Brush FromApp(string key) =>
+        Application.Current.Resources.TryGetValue(key, out var value) && value is Brush brush ? brush : new SolidColorBrush(Colors.Gray);
 
     /// <summary>
     /// Looks in the dictionaries of one theme, WinUI's before the app's: the app's answer for some system colors they
