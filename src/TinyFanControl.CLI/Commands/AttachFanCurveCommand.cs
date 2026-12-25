@@ -1,5 +1,6 @@
 using System.CommandLine;
 using System.CommandLine.Parsing;
+using System.Globalization;
 using Spectre.Console;
 using TinyFanControl.Ipc;
 
@@ -35,7 +36,8 @@ public sealed class AttachFanCurveCommand : Command
     private Option<float> HysteresisOption { get; } = new("--hysteresis-c")
     {
         Description = $"Optional temperature hysteresis in °C, at most {SaveFanCurveMessage.MaximumTemperatureHysteresisC}",
-        DefaultValueFactory = _ => 0f
+        DefaultValueFactory = _ => 0f,
+        CustomParser = ParseHysteresis
     };
 
     private Option<int> ProbeIntervalOption { get; } = new("--probe-interval-ms")
@@ -72,6 +74,18 @@ public sealed class AttachFanCurveCommand : Command
             console.MarkupLineInterpolated(
                 $"[green]Created[/] curve [blue]{snapshot.FindCurve(curve.CurveId)?.Name}[/] ({curve.CurveId}) for fans [blue]{string.Join(", ", fanIds)}[/] using sensor [blue]{curve.SensorId}[/] with probe interval [blue]{curve.ProbeIntervalMs} ms[/].");
         });
+    }
+
+    private static float ParseHysteresis(ArgumentResult result)
+    {
+        // Without a style, a comma is a thousands separator wherever it stands: 1,5 would be 15.
+        if (!float.TryParse(result.Tokens[0].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var hysteresisC)
+            || hysteresisC is not (>= 0f and <= SaveFanCurveMessage.MaximumTemperatureHysteresisC))
+        {
+            result.AddError($"--hysteresis-c must be a number from 0 to {SaveFanCurveMessage.MaximumTemperatureHysteresisC}, with a point for decimals, such as 1.5.");
+        }
+
+        return hysteresisC;
     }
 
     private static int ParseProbeInterval(ArgumentResult result)
