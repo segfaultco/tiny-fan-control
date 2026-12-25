@@ -176,6 +176,10 @@ public sealed partial class DemoDaemonClient : IDaemonClient
             message.TemperatureHysteresisC,
             message.ProbeIntervalMs));
 
+        // A fan that joins or leaves the curve is no longer on Auto. Before the loop, which empties the curve it replaces.
+        var before = FanIdsOf(message.CurveId);
+        _autoFanIds.RemoveWhere(id => before.Contains(id) != message.FanIds.Contains(id));
+
         // A fan follows one curve: take this curve's fans out of the others.
         foreach (var other in _curves)
         {
@@ -188,7 +192,13 @@ public sealed partial class DemoDaemonClient : IDaemonClient
     }, cancellationToken);
 
     public Task<CurrentSnapshotMessage> DeleteCurveAsync(string curveId, CancellationToken cancellationToken) =>
-        RunAsync(() => _curves.RemoveAll(curve => curve.Id == curveId), cancellationToken);
+        RunAsync(() =>
+        {
+            _autoFanIds.ExceptWith(FanIdsOf(curveId));
+            _curves.RemoveAll(curve => curve.Id == curveId);
+        }, cancellationToken);
+
+    private IReadOnlyList<string> FanIdsOf(string curveId) => _curves.Find(curve => curve.Id == curveId)?.Curve.FanIds ?? [];
 
     public Task<CurrentSnapshotMessage> SetFanModeAsync(string fanId, FanModeDto mode, CancellationToken cancellationToken) => RunAsync(() =>
     {

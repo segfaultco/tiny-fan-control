@@ -633,6 +633,82 @@ public sealed class TinyFanControlAppTests : IDisposable
     }
 
     [Fact]
+    public async Task SaveFanCurveAsync_DrivesAFanLeftOnAutoOnceItGetsAnotherCurve()
+    {
+        using var app = await StartAsync();
+        var left = await SaveCurveAsync(app, "sim:cpu", "sim:case");
+        await app.SetFanModeAsync("sim:case", FanMode.Auto, Token);
+        await app.DeleteFanCurveAsync(left.Id, Token);
+        Assert.Equal(FanMode.Curve, app.GetFanMode("sim:case"));
+
+        // Also a fan that was in no curve when it was left on Auto.
+        await app.SetFanModeAsync("sim:case", FanMode.Auto, Token);
+        await SaveCurveAsync(app, "sim:cpu", "sim:case");
+        await app.ApplyCurvesAsync(Token);
+
+        Assert.Equal(FanMode.Curve, app.GetFanMode("sim:case"));
+        Assert.Equal(60f, caseFan.Percent);
+    }
+
+    [Fact]
+    public async Task SaveFanCurveAsync_DrivesAFanLeftOnAutoOnceItMovesToAnotherCurve()
+    {
+        using (var app = await StartAsync())
+        {
+            await SaveCurveAsync(app, "sim:cpu", "sim:case");
+            var other = await SaveCurveAsync(app, "sim:gpu", "sim:gpu-fan");
+            await app.SetFanModeAsync("sim:case", FanMode.Auto, Token);
+
+            await SaveCurveAsync(app, "sim:gpu", "sim:case", other.Id);
+            await app.ApplyCurvesAsync(Token);
+
+            Assert.Equal(FanMode.Curve, app.GetFanMode("sim:case"));
+            Assert.Equal(60f, caseFan.Percent);
+        }
+
+        using var restarted = await StartAsync();
+        Assert.Equal(FanMode.Curve, restarted.GetFanMode("sim:case"));
+    }
+
+    [Fact]
+    public async Task SaveFanCurveAsync_KeepsAFanOnAutoWhenItsOwnCurveIsEdited()
+    {
+        using var app = await StartAsync();
+        var curve = await SaveCurveAsync(app, "sim:cpu", "sim:case");
+        await app.SetFanModeAsync("sim:case", FanMode.Auto, Token);
+
+        await SaveCurveAsync(app, "sim:gpu", "SIM:CASE", curve.Id);
+        await app.ApplyCurvesAsync(Token);
+
+        Assert.Equal(FanMode.Auto, app.GetFanMode("sim:case"));
+        Assert.True(caseFan.IsAuto);
+    }
+
+    [Fact]
+    public async Task SaveFanCurveAsync_EndsAutoOnlyForTheFanThatLeavesItsCurve()
+    {
+        using var app = await StartAsync(fleet);
+        var curve = await app.SaveFanCurveAsync(
+            new FanCurveDefinition(null, "Curve", "sim:cpu", ["sim:duty-fan", "sim:level-fan"], [(20f, 30), (60f, 90)]),
+            Token);
+        var other = await SaveCurveAsync(app, "sim:cpu", "sim:boost-fan");
+        await app.SetFanModeAsync("sim:duty-fan", FanMode.Auto, Token);
+        await app.SetFanModeAsync("sim:level-fan", FanMode.Auto, Token);
+        await app.SetFanModeAsync("sim:boost-fan", FanMode.Auto, Token);
+
+        await SaveCurveAsync(app, "sim:cpu", "sim:level-fan", curve.Id);
+
+        Assert.Equal(FanMode.Curve, app.GetFanMode("sim:duty-fan"));
+        Assert.Equal(FanMode.Auto, app.GetFanMode("sim:level-fan"));
+        Assert.Equal(FanMode.Auto, app.GetFanMode("sim:boost-fan"));
+
+        await app.DeleteFanCurveAsync(other.Id, Token);
+
+        Assert.Equal(FanMode.Auto, app.GetFanMode("sim:level-fan"));
+        Assert.Equal(FanMode.Curve, app.GetFanMode("sim:boost-fan"));
+    }
+
+    [Fact]
     public async Task IdentifyFanAsync_RunsEachKindOfFanAtFullSpeedOneAtATime()
     {
         using var app = await StartAsync(fleet);
