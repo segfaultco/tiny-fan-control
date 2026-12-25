@@ -72,7 +72,7 @@ public sealed partial class TinyFanControlApp
         {
             results[i] = results[i] with { Outcome = HeaderCheckOutcome.Checking };
             headerCheckStatus = headerCheckStatus with { Fans = [.. results] };
-            HeaderCheckOutcome? outcome = null;
+            var outcome = HeaderCheckOutcome.NotChecked;
             try
             {
                 outcome = await CheckHeaderAsync(fans[i], cancellationToken).ConfigureAwait(false);
@@ -85,9 +85,9 @@ public sealed partial class TinyFanControlApp
                 Logger.LogWarning(exception, "Checking the header of fan {FanId} failed.", fans[i].Id);
             }
 
-            results[i] = results[i] with { Outcome = outcome ?? HeaderCheckOutcome.NotChecked };
+            results[i] = results[i] with { Outcome = outcome };
             headerCheckStatus = headerCheckStatus with { Fans = [.. results] };
-            if (outcome is null)
+            if (outcome is HeaderCheckOutcome.NotChecked)
                 break;
         }
 
@@ -106,10 +106,10 @@ public sealed partial class TinyFanControlApp
     }
 
     /// <summary>
-    /// Runs <paramref name="fan"/> at full speed until it reports a speed, or its reads run out, then hands it back. Null
-    /// when a client identifies a fan, before or during its turn.
+    /// Runs <paramref name="fan"/> at full speed until it reports a speed, or its reads run out, then hands it back.
+    /// <see cref="HeaderCheckOutcome.NotChecked"/> when a client identifies a fan, before or during its turn.
     /// </summary>
-    private async Task<HeaderCheckOutcome?> CheckHeaderAsync(FanDevice fan, CancellationToken cancellationToken)
+    private async Task<HeaderCheckOutcome> CheckHeaderAsync(FanDevice fan, CancellationToken cancellationToken)
     {
         var controller = fan.FanController ?? throw new InvalidOperationException($"Fan '{fan.Id}' is not controllable.");
         Identification running;
@@ -118,7 +118,7 @@ public sealed partial class TinyFanControlApp
             if (!MayDrive)
                 throw new InvalidOperationException("The fans are with their firmware: the machine is going to sleep, or a fan control is being tested.");
             if (identification is not null)
-                return null;
+                return HeaderCheckOutcome.NotChecked;
 
             running = new Identification(fan.Id, controller, Time.GetTimestamp(), ByCheck: true);
             await RunAtFullSpeedAsync(running, cancellationToken).ConfigureAwait(false);
@@ -133,7 +133,7 @@ public sealed partial class TinyFanControlApp
 
                 using var turn = await TakeTurnAsync(cancellationToken).ConfigureAwait(false);
                 if (!ReferenceEquals(identification, running))
-                    return null;
+                    return HeaderCheckOutcome.NotChecked;
 
                 await Hardware.UpdateAsync(scope, cancellationToken).ConfigureAwait(false);
                 await fan.Refresh(cancellationToken).ConfigureAwait(false);
