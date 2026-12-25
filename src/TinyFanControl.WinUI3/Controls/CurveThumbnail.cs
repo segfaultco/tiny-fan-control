@@ -18,8 +18,6 @@ public sealed partial class CurveThumbnail : UserControl
     private const double Cell = 3;
 
     private readonly DotMatrixLayers _cells = new(liftNowOff: false);
-    private IReadOnlyList<CurvePoint>? _points;
-    private double _nowTemperatureC = double.NaN;
 
     /// <summary>The column last drawn as now, or -1 for none.</summary>
     private int _nowColumn = -1;
@@ -36,11 +34,11 @@ public sealed partial class CurveThumbnail : UserControl
     /// <remarks>Kept as a CLR property so <c>{x:Bind}</c> does not marshal managed arrays across the WinRT ABI.</remarks>
     public IReadOnlyList<CurvePoint>? Points
     {
-        get => _points;
+        get;
         set
         {
-            if (ReferenceEquals(_points, value)) return;
-            _points = value;
+            if (ReferenceEquals(field, value)) return;
+            field = value;
             Draw();
         }
     }
@@ -48,30 +46,23 @@ public sealed partial class CurveThumbnail : UserControl
     /// <summary>The current reading, or NaN for none.</summary>
     public double NowTemperatureC
     {
-        get => _nowTemperatureC;
+        get;
         set
         {
-            if (BitConverter.DoubleToInt64Bits(_nowTemperatureC) == BitConverter.DoubleToInt64Bits(value)) return;
-            _nowTemperatureC = value;
-            OnNowChanged();
+            field = value;
+
+            // A live reading changes by fractions of a degree; the picture only when it moves into another column.
+            var column = double.IsNaN(value) ? -1 : Math.Clamp((int)(value / CurveMath.MaxTemperatureC * Columns), 0, Columns - 1);
+            if (column == _nowColumn) return;
+
+            _nowColumn = column;
+            Draw();
         }
-    }
-
-    /// <summary>The column the current reading falls in, or -1 without one.</summary>
-    private int NowColumn => double.IsNaN(NowTemperatureC)
-        ? -1
-        : Math.Clamp((int)(NowTemperatureC / CurveMath.MaxTemperatureC * Columns), 0, Columns - 1);
-
-    // A live reading changes by fractions of a degree; the picture only when it moves into another column.
-    private void OnNowChanged()
-    {
-        if (NowColumn != _nowColumn) Draw();
-    }
+    } = double.NaN;
 
     private void Draw()
     {
         var points = Points;
-        var nowColumn = _nowColumn = NowColumn;
 
         for (var column = 0; column < Columns; column++)
         {
@@ -79,7 +70,7 @@ public sealed partial class CurveThumbnail : UserControl
             var temperature = (column + 0.5) / Columns * CurveMath.MaxTemperatureC;
             var percentage = points is { Count: > 0 } ? CurveMath.Evaluate(points, temperature) : 0;
             var lit = (int)Math.Round(percentage / 100 * Rows);
-            _cells.AddColumn(column * Pitch, Rows, lit, isNow: column == nowColumn, Pitch, Cell);
+            _cells.AddColumn(column * Pitch, Rows, lit, isNow: column == _nowColumn, Pitch, Cell);
         }
 
         _cells.Commit();
