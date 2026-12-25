@@ -154,35 +154,18 @@ internal static partial class Aml
     /// <summary>Reads an integer constant: Zero, One, Ones, or a byte, word, double word or quad word after its prefix.</summary>
     private static bool TryReadInteger(ReadOnlySpan<byte> data, int position, out long value, out int next)
     {
-        value = 0;
-        next = position;
-        if (position >= data.Length)
-            return false;
-
-        var size = data[position] switch
+        (value, var size) = data[position..] switch
         {
-            ZeroOp or OneOp or OnesOp => 0,
-            BytePrefix => 1,
-            WordPrefix => 2,
-            DWordPrefix => 4,
-            QWordPrefix => 8,
-            _ => -1,
+            [ZeroOp, ..] => (0L, 1),
+            [OneOp, ..] => (1L, 1),
+            [OnesOp, ..] => (-1L, 1),
+            [BytePrefix, var only, ..] => (only, 2),
+            [WordPrefix, .. { Length: >= 2 } bytes] => (BinaryPrimitives.ReadUInt16LittleEndian(bytes), 3),
+            [DWordPrefix, .. { Length: >= 4 } bytes] => (BinaryPrimitives.ReadUInt32LittleEndian(bytes), 5),
+            [QWordPrefix, .. { Length: >= 8 } bytes] => (BinaryPrimitives.ReadInt64LittleEndian(bytes), 9),
+            _ => (0L, 0),
         };
-        if (size < 0 || position + 1 + size > data.Length)
-            return false;
-
-        var bytes = data.Slice(position + 1, size);
-        value = data[position] switch
-        {
-            ZeroOp => 0,
-            OneOp => 1,
-            OnesOp => -1,
-            BytePrefix => bytes[0],
-            WordPrefix => BinaryPrimitives.ReadUInt16LittleEndian(bytes),
-            DWordPrefix => BinaryPrimitives.ReadUInt32LittleEndian(bytes),
-            _ => BinaryPrimitives.ReadInt64LittleEndian(bytes),
-        };
-        next = position + 1 + size;
-        return true;
+        next = position + size;
+        return size > 0;
     }
 }
