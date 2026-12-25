@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using TinyFanControl.Core.Models;
 
@@ -91,6 +90,5 @@ internal sealed class ControlPlanner(TimeProvider time, ILogger logger)
         BoostController boost => new BoostStrategy(boost),
         LevelController levels => new QuantizedStrategy(levels, time),
         FirmwareCurveController firmware => new FirmwareCurveStrategy(firmware, firmware.Shape.Resample(curve), time),
-        _ => throw new UnreachableException($"Unknown fan controller kind '{controller.GetType().Name}'."),
     };
 }
