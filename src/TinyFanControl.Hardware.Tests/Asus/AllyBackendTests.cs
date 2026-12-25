@@ -130,6 +130,52 @@ public sealed class AllyBackendTests : IDisposable
         Assert.Empty(device.Curves);
     }
 
+    [Fact]
+    public async Task Release_LeavesTheOtherFansCurveAloneWhenTheFanIsNotDriven()
+    {
+        using var session = await Backend(FakeAlly.Machine).OpenAsync(Token);
+        var (cpu, gpu) = (session.FanControllers[0], session.FanControllers[1]);
+        await DriveAsync(cpu);
+        await cpu.ReleaseAsync(Token);
+        await DriveAsync(gpu);
+
+        await cpu.ReleaseAsync(Token);
+
+        Assert.Equal([FakeAlly.GpuFanCurve], device.Curves.Keys);
+
+        await gpu.ReleaseAsync(Token);
+        Assert.Empty(device.Curves);
+    }
+
+    /// <summary>The mark doesn't say which fan the crashed run drove, so releasing either one has to drop the curves.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task Release_DropsTheCurveACrashedRunLeftOnEitherFan(int released)
+    {
+        using (var crashed = await Backend(FakeAlly.Machine).OpenAsync(Token))
+            await DriveAsync(crashed.FanControllers[1]);
+
+        using var session = await Backend(FakeAlly.Machine).OpenAsync(Token);
+        await session.FanControllers[released].ReleaseAsync(Token);
+
+        Assert.Empty(device.Curves);
+        Assert.False(File.Exists(markPath));
+    }
+
+    [Fact]
+    public async Task Release_TriesAgainToClearTheMarkWhenAnotherProgramHeldIt()
+    {
+        using var session = await Backend(FakeAlly.Machine).OpenAsync(Token);
+        await DriveAsync(session.FanControllers[0]);
+        using (File.OpenRead(markPath))
+            await Assert.ThrowsAsync<IOException>(() => session.FanControllers[0].ReleaseAsync(Token));
+
+        await session.FanControllers[0].ReleaseAsync(Token);
+
+        Assert.False(File.Exists(markPath));
+    }
+
     private static async Task DriveAsync(FanController controller)
     {
         await controller.AcquireAsync(Token);
