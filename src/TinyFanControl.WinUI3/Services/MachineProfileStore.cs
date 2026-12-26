@@ -37,7 +37,7 @@ public sealed class MachineProfileStore
     {
         if (_path is null) return _memory;
 
-        if (!StoreFile.TryRead(_path, AppStoreContext.Default.StoredMachine, out var stored) || stored is null)
+        if (StoreFile.Read(_path, AppStoreContext.Default.StoredMachine) is not StoredMachine stored)
             return null;
 
         var kind = Machines.ParseKind(stored.Kind);

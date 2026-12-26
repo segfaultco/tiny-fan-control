@@ -9,9 +9,7 @@ public sealed class UpdateStateStore(string path) : IUpdateStateStore
     {
         try
         {
-            return StoreFile.TryRead(path, PersistenceContext.Default.UpdateState, out var state) && state is not null
-                ? state
-                : new UpdateState();
+            return StoreFile.Read(path, PersistenceContext.Default.UpdateState) is UpdateState state ? state : new UpdateState();
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {

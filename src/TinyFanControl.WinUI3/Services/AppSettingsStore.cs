@@ -33,13 +33,13 @@ public sealed class AppSettingsStore
     /// <summary>The saved settings; the default for anything missing or malformed. Throws when the file can't be opened.</summary>
     public AppSettings Rehydrate()
     {
-        if (_path is null || !StoreFile.TryRead(_path, AppStoreContext.Default.StoredSettings, out var stored))
+        if (_path is null || StoreFile.Read(_path, AppStoreContext.Default.StoredSettings) is not StoredSettings stored)
             return new AppSettings();
 
         return new AppSettings(
-            Parse<ElementTheme>(stored?.Theme),
-            Parse<TemperatureUnit>(stored?.TemperatureUnit),
-            stored?.CloseToTray ?? true);
+            Parse<ElementTheme>(stored.Theme),
+            Parse<TemperatureUnit>(stored.TemperatureUnit),
+            stored.CloseToTray ?? true);
     }
 
     /// <summary>Saves the settings. Throws when the file can't be written.</summary>
