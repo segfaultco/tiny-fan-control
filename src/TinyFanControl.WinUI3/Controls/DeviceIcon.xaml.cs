@@ -22,10 +22,7 @@ public sealed partial class DeviceIcon : UserControl
     {
         InitializeComponent();
         ShowKind();
-        RegisterPropertyChangedCallback(ForegroundProperty, (_, _) =>
-        {
-            if (_blades is not null) _blades.Stroke = Foreground;
-        });
+        RegisterPropertyChangedCallback(ForegroundProperty, (_, _) => _blades?.Stroke = Foreground);
         RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => UpdateSpin());
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
