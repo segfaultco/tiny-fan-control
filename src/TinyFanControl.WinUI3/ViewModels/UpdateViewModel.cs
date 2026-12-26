@@ -169,6 +169,9 @@ public sealed partial class UpdateViewModel : ObservableObject
     /// <summary>Pulls the service's latest state in. UI thread only.</summary>
     internal void Sync(ControlState state)
     {
+        // Even without news: the switch has to go back when the service couldn't set it.
+        if (_checksBeingSet == 0) SetProperty(ref _automaticChecks, state.Update is { AutomaticChecks: true }, nameof(AutomaticChecks));
+
         var today = DateTime.Today;
         if (state.Connection == _state.Connection &&
             Equals(state.Update, _state.Update) &&
@@ -193,7 +196,6 @@ public sealed partial class UpdateViewModel : ObservableObject
             ? Strings.VersionAvailable.With(version)
             : "";
 
-        if (_checksBeingSet == 0) SetProperty(ref _automaticChecks, status is { AutomaticChecks: true }, nameof(AutomaticChecks));
         CanSetAutomaticChecks = connected && HasUpdater;
 
         if (status is { Phase: UpdatePhaseDto.Checking }) _checkFailure = null;
