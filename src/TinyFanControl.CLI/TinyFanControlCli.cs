@@ -62,7 +62,7 @@ public static class TinyFanControlCli
         }
         catch (Exception exception) when (exception is DaemonException or IOException or UnauthorizedAccessException)
         {
-            // The last two are about the file to save, and name it.
+            // The last two are about a file, as a rule the one to save, and their message names it.
             await error.WriteLineAsync(exception.Message).ConfigureAwait(false);
             return FailureExitCode;
         }
