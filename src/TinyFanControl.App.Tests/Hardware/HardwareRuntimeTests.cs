@@ -180,6 +180,17 @@ public sealed class HardwareRuntimeTests
     }
 
     [Fact]
+    public async Task UpdateAsync_StopsWhenItIsCancelled()
+    {
+        var backend = new FakeBackend("only") { UpdateFailure = new OperationCanceledException() };
+        using var runtime = new HardwareRuntime([backend]);
+        await runtime.OpenAsync(Token);
+
+        await Assert.ThrowsAsync<OperationCanceledException>(
+            () => runtime.UpdateAsync(ReadScope.All, new CancellationToken(canceled: true)));
+    }
+
+    [Fact]
     public async Task SelectThermalProfileAsync_SurvivesAFirmwareThatRefuses()
     {
         var backend = new FakeBackend("only") { ProfileFailure = new InvalidOperationException("Refused.") };
@@ -191,6 +202,17 @@ public sealed class HardwareRuntimeTests
 
         Assert.Equal(1, logger.Errors);
         Assert.Equal(BackendProbe.Supported("Fake."), Assert.Single(runtime.Backends).Probe);
+    }
+
+    [Fact]
+    public async Task SelectThermalProfileAsync_StopsWhenItIsCancelled()
+    {
+        var backend = new FakeBackend("only") { ProfileFailure = new OperationCanceledException() };
+        using var runtime = new HardwareRuntime([backend]);
+        await runtime.OpenAsync(Token);
+
+        await Assert.ThrowsAsync<OperationCanceledException>(
+            () => runtime.SelectThermalProfileAsync("only:profile/quiet", new CancellationToken(canceled: true)));
     }
 
     [Fact]
