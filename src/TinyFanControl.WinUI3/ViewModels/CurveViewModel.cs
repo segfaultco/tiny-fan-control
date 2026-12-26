@@ -814,7 +814,7 @@ public sealed partial class CurveViewModel : ObservableObject
         var reason = Strings.OverlayReason.With(fan.ShortName, control.FirmwareTemperaturesC.Count);
         var when = Strings.OverlayWhen;
 
-        // Boost fans count, though the chart draws no overlay for them.
+        // Another fan that doesn't run the curve as drawn. Boost fans count, though the chart draws no overlay for them.
         if (Fans.Any(other => other != fan && Follows(other) && other.Control is { Kind: not ControlKindDto.Duty }))
         {
             when += " " + Strings.OverlayOthers.With(fan.ShortName);
