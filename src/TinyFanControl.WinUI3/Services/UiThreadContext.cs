@@ -8,8 +8,8 @@ namespace TinyFanControl.WinUI3.Services;
 
 /// <summary>
 /// What continues an <c>await</c> on the UI thread, and so gets the exceptions of an <c>async void</c>: WinUI's own
-/// <see cref="DispatcherQueueSynchronizationContext"/>, but guarded, and with its own way to wait. It allocates no more than
-/// that one.
+/// <see cref="DispatcherQueueSynchronizationContext"/>, but guarded, and with its own way to wait. Its <see cref="Post"/>
+/// allocates no more than that one's.
 /// </summary>
 internal sealed partial class UiThreadContext : SynchronizationContext
 {
