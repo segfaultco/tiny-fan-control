@@ -646,19 +646,14 @@ public sealed partial class CurveViewModel : ObservableObject
     /// <summary>The applied curve can change without the draft changing, so this runs on every reset.</summary>
     private void RefreshDraftState()
     {
-        IsDirty = ComputeIsDirty();
-        UpdateCommandStates();
-    }
-
-    private bool ComputeIsDirty()
-    {
         var applied = _info.Curve;
-        return !string.Equals(Name, applied.Name, StringComparison.Ordinal) ||
-               SelectedSensor?.Id != applied.SensorId ||
-               Math.Abs(HysteresisC - applied.HysteresisC) > DraftTolerance ||
-               Math.Abs(ProbeIntervalMs - applied.ProbeIntervalMs) > DraftTolerance ||
-               !SamePoints(applied.Points) ||
-               !SameFans(applied.FanIds);
+        IsDirty = !string.Equals(Name, applied.Name, StringComparison.Ordinal) ||
+                  SelectedSensor?.Id != applied.SensorId ||
+                  Math.Abs(HysteresisC - applied.HysteresisC) > DraftTolerance ||
+                  Math.Abs(ProbeIntervalMs - applied.ProbeIntervalMs) > DraftTolerance ||
+                  !SamePoints(applied.Points) ||
+                  !SameFans(applied.FanIds);
+        UpdateCommandStates();
     }
 
     // Runs on every refresh, so no LINQ.
