@@ -163,11 +163,7 @@ internal sealed partial class AppScenario : IScenario
     /// <summary>Opens the window as a person does: launching the app again, which hands over to the running one.</summary>
     private static async Task OpenWindowAsync(string exe, Process app)
     {
-        using (var launch = Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false }) ?? throw new InvalidOperationException("The app did not start."))
-        {
-            await launch.WaitForExitAsync().WaitAsync(Timeout);
-        }
-
+        await Process.RunAsync(exe).WaitAsync(Timeout);
         await WaitForWindowAsync(app, visible: true);
     }
 
