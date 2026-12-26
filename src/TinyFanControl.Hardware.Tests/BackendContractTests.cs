@@ -46,7 +46,6 @@ public abstract class BackendContractTests
         BoostController boost => boost.SetBoostAsync(boost.Snap(25f), Token),
         LevelController level => level.SetLevelAsync(1, Token),
         FirmwareCurveController curve => curve.UploadAsync(curve.Shape.Resample(RampOver(curve.Shape)), Token),
-        _ => throw new ArgumentException($"Unknown fan controller kind: {controller.GetType().Name}.", nameof(controller)),
     };
 
     /// <summary>A curve that climbs from the shape's first step at its minimum to its last step at its maximum.</summary>

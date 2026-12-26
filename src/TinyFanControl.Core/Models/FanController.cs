@@ -4,7 +4,7 @@ namespace TinyFanControl.Core.Models;
 /// What drives a fan. A fan is driven in one of four ways, one subclass each: a duty cycle the host recomputes every
 /// tick (<see cref="DutyController"/>), discrete levels (<see cref="LevelController"/>), a table the firmware runs on
 /// its own (<see cref="FirmwareCurveController"/>), or a boost on top of the firmware's control
-/// (<see cref="BoostController"/>). No other kind can derive from it, so a <c>switch</c> over the four covers every fan.
+/// (<see cref="BoostController"/>). It is closed, so a <c>switch</c> expression has to cover all four, and needs nothing else.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -16,7 +16,7 @@ namespace TinyFanControl.Core.Models;
 /// change nothing and clients can show what the fan was told.
 /// </para>
 /// </remarks>
-public abstract class FanController
+public closed class FanController
 {
     private protected FanController(string id)
     {
