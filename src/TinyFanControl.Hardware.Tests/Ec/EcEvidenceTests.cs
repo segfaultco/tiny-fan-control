@@ -91,9 +91,7 @@ public sealed class EcEvidenceTests
     [Fact]
     public async Task Record_ReadsOnlyThePlannedRegistersAndStopsTheLoad()
     {
-        var plan = EcFirmware.Of(Dsdt()).ReadPlan;
-
-        var recording = await RecordAsync(plan);
+        var recording = await RecordAsync();
 
         Assert.Null(recording.StoppedBecause);
         Assert.InRange(recording.Samples.Count, 55, 75);
@@ -106,7 +104,7 @@ public sealed class EcEvidenceTests
     [Fact]
     public async Task Record_EndsTheLoadAtItsMinimumOnceTheFanTurned()
     {
-        var recording = await RecordAsync(EcFirmware.Of(Dsdt()).ReadPlan);
+        var recording = await RecordAsync();
 
         var loaded = recording.Samples.Where(sample => sample.Loaded).ToArray();
         Assert.InRange((loaded[^1].Elapsed - loaded[0].Elapsed).TotalSeconds, 38, 41);
@@ -118,7 +116,7 @@ public sealed class EcEvidenceTests
         // As a ThinkPad X1 Carbon Gen 8 was after a build: 94 °C with its fan turning before the work began.
         laptop.Temperature = 94;
 
-        var recording = await RecordAsync(EcFirmware.Of(Dsdt()).ReadPlan);
+        var recording = await RecordAsync();
 
         var lastIdle = recording.Samples.TakeWhile(sample => !sample.Loaded).Last();
         Assert.InRange(lastIdle.Elapsed.TotalSeconds, 20, 180);
@@ -132,7 +130,7 @@ public sealed class EcEvidenceTests
         // A ThinkPad X1 Carbon Gen 8 takes about 1.3 s a pass: 8 passes in the first 10 s.
         laptop.Temperature = 94;
 
-        var recording = await RecordAsync(EcFirmware.Of(Dsdt()).ReadPlan, EvidenceTimings.Default with { SampleEvery = TimeSpan.FromSeconds(1.3) });
+        var recording = await RecordAsync(EvidenceTimings.Default with { SampleEvery = TimeSpan.FromSeconds(1.3) });
 
         var lastIdle = recording.Samples.TakeWhile(sample => !sample.Loaded).Last();
         Assert.InRange(lastIdle.Values[1], 45, 47);
@@ -143,7 +141,7 @@ public sealed class EcEvidenceTests
     {
         laptop.Temperature = 94;
 
-        var recording = await RecordAsync(EcFirmware.Of(Dsdt()).ReadPlan, EvidenceTimings.Default with { IdleLimit = TimeSpan.FromSeconds(20) });
+        var recording = await RecordAsync(EvidenceTimings.Default with { IdleLimit = TimeSpan.FromSeconds(20) });
 
         var lastIdle = recording.Samples.TakeWhile(sample => !sample.Loaded).Last();
         Assert.InRange(lastIdle.Elapsed.TotalSeconds, 18, 20);
@@ -155,7 +153,7 @@ public sealed class EcEvidenceTests
     {
         laptop.FanIsBroken = true;
 
-        var recording = await RecordAsync(EcFirmware.Of(Dsdt()).ReadPlan);
+        var recording = await RecordAsync();
 
         var loaded = recording.Samples.Where(sample => sample.Loaded).ToArray();
         Assert.InRange((loaded[^1].Elapsed - loaded[0].Elapsed).TotalSeconds, 175, 180);
@@ -171,7 +169,7 @@ public sealed class EcEvidenceTests
         laptop.StrayBytes.Add((0x85, 61, 0x2A));
         laptop.StrayBytes.Add((0x85, 62, 0x2A));
 
-        var recording = await RecordAsync(EcFirmware.Of(Dsdt()).ReadPlan);
+        var recording = await RecordAsync();
 
         var loaded = recording.Samples.Where(sample => sample.Loaded).ToArray();
         Assert.Contains(recording.Samples, sample => sample.Values.Contains(0x2A00));
@@ -222,10 +220,9 @@ public sealed class EcEvidenceTests
     [Fact]
     public async Task Record_StopsAtTheFirstFieldThatDoesNotAnswer()
     {
-        var plan = EcFirmware.Of(Dsdt()).ReadPlan;
         laptop.AnswersFor = 20;
 
-        var recording = await RecordAsync(plan);
+        var recording = await RecordAsync();
 
         Assert.Contains("didn't answer, so reading stopped", recording.StoppedBecause);
         Assert.Equal(2, recording.Samples.Count);
@@ -236,7 +233,7 @@ public sealed class EcEvidenceTests
     [Fact]
     public async Task Record_NeverWrites()
     {
-        var recording = await RecordAsync(EcFirmware.Of(Dsdt()).ReadPlan);
+        var recording = await RecordAsync();
 
         Assert.NotEmpty(recording.Samples);
         Assert.Equal(0, laptop.Writes);
@@ -275,7 +272,7 @@ public sealed class EcEvidenceTests
     public async Task Analyze_ProposesNothingWhenNoSpeedRises()
     {
         laptop.FanIsBroken = true;
-        var recording = await RecordAsync(EcFirmware.Of(Dsdt()).ReadPlan);
+        var recording = await RecordAsync();
 
         var findings = Analyze(recording);
 
@@ -292,7 +289,7 @@ public sealed class EcEvidenceTests
         // As a ThinkPad X1 Carbon Gen 8 kept warm by a background scan: hot, cooling too slowly to wait for, its fan on.
         laptop.Temperature = 94;
         laptop.WarmUpSeconds = 600;
-        var recording = await RecordAsync(EcFirmware.Of(Dsdt()).ReadPlan);
+        var recording = await RecordAsync();
 
         var findings = Analyze(recording);
 
@@ -306,7 +303,7 @@ public sealed class EcEvidenceTests
     public async Task Analyze_FollowsTheLoadWhenTheReferenceTemperatureHoldsStill()
     {
         // A sensor that reads one value throughout says nothing about the work: the load says more.
-        var recording = await RecordAsync(EcFirmware.Of(Dsdt()).ReadPlan, reference: 50f);
+        var recording = await RecordAsync(reference: 50f);
 
         var findings = Analyze(recording);
 
@@ -321,7 +318,7 @@ public sealed class EcEvidenceTests
         // follows tens of seconds later, as the work did rather than the reference.
         laptop.WarmUpSeconds = 1;
         laptop.CaseLagSeconds = 25;
-        var recording = await RecordAsync(EcFirmware.Of(Dsdt()).ReadPlan, referenceIsTheCpu: true);
+        var recording = await RecordAsync(referenceIsTheCpu: true);
 
         var findings = Analyze(recording);
 
@@ -333,7 +330,7 @@ public sealed class EcEvidenceTests
     [Fact]
     public async Task EvidenceAndConclusion_SayWhatWasFoundAndProposed()
     {
-        var recording = await RecordAsync(EcFirmware.Of(Dsdt()).ReadPlan);
+        var recording = await RecordAsync();
 
         var findings = Analyze(recording);
 
@@ -347,10 +344,10 @@ public sealed class EcEvidenceTests
 
     /// <param name="reference">The reference temperature throughout, unless <paramref name="referenceIsTheCpu"/>.</param>
     /// <param name="referenceIsTheCpu">Whether the reference is the CPU's temperature, as Windows reads it.</param>
-    private Task<EcRecording> RecordAsync(EcReadPlan plan, EvidenceTimings? timings = null, float? reference = null, bool referenceIsTheCpu = false) =>
-        EcEvidenceRecorder.RecordAsync(laptop, plan, _ => ValueTask.FromResult(referenceIsTheCpu ? (float?)laptop.CpuTemperature() : reference), load, time, timings ?? EvidenceTimings.Default, null, Token);
+    private Task<EcRecording> RecordAsync(EvidenceTimings? timings = null, float? reference = null, bool referenceIsTheCpu = false) =>
+        EcEvidenceRecorder.RecordAsync(laptop, EcFirmware.Of(Dsdt()).ReadPlan, _ => ValueTask.FromResult(referenceIsTheCpu ? (float?)laptop.CpuTemperature() : reference), load, time, timings ?? EvidenceTimings.Default, null, Token);
 
-    private async Task<EcEvidenceFindings> AnalyzeAsync() => Analyze(await RecordAsync(EcFirmware.Of(Dsdt()).ReadPlan));
+    private async Task<EcEvidenceFindings> AnalyzeAsync() => Analyze(await RecordAsync());
 
     private static EcEvidenceFindings Analyze(EcRecording recording)
     {
