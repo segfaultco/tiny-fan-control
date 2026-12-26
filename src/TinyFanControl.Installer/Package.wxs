@@ -56,6 +56,11 @@
         -->
         <ServiceControl Id="FormerService" Name="FanControlService" Stop="install" Wait="yes" />
         <!--
+          The service would make it itself with its first event, but Windows may turn down events until it has noticed a new
+          source, and an event that can't be written ends the service. The file is the one .NET takes.
+        -->
+        <util:EventSource Log="Application" Name="TinyFanControl.Service" EventMessageFile="[WindowsFolder]Microsoft.NET\Framework64\v4.0.30319\EventLogMessages.dll" />
+        <!--
           Windows keeps a dump of the last crashes, which is also how the service ends when it hangs: what hung is in the
           dump. The flags (0x41A25) ask for the memory that .NET's debugger needs, without every loaded file: a dump is
           tens of MB.
