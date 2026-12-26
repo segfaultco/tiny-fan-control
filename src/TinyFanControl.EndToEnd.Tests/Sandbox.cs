@@ -1,11 +1,12 @@
 using System.Text;
+using Microsoft.VisualBasic.FileIO;
 using Xunit;
 
 namespace TinyFanControl.EndToEnd.Tests;
 
 /// <summary>
 /// TinyFanControl as the MSI installs it in Windows Sandbox, which winapp starts on first use and keeps running between
-/// test runs.
+/// test runs. GitHub's runners can't start one, but each is thrown away after its job: there, the sandbox is the runner.
 /// </summary>
 internal static class Sandbox
 {
@@ -19,36 +20,57 @@ internal static class Sandbox
 
     private const string AppProcess = "TinyFanControl.WinUI3";
 
-    /// <summary>Copies a file into the sandbox and returns its path there.</summary>
+    /// <summary>
+    /// Whether the sandbox is the machine that the tests run on. Never one that somebody keeps, not even if it runs jobs for
+    /// GitHub: the tests uninstall TinyFanControl and delete what it saved.
+    /// </summary>
+    private static readonly bool IsThisMachine = Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") == "github-hosted";
+
+    /// <summary>Copies a file or a folder into the sandbox and returns its path there.</summary>
     public static async Task<string> PushAsync(string source, string name)
     {
-        await Winapp.RunAsync("target", "push", "sandbox", source, name);
-        return $@"{WorkFolder}\{name}";
+        var path = $@"{WorkFolder}\{name}";
+        if (!IsThisMachine)
+            await Programs.RunAsync("winapp", "target", "push", "sandbox", source, name);
+        else if (File.Exists(source))
+            FileSystem.CopyFile(source, path, overwrite: true);
+        else
+            FileSystem.CopyDirectory(source, path, overwrite: true);
+
+        return path;
     }
 
     /// <summary>Runs a command in the sandbox, as its user, who is an administrator.</summary>
-    public static Task<string> ExecAsync(params string[] command) =>
-        Winapp.RunAsync(["target", "exec", "sandbox", "--", .. command]);
+    public static Task<string> ExecAsync(params string[] command) => IsThisMachine
+        ? Programs.RunAsync(command[0], command[1..])
+        : Programs.RunAsync("winapp", ["target", "exec", "sandbox", "--", .. command]);
 
     /// <summary>
     /// Runs a script, sent encoded so that no quote in it is lost on the way into the sandbox. PowerShell fails it when
     /// its last command fails, even one told to continue silently, so the scripts check before they act instead.
     /// </summary>
     public static Task<string> PowerShellAsync(string script) => ExecAsync(
-        // Text: errors as messages, not serialized objects.
-        "powershell", "-NoProfile", "-NonInteractive", "-OutputFormat", "Text", "-EncodedCommand",
-        Convert.ToBase64String(Encoding.Unicode.GetBytes(
-            $"$ErrorActionPreference = 'Stop'\n$ProgressPreference = 'SilentlyContinue'\n{script}")));
+        "powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand",
+        Convert.ToBase64String(Encoding.Unicode.GetBytes($$"""
+            $ErrorActionPreference = 'Stop'
+            $ProgressPreference = 'SilentlyContinue'
+            trap { $_ | Out-String; exit 1 } # as text: on its own, PowerShell writes a serialized object
+            # Not PowerShell 7's, when that runs the tests on GitHub: Windows PowerShell can't load its modules.
+            $env:PSModulePath = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
+            {{script}}
+            """)));
 
     /// <summary>
-    /// Starts the app through Explorer. A process that <c>target exec</c> starts itself ends with that command.
+    /// Starts the app through Explorer, and waits for its process, without which winapp gives up at once. A process that
+    /// <c>target exec</c> starts itself ends with that command.
     /// </summary>
-    public static Task LaunchAppAsync() =>
-        // Explorer's exit code says nothing about the launch; the wait for the window does.
-        Winapp.TryRunAsync("target", "exec", "sandbox", "--", "explorer.exe", App);
+    public static Task LaunchAppAsync() => PowerShellAsync($$"""
+        Start-Process explorer.exe '"{{App}}"' -Wait # its exit code says nothing about the launch
+        for ($i = 0; $i -lt 50 -and -not (Get-Process {{AppProcess}} -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 100 }
+        """);
 
     public static Task<string> UiAsync(string verb, params string[] args) =>
-        Winapp.RunAsync(["ui", verb, .. args, "-a", AppProcess, "--on", "sandbox"]);
+        Programs.RunAsync("winapp", ["ui", verb, .. args, "-a", AppProcess, "--on", IsThisMachine ? "local" : "sandbox"]);
 
     /// <summary>
     /// Waits for an element of the app, or for it to show <paramref name="value"/>. On a timeout, saves a screenshot
@@ -56,15 +78,14 @@ internal static class Sandbox
     /// </summary>
     public static async Task WaitForAsync(string selector, string? value = null, int timeoutMs = 15_000)
     {
-        string[] args = value is null
-            ? ["ui", "wait-for", selector, "--timeout", $"{timeoutMs}", "-a", AppProcess, "--on", "sandbox"]
-            : ["ui", "wait-for", selector, "--value", value, "--timeout", $"{timeoutMs}", "-a", AppProcess, "--on", "sandbox"];
-
-        var (exitCode, output) = await Winapp.TryRunAsync(args);
-        if (exitCode != 0)
+        string[] condition = value is null ? [selector] : [selector, "--value", value];
+        try
         {
-            var screenshot = await ScreenshotAsync();
-            throw new WinappException(args, exitCode, $"{output}{Environment.NewLine}Screenshot: {screenshot}");
+            await UiAsync("wait-for", [.. condition, "--timeout", $"{timeoutMs}"]);
+        }
+        catch (ProgramException exception)
+        {
+            throw new TimeoutException($"{exception.Message}{Environment.NewLine}Screenshot: {await ScreenshotAsync()}", exception);
         }
     }
 
@@ -73,8 +94,14 @@ internal static class Sandbox
         var folder = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "failures")).FullName;
         var name = TestContext.Current.Test?.TestDisplayName ?? "setup";
         var path = Path.Combine(folder, $"{string.Concat(name.Split(Path.GetInvalidFileNameChars()))}.png");
-
-        var (exitCode, output) = await Winapp.TryRunAsync("ui", "screenshot", "-a", AppProcess, "--on", "sandbox", "-o", path);
-        return exitCode == 0 ? path : $"none ({output.Trim()})";
+        try
+        {
+            await UiAsync("screenshot", "-o", path);
+            return path;
+        }
+        catch (ProgramException exception)
+        {
+            return $"none ({exception.Message})";
+        }
     }
 }
