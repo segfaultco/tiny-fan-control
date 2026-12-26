@@ -2,6 +2,7 @@ using System;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml.Controls;
 using TinyFanControl.Ipc;
 using TinyFanControl.WinUI3.Models;
@@ -50,8 +51,8 @@ public sealed partial class UpdateViewModel : ObservableObject
     /// <summary>While an install the user started is running: the window may be hidden, but the app has to see when to close.</summary>
     private IDisposable? _polling;
 
-    /// <summary>When the service went away during that install.</summary>
-    private long? _lostAt;
+    /// <summary>Runs while the service is away during that install: one that stays away has no news, so no sync would notice.</summary>
+    private DispatcherQueueTimer? _patience;
 
     // Why the service couldn't even be asked. Whatever fails later is in its status.
     private string? _checkFailure;
@@ -64,6 +65,9 @@ public sealed partial class UpdateViewModel : ObservableObject
 
     /// <summary>The service is about to replace every file, the app's too, so the app has to exit. It is opened again afterwards.</summary>
     public event Action? Installing;
+
+    /// <summary>The service has been away for longer than an install takes: <see cref="IsInstalling"/> ended without news from it.</summary>
+    public event Action? InstallLost;
 
     /// <summary>Whether the service updates itself at all. While it doesn't, everything here is off or empty.</summary>
     [ObservableProperty]
@@ -241,15 +245,35 @@ public sealed partial class UpdateViewModel : ObservableObject
     {
         if (_polling is null) return;
 
-        _lostAt = connected ? null : _lostAt ?? Environment.TickCount64;
-        var over = _lostAt is { } lostAt
-            ? Environment.TickCount64 - lostAt >= InstallPatience.TotalMilliseconds
-            : phase is not (UpdatePhaseDto.Downloading or UpdatePhaseDto.Installing);
-        if (!over) return;
+        if (connected)
+        {
+            _patience?.Stop();
+            if (phase is not (UpdatePhaseDto.Downloading or UpdatePhaseDto.Installing)) StopPolling();
+            return;
+        }
 
-        _polling.Dispose();
+        if (_patience is null)
+        {
+            _patience = DispatcherQueue.GetForCurrentThread().CreateTimer();
+            _patience.Interval = InstallPatience;
+            _patience.IsRepeating = false;
+            _patience.Tick += (_, _) => Crash.Guard(GiveUp)();
+        }
+
+        _patience.Start();
+    }
+
+    private void GiveUp()
+    {
+        StopPolling();
+        RefreshNotice();
+        InstallLost?.Invoke();
+    }
+
+    private void StopPolling()
+    {
+        _polling?.Dispose();
         _polling = null;
-        _lostAt = null;
     }
 
     private (string? Error, string? Version, bool JustUpdated) ToSay()
