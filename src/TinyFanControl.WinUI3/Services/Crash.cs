@@ -1,5 +1,4 @@
 using System;
-using System.Threading;
 using Microsoft.UI.Dispatching;
 
 namespace TinyFanControl.WinUI3.Services;
@@ -29,26 +28,4 @@ internal static class Crash
         {
         }
     };
-
-    /// <summary>
-    /// What continues an <c>await</c> on the UI thread, and so gets the exceptions of an <c>async void</c>: WinUI's own
-    /// <see cref="DispatcherQueueSynchronizationContext"/>, but guarded. It allocates no more than that one.
-    /// </summary>
-    public sealed class ReportingContext(DispatcherQueue queue) : SynchronizationContext
-    {
-        public override void Post(SendOrPostCallback d, object? state) => queue.TryEnqueue(() =>
-        {
-            try
-            {
-                d(state);
-            }
-            catch (Exception exception) when (With(exception))
-            {
-            }
-        });
-
-        public override void Send(SendOrPostCallback d, object? state) => throw new NotSupportedException();
-
-        public override SynchronizationContext CreateCopy() => new ReportingContext(queue);
-    }
 }
