@@ -12,6 +12,8 @@ public sealed class PipeDaemonClientTests
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
+    private static readonly CurrentSnapshotMessage Answer = new([new("fake", ProbeResultDto.Supported, "Found.")], [], [], [], []);
+
     [Fact]
     public async Task ReturnsTheSnapshotTheServiceAnswersWith()
     {
@@ -19,7 +21,7 @@ public sealed class PipeDaemonClientTests
         var service = ServeOneAsync(request =>
         {
             asked = request;
-            return new CurrentSnapshotMessage([new CurrentSnapshotMessage.BackendDto("fake", ProbeResultDto.Supported, "Found.")], [], [], [], []);
+            return Answer;
         });
 
         var snapshot = await Client().SetFanModeAsync("fan-1", FanModeDto.Auto, Token);
@@ -76,17 +78,11 @@ public sealed class PipeDaemonClientTests
         var service = Task.Run(async () =>
         {
             await using var pipe = ServicePipe.Listen(pipeName);
-            await pipe.WaitForConnectionAsync(Token);
-            await new StreamProtocol().ServeSessionAsync(
-                pipe,
-                _ =>
-                {
-                    requests++;
-                    return Task.FromResult<IMessage>(new CurrentSnapshotMessage([new CurrentSnapshotMessage.BackendDto("fake", ProbeResultDto.Supported, "Found.")], [], [], [], []));
-                },
-                TimeSpan.FromSeconds(2),
-                TimeSpan.FromSeconds(5),
-                Token);
+            await ServeSessionAsync(pipe, _ =>
+            {
+                requests++;
+                return Answer;
+            }, Token);
         }, Token);
 
         using var client = Client();
@@ -142,19 +138,11 @@ public sealed class PipeDaemonClientTests
 
                 try
                 {
-                    await pipe.WaitForConnectionAsync(patience.Token);
-                    await new StreamProtocol().ServeSessionAsync(
-                        pipe,
-                        request =>
-                        {
-                            received.Add(request);
-                            return request is RequestSnapshotMessage || run == 1
-                                ? Task.FromResult<IMessage>(new CurrentSnapshotMessage([], [], [], [], []))
-                                : throw new IOException("The service crashed.");
-                        },
-                        TimeSpan.FromSeconds(2),
-                        TimeSpan.FromSeconds(5),
-                        patience.Token);
+                    await ServeSessionAsync(pipe, request =>
+                    {
+                        received.Add(request);
+                        return request is RequestSnapshotMessage || run == 1 ? Answer : throw new IOException("The service crashed.");
+                    }, patience.Token);
                 }
                 catch (Exception exception) when (exception is IOException or OperationCanceledException)
                 {
@@ -174,25 +162,14 @@ public sealed class PipeDaemonClientTests
                 await using var pipe = ServicePipe.Listen(pipeName);
                 try
                 {
-                    await pipe.WaitForConnectionAsync(Token);
-                    await new StreamProtocol().ServeSessionAsync(
-                        pipe,
-                        _ =>
-                        {
-                            received++;
-                            if (run == 0 && received == 2)
-                                throw new IOException("The service crashed.");
+                    await ServeSessionAsync(pipe, _ =>
+                    {
+                        received++;
+                        if (run == 0 && received == 2)
+                            throw new IOException("The service crashed.");
 
-                            return Task.FromResult<IMessage>(new CurrentSnapshotMessage(
-                                [new CurrentSnapshotMessage.BackendDto("fake", ProbeResultDto.Supported, "Found.")],
-                                [],
-                                [],
-                                [],
-                                []));
-                        },
-                        TimeSpan.FromSeconds(2),
-                        TimeSpan.FromSeconds(5),
-                        Token);
+                        return Answer;
+                    }, Token);
                 }
                 catch (IOException)
                 {
@@ -240,22 +217,11 @@ public sealed class PipeDaemonClientTests
 
             await using var second = pipe;
             secondListenerReady.TrySetResult();
-            await second.WaitForConnectionAsync(Token);
-            await new StreamProtocol().ServeSessionAsync(
-                second,
-                request =>
-                {
-                    received.Add(request);
-                    return Task.FromResult<IMessage>(new CurrentSnapshotMessage(
-                        [new CurrentSnapshotMessage.BackendDto("fake", ProbeResultDto.Supported, "Found.")],
-                        [],
-                        [],
-                        [],
-                        []));
-                },
-                TimeSpan.FromSeconds(2),
-                TimeSpan.FromSeconds(5),
-                Token);
+            await ServeSessionAsync(second, request =>
+            {
+                received.Add(request);
+                return Answer;
+            }, Token);
         }, Token);
 
         using var client = Client();
@@ -284,5 +250,12 @@ public sealed class PipeDaemonClientTests
     {
         await pipe.WaitForConnectionAsync(Token);
         await new StreamProtocol().ServeSessionAsync(pipe, request => Task.FromResult(handle(request)), TimeSpan.FromSeconds(2), idlePatience: TimeSpan.FromMilliseconds(20), Token);
+    }
+
+    /// <summary>Serves one client until it hangs up.</summary>
+    private static async Task ServeSessionAsync(NamedPipeServerStream pipe, Func<IMessage, IMessage> handle, CancellationToken token)
+    {
+        await pipe.WaitForConnectionAsync(token);
+        await new StreamProtocol().ServeSessionAsync(pipe, request => Task.FromResult(handle(request)), TimeSpan.FromSeconds(2), idlePatience: TimeSpan.FromSeconds(5), token);
     }
 }
