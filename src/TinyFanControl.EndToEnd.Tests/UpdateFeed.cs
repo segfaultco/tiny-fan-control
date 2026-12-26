@@ -100,7 +100,7 @@ internal sealed class UpdateFeed : IDisposable
                 key.SignData(checksums, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence));
         }
 
-        // Only what changed is copied.
+        // Into Windows Sandbox, only what changed is copied.
         await Sandbox.PushAsync(folder.FullName, "feed");
     }
 
