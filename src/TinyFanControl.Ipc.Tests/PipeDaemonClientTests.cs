@@ -246,16 +246,13 @@ public sealed class PipeDaemonClientTests
         await ServeOneAsync(pipe, handle);
     }
 
-    private static async Task ServeOneAsync(NamedPipeServerStream pipe, Func<IMessage, IMessage> handle)
-    {
-        await pipe.WaitForConnectionAsync(Token);
-        await new StreamProtocol().ServeSessionAsync(pipe, request => Task.FromResult(handle(request)), TimeSpan.FromSeconds(2), idlePatience: TimeSpan.FromMilliseconds(20), Token);
-    }
+    private static Task ServeOneAsync(NamedPipeServerStream pipe, Func<IMessage, IMessage> handle) =>
+        ServeSessionAsync(pipe, handle, Token, idlePatience: TimeSpan.FromMilliseconds(20));
 
     /// <summary>Serves one client until it hangs up.</summary>
-    private static async Task ServeSessionAsync(NamedPipeServerStream pipe, Func<IMessage, IMessage> handle, CancellationToken token)
+    private static async Task ServeSessionAsync(NamedPipeServerStream pipe, Func<IMessage, IMessage> handle, CancellationToken token, TimeSpan? idlePatience = null)
     {
         await pipe.WaitForConnectionAsync(token);
-        await new StreamProtocol().ServeSessionAsync(pipe, request => Task.FromResult(handle(request)), TimeSpan.FromSeconds(2), idlePatience: TimeSpan.FromSeconds(5), token);
+        await new StreamProtocol().ServeSessionAsync(pipe, request => Task.FromResult(handle(request)), TimeSpan.FromSeconds(2), idlePatience ?? TimeSpan.FromSeconds(5), token);
     }
 }
