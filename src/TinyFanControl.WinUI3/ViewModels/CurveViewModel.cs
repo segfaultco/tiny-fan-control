@@ -467,7 +467,10 @@ public sealed partial class CurveViewModel : ObservableObject
         {
             _overlayDraftVersion = _draftVersion;
             _overlayFansHash = fansHash;
-            UpdateOverlay();
+            Overlay = OverlaidFan() is { Control: { } control } ? CurveOverlay.FirmwareTable(DraftPoints(), control) : null;
+            HasOverlay = Overlay is not null;
+            OverlayCaption = Overlay?.Caption ?? "";
+            BoostLimits = ComputeBoostLimits();
         }
 
         var nextState = (_draftVersion, SelectedSensor?.TemperatureC, Hold, Overlay, Temperatures.Unit);
@@ -795,17 +798,6 @@ public sealed partial class CurveViewModel : ObservableObject
         };
     }
 
-    private void UpdateOverlay()
-    {
-        Overlay = ComputeOverlay();
-        HasOverlay = Overlay is not null;
-        OverlayCaption = Overlay?.Caption ?? "";
-        BoostLimits = ComputeBoostLimits();
-    }
-
-    private CurveOverlay? ComputeOverlay() =>
-        OverlaidFan() is { Control: { } control } ? CurveOverlay.FirmwareTable(DraftPoints(), control) : null;
-
     /// <summary>Why the chart draws <see cref="Overlay"/>, and when; null when it draws none.</summary>
     public (string Reason, string When)? ExplainOverlay()
     {
@@ -820,24 +812,21 @@ public sealed partial class CurveViewModel : ObservableObject
     /// The fan whose firmware table the chart draws over the matrix: the first that runs the curve in firmware. Null when
     /// none does. Level fans get no overlay: the chart shows the curve they are asked to follow.
     /// </summary>
-    private FanViewModel? OverlaidFan() => FirstFollowing(ControlKindDto.FirmwareCurve);
+    private FanViewModel? OverlaidFan()
+    {
+        foreach (var fan in Fans)
+        {
+            if (Follows(fan) && fan.Control?.Kind == ControlKindDto.FirmwareCurve) return fan;
+        }
+
+        return null;
+    }
 
     /// <summary>Whether the service has the fan on this curve, not just the draft.</summary>
     internal bool Has(FanViewModel fan) => string.Equals(fan.CurveId, Id, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Whether the draft drives the fan once applied: a fan on Auto follows a curve it joins.</summary>
     private bool Follows(FanViewModel fan) => !fan.IsAuto || !Has(fan);
-
-    /// <summary>The first fan, in order, that is left to the curve and runs it with <paramref name="kind"/>.</summary>
-    private FanViewModel? FirstFollowing(ControlKindDto kind)
-    {
-        foreach (var fan in Fans)
-        {
-            if (Follows(fan) && fan.Control?.Kind == kind) return fan;
-        }
-
-        return null;
-    }
 
     /// <summary>True when fans are left to the curve and every one of them runs it with <paramref name="kind"/>.</summary>
     private bool AllFollowing(ControlKindDto kind)
