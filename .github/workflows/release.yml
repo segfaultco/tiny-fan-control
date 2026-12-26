@@ -1,8 +1,8 @@
 # A release, from release-please's pull request to what installed copies update to. Each push to main has release-please
 # open or refresh a pull request with the next version and its changelog; merging it tags the commit and leaves a draft
-# release with those notes. The same run then tests and builds the MSI and its symbols and attaches them to the draft,
-# and the last job publishes it once the maintainer approves the `release` environment, which holds the signing key and
-# gives it to no other job. If publishing fails, re-run that job.
+# release with those notes. The same run then tests and builds the MSI and its symbols, attaches them to the draft, and
+# rehearses installing the MSI and updating with it. The last job publishes it once the maintainer approves the `release`
+# environment, which holds the signing key and gives it to no other job. If publishing fails, re-run that job.
 #
 # One workflow, because a tag or a release made with the workflow's own token starts no other workflow.
 name: Release
@@ -92,10 +92,48 @@ jobs:
       - name: Attach the MSI and symbols to the draft
         run: gh release upload "$TAG" release/*
 
+  # Before anyone gets it, because an update that breaks the updater can't be fixed by another one.
+  rehearse:
+    needs: build
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.0.x
+      - uses: microsoft/setup-WinAppCli@9288bd0729bd3f71e2ed1b9eb247dc91470b824e # v0.3.0
+        with:
+          version: v0.9.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: msi
+          path: ${{ runner.temp }}/msi
+      - name: Install the MSI, and update to it and from it
+        run: |
+          $env:TINYFANCONTROL_E2E_MSI = (Get-Item $env:RUNNER_TEMP/msi/*.msi).FullName
+          dotnet test --project src/TinyFanControl.EndToEnd.Tests --filter-class '*InstalledAppTests' '*UpdateTests' --explicit only
+      # What a tester would send: the events, and the dump of a crash.
+      - name: Save diagnostics
+        if: failure()
+        run: '& "$env:ProgramFiles/TinyFanControl/Cli/tinyfancontrol.exe" diagnostics --dumps --output diagnostics.zip'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: diagnostics
+          path: |
+            diagnostics.zip
+            src/TinyFanControl.EndToEnd.Tests/bin/Debug/net11.0/failures
+          if-no-files-found: ignore
+          retention-days: 7
+
   # Signs the hash of the MSI that the draft holds, which is what the maintainer approved, and runs no code from the
   # repository.
   publish:
-    needs: [release-please, attach]
+    needs: [release-please, attach, rehearse]
     runs-on: ubuntu-latest
     environment: release
     permissions:
