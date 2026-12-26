@@ -37,7 +37,7 @@ public sealed class EcStore : IEcStore
             {
                 null => (null, null),
                 EcSelection { ProfileId.Length: > 0 } selection => (selection, null),
-                _ => (null, $"The saved fan choice in {SelectionLocation} is empty, damaged or from an earlier version, and was ignored: it grants nothing."),
+                EcSelection or Malformed => (null, $"The saved fan choice in {SelectionLocation} is empty, damaged or from an earlier version, and was ignored: it grants nothing."),
             };
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -60,7 +60,7 @@ public sealed class EcStore : IEcStore
             {
                 null => (null, null),
                 EcDeviceProfile { Profile: { } profile, Layout.Length: > 0 } device when profile.Problem() is null => (device, null),
-                _ => (null, $"This device's fan profile in {DeviceProfileLocation} is incomplete or damaged, and was ignored."),
+                EcDeviceProfile or Malformed => (null, $"This device's fan profile in {DeviceProfileLocation} is incomplete or damaged, and was ignored."),
             };
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
