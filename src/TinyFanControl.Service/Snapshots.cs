@@ -197,7 +197,6 @@ public static class Snapshots
             firmware.Shape.TemperaturesC,
             firmware.Shape.MinPercents),
         BoostController boost => new(ControlKindDto.Boost, boost.MaxBoostPercent, [], [], []),
-        _ => throw new InvalidOperationException($"Unknown fan controller kind '{controller.GetType().Name}'."),
     };
 
     private static float? AppliedPercentageOf(FanController? controller) => controller switch
