@@ -30,7 +30,7 @@ public sealed class LevelController : FanController
         for (var index = 0; index < levelList.Length; index++)
         {
             var percent = levelList[index].Percent;
-            if (!float.IsFinite(percent) || percent < 0f || percent > 100f)
+            if (percent is not (>= 0f and <= 100f))
                 throw new ArgumentException("Level percentages must be within 0–100 %.", nameof(levels));
 
             if (index > 0 && percent <= levelList[index - 1].Percent)
