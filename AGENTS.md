@@ -14,7 +14,8 @@ dotnet build src/TinyFanControl.Installer                                       
 - Tests run on Microsoft.Testing.Platform with xunit.v3, so VSTest's `--filter` doesn't work.
 - `TinyFanControl.EndToEnd.Tests` installs the MSI in Windows Sandbox. Its tests are explicit and take minutes; run them
   only when asked: `dotnet test --project src/TinyFanControl.EndToEnd.Tests -- --explicit only`.
-  `PublishedServiceTests` there needs no sandbox, but the MSI's build and the installed service stopped: CI runs it.
+  `PublishedServiceTests` there needs no sandbox, but the MSI's build and the installed service stopped. CI runs both on
+  its own machine, without a sandbox, and a release also `UpdateTests` before anyone gets it.
 - `tfcperf verify` takes about 45 minutes and needs an idle machine: see `src/TinyFanControl.Perf/README.md`.
 
 ## Don't touch the real fans
@@ -22,6 +23,8 @@ dotnet build src/TinyFanControl.Installer                                       
 The developer's machine may have TinyFanControl installed and running, with real curves.
 
 - Don't stop the installed service, or send it commands that change something, without asking.
+- Don't set `CI` or `RUNNER_ENVIRONMENT` to try what CI does. The end-to-end tests would take the machine for one of
+  GitHub's: open its fans, uninstall TinyFanControl and delete its curves.
 - Run the service on simulated hardware, and only while the installed one is stopped, because both use the same pipe:
   `dotnet run --project src/TinyFanControl.Service -- --TinyFanControl:Backends:sim:Enabled=true`.
 - The app has made-up hardware of its own: `--demo`, or `--demo-laptop` for finding fan controls. A copy that is already
