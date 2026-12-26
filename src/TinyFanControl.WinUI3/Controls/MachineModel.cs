@@ -49,11 +49,6 @@ public sealed record ModelFan(string Id, FanPosition Position, int Slot, double 
 /// </remarks>
 public sealed partial class MachineModel : UserControl
 {
-    private MachineKind _kind = MachineKind.Tower;
-    private bool _isCompact;
-    private IReadOnlyList<ModelFan>? _fans;
-    private IReadOnlyList<FanPosition>? _openPositions;
-
     private const double Cos30 = 0.86602540378;
     private const double Rise = 0.32;
 
@@ -168,23 +163,23 @@ public sealed partial class MachineModel : UserControl
 
     public MachineKind Kind
     {
-        get => _kind;
+        get;
         set
         {
-            if (_kind == value) return;
-            _kind = value;
+            if (field == value) return;
+            field = value;
             OnKindChanged();
         }
-    }
+    } = MachineKind.Tower;
 
     /// <remarks>Kept as a CLR property so <c>{x:Bind}</c> does not marshal managed arrays across the WinRT ABI.</remarks>
     public IReadOnlyList<ModelFan>? Fans
     {
-        get => _fans;
+        get;
         set
         {
-            if (ReferenceEquals(_fans, value)) return;
-            _fans = value;
+            if (ReferenceEquals(field, value)) return;
+            field = value;
             OnFansChanged();
         }
     }
@@ -193,11 +188,11 @@ public sealed partial class MachineModel : UserControl
     /// <remarks>Kept as a CLR property so <c>{x:Bind}</c> does not marshal enum arrays across the WinRT ABI.</remarks>
     public IReadOnlyList<FanPosition>? OpenPositions
     {
-        get => _openPositions;
+        get;
         set
         {
-            if (ReferenceEquals(_openPositions, value)) return;
-            _openPositions = value;
+            if (ReferenceEquals(field, value)) return;
+            field = value;
             Rebuild();
         }
     }
@@ -205,11 +200,11 @@ public sealed partial class MachineModel : UserControl
     /// <summary>Drops the fine detail (mesh, keys, screws, the inside of the case) for small pictures.</summary>
     public bool IsCompact
     {
-        get => _isCompact;
+        get;
         set
         {
-            if (_isCompact == value) return;
-            _isCompact = value;
+            if (field == value) return;
+            field = value;
             Rebuild();
         }
     }

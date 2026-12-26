@@ -22,7 +22,6 @@ public sealed partial class ReadingTrace : UserControl
 
     /// <summary>The column of now lifts its unlit cells as the chart's does, so it stands out above a low reading.</summary>
     private readonly DotMatrixLayers _cells = new(liftNowOff: true);
-    private IReadOnlyList<double?>? _levels;
 
     public ReadingTrace()
     {
@@ -40,11 +39,11 @@ public sealed partial class ReadingTrace : UserControl
     /// </remarks>
     public IReadOnlyList<double?>? Levels
     {
-        get => _levels;
+        get;
         set
         {
-            if (ReferenceEquals(_levels, value)) return;
-            _levels = value;
+            if (ReferenceEquals(field, value)) return;
+            field = value;
             Draw();
         }
     }
