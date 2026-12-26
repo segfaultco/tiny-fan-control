@@ -811,8 +811,15 @@ public sealed partial class CurveViewModel : ObservableObject
     {
         if (OverlaidFan() is not { Control: { } control } fan) return null;
 
-        var (reason, when) = CurveOverlay.ExplainFirmwareTable(fan.ShortName, control);
-        if (FollowingCount() > 1) when += " " + Strings.OverlayOthers.With(fan.ShortName);
+        var reason = Strings.OverlayReason.With(fan.ShortName, control.FirmwareTemperaturesC.Count);
+        var when = Strings.OverlayWhen;
+
+        // Boost fans count, though the chart draws no overlay for them.
+        if (Fans.Any(other => other != fan && Follows(other) && other.Control is { Kind: not ControlKindDto.Duty }))
+        {
+            when += " " + Strings.OverlayOthers.With(fan.ShortName);
+        }
+
         return (reason, when);
     }
 
@@ -851,18 +858,6 @@ public sealed partial class CurveViewModel : ObservableObject
         }
 
         return any;
-    }
-
-    /// <summary>Fans that follow the curve other than as drawn. Boost fans count, though the chart draws no overlay for them.</summary>
-    private int FollowingCount()
-    {
-        var count = 0;
-        foreach (var fan in Fans)
-        {
-            if (Follows(fan) && fan.Control is { Kind: not ControlKindDto.Duty }) count++;
-        }
-
-        return count;
     }
 
     /// <summary>
