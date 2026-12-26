@@ -99,8 +99,7 @@ internal sealed class ServiceScenario : IScenario
     {
         // The service logs to its stdout; ours is for results.
         using var discard = File.OpenNullHandle();
-        var startInfo = new ProcessStartInfo(exe) { UseShellExecute = false, StandardOutputHandle = discard };
-        foreach (var arg in args) startInfo.ArgumentList.Add(arg);
+        var startInfo = new ProcessStartInfo(exe, args) { UseShellExecute = false, StandardOutputHandle = discard };
 
         // Last, because the last value of a key wins: never the real hardware, never the user's state.
         startInfo.ArgumentList.Add($"--TinyFanControl:Backends:{SimulatedBackend.BackendId}:Enabled=true");

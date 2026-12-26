@@ -292,8 +292,7 @@ internal sealed partial class Verify : IScenario
     /// </summary>
     private static string Run(string program, string[] args, string directory, bool capture = false)
     {
-        var startInfo = new ProcessStartInfo(program) { WorkingDirectory = directory, UseShellExecute = false, RedirectStandardOutput = capture };
-        foreach (var arg in args) startInfo.ArgumentList.Add(arg);
+        var startInfo = new ProcessStartInfo(program, args) { WorkingDirectory = directory, UseShellExecute = false, RedirectStandardOutput = capture };
         startInfo.Environment["DOTNET_ROOT"] = DotnetRoot();
 
         using var process = Process.Start(startInfo) ?? throw new VerifyException($"{program} did not start.");

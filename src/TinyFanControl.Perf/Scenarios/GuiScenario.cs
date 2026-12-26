@@ -44,9 +44,7 @@ internal sealed partial class GuiScenario : IScenario
         }
 
         var launch = Stopwatch.StartNew();
-        var startInfo = new ProcessStartInfo(exe) { UseShellExecute = false };
-        foreach (var arg in options.PassThrough) startInfo.ArgumentList.Add(arg);
-        using var app = Process.Start(startInfo) ?? throw new InvalidOperationException("The app did not start.");
+        using var app = Process.Start(exe, options.PassThrough) ?? throw new InvalidOperationException("The app did not start.");
 
         try
         {
