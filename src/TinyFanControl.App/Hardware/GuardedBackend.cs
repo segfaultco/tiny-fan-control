@@ -41,12 +41,14 @@ internal sealed class GuardedBackend(IHardwareBackend backend, ILogger logger) :
         try
         {
             await OpenSessionAsync(cancellationToken).ConfigureAwait(false);
-            SetFailure(null);
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
             SetFailure(exception);
+            return;
         }
+
+        SetFailure(null);
     }
 
     /// <summary>
@@ -79,12 +81,14 @@ internal sealed class GuardedBackend(IHardwareBackend backend, ILogger logger) :
         {
             await ReleaseLeftoversAsync(session, cancellationToken).ConfigureAwait(false);
             await session.UpdateAsync(scope, cancellationToken).ConfigureAwait(false);
-            SetFailure(null);
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
             SetFailure(exception);
+            return;
         }
+
+        SetFailure(null);
     }
 
     /// <summary>Selects a thermal profile, if it is one of this backend's. A firmware that refuses can still be read.</summary>
