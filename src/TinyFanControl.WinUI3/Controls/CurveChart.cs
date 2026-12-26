@@ -371,7 +371,7 @@ public sealed partial class CurveChart : UserControl
 
         foreach (var child in _staticLayer.Children)
         {
-            if (child is not Grid { Tag: CurvePointViewModel } handle) continue;
+            if (child is not CurvePointHandle handle) continue;
 
             var progress = Math.Clamp((Canvas.GetLeft(handle) + (handle.Width / 2)) / _matrix.Width, 0, 1);
             var reached = 1 - Math.Sqrt(1 - progress);
@@ -397,7 +397,7 @@ public sealed partial class CurveChart : UserControl
 
         foreach (var child in _staticLayer.Children)
         {
-            if (child is not Grid { Tag: CurvePointViewModel } handle) continue;
+            if (child is not CurvePointHandle handle) continue;
 
             var position = Math.Clamp((Canvas.GetLeft(handle) + (handle.Width / 2)) / _matrix.Width, 0, 1);
             handle.Opacity = swept >= position ? 1 : 0;
