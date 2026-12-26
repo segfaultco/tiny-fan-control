@@ -31,7 +31,7 @@ internal static class ThemeResources
     /// <summary>The brush as <paramref name="element"/>'s theme has it. It doesn't follow later theme changes.</summary>
     public static Brush Brush(FrameworkElement element, string key)
     {
-        // High contrast overrides every theme.
+        // High contrast overrides every theme. After it, every brush is looked up again.
         if (Accessibility.HighContrast)
         {
             Cache.Clear();
