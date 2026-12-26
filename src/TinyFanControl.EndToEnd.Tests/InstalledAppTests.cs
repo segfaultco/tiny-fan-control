@@ -4,12 +4,12 @@ namespace TinyFanControl.EndToEnd.Tests;
 
 /// <summary>
 /// The service, the app and the command line as the MSI installs them, talking to each other. Explicit: each run
-/// installs the MSI in Windows Sandbox, which takes minutes, so solution-wide runs skip them. Keep them in this one
-/// class: xUnit runs a class's tests one at a time, and they share one sandbox and one app.
+/// installs the MSI in the sandbox, which takes minutes, so solution-wide runs skip them. CI runs them on every change.
+/// Keep them in this one class: xUnit runs a class's tests one at a time, and they share one sandbox and one app.
 /// </summary>
 /// <remarks>
-/// Needs Windows Sandbox and the winapp CLI (<c>winget install Microsoft.WinAppCli</c>). Builds the MSI first, unless
-/// <c>TINYFANCONTROL_E2E_MSI</c> names one:
+/// Needs the winapp CLI (<c>winget install Microsoft.WinAppCli</c>) and, except on GitHub's runners, Windows Sandbox.
+/// Builds the MSI first, unless <c>TINYFANCONTROL_E2E_MSI</c> names one:
 /// <code>dotnet test --project src/TinyFanControl.EndToEnd.Tests -- --explicit only</code>
 /// </remarks>
 [Collection(nameof(Sandbox))] // with UpdateTests, which install other versions: never at the same time
