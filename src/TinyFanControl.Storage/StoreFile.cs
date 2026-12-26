@@ -5,6 +5,12 @@ using System.Text.Json.Serialization.Metadata;
 
 namespace TinyFanControl.Storage;
 
+/// <summary>What a file holds: null when there is no file, <see cref="Malformed"/> when it doesn't hold a <typeparamref name="T"/>.</summary>
+public union Stored<T>(T?, Malformed) where T : class;
+
+/// <summary>There is a file, but it doesn't hold what it should.</summary>
+public sealed class Malformed;
+
 /// <summary>
 /// Reads and writes small persisted files. A write goes beside the target, is flushed to disk and then renamed over it.
 /// Both wait a little while another process (antivirus, search indexer, backup tool) briefly holds the file open.
@@ -25,23 +31,17 @@ public static class StoreFile
         Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, fileName);
 
     /// <summary>Reads the file at <paramref name="path"/>.</summary>
-    /// <returns>
-    /// <see langword="false"/> when there is no file. Otherwise <see langword="true"/>, with <paramref name="value"/>
-    /// <see langword="null"/> when the file doesn't hold a <typeparamref name="T"/>.
-    /// </returns>
     /// <exception cref="IOException">The file is there but couldn't be read, e.g. still held open: what it holds may be fine.</exception>
     /// <exception cref="UnauthorizedAccessException">The same, for want of permission.</exception>
-    public static bool TryRead<T>(string path, JsonTypeInfo<T> typeInfo, out T? value) where T : class
+    public static Stored<T> Read<T>(string path, JsonTypeInfo<T> typeInfo) where T : class
     {
         try
         {
-            value = Read(path, typeInfo, CancellationToken.None);
-            return value is not null;
+            return Read(path, typeInfo, CancellationToken.None);
         }
         catch (Exception exception) when (exception is JsonException or NotSupportedException)
         {
-            value = null;
-            return true;
+            return new Malformed();
         }
     }
 
