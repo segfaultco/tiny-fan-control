@@ -17,8 +17,6 @@ public sealed partial class FanViewModel : ObservableObject
 {
     private readonly MainViewModel _owner;
     private FanInfo _info;
-    private FanControlDto? _describedControl;
-    private bool _hasDescribedControl;
 
     public FanViewModel(MainViewModel owner, FanInfo info)
     {
@@ -140,13 +138,7 @@ public sealed partial class FanViewModel : ObservableObject
 
         Icon = DeviceIcons.ForFan(info.Kind);
         IsControllable = info.IsControllable;
-        if (!_hasDescribedControl || !Equals(info.Control, _describedControl))
-        {
-            _describedControl = info.Control;
-            _hasDescribedControl = true;
-            ControlText = DescribeControl(info.Control);
-        }
-
+        ControlText = DescribeControl(info.Control);
         IsAuto = info.Mode == FanModeDto.Auto;
         CurveId = info.CurveId;
     }
