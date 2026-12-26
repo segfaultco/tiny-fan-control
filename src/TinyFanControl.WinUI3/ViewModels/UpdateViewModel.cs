@@ -116,10 +116,7 @@ public sealed partial class UpdateViewModel : ObservableObject
 
     /// <summary>Why <see cref="AutomaticChecks"/> couldn't be set, or null.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasAutomaticChecksError))]
     public partial string? AutomaticChecksError { get; private set; }
-
-    public bool HasAutomaticChecksError => AutomaticChecksError is not null;
 
     /// <summary>What the updater does or last found, e.g. "Checking for updates…" or "Up to date"; empty when it hasn't checked.</summary>
     [ObservableProperty]
