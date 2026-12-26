@@ -32,6 +32,9 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 11.0.x
+      - uses: microsoft/setup-WinAppCli@9288bd0729bd3f71e2ed1b9eb247dc91470b824e # v0.3.0
+        with:
+          version: v0.9.0
       - run: dotnet build src/TinyFanControl.Installer
       # The tests run on the JIT, which doesn't catch what Native AOT breaks: this is what the MSI installs.
       - name: Run the published service and command line
@@ -95,3 +98,23 @@ jobs:
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
+
+      # Last: the installed service keeps the pipe, and if this fails, the MSI above is there to look at.
+      - name: Install the MSI and drive the app
+        id: install
+        run: |
+          $env:TINYFANCONTROL_E2E_MSI = (Get-Item src/TinyFanControl.Installer/bin/Release/*.msi).FullName
+          dotnet test --project src/TinyFanControl.EndToEnd.Tests --filter-class '*InstalledAppTests' --explicit only
+      # What a tester would send: the events, and the dump of a crash.
+      - name: Save diagnostics
+        if: failure() && steps.install.outcome == 'failure'
+        run: '& "$env:ProgramFiles/TinyFanControl/Cli/tinyfancontrol.exe" diagnostics --dumps --output diagnostics.zip'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: diagnostics
+          path: |
+            diagnostics.zip
+            src/TinyFanControl.EndToEnd.Tests/bin/Debug/net11.0/failures
+          if-no-files-found: ignore
+          retention-days: 14
