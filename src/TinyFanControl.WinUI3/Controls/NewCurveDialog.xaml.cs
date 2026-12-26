@@ -149,7 +149,7 @@ public sealed partial class NewCurveDialog : ContentDialog
     /// <summary>Lists the presets against the picked sensor's reading, keeping <paramref name="selected"/> picked.</summary>
     private void ShowPresets(CurvePreset selected)
     {
-        var now = SelectedSensor?.TemperatureC is { } temperature ? temperature : double.NaN;
+        var now = SelectedSensor?.TemperatureC ?? double.NaN;
         var choices = CurvePresets.All.Select(preset => new PresetChoice(preset, now)).ToArray();
         PresetChoices.ItemsSource = choices;
         PresetChoices.SelectedItem = choices.First(choice => choice.Preset == selected);

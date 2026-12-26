@@ -143,14 +143,14 @@ public sealed partial class CurveChart : UserControl
         Loaded += (_, _) =>
         {
             ApplyEnabledState();
-            if (XamlRoot is { } root) root.Changed += OnXamlRootChanged;
+            XamlRoot?.Changed += OnXamlRootChanged;
             Motion.ActivityChanged += OnActivityChanged;
             Subscribe(Curve);
             Redraw();
         };
         Unloaded += (_, _) =>
         {
-            if (XamlRoot is { } root) root.Changed -= OnXamlRootChanged;
+            XamlRoot?.Changed -= OnXamlRootChanged;
             Motion.ActivityChanged -= OnActivityChanged;
             Unsubscribe(Curve);
         };

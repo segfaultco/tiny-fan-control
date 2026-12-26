@@ -88,13 +88,10 @@ public sealed partial class CurveDetailView : UserControl
     // Nulls are ignored: they come from the lists resetting, not from the user.
     private void OnSensorSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (Curve is { } curve && SensorBox.SelectedItem is SensorViewModel sensor) curve.SelectedSensor = sensor;
+        if (SensorBox.SelectedItem is SensorViewModel sensor) Curve?.SelectedSensor = sensor;
     }
 
-    private void OnErrorClosed(InfoBar sender, InfoBarClosedEventArgs args)
-    {
-        if (Curve is { } curve) curve.ErrorMessage = null;
-    }
+    private void OnErrorClosed(InfoBar sender, InfoBarClosedEventArgs args) => Curve?.ErrorMessage = null;
 
     /// <summary>Lists the presets with the one the curve matches checked.</summary>
     private void OnPresetsMenuOpening(object? sender, object e)
@@ -173,7 +170,7 @@ public sealed partial class CurveDetailView : UserControl
 
     private void OnRemoveFanClicked(object sender, RoutedEventArgs e)
     {
-        if (Curve is { } curve && sender is FrameworkElement { Tag: FanViewModel fan }) curve.RemoveFan(fan);
+        if (sender is FrameworkElement { Tag: FanViewModel fan }) Curve?.RemoveFan(fan);
     }
 
     private async void OnRenameClicked(object sender, RoutedEventArgs e)
