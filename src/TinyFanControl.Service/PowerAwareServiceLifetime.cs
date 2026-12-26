@@ -1,4 +1,3 @@
-using System.Runtime.Versioning;
 using System.ServiceProcess;
 using Microsoft.Extensions.Hosting.WindowsServices;
 using Microsoft.Extensions.Options;
@@ -8,7 +7,6 @@ namespace TinyFanControl.Service;
 /// <summary>
 /// The Windows service host, subscribed to power events, which it hands to <see cref="PowerEvents"/>.
 /// </summary>
-[SupportedOSPlatform("windows")]
 public sealed class PowerAwareServiceLifetime : WindowsServiceLifetime
 {
     /// <summary>
