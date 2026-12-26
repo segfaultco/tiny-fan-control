@@ -212,24 +212,18 @@ public sealed class TinyFanControlService(IDaemonClient client)
     /// <summary>Applies <paramref name="update"/> unless a newer request has started since <paramref name="sequence"/>.</summary>
     private void Publish(int sequence, Func<ControlState, ControlState> update)
     {
-        var changed = true;
         lock (_gate)
         {
             if (sequence != Volatile.Read(ref _sequence)) return;
-            var previous = _state;
-            var next = update(previous);
-            _state = next;
 
             // Suppress duplicate UI sync storms when consecutive polls fail with the exact same disconnect error.
-            if (previous.Connection == ConnectionStatus.Disconnected &&
-                next.Connection == ConnectionStatus.Disconnected &&
-                string.Equals(previous.Error, next.Error, StringComparison.Ordinal))
-            {
-                changed = false;
-            }
+            var next = update(_state);
+            if (next == _state) return;
+
+            _state = next;
         }
 
-        if (changed) Changed?.Invoke();
+        Changed?.Invoke();
     }
 
     private static ControlState FromSnapshot(CurrentSnapshotMessage snapshot)
