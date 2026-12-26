@@ -463,6 +463,9 @@ public sealed class TinyFanControlCliTests
     [InlineData("--interval must be a whole number greater than 0.", "list", "--watch", "--interval", "0")]
     [InlineData("--interval must be a whole number greater than 0.", "list", "--watch", "--interval", "often")]
     [InlineData("Argument 'loud' not recognized.", "fan-mode", "--fan-id", "f", "--mode", "loud")]
+    [InlineData("--output must name a file.", "diagnostics", "--output", "")]
+    [InlineData("--output must name a file.", "diagnostics", "--output", " ")]
+    [InlineData("--output must name a file.", "discover", "--export", "--output", @"C:\")]
     [InlineData("--id", "thermal-profile")]
     public async Task ABadOptionIsToldOnStderrWithoutAskingTheService(string expected, params string[] args)
     {

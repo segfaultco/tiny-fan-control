@@ -10,7 +10,8 @@ public sealed class DiagnosticsCommand : Command
     private Option<string> OutputOption { get; } = new("--output")
     {
         Description = "The zip to write",
-        DefaultValueFactory = _ => DiagnosticsFile.NewPath()
+        DefaultValueFactory = _ => DiagnosticsFile.NewPath(),
+        CustomParser = OutputPath.Parse
     };
 
     private Option<int> RecordOption { get; } = new("--record")

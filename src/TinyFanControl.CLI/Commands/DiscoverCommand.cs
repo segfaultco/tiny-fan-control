@@ -42,6 +42,7 @@ public sealed class DiscoverCommand : Command
     {
         Description = "The file --export writes",
         DefaultValueFactory = _ => DeviceProfileFile.NewPath(),
+        CustomParser = OutputPath.Parse,
     };
 
     private readonly IDaemonClient client;
