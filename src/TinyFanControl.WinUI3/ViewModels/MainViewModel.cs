@@ -53,6 +53,7 @@ public sealed partial class MainViewModel : ObservableObject
                 dispatcher.TryEnqueue(sync);
             }
         };
+        Updates.InstallLost += Sync;
         Sync();
     }
 
