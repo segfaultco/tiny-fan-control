@@ -21,16 +21,20 @@ internal sealed class DellSession : IHardwareSession
     private const uint SelectMode = 1;
 
     private const string ProfilesId = $"{DellBackend.BackendId}:profiles";
+    private const string QuietId = $"{DellBackend.BackendId}:profile/quiet";
+    private const string CoolId = $"{DellBackend.BackendId}:profile/cool";
+    private const string BalancedId = $"{DellBackend.BackendId}:profile/balanced";
+    private const string PerformanceId = $"{DellBackend.BackendId}:profile/performance";
 
     /// <summary>The percentages are the speeds the firmware states for an XPS 15 9500, of 2800 and 4800 RPM.</summary>
     private static readonly FanLevel[] Levels = [new("Off", 0), new("Low", 58), new("High", 100)];
 
     private static readonly (uint Mode, ThermalProfile Profile)[] Modes =
     [
-        (4, new($"{DellBackend.BackendId}:profile/quiet", "Quiet")),
-        (2, new($"{DellBackend.BackendId}:profile/cool", "Cool")),
-        (1, new($"{DellBackend.BackendId}:profile/balanced", "Balanced")),
-        (8, new($"{DellBackend.BackendId}:profile/performance", "Performance")),
+        (4, new(QuietId, "Quiet")),
+        (2, new(CoolId, "Cool")),
+        (1, new(BalancedId, "Balanced")),
+        (8, new(PerformanceId, "Performance")),
     ];
 
     private readonly IDellFirmware firmware;
@@ -194,10 +198,10 @@ internal sealed class DellSession : IHardwareSession
 
     private static string? ProfileIdOf(uint? mode) => mode switch
     {
-        4 => Modes[0].Profile.Id,
-        2 => Modes[1].Profile.Id,
-        1 => Modes[2].Profile.Id,
-        8 => Modes[3].Profile.Id,
+        4 => QuietId,
+        2 => CoolId,
+        1 => BalancedId,
+        8 => PerformanceId,
         _ => null,
     };
 
