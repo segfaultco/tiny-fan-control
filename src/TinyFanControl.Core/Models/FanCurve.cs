@@ -217,30 +217,6 @@ public sealed class FanCurve : IEquatable<FanCurve>
     }
 
     /// <summary>
-    /// Initializes a curve that drives a single fan and is named after it.
-    /// </summary>
-    /// <param name="fan">The target fan to control.</param>
-    /// <param name="sensor">The temperature sensor used for curve evaluation.</param>
-    /// <param name="points">The curve points as <c>(TemperatureC, Percentage)</c> tuples.</param>
-    /// <param name="temperatureHysteresisC">Optional hysteresis in °C.</param>
-    /// <param name="probeIntervalMs">Optional probe interval in milliseconds.</param>
-    public FanCurve(
-            FanDevice fan,
-            TemperatureSensor sensor,
-            IEnumerable<(float TemperatureC, int Percentage)> points,
-            float temperatureHysteresisC = DefaultTemperatureHysteresisC,
-            int probeIntervalMs = DefaultProbeIntervalMs)
-        : this(
-            DefaultNameFor(fan ?? throw new ArgumentNullException(nameof(fan))),
-            sensor,
-            [fan],
-            points,
-            temperatureHysteresisC,
-            probeIntervalMs)
-    {
-    }
-
-    /// <summary>
     /// Returns a copy of this curve, with the same identity and settings, that drives <paramref name="fans"/> instead.
     /// </summary>
     public FanCurve WithFans(IEnumerable<FanDevice> fans) =>
