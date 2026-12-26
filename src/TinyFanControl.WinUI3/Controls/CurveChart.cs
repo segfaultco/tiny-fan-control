@@ -37,8 +37,6 @@ namespace TinyFanControl.WinUI3.Controls;
 /// </remarks>
 public sealed partial class CurveChart : UserControl
 {
-    private CurveViewModel? _curve;
-
     /// <summary>A point: its square, the ring that sets it apart from the cells, the core a selected one has, and how big it is to the pointer.</summary>
     private const double HandleSize = 18;
     private const double SelectedHandleSize = 22;
@@ -164,12 +162,12 @@ public sealed partial class CurveChart : UserControl
     /// <remarks>Kept as a CLR property so <c>{x:Bind}</c> stays in C# instead of crossing the WinRT ABI.</remarks>
     public CurveViewModel? Curve
     {
-        get => _curve;
+        get;
         set
         {
-            if (ReferenceEquals(_curve, value)) return;
-            var oldCurve = _curve;
-            _curve = value;
+            if (ReferenceEquals(field, value)) return;
+            var oldCurve = field;
+            field = value;
             OnCurveSet(oldCurve);
         }
     }
