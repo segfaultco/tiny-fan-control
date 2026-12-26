@@ -13,7 +13,7 @@ public sealed class BoostController : FanController
     public BoostController(string id, float maxBoostPercent)
         : base(id)
     {
-        if (!float.IsFinite(maxBoostPercent) || maxBoostPercent <= 0f || maxBoostPercent > 100f)
+        if (maxBoostPercent is not (> 0f and <= 100f))
             throw new ArgumentOutOfRangeException(nameof(maxBoostPercent), "The maximum boost must be above 0 and at most 100 %.");
 
         MaxBoostPercent = maxBoostPercent;
