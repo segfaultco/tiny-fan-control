@@ -23,11 +23,7 @@ public sealed class AppStateStoreTests : IDisposable
         };
         var persistedFan = new FanDevice("/gpu/fan/1") { FanController = controller };
         var sensor = new TemperatureSensor("sensor-gpu");
-        var fanCurve = new FanCurve(
-            persistedFan,
-            sensor,
-            [(20f, 30)],
-            FanCurve.DefaultTemperatureHysteresisC);
+        var fanCurve = new FanCurve("GPU", sensor, [persistedFan], [(20f, 30)]);
 
         await store.PersistAsync(new TinyFanControlState([fanCurve], [], null), TestContext.Current.CancellationToken);
 
@@ -51,11 +47,7 @@ public sealed class AppStateStoreTests : IDisposable
         };
         var persistedFan = new FanDevice("/gpu/fan/1") { FanController = controller };
         var sensor = new TemperatureSensor("sensor-gpu");
-        var fanCurve = new FanCurve(
-            persistedFan,
-            sensor,
-            [(20f, 30)],
-            FanCurve.DefaultTemperatureHysteresisC);
+        var fanCurve = new FanCurve("GPU", sensor, [persistedFan], [(20f, 30)]);
 
         await store.PersistAsync(new TinyFanControlState([fanCurve], [], null), TestContext.Current.CancellationToken);
 
@@ -79,7 +71,7 @@ public sealed class AppStateStoreTests : IDisposable
         var holder = new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
         _ = Task.Delay(300, TestContext.Current.CancellationToken).ContinueWith(_ => holder.Dispose(), TestContext.Current.CancellationToken);
 
-        await store.PersistAsync(new TinyFanControlState([new FanCurve(fan, sensor, [(20f, 30)])], [], null), TestContext.Current.CancellationToken);
+        await store.PersistAsync(new TinyFanControlState([new FanCurve("GPU", sensor, [fan], [(20f, 30)])], [], null), TestContext.Current.CancellationToken);
 
         var rehydrated = await store.RehydrateAsync([fan], [sensor], TestContext.Current.CancellationToken);
         Assert.Single(rehydrated.FanCurves);
@@ -92,7 +84,7 @@ public sealed class AppStateStoreTests : IDisposable
         var store = new AppStateStore(FilePath);
         var fan = ControllableFan("/gpu/fan/1");
         var sensor = new TemperatureSensor("sensor-gpu");
-        await store.PersistAsync(new TinyFanControlState([new FanCurve(fan, sensor, [(20f, 30)])], [], null), token);
+        await store.PersistAsync(new TinyFanControlState([new FanCurve("GPU", sensor, [fan], [(20f, 30)])], [], null), token);
 
         var holder = new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.None);
         var released = Task.Run(async () =>
