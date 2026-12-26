@@ -143,14 +143,14 @@ public sealed partial class CurveChart : UserControl
         Loaded += (_, _) =>
         {
             ApplyEnabledState();
-            if (XamlRoot is { } root) root.Changed += OnXamlRootChanged;
+            XamlRoot?.Changed += OnXamlRootChanged;
             Motion.ActivityChanged += OnActivityChanged;
             Subscribe(Curve);
             Redraw();
         };
         Unloaded += (_, _) =>
         {
-            if (XamlRoot is { } root) root.Changed -= OnXamlRootChanged;
+            XamlRoot?.Changed -= OnXamlRootChanged;
             Motion.ActivityChanged -= OnActivityChanged;
             Unsubscribe(Curve);
         };
@@ -206,10 +206,7 @@ public sealed partial class CurveChart : UserControl
         curve.CurveChanged += OnCurveChanged;
     }
 
-    private void Unsubscribe(CurveViewModel? curve)
-    {
-        if (curve is not null) curve.CurveChanged -= OnCurveChanged;
-    }
+    private void Unsubscribe(CurveViewModel? curve) => curve?.CurveChanged -= OnCurveChanged;
 
     /// <summary>
     /// A service refresh or a single drag step raises <see cref="CurveViewModel.CurveChanged"/> several times; redraw
