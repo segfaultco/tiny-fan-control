@@ -204,6 +204,6 @@ public static class Snapshots
         DutyController duty => duty.Duty,
         BoostController boost => boost.Boost,
         LevelController { Level: { } level } levels => levels.Levels[level].Percent,
-        _ => null,
+        LevelController or FirmwareCurveController or null => null,
     };
 }
