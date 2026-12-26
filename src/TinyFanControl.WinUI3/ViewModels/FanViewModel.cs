@@ -24,7 +24,6 @@ public sealed partial class FanViewModel : ObservableObject
         _info = info;
         Id = info.Id;
         Update(info);
-        ControlText = DescribeControl(info.Control);
     }
 
     public string Id { get; }
@@ -128,7 +127,6 @@ public sealed partial class FanViewModel : ObservableObject
 
     internal void Update(FanInfo info)
     {
-        var controlChanged = !Equals(info.Control, _info.Control);
         _info = info;
         if (!string.Equals(info.Name, Name, StringComparison.Ordinal) ||
             !string.Equals(info.HardwareName, HardwareName, StringComparison.Ordinal))
@@ -140,10 +138,7 @@ public sealed partial class FanViewModel : ObservableObject
 
         Icon = DeviceIcons.ForFan(info.Kind);
         IsControllable = info.IsControllable;
-
-        // Not on every refresh: some of the texts are formatted.
-        if (controlChanged) ControlText = DescribeControl(info.Control);
-
+        ControlText = DescribeControl(info.Control);
         IsAuto = info.Mode == FanModeDto.Auto;
         CurveId = info.CurveId;
     }
