@@ -242,6 +242,27 @@ public sealed class TinyFanControlCliTests
         }
     }
 
+    [Theory]
+    [InlineData(@"missing\diagnostics.zip")]
+    [InlineData("")] // the folder itself
+    public async Task Diagnostics_TellsWhyItCantWriteTheFile(string file)
+    {
+        var folder = Directory.CreateTempSubdirectory("tinyfancontrol-cli-tests-");
+        try
+        {
+            var path = Path.Combine(folder.FullName, file);
+
+            Assert.Equal(1, await RunAsync("diagnostics", "--output", path));
+
+            Assert.Contains($"'{path}'", error.ToString());
+            Assert.Empty(output.ToString());
+        }
+        finally
+        {
+            folder.Delete();
+        }
+    }
+
     [Fact]
     public async Task Discover_FollowsTheSearchAndShowsWhatItFound()
     {
