@@ -41,7 +41,7 @@ public sealed class WireFormatTests
                     new("Test", 0.75f, "Level 3 of 7.", true),
                     [new(5, "Fan control at 0x2F.", "Validated", "Test it.", ["It is written."], ["Runs the fan."], "Restart.", "It responded.", true)],
                     ["No second fan."],
-                    new(6, true, "The fan followed.", [new("full", 5200f)], true),
+                    new(6, true, "The fan followed.", [new("full", 5200f), new("1", null)], true),
                     7,
                     "The test was cancelled."),
                 HeaderCheck: new(HeaderCheckStateDto.Done, [new("lhm:fan-1", HeaderCheckOutcomeDto.NotChecked)])),
@@ -60,15 +60,15 @@ public sealed class WireFormatTests
                 true, (byte)4, true, "Test", 0.75f, "Level 3 of 7.", true,
                 1, 5, "Fan control at 0x2F.", "Validated", "Test it.", 1, "It is written.", 1, "Runs the fan.", "Restart.", "It responded.", true,
                 1, "No second fan.",
-                true, 6, true, "The fan followed.", 1, "full", true, 5200f, true,
+                true, 6, true, "The fan followed.", 2, "full", true, 5200f, "1", false, true,
                 true, 7, true, "The test was cancelled.",
                 true, (byte)2, 1, "lhm:fan-1", (byte)4,
             ]
         },
         { new RequestFailedMessage("Fan 'x' was not found."), 3, ["Fan 'x' was not found."] },
         {
-            new SaveFanCurveMessage("curve-1", "Case fans", "lhm:cpu", ["lhm:fan-1"], [new(30f, 25), new(70.5f, 90)], 2.5f, 3000), 4,
-            ["curve-1", "Case fans", "lhm:cpu", 2.5f, 3000, 1, "lhm:fan-1", 2, 30f, 25, 70.5f, 90]
+            new SaveFanCurveMessage("curve-1", "Case fans", "lhm:cpu", ["lhm:fan-1", "lhm:fan-2"], [new(30f, 25), new(70.5f, 90)], 2.5f, 3000), 4,
+            ["curve-1", "Case fans", "lhm:cpu", 2.5f, 3000, 2, "lhm:fan-1", "lhm:fan-2", 2, 30f, 25, 70.5f, 90]
         },
         { new DeleteFanCurveMessage("curve-1"), 5, ["curve-1"] },
         { new SetFanModeMessage("lhm:fan-1", FanModeDto.Auto), 6, ["lhm:fan-1", (byte)1] },
