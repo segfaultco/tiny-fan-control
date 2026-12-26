@@ -206,10 +206,7 @@ public sealed partial class CurveChart : UserControl
         curve.CurveChanged += OnCurveChanged;
     }
 
-    private void Unsubscribe(CurveViewModel? curve)
-    {
-        if (curve is not null) curve.CurveChanged -= OnCurveChanged;
-    }
+    private void Unsubscribe(CurveViewModel? curve) => curve?.CurveChanged -= OnCurveChanged;
 
     /// <summary>
     /// A service refresh or a single drag step raises <see cref="CurveViewModel.CurveChanged"/> several times; redraw
