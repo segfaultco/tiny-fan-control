@@ -19,6 +19,16 @@ Only what is still open. When something is done, delete its entry: git history k
 - **A PC joined to Microsoft Entra ID.** After an update from the app, the app is open again in the tray. Tested only with a
   made-up account, which Task Scheduler can't open it for.
 
+## Waiting for a release
+
+- **Windows App SDK with a fix for [microsoft-ui-xaml#11099](https://github.com/microsoft/microsoft-ui-xaml/issues/11099).**
+  WinUI ends the app when .NET handles messages while the UI thread waits for a lock, so `UiThreadContext` waits without
+  handling them. Microsoft's fix, [#13011](https://github.com/microsoft/microsoft-ui-xaml/pull/13011), was merged on
+  2026-12-15, after 2.7.2. Once a stable release has it, update `Microsoft.WindowsAppSDK` and take `Wait` and
+  `SetWaitNotificationRequired` out of `UiThreadContext`. To check, open the app about a thousand times, and reinstall the
+  MSI before each: without the workaround, 3 of 480 such starts crashed on GitHub's runners. Without an install just
+  before them, none did.
+
 ## More laptops
 
 None started; each needs a device.
