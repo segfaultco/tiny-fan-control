@@ -290,7 +290,14 @@ public sealed partial class TinyFanControlApp(
 
         foreach (var curve in fanCurves)
         {
-            RecordReadings(curve, fansRead: null);
+            RecordTemperature(curve);
+
+            // By index: a foreach over the IReadOnlyList allocates an enumerator, and this runs for every curve every tick.
+            var fans = curve.Fans;
+            for (var i = 0; i < fans.Count; i++)
+            {
+                History.Record(fans[i].Id, fans[i].CurrentSpeed);
+            }
         }
 
         if (!MayDrive)
@@ -302,22 +309,9 @@ public sealed partial class TinyFanControlApp(
 
     public float?[] RecentReadings(string deviceId) => History.Recent(deviceId);
 
-    /// <summary>Keeps what a curve's sensor and fans read this tick; an asleep sensor read nothing.</summary>
-    /// <param name="fansRead">The fans this tick read, or null when it read every one.</param>
-    private void RecordReadings(FanCurve curve, IReadOnlySet<string>? fansRead)
-    {
+    /// <summary>Keeps what a curve's sensor read this tick; an asleep one read nothing.</summary>
+    private void RecordTemperature(FanCurve curve) =>
         History.Record(curve.Sensor.Id, curve.Sensor.IsAsleep ? null : curve.Sensor.CurrentTemperature);
-
-        // By index: a foreach over the IReadOnlyList allocates an enumerator, and this runs for every curve every tick.
-        var fans = curve.Fans;
-        for (var i = 0; i < fans.Count; i++)
-        {
-            // A fan this tick didn't read leaves the slot as it is: an earlier tick in the same slot may have read it.
-            var fan = fans[i];
-            if (fansRead is null || fansRead.Contains(fan.Id))
-                History.Record(fan.Id, fan.CurrentSpeed);
-        }
-    }
 
     public async Task ApplyCurvesAsync(CancellationToken cancellationToken = default)
     {
@@ -403,25 +397,30 @@ public sealed partial class TinyFanControlApp(
             // After the curves ran, which is when their sensors were read. A failed curve still shows what it read.
             foreach (var plan in dueCurves)
             {
-                RecordReadings(plan.Curve, dueDeviceIds);
+                RecordTemperature(plan.Curve);
             }
         }
     }
 
-    /// <summary>Takes the speeds of the due curves' fans the tick read to check their output, for the history.</summary>
+    /// <summary>Keeps the speeds of the due curves' fans that this tick read, in the history.</summary>
     private async Task RefreshDueFansAsync(CancellationToken cancellationToken)
     {
         foreach (var plan in dueCurves)
         {
             var fans = plan.Curve.Fans;
-            for (var i = 0; i < fans.Count; i++) // by index, like RecordReadings
+            for (var i = 0; i < fans.Count; i++) // by index, like RefreshAsync
             {
                 var fan = fans[i];
-                if (!dueDeviceIds.Contains(fan.Id)) continue;
-
                 try
                 {
+                    // Hardware tells a duty only when this tick read it, and then it read the speed too. A fan it didn't read
+                    // leaves its slot as it is: an earlier tick in the same slot may have read it.
+                    if (fan.FanController is not DutyController duty ||
+                        await duty.ReadBackAsync(cancellationToken).ConfigureAwait(false) is null)
+                        continue;
+
                     await fan.Refresh(cancellationToken).ConfigureAwait(false);
+                    History.Record(fan.Id, fan.CurrentSpeed);
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {

@@ -371,6 +371,23 @@ public sealed class TinyFanControlAppTests : IDisposable
     }
 
     [Fact]
+    public async Task ApplyCurvesAsync_KeepsTheSpeedOfAFanWhoseControllerHasAnIdOfItsOwn()
+    {
+        var backend = new FakeBackend("chip") { ControllerId = "chip:control" };
+        using var app = await StartAsync(backend);
+        await SaveCurveAsync(app, "chip:sensor", "chip:fan");
+
+        for (var tick = 0; tick < 3; tick++)
+        {
+            await app.ApplyCurvesAsync(Token);
+            time.Advance(TimeSpan.FromMilliseconds(ReadingHistory.SlotMs));
+        }
+
+        // Every tick reads the chip for the sensor, and its fan along with it. The first one hadn't written a duty yet.
+        Assert.Equal([null, 1000f, 1000f], app.RecentReadings("chip:fan")[^3..]);
+    }
+
+    [Fact]
     public async Task RefreshAsync_KeepsTheSpeedOfTheCurvesFansEveryTick()
     {
         caseFan.Rpm = 1000f;
