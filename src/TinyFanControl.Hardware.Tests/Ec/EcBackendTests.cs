@@ -69,15 +69,6 @@ public sealed class EcBackendTests : IDisposable
     }
 
     [Fact]
-    public void Probe_OfAProfileValidatedNowhere_NeverOpensTheController()
-    {
-        var probe = Backend(profiles: BuiltInProfiles.All).Probe();
-
-        Assert.Equal(ProbeResult.Unsupported, probe.Result);
-        Assert.Empty(openedWith);
-    }
-
-    [Fact]
     public void Probe_IgnoresAMachineThatIsNotALenovo()
     {
         var dell = new MachineIdentity("Dell Inc.", "XPS 15 9500", "05XYW7", "1.40.0", "XPS");

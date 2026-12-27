@@ -1,7 +1,6 @@
 using TinyFanControl.Core.Hardware;
 using TinyFanControl.Hardware.Ec.Profiles;
 using TinyFanControl.Hardware.Ec;
-using TinyFanControl.Hardware.Platform;
 using TinyFanControl.Persistence;
 
 namespace TinyFanControl.Hardware.Tests.Ec;

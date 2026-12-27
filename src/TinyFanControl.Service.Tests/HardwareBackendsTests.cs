@@ -4,7 +4,6 @@ using TinyFanControl.Core.Hardware;
 using TinyFanControl.Hardware.Asus;
 using TinyFanControl.Hardware.Dell;
 using TinyFanControl.Hardware.Ec.Discovery;
-using TinyFanControl.Hardware.Ec;
 using TinyFanControl.Hardware.Framework;
 using TinyFanControl.Hardware.Lenovo;
 using TinyFanControl.Hardware.Lhm;
