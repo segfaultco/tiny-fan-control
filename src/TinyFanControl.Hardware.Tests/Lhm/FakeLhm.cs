@@ -88,7 +88,8 @@ internal sealed class FakeSensor : ISensor
         Control = sensorType == SensorType.Control ? new FakeControl(this) : null;
     }
 
-    public FakeControl? Control { get; }
+    /// <summary>Gets or sets what writes the control. LibreHardwareMonitor gives some devices' controls none.</summary>
+    public FakeControl? Control { get; set; }
 
     IControl? ISensor.Control => Control;
 
