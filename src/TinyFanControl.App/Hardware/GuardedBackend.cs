@@ -30,6 +30,7 @@ internal sealed class GuardedBackend(IHardwareBackend backend, ILogger logger) :
     public IHardwareSession? Session { get; private set; }
 
     /// <summary>Gets how the backend is doing, or <see langword="null"/> until it was probed.</summary>
+    /// <remarks>Replaced only when it changes: <see cref="HardwareRuntime"/> compares references.</remarks>
     public BackendStatus? Status { get; private set; }
 
     /// <summary>Opens the backend if its probe finds its hardware, then releases its fans.</summary>
