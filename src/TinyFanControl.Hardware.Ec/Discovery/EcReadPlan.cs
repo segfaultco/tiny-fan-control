@@ -47,14 +47,10 @@ internal sealed record EcReadPlan(IReadOnlyList<EcPlannedField> Fields, IReadOnl
 
         var planned = new List<EcPlannedField>();
         var skipped = new List<EcSkippedField>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var field in fields.Fields.OrderBy(field => field.Offset).ThenBy(field => field.Bit))
-        {
-            // Where two regions name a field alike, the name stands for the one declared first, as in EcFieldMap: planning
-            // the other would record one register and test another.
-            if (field != fields[field.Name] || !seen.Add(field.Name))
-                continue;
 
+        // A name declared twice stands for its first field, as in EcFieldMap.
+        foreach (var field in fields.Fields.DistinctBy(field => field.Name).OrderBy(field => field.Offset).ThenBy(field => field.Bit))
+        {
             var reason = field switch
             {
                 { Width: > MaxReadWidth } => "wider than 16 bits",
