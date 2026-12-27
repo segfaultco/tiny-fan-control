@@ -10,7 +10,7 @@ internal static class PositiveNumber
     {
         if (!int.TryParse(result.Tokens[0].Value, out var number) || number <= 0)
         {
-            result.AddError($"{(result.Parent as OptionResult)?.Option.Name} must be a whole number greater than 0.");
+            result.AddError($"{result.Argument.Name} must be a whole number greater than 0.");
         }
 
         return number;

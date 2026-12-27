@@ -1,5 +1,4 @@
 using System.CommandLine;
-
 using Spectre.Console;
 using Spectre.Console.Rendering;
 using TinyFanControl.Ipc;
