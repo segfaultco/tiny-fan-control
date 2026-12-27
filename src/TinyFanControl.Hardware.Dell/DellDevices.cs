@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using TinyFanControl.Core.Models;
 
 namespace TinyFanControl.Hardware.Dell;
@@ -13,7 +14,6 @@ internal static class DellDevices
     private const int TemperatureEntrySize = 5;
 
     private const int ListHeaderSize = 4;
-    private const byte EndOfList = 0xFF;
 
     public static string[] ReadFanNames(IDellFirmware firmware) =>
         Numbered(Types(firmware.ReadList(FanMethod), FanEntrySize).Select(FanName).ToArray());
@@ -26,8 +26,10 @@ internal static class DellDevices
 
     private static IEnumerable<byte> Types(byte[] list, int entrySize)
     {
-        for (var entry = ListHeaderSize; entry < list.Length && list[entry] != EndOfList; entry += entrySize)
-            yield return list[entry];
+        // The size counts the closing 0xFF. Without fans it is 0; without sensors, an error far above any size takes its place.
+        var size = BinaryPrimitives.ReadUInt32LittleEndian(list);
+        var count = size <= list.Length - ListHeaderSize ? (int)size / entrySize : 0;
+        return Enumerable.Range(0, count).Select(index => list[ListHeaderSize + (index * entrySize)]);
     }
 
     private static string FanName(byte type) => type switch

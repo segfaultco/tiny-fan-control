@@ -58,6 +58,18 @@ public sealed class DellBackendTests : IDisposable
     }
 
     [Theory]
+    [InlineData("00000000")] // no devices
+    [InlineData("FEFFFFFF")] // an error instead of a list
+    public async Task OpenAsync_ListsNoFansWithoutAList(string list)
+    {
+        device.FanList = list;
+
+        using var session = await Backend().OpenAsync(Token);
+
+        Assert.Empty(session.Fans);
+    }
+
+    [Theory]
     [InlineData(0x10A3u, 0u, "04000000A3100000" + "0400000000000000" + "0400000000000000" + "0400000000000000")]
     [InlineData(0x01A3u, 0x0201u, "04000000A3010000" + "0400000001020000" + "0400000000000000" + "0400000000000000")]
     public void WriteRequest_LaysACommandOutAsTheFirmwareTakesIt(uint command, uint argument, string expected)

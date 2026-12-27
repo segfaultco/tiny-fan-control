@@ -46,7 +46,8 @@ Fans and sensors are numbered in the order of the device lists. The type command
 
 ## Device lists
 
-Input: 4 zero bytes. Output: a uint32 size, the entries, then 0xFF.
+Input: 4 zero bytes. Output: a uint32 size, the entries, then 0xFF, which the size counts. By the firmware's ACPI code, a
+laptop without fans gives size 0, and one without sensors the integer 0xFFFFFFFE instead of a list.
 
 - **0x20, fans:** a type (0x00 CPU, 0x02 video), then the speed as a uint16.
   Recorded: `07000000 000000 020000 FF`.
