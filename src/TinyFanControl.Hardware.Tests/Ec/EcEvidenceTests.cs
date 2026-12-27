@@ -67,6 +67,22 @@ public sealed class EcEvidenceTests
     }
 
     [Fact]
+    public void Plan_OfAControlDeclaredTwice_ReadsTheRegisterThatATestWrites()
+    {
+        var firmware = EcFirmware.Of(new SyntheticAml()
+            .Region("ECOR", space: 0x03, offset: 0)
+            .Field("ECOR", (null, 0x2F * 8), ("HFSP", 8))
+            .Field("ECOR", (null, 0x10 * 8), ("HFSP", 8))
+            .Store(0x80, "HFSP")
+            .Store(0, "HFSP")
+            .Store(7, "HFSP")
+            .Build());
+
+        Assert.Equal(0x2F, Assert.Single(firmware.Controls).Field.Offset);
+        Assert.Equal(0x2F, Assert.Single(firmware.ReadPlan.Fields).Register);
+    }
+
+    [Fact]
     public void FindUses_FindsEveryFieldTheCodeStoresInto()
     {
         var table = new SyntheticAml()
