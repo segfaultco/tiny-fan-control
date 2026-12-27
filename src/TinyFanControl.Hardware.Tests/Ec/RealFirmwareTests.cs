@@ -70,7 +70,6 @@ public sealed class RealFirmwareTests
         var folder = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
         var opened = false;
         var backend = new EcBackend(
-            new ExperimentalOptions(),
             Path.Combine(folder, "ec.driven"),
             new EcStore(Path.Combine(folder, "ec-profile.json")),
             machine,

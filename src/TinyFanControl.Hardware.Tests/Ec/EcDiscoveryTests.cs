@@ -864,7 +864,7 @@ public sealed class EcDiscoveryTests : IDisposable
     }
 
     private EcBackend Backend(Func<byte[]?>? dsdt = null, IReadOnlyList<IBuiltInProfile>? profiles = null) =>
-        new(new ExperimentalOptions(), Path.Combine(folder, "ec.driven"), Store, FakeEc.ThinkPad, SyntheticAml.Firmware(dsdt ?? SyntheticAml.ThinkPad), Open, profiles ?? Validated.Control);
+        new(Path.Combine(folder, "ec.driven"), Store, FakeEc.ThinkPad, SyntheticAml.Firmware(dsdt ?? SyntheticAml.ThinkPad), Open, profiles ?? Validated.Control);
 
     private async Task<EcDiscovery> DiscoveredAsync(EcDiscovery? discovery = null)
     {
