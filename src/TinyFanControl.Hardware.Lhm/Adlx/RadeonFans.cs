@@ -51,7 +51,6 @@ internal sealed class RadeonFans : IDisposable
             logger);
     }
 
-    /// <summary>Gets a value indicating whether the fans may be driven.</summary>
     public bool Drive { get; }
 
     public DrivenMark DrivenMark { get; }

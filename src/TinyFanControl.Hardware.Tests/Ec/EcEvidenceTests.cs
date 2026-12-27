@@ -372,7 +372,6 @@ public sealed class EcEvidenceTests
 
         private long updated = time.GetTimestamp();
 
-        /// <summary>Gets or sets the CPU's temperature, which follows the load.</summary>
         public double Temperature { get; set; } = Idle;
 
         public byte Mode { get; set; } = 0x80;

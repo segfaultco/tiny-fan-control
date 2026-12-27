@@ -41,7 +41,6 @@ internal sealed class FakeEc : IEmbeddedController
     /// <summary>Gets or sets the number of the write, counted from 1, that fails once as a controller that doesn't answer.</summary>
     public int? FailingWrite { get; set; }
 
-    /// <summary>Gets or sets what happens just before a write reaches the controller.</summary>
     public Action? BeforeWrite { get; set; }
 
     private int LostOrFailed { get; set; }

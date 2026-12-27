@@ -97,7 +97,6 @@
                 </Grid.RowDefinitions>
                 <ScrollViewer HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto">
                     <StackPanel Padding="0,0,0,8" Spacing="4">
-                        <!-- Only shown when the firmware reports profiles. -->
                         <Border
                             Margin="0,0,0,4"
                             Padding="12,8,12,12"
@@ -352,7 +351,7 @@
                     TextWrapping="Wrap"
                     Visibility="{x:Bind ViewModel.HasNoFans, Mode=OneWay}"/>
 
-                <!-- The machine from the setup, its placed fans turning; opens the setup again. -->
+                <!-- The machine from the setup, its placed fans turning; opens what hardware it has, and from there the setup. -->
                 <StackPanel
                     Grid.Row="1"
                     Padding="0,8,0,0"
@@ -456,7 +455,6 @@
                         Fan="{x:Bind ViewModel.SelectedFan, Mode=OneWay}"
                         NewCurveRequested="OnNewCurveForFanRequested"/>
 
-                    <!-- First run: nothing drives the fans yet. -->
                     <controls:FirstCurveView
                         NewCurveRequested="OnNewCurveClicked"
                         ViewModel="{x:Bind ViewModel.FirstCurve}"

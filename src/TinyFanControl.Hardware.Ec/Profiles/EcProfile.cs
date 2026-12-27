@@ -8,7 +8,6 @@ namespace TinyFanControl.Hardware.Ec.Profiles;
 /// user made with discovery, is ever used (<see cref="EcPolicy"/>).
 /// </summary>
 /// <param name="Name">What the machine is called, e.g. "ThinkPad X1 Carbon Gen 8".</param>
-/// <param name="Fan">The fan.</param>
 /// <param name="Temperatures">The temperatures, which may read absent on a given machine.</param>
 public sealed record EcProfile(string Name, EcFanProfile Fan, IReadOnlyList<EcTemperature> Temperatures)
 {

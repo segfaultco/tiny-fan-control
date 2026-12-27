@@ -51,7 +51,6 @@ public sealed class PawnIoModule : IDisposable
         return call;
     }
 
-    /// <summary>Sets an argument of a <see cref="Call"/>.</summary>
     public static void SetArgument(byte[] call, int index, ulong value) =>
         BinaryPrimitives.WriteUInt64LittleEndian(call.AsSpan(NameSize + index * sizeof(ulong)), value);
 

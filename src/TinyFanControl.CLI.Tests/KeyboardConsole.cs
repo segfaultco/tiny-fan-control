@@ -16,7 +16,6 @@ internal sealed class Keys(string typed) : IAnsiConsoleInput
     public Task<ConsoleKeyInfo?> ReadKeyAsync(bool intercept, CancellationToken cancellationToken) => Task.FromResult(ReadKey(intercept));
 }
 
-/// <summary>A console that someone types <see cref="Keys"/> into.</summary>
 internal sealed class KeyboardConsole(IAnsiConsole console, Keys keys) : IAnsiConsole
 {
     public Profile Profile => console.Profile;
