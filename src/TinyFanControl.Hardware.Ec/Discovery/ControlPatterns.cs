@@ -4,7 +4,6 @@ using TinyFanControl.Hardware.Ec.Profiles;
 namespace TinyFanControl.Hardware.Ec.Discovery;
 
 /// <summary>A field that the firmware's code uses as a fan control might be, and how it would be driven.</summary>
-/// <param name="Field">The field.</param>
 /// <param name="Pattern">The layout it fits, e.g. "mode byte".</param>
 /// <param name="Control">How to drive it, or <see langword="null"/> when no value is known to hand it back.</param>
 /// <param name="Score">How strongly the firmware's code supports it; higher is stronger.</param>

@@ -12,23 +12,18 @@ internal sealed class FakeBackend(string id, ProbeResult probe = ProbeResult.Sup
 
     public Exception? OpenFailure { get; set; }
 
-    /// <summary>Gets what to do when the backend is opened.</summary>
     public Action? Opening { get; init; }
 
-    /// <summary>Gets or sets how the sessions' updates fail.</summary>
     public Exception? UpdateFailure { get; set; }
 
     public Exception? ReleaseFailure { get; set; }
 
     public Exception? ProfileFailure { get; set; }
 
-    /// <summary>Gets or sets the kind of hardware its sensor belongs to.</summary>
     public HardwareKind SensorKind { get; set; }
 
-    /// <summary>Gets or sets what its sensor reads.</summary>
     public float SensorTemperature { get; set; } = 40f;
 
-    /// <summary>Gets how many times it was opened.</summary>
     public int Openings { get; private set; }
 
     public string Id => id;

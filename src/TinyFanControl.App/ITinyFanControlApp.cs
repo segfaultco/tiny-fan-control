@@ -60,7 +60,6 @@ public interface ITinyFanControlApp : IDisposable
         /// curve. It ends by itself after a minute, when another fan is identified, and when the machine sleeps.
         /// </summary>
         /// <param name="fanId">The fan, or <see langword="null"/> to end it now.</param>
-        /// <param name="cancellationToken">A token used to cancel the operation.</param>
         /// <exception cref="InvalidOperationException">Thrown when the fan is unknown or nothing can drive it.</exception>
         Task IdentifyFanAsync(
                 string? fanId,
@@ -89,8 +88,7 @@ public interface ITinyFanControlApp : IDisposable
         /// <param name="cancellationToken">A token used to cancel the request; <see cref="CancelDiscoveryAsync"/> stops the test.</param>
         /// <exception cref="ArgumentOutOfRangeException">Thrown when there is no such candidate.</exception>
         /// <exception cref="InvalidOperationException">
-        /// Thrown when nothing was found yet, the candidate has nothing to test, a search or a test is running, or the
-        /// machine is going to sleep.
+        /// Thrown when nothing was found yet, a search or a test is running, or the machine is going to sleep.
         /// </exception>
         Task TestDiscoveryCandidateAsync(int candidate, CancellationToken cancellationToken = default);
 
@@ -99,7 +97,6 @@ public interface ITinyFanControlApp : IDisposable
         /// appears and the curves that name it drive it.
         /// </summary>
         /// <param name="candidate">The candidate's index, as <see cref="Discovery"/> lists it.</param>
-        /// <param name="cancellationToken">A token used to cancel the operation.</param>
         /// <exception cref="ArgumentOutOfRangeException">Thrown when there is no such candidate.</exception>
         /// <exception cref="InvalidOperationException">
         /// Thrown when nothing was found yet, the candidate's control hasn't passed a test, or a search or a test is running.

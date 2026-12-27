@@ -26,7 +26,6 @@ internal sealed class GuardedBackend(IHardwareBackend backend, ILogger logger) :
     /// <summary>Whether the fans a crashed run may have driven were handed back.</summary>
     private bool leftoversReleased;
 
-    /// <summary>Gets the backend's id.</summary>
     public string Id => backend.Id;
 
     /// <summary>Gets the open session, or <see langword="null"/> when the machine lacks the hardware or it failed to open.</summary>

@@ -414,10 +414,8 @@ public sealed class TinyFanControlAppDiscoveryTests : IDisposable
 
         public volatile bool TestCancelled;
 
-        /// <summary>Gets or sets what to do when a test starts.</summary>
         public Action? Testing { get; set; }
 
-        /// <summary>Gets or sets what to do when a candidate is accepted.</summary>
         public Action? Accepting { get; set; }
 
         public string BackendId { get; set; } = "ec";

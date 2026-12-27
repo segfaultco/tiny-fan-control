@@ -8,14 +8,8 @@ public sealed class TemperatureSensor
     /// <summary>Hotter than any chip gets, in °C.</summary>
     public const float MaxTemperature = 125f;
 
-    /// <summary>
-    /// Gets the unique identifier for this temperature sensor.
-    /// </summary>
     public string Id { get; }
 
-    /// <summary>
-    /// Gets the human-readable sensor name.
-    /// </summary>
     public string Name { get; init; } = string.Empty;
 
     /// <summary>
@@ -23,9 +17,6 @@ public sealed class TemperatureSensor
     /// </summary>
     public string HardwareName { get; init; } = string.Empty;
 
-    /// <summary>
-    /// Gets the kind of hardware this device belongs to.
-    /// </summary>
     public HardwareKind HardwareKind { get; init; }
 
     /// <summary>
@@ -39,9 +30,6 @@ public sealed class TemperatureSensor
     /// </summary>
     public Func<CancellationToken, ValueTask<float?>>? RefreshHandler { get; set; }
 
-    /// <summary>
-    /// Gets the delegate that tells whether the hardware is asleep, for hardware that sleeps.
-    /// </summary>
     public Func<bool>? IsAsleepHandler { get; init; }
 
     /// <summary>
@@ -50,11 +38,6 @@ public sealed class TemperatureSensor
     /// </summary>
     public bool IsAsleep => IsAsleepHandler?.Invoke() ?? false;
 
-    /// <summary>
-    /// Initializes a new instance of the <see cref="TemperatureSensor"/> class.
-    /// </summary>
-    /// <param name="id">Unique sensor identifier.</param>
-    /// <exception cref="ArgumentException">Thrown when <paramref name="id"/> is null, empty, or whitespace.</exception>
     public TemperatureSensor(string id)
     {
         if (string.IsNullOrWhiteSpace(id))
@@ -63,11 +46,6 @@ public sealed class TemperatureSensor
         Id = id;
     }
 
-    /// <summary>
-    /// Refreshes the sensor temperature using <see cref="RefreshHandler"/> when available.
-    /// </summary>
-    /// <param name="cancellationToken">A token used to cancel the refresh operation.</param>
-    /// <returns>A task that completes when refresh is finished.</returns>
     public async Task Refresh(CancellationToken cancellationToken = default)
     {
         if (RefreshHandler is null)

@@ -40,10 +40,6 @@ public sealed class EcDiscoveryTests : IDisposable
             Directory.Delete(folder, recursive: true);
     }
 
-    /// <summary>
-    /// An unknown laptop's firmware: it declares two temperatures, a mode byte and a speed, and its code writes 0x80, 0 and
-    /// 7 to the mode byte and tests it for 0x40.
-    /// </summary>
     internal static byte[] UnknownLaptopDsdt() => new SyntheticAml()
         .Region("ECOR", space: 0x03, offset: 0)
         .Field("ECOR", (null, 0x60 * 8), ("TMP0", 8), ("TMP1", 8), (null, (0x93 - 0x62) * 8), ("FCTL", 8), (null, 8), ("FSPD", 16))
@@ -880,7 +876,6 @@ public sealed class EcDiscoveryTests : IDisposable
         return ValueTask.FromResult(cpuTemperature);
     }
 
-    /// <summary>Makes the controller stop answering at the step called <paramref name="text"/>.</summary>
     private Reporter SilenceAt(string text) => new(report =>
     {
         if (report.Text == text)

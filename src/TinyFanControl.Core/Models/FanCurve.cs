@@ -47,9 +47,6 @@ public sealed class FanCurve : IEquatable<FanCurve>
     /// <summary>Gets <see cref="Id"/> formatted as a string, cached once for snapshot serialization.</summary>
     public string IdString { get; }
 
-    /// <summary>
-    /// Gets the name the user gave this curve.
-    /// </summary>
     public string Name { get; }
 
     /// <summary>
@@ -57,9 +54,6 @@ public sealed class FanCurve : IEquatable<FanCurve>
     /// </summary>
     public IReadOnlyList<FanDevice> Fans { get; }
 
-    /// <summary>
-    /// Gets the temperature sensor used to evaluate this curve.
-    /// </summary>
     public TemperatureSensor Sensor { get; }
 
     /// <summary>
@@ -140,9 +134,6 @@ public sealed class FanCurve : IEquatable<FanCurve>
 
     private readonly TimeProvider time;
 
-    /// <summary>
-    /// Initializes a new instance of the <see cref="FanCurve"/> class.
-    /// </summary>
     /// <param name="name">The curve's display name. Surrounding whitespace is removed.</param>
     /// <param name="sensor">The temperature sensor used for curve evaluation.</param>
     /// <param name="fans">The fans to control. Each fan may appear only once.</param>
