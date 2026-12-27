@@ -139,6 +139,21 @@ public sealed class EcDiscoveryTests : IDisposable
         Assert.Equal(9, controller.Levels.Count);
     }
 
+    [Theory]
+    [InlineData("20U9004HIX", "20U9004HIX")]
+    [InlineData("", "LENOVO")]
+    public async Task AcceptFound_OnAMachineWithoutAFamily_NamesTheProfileAfterWhatItTells(string product, string name)
+    {
+        HeatsUnderLoad();
+        var machine = FakeEc.ThinkPad with { SystemFamily = "", Product = product };
+        var discovery = await DiscoveredAsync(Discovery(machine: machine, dsdt: SyntheticAml.ThinkPadWithItsCode, profiles: BuiltInProfiles.All));
+        Assert.True((await discovery.TestAsync(0, Reference, null, Token)).Passed);
+
+        discovery.Accept(0);
+
+        Assert.Equal(name, Store.RehydrateDeviceProfile().Device?.Profile.Name);
+    }
+
     [Fact]
     public async Task AcceptFound_OnAThinkPadThatNeverNamesFullSpeed_UsesOnlyTheValuesItsFirmwareDoes()
     {
