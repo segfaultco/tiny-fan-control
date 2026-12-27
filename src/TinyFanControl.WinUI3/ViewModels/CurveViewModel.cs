@@ -187,7 +187,12 @@ public sealed partial class CurveViewModel : ObservableObject
         get => SelectedPoint?.Percentage ?? double.NaN;
         set
         {
-            if (SelectedPoint is { } point && !double.IsNaN(value)) MovePoint(point, point.TemperatureC, value);
+            if (SelectedPoint is not { } point || double.IsNaN(value) || value == point.Percentage) return;
+
+            MovePoint(point, point.TemperatureC, value);
+
+            // Rounded, it may be what it was: the box still shows what was typed.
+            OnPropertyChanged();
         }
     }
 
