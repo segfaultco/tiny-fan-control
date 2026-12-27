@@ -480,6 +480,7 @@ public sealed partial class CurveViewModel : ObservableObject
         CurveChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>By what the controls hold: every answer of the service brings new lists, which only equal themselves.</summary>
     private int ComputeFansControlHash()
     {
         var hash = new HashCode();
@@ -489,10 +490,22 @@ public sealed partial class CurveViewModel : ObservableObject
             var fan = Fans[i];
             hash.Add(fan.Id, StringComparer.OrdinalIgnoreCase);
             hash.Add(Follows(fan));
-            hash.Add(fan.Control);
+            hash.Add(fan.Control?.Kind);
+            if (fan.Control is not { } control) continue;
+
+            hash.Add(control.MaxPercent);
+            AddAll(ref hash, control.Levels);
+            AddAll(ref hash, control.FirmwareTemperaturesC);
+            AddAll(ref hash, control.FirmwareMinPercents);
         }
 
         return hash.ToHashCode();
+
+        static void AddAll<T>(ref HashCode hash, IReadOnlyList<T> values)
+        {
+            hash.Add(values.Count);
+            for (var i = 0; i < values.Count; i++) hash.Add(values[i]);
+        }
     }
 
     /// <summary>Shows temperatures in the unit the user switched to. The draft stays as it is.</summary>
