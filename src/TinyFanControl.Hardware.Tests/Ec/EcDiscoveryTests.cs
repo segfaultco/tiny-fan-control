@@ -906,7 +906,7 @@ public sealed class EcDiscoveryTests : IDisposable
     });
 
     /// <summary>Reports on the caller's thread, unlike <see cref="Progress{T}"/>, so a test can act at an exact step.</summary>
-    private sealed class Reporter(Action<DiscoveryProgress> report) : IProgress<DiscoveryProgress>
+    internal sealed class Reporter(Action<DiscoveryProgress> report) : IProgress<DiscoveryProgress>
     {
         public void Report(DiscoveryProgress value) => report(value);
     }

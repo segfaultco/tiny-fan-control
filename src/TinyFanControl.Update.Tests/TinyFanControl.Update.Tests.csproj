@@ -4,4 +4,8 @@
     <ProjectReference Include="../TinyFanControl.Update/TinyFanControl.Update.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="../TinyFanControl.App.Tests/Control/ManualTime.cs" Link="ManualTime.cs" />
+  </ItemGroup>
+
 </Project>

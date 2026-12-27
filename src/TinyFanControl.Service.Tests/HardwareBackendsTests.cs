@@ -8,7 +8,6 @@ using TinyFanControl.Hardware.Ec;
 using TinyFanControl.Hardware.Framework;
 using TinyFanControl.Hardware.Lenovo;
 using TinyFanControl.Hardware.Lhm;
-using TinyFanControl.Hardware.Platform;
 using TinyFanControl.Hardware.Simulation;
 using Xunit;
 

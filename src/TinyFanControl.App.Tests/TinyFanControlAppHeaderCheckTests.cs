@@ -4,13 +4,13 @@ using TinyFanControl.Core.Models;
 using TinyFanControl.Hardware.Simulation;
 using TinyFanControl.Persistence;
 using Xunit;
+using static TinyFanControl.App.Tests.Eventually;
 
 namespace TinyFanControl.App.Tests;
 
-[Collection<MetricsCollection>]
 public sealed class TinyFanControlAppHeaderCheckTests : IDisposable
 {
-    private readonly string stateDirectory = Path.Combine(Path.GetTempPath(), "tinyfancontrol-tests", Guid.NewGuid().ToString("N"));
+    private readonly string stateDirectory = Directory.CreateTempSubdirectory("tinyfancontrol-tests-").FullName;
     private readonly SimulatedSensor cpu = new("cpu", 40f);
     private readonly SimulatedFan turning = new("turning") { Rpm = 900f };
     private readonly SimulatedFan stopped = new("stopped") { Rpm = 0f };
@@ -25,11 +25,7 @@ public sealed class TinyFanControlAppHeaderCheckTests : IDisposable
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    public void Dispose()
-    {
-        if (Directory.Exists(stateDirectory))
-            Directory.Delete(stateDirectory, recursive: true);
-    }
+    public void Dispose() => Directory.Delete(stateDirectory, recursive: true);
 
     [Fact]
     public async Task StartHeaderCheckAsync_ChecksOnlyTheFansThatCanBeDrivenAndReadNoSpeed()
@@ -244,17 +240,6 @@ public sealed class TinyFanControlAppHeaderCheckTests : IDisposable
                 time.Advance(TinyFanControlApp.HeaderCheckReadInterval);
             else
                 await Task.Delay(5, Token);
-        }
-    }
-
-    /// <summary>Waits for what a run in the background does, within five seconds.</summary>
-    private static async Task UntilAsync(Func<bool> condition)
-    {
-        var deadline = DateTime.UtcNow.AddSeconds(5);
-        while (!condition())
-        {
-            Assert.True(DateTime.UtcNow < deadline, "It didn't happen within five seconds.");
-            await Task.Delay(5, Token);
         }
     }
 }

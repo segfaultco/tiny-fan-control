@@ -38,19 +38,9 @@ public sealed class MsiexecInstallerTests
     [InlineData(true)]
     public async Task WaitsForWhoeverOwnsTheMutex(bool abandon)
     {
-        using var owned = new ManualResetEventSlim();
         using var done = new ManualResetEventSlim();
         using var mutex = new Mutex(initiallyOwned: false, installer.MutexName);
-        var owner = new Thread(() =>
-        {
-            mutex.WaitOne();
-            owned.Set();
-            done.Wait();
-            if (!abandon)
-                mutex.ReleaseMutex();
-        });
-        owner.Start();
-        owned.Wait(Token);
+        var owner = StartOwner(mutex, done, abandon);
 
         var idle = installer.WaitUntilIdleAsync(Token);
         await Task.Delay(200, Token);
@@ -68,21 +58,29 @@ public sealed class MsiexecInstallerTests
     {
         using var mutex = new Mutex(initiallyOwned: false, installer.MutexName);
         using var done = new ManualResetEventSlim();
-        using var owned = new ManualResetEventSlim();
-        var owner = new Thread(() =>
-        {
-            mutex.WaitOne();
-            owned.Set();
-            done.Wait();
-            mutex.ReleaseMutex();
-        });
-        owner.Start();
-        owned.Wait(Token);
+        var owner = StartOwner(mutex, done, abandon: false);
         using var stopping = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => installer.WaitUntilIdleAsync(stopping.Token));
 
         done.Set();
         owner.Join();
+    }
+
+    /// <summary>Starts a thread that owns <paramref name="mutex"/> until <paramref name="done"/>, and waits until it does.</summary>
+    private static Thread StartOwner(Mutex mutex, ManualResetEventSlim done, bool abandon)
+    {
+        using var owned = new ManualResetEventSlim();
+        var owner = new Thread(() =>
+        {
+            mutex.WaitOne();
+            owned.Set();
+            done.Wait();
+            if (!abandon)
+                mutex.ReleaseMutex();
+        });
+        owner.Start();
+        owned.Wait(Token);
+        return owner;
     }
 }

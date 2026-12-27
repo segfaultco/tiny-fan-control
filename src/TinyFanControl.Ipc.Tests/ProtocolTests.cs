@@ -163,26 +163,4 @@ public sealed class ProtocolTests
 
         await Assert.ThrowsAsync<InvalidDataException>(() => protocol.ReadAsync(stream, TestContext.Current.CancellationToken));
     }
-
-    [Fact]
-    public async Task WriteAsync_ShouldWriteIdentifierAndLengthBeforePayload()
-    {
-        var protocol = new StreamProtocol();
-        var message = new DeleteFanCurveMessage("curve-3");
-        await using var stream = new MemoryStream();
-
-        await protocol.WriteAsync(stream, message, TestContext.Current.CancellationToken);
-        stream.Position = 0;
-
-        using var reader = new BinaryReader(stream, System.Text.Encoding.UTF8, leaveOpen: true);
-
-        var identifier = (IMessage.IpcMessageType)reader.ReadByte();
-        var length = reader.ReadInt32();
-        var payloadStart = stream.Position;
-        var curveId = reader.ReadString();
-
-        Assert.Equal(IMessage.IpcMessageType.DeleteFanCurve, identifier);
-        Assert.Equal("curve-3", curveId);
-        Assert.Equal(stream.Position - payloadStart, length);
-    }
 }

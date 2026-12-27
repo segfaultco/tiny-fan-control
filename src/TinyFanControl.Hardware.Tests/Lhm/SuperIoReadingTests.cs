@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using LibreHardwareMonitor.Hardware;
 using Microsoft.Extensions.Logging.Abstractions;
+using TinyFanControl.App.Tests.Control;
 using TinyFanControl.Core.Hardware;
 using TinyFanControl.Core.Models;
 using TinyFanControl.Hardware.Lhm;
