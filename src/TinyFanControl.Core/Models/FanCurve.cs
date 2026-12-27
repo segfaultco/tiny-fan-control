@@ -26,13 +26,13 @@ public sealed class FanCurve : IEquatable<FanCurve>
     /// <summary>
     /// Default temperature hysteresis, in °C, used to suppress small oscillating updates.
     /// </summary>
-    public const float DefaultTemperatureHysteresisC = 1f;
+    public const float DefaultTemperatureHysteresisC = 2f;
 
     /// <summary>
-    /// Largest accepted temperature hysteresis, in °C: one wider than the temperatures a sensor reads would hold the first
-    /// target for good.
+    /// Largest accepted temperature hysteresis, in °C. It holds the target while the temperature rises too, so it is also how
+    /// far the fans may run behind the curve.
     /// </summary>
-    public const float MaximumTemperatureHysteresisC = 20f;
+    public const float MaximumTemperatureHysteresisC = 5f;
 
     /// <summary>
     /// Longest accepted curve name, in characters.

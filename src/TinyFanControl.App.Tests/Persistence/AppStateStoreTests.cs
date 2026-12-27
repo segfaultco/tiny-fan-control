@@ -162,7 +162,7 @@ public sealed class AppStateStoreTests : IDisposable
 
     [Theory]
     [InlineData("100", "0.5", FanCurve.MinimumProbeIntervalMs, 0.5f)]
-    [InlineData("2147483647", "500", FanCurve.MaximumProbeIntervalMs, FanCurve.MaximumTemperatureHysteresisC)]
+    [InlineData("2147483647", "20", FanCurve.MaximumProbeIntervalMs, FanCurve.MaximumTemperatureHysteresisC)]
     public async Task RehydrateAsync_BringsACurveSavedPastTheLimitsWithinThem(string savedInterval, string savedHysteresis, int interval, float hysteresis)
     {
         var token = TestContext.Current.CancellationToken;
@@ -170,12 +170,12 @@ public sealed class AppStateStoreTests : IDisposable
         var sensor = new TemperatureSensor("sensor-cpu");
 
         // A random id may hold a 1500 too, and would be edited with the interval.
-        var curve = new FanCurve("CPU", sensor, [], [(20f, 30)], temperatureHysteresisC: 7.25f, probeIntervalMs: 1500, id: Guid.Empty);
+        var curve = new FanCurve("CPU", sensor, [], [(20f, 30)], temperatureHysteresisC: 4.25f, probeIntervalMs: 1500, id: Guid.Empty);
         await store.PersistAsync(new TinyFanControlState([curve], [], null), token);
         var saved = await File.ReadAllTextAsync(FilePath, token);
         Assert.Contains("1500", saved);
-        Assert.Contains("7.25", saved);
-        await File.WriteAllTextAsync(FilePath, saved.Replace("1500", savedInterval).Replace("7.25", savedHysteresis), token);
+        Assert.Contains("4.25", saved);
+        await File.WriteAllTextAsync(FilePath, saved.Replace("1500", savedInterval).Replace("4.25", savedHysteresis), token);
 
         var restored = Assert.Single((await store.RehydrateAsync([], [sensor], token)).FanCurves);
 

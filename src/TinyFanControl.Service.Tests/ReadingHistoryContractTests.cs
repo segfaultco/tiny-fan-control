@@ -25,6 +25,7 @@ public sealed class ReadingHistoryContractTests
         Assert.Equal(FanCurve.DefaultProbeIntervalMs, SaveFanCurveMessage.DefaultProbeIntervalMs);
         Assert.Equal(FanCurve.MinimumProbeIntervalMs, SaveFanCurveMessage.MinimumProbeIntervalMs);
         Assert.Equal(FanCurve.MaximumProbeIntervalMs, SaveFanCurveMessage.MaximumProbeIntervalMs);
+        Assert.Equal(FanCurve.DefaultTemperatureHysteresisC, SaveFanCurveMessage.DefaultTemperatureHysteresisC);
         Assert.Equal(FanCurve.MaximumTemperatureHysteresisC, SaveFanCurveMessage.MaximumTemperatureHysteresisC);
     }
 }

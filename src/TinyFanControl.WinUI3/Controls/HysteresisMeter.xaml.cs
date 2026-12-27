@@ -31,11 +31,11 @@ public sealed partial class HysteresisMeter : UserControl
 
     /// <summary>
     /// Less than the first has no room for the temperatures the band ends at, and less than the second none for the speeds
-    /// beside them; more than the last only adds hysteresis nobody sets.
+    /// beside them; more than the last only adds columns past the largest hysteresis.
     /// </summary>
     private const double SmallestWidth = 118;
     private const double LabelledWidth = 176;
-    private const double LargestWidth = 296;
+    private const double LargestWidth = 198;
 
     /// <summary>What the cells and grips were last drawn for.</summary>
     private (double Width, double HysteresisC, int Now) _drawn;
