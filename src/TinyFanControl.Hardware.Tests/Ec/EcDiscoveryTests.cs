@@ -418,6 +418,24 @@ public sealed class EcDiscoveryTests : IDisposable
     }
 
     [Fact]
+    public async Task Test_IgnoresOneWrongReadOfTheSpeedItStartsFrom()
+    {
+        var discovery = await DiscoveredAsync();
+        var speedReads = 0;
+        device.BeforeRead = register =>
+        {
+            // The first reading: the high byte twice around the low one.
+            if (register is FakeEc.FanSpeed or FakeEc.FanSpeed + 1)
+                device.FixedRpm = speedReads++ < 3 ? 11_000 : null;
+        };
+
+        var outcome = await discovery.TestAsync(0, Reference, null, Token);
+
+        Assert.True(outcome.Passed, outcome.Summary);
+        Assert.StartsWith("The fan went from 2", outcome.Summary); // not slowed first, as a fan already near full speed is
+    }
+
+    [Fact]
     public async Task Test_FailsWhenTheFanOnlyWindsDownAsTheLaptopCools()
     {
         var discovery = await DiscoveredAsync();
