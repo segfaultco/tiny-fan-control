@@ -94,6 +94,17 @@ public sealed class DellBackendTests : IDisposable
     }
 
     [Fact]
+    public async Task OpenAsync_WithOnlyUnknownThermalModes_OffersNoProfiles()
+    {
+        device.Modes = new ThermalModes(Supported: 0x10, Current: 0x10, AcousticMode: 0);
+
+        using var session = await Backend().OpenAsync(Token);
+
+        Assert.Empty(session.ThermalProfiles);
+        Assert.NotEmpty(session.Fans);
+    }
+
+    [Fact]
     public async Task UpdateAsync_IgnoresATemperatureNoSensorHas()
     {
         using var session = await Backend().OpenAsync(Token);

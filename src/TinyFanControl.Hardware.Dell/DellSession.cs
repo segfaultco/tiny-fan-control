@@ -61,7 +61,12 @@ internal sealed class DellSession : IHardwareSession
         Fans = fans.Select((name, index) => CreateFan(model, name, index)).ToArray();
         FanControllers = Fans.Select(fan => fan.FanController).OfType<FanController>().ToArray();
         TemperatureSensors = sensors.Select((sensor, index) => CreateSensor(model, sensor.Name, sensor.Kind, index)).ToArray();
-        ThermalProfiles = firmware.RunThermal(ReadMode, 0) is { Supported: > 0 and var supported } ? [CreateProfiles(supported)] : [];
+
+        // A laptop may only have modes that aren't known here.
+        var profiles = firmware.RunThermal(ReadMode, 0) is { Supported: var supported }
+            ? Modes.Where(entry => (entry.Mode & supported) != 0).Select(entry => entry.Profile).ToArray()
+            : [];
+        ThermalProfiles = profiles.Length > 0 ? [CreateProfiles(profiles)] : [];
     }
 
     public IReadOnlyList<FanDevice> Fans { get; }
@@ -131,8 +136,8 @@ internal sealed class DellSession : IHardwareSession
             RefreshHandler = _ => ValueTask.FromResult(temperatures[index]),
         };
 
-    private ThermalProfileControl CreateProfiles(uint supported) =>
-        new(ProfilesId, Modes.Where(entry => (entry.Mode & supported) != 0).Select(entry => entry.Profile))
+    private ThermalProfileControl CreateProfiles(ThermalProfile[] profiles) =>
+        new(ProfilesId, profiles)
         {
             RefreshHandler = _ => ValueTask.FromResult(ProfileIdOf(mode)),
             SelectHandler = (profileId, _) => SelectProfile(profileId),
