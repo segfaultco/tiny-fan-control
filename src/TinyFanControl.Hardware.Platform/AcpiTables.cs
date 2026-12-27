@@ -9,17 +9,10 @@ namespace TinyFanControl.Hardware.Platform;
 /// </summary>
 public static class AcpiTables
 {
-    /// <summary>
-    /// Gets the DSDT, the table that describes the machine's devices, the embedded controller's registers among them, or
-    /// <see langword="null"/> when Windows doesn't give it.
-    /// </summary>
-    public static byte[]? ReadDsdt() => Read("DSDT");
-
     /// <summary>Gets the first table with <paramref name="signature"/>, or <see langword="null"/> when there is none.</summary>
     /// <param name="signature">Four ASCII characters, e.g. <c>DSDT</c>.</param>
     public static byte[]? Read(string signature)
     {
-        ArgumentNullException.ThrowIfNull(signature);
         if (signature.Length != 4)
             return null;
 

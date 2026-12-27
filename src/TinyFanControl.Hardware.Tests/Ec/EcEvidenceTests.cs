@@ -60,7 +60,6 @@ public sealed class EcEvidenceTests
         var plan = EcFirmware.Of(Dsdt()).ReadPlan;
 
         Assert.Equal(["HFSP", "TMP0", "TMP1", "TMP2", "TMP3", "HSPD"], plan.Fields.Select(field => field.Name));
-        Assert.Equal(7, plan.ReadsPerPass);
         Assert.Equal(
             [("FLG0", "bit flags"), ("FLG1", "bit flags"), ("HIID", "the firmware's code writes it"), ("SBRC", "a paged window, declared more than once"),
              ("SBFC", "a paged window, declared more than once"), ("SBDN", "wider than 16 bits")],

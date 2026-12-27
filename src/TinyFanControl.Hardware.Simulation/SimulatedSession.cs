@@ -219,11 +219,9 @@ internal sealed class SimulatedSession : IHardwareSession
     private ThermalProfileControl CreateProfileControl() =>
         new(ProfilesId, backend.ThermalProfiles.Select(name => new ThermalProfile(ProfileIdOf(name), name)))
         {
-            RefreshHandler = _ => ReadActiveProfile(),
+            RefreshHandler = _ => ValueTask.FromResult(activeProfileId),
             SelectHandler = (profileId, _) => SelectProfile(profileId),
         };
-
-    private ValueTask<string?> ReadActiveProfile() => ValueTask.FromResult(activeProfileId);
 
     /// <summary>Switches the firmware to the profile with id <paramref name="profileId"/>. Counts as one write.</summary>
     private Task SelectProfile(string profileId)

@@ -59,7 +59,7 @@ public sealed class FirmwareCurveController : FanController
     }
 
     private protected override Task DriveToMaximumAsync(CancellationToken cancellationToken) =>
-        UploadHandler(Shape.Flat(Shape.MaxPercent), cancellationToken);
+        UploadHandler(new FirmwareCurveTable(Enumerable.Repeat(Shape.MaxPercent, Shape.TemperaturesC.Count)), cancellationToken);
 
     private protected override void ForgetOutput() => UploadedTable = null;
 }
@@ -102,9 +102,6 @@ public sealed class FirmwareCurveShape
 
     /// <summary>Gets the temperature steps, in °C, strictly rising.</summary>
     public IReadOnlyList<float> TemperaturesC { get; }
-
-    /// <summary>Gets the lowest output allowed at any step, in percent: the first step's.</summary>
-    public int MinPercent => MinPercents[0];
 
     /// <summary>
     /// Gets the lowest output allowed at each step, in percent. It never falls as the temperature rises: a hot machine
@@ -158,9 +155,6 @@ public sealed class FirmwareCurveShape
 
         return new FirmwareCurveTable(percentages);
     }
-
-    /// <summary>Gets a table with the same output at every step.</summary>
-    internal FirmwareCurveTable Flat(int percent) => new(Enumerable.Repeat(percent, TemperaturesC.Count));
 
     internal void ThrowUnlessFits(FirmwareCurveTable table, string parameterName)
     {

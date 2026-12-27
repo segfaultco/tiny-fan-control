@@ -1705,7 +1705,8 @@ public sealed partial class MachineModel : UserControl
 
     private static Point Project(V3 v) => new((v.Y - v.X) * Cos30, ((v.X + v.Y) * Rise) - v.Z);
 
-    private static Point Direction(V3 v) => new((v.Y - v.X) * Cos30, ((v.X + v.Y) * Rise) - v.Z);
+    /// <summary>Where a direction points on the drawing. The projection is linear, so it is the same formula.</summary>
+    private static Point Direction(V3 v) => Project(v);
 
     private void Extend(Point point)
     {

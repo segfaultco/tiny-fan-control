@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.IO.Pipes;
 using TinyFanControl.Core.Models;
 using TinyFanControl.Hardware.Simulation;
 using TinyFanControl.Ipc;
@@ -14,7 +13,6 @@ namespace TinyFanControl.Perf.Scenarios;
 internal sealed class ServiceScenario : IScenario
 {
     internal const string ProcessName = "TinyFanControl.Service";
-    private const string PipeName = "tinyfancontrol-service";
 
     /// <summary>Waiting for the service to be ready counts as watching it, which its ClientActivity remembers for 10 s.</summary>
     internal const int MinWarmupSeconds = 15;
@@ -163,8 +161,7 @@ internal sealed class ServiceScenario : IScenario
     private static Task<CurrentSnapshotMessage> RequestSnapshotAsync() =>
         Task.Run(async () =>
         {
-            await using var pipe = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
-            await pipe.ConnectAsync();
+            await using var pipe = await ServicePipe.ConnectAsync(ServicePipe.Name, CancellationToken.None);
             return (CurrentSnapshotMessage)await new StreamProtocol().RequestAsync(pipe, new RequestSnapshotMessage(), CancellationToken.None);
         }).WaitAsync(Timeout);
 

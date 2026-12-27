@@ -135,7 +135,7 @@ internal sealed class LhmSession : IHardwareSession
         foreach (var byHardware in exposedSensors.GroupBy(sensor => sensor.Hardware))
         {
             var chip = byHardware.Key;
-            var group = new HardwareGroup(chip, chip.Identifier.ToString(), IsGpuHardware(chip.HardwareType));
+            var group = new HardwareGroup(chip, chip.Identifier.ToString(), KindOf(chip) is HardwareKind.Gpu);
             group.Sources = [.. byHardware.Select(sensor => new Source(sensor, group))];
             groupsByHardware[chip] = group;
             groupList.Add(group);
@@ -425,9 +425,6 @@ internal sealed class LhmSession : IHardwareSession
     private float? ReadingOf(Source source) =>
         IsAsleep(source.Group) || (source.MissingSince is { } since && time.GetElapsedTime(since) >= MissingAfter) ? null
         : source.Reading;
-
-    private static bool IsGpuHardware(HardwareType type) =>
-        type is HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel;
 
     private static IEnumerable<IHardware> Flatten(IEnumerable<IHardware> hardware) =>
         hardware.SelectMany(item => Flatten(item.SubHardware).Prepend(item));

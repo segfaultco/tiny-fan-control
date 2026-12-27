@@ -43,8 +43,7 @@ public sealed class BoostController : FanController
     /// <exception cref="InvalidOperationException">Thrown when the controller is not acquired.</exception>
     public async Task SetBoostAsync(float percent, CancellationToken cancellationToken = default)
     {
-        ThrowUnlessFinite(percent, nameof(percent));
-        if (percent < 0f || percent > MaxBoostPercent)
+        if (!float.IsFinite(percent) || percent < 0f || percent > MaxBoostPercent)
             throw new ArgumentOutOfRangeException(nameof(percent), $"The boost must be within 0–{MaxBoostPercent} %.");
 
         ThrowUnlessAcquired();

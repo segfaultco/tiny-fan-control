@@ -239,7 +239,7 @@ internal sealed partial class Verify : IScenario
             var value = metric.Value.GetDecimal();
             if (baseRoot?.GetProperty("metrics").TryGetProperty(name, out var old) != true)
             {
-                rows.Add($"| {name} | | {Format(value)} | | |");
+                rows.Add($"| {name} | | {value.ToString(Invariant)} | | |");
                 continue;
             }
 
@@ -255,7 +255,7 @@ internal sealed partial class Verify : IScenario
 
             var changeText = change.ToString("+0.###;-0.###;0", Invariant);
             if (before != 0) changeText += (change / before).ToString(" (+0.0%); (-0.0%); (0.0%)", Invariant);
-            rows.Add($"| {name} | {Format(before)} | {Format(value)} | {changeText} | {verdict} |");
+            rows.Add($"| {name} | {before.ToString(Invariant)} | {value.ToString(Invariant)} | {changeText} | {verdict} |");
         }
 
         var note = baseRoot is not { } baseValue
@@ -347,8 +347,6 @@ internal sealed partial class Verify : IScenario
         var sorted = values.Order().ToArray();
         return (sorted[(sorted.Length - 1) / 2] + sorted[sorted.Length / 2]) / 2;
     }
-
-    private static string Format(decimal value) => value.ToString(Invariant);
 
     private static JsonDocument Read(string path) => JsonDocument.Parse(File.ReadAllText(path));
 

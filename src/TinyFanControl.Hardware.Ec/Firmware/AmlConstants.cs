@@ -68,7 +68,7 @@ internal static partial class Aml
             {
                 // Store (source, field)
                 case StoreOp when TryReadSimpleOperand(table, position + 1, out var constant, out var targetAt) &&
-                                  TryReadField(table, targetAt, fields, out var target):
+                                  TryReadField(table, targetAt, fields, out var target, out _):
                     stored.Add(target.Name);
                     if (constant is { } value)
                         Add(written, target, value);
@@ -83,7 +83,7 @@ internal static partial class Aml
                         Add(compared, left, right);
                     }
                     else if (TryReadInteger(table, position + 1, out var first, out var secondAt) &&
-                             TryReadField(table, secondAt, fields, out var second))
+                             TryReadField(table, secondAt, fields, out var second, out _))
                     {
                         Add(compared, second, first);
                     }
@@ -137,9 +137,6 @@ internal static partial class Aml
         var mask = field.Width >= 64 ? -1L : (1L << field.Width) - 1;
         return values is null ? [] : values.Select(value => value & mask).ToHashSet();
     }
-
-    private static bool TryReadField(ReadOnlySpan<byte> table, int position, EcFieldMap fields, out EcField field) =>
-        TryReadField(table, position, fields, out field, out _);
 
     private static bool TryReadField(ReadOnlySpan<byte> table, int position, EcFieldMap fields, out EcField field, out int next)
     {

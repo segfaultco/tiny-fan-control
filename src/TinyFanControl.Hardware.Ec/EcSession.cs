@@ -46,7 +46,9 @@ internal sealed class EcSession : IHardwareSession
         this.evidence = evidence;
 
         // A register this machine leaves empty would only ever read 0 or 0x80.
-        temperatures = profile.Temperatures.Where(temperature => IsTemperature(TryRead(temperature.Register))).ToArray();
+        temperatures = profile.Temperatures
+            .Where(temperature => EcRegisters.TryRead(controller, temperature.Register) is > 0 and <= (byte)TemperatureSensor.MaxTemperature)
+            .ToArray();
         temperatureReadings = new float?[temperatures.Length];
 
         var fanId = $"{EcBackend.BackendId}:fan/0";
@@ -209,13 +211,7 @@ internal sealed class EcSession : IHardwareSession
         return Task.CompletedTask;
     }
 
-    /// <summary>Reads a register, or gives <see langword="null"/> when the controller doesn't answer.</summary>
-    private byte? TryRead(byte register) => EcRegisters.TryRead(controller, register);
-
-    private string Raw(byte register) => TryRead(register) is { } value ? $"0x{value:X2}" : "no answer";
-
-    /// <summary>A register this machine leaves empty reads 0 or 0x80; the sensor drops any other implausible reading.</summary>
-    private static bool IsTemperature(byte? value) => value is > 0 and <= (byte)TemperatureSensor.MaxTemperature;
+    private string Raw(byte register) => EcRegisters.TryRead(controller, register) is { } value ? $"0x{value:X2}" : "no answer";
 
     /// <summary>
     /// A test that couldn't confirm the hand-back left its mark: curves and Identify stay off this fan until the next start

@@ -126,7 +126,6 @@ public sealed partial class TinyFanControlApp(
     {
         using var turn = await TakeTurnWhenReadyAsync("saving a fan curve", cancellationToken).ConfigureAwait(false);
 
-        ArgumentNullException.ThrowIfNull(definition);
         var saved = definition.CreateCurve(Fans, TemperatureSensors, Time);
         ReplaceCurves(Put(fanCurves, saved));
         await ReplanAsync(cancellationToken).ConfigureAwait(false);

@@ -33,12 +33,8 @@ internal sealed class ThinkPadProfile(IReadOnlyList<EcValidation> validations) :
 
     public (EcProfile Profile, string Evidence)? Match(MachineIdentity machine, EcFieldMap fields)
     {
-        if (!MayFit(machine) ||
-            !fields.Has("HFSP", ControlRegister, 8) ||
-            !fields.Has("HSPD", SpeedRegister, 16))
-        {
+        if (!fields.Has("HFSP", ControlRegister, 8) || !fields.Has("HSPD", SpeedRegister, 16))
             return null;
-        }
 
         // The percentages are placeholders, roughly even, until the fan's speed at each level is measured on a device.
         EcLevel[] levels =
