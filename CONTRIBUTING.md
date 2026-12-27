@@ -8,6 +8,8 @@ Use **Send feedback** in the app, or open an issue, and attach a diagnostics fil
 `tinyfancontrol diagnostics`. It is a zip of text files without your user and computer names. Look through it first:
 issues are public.
 
+A security hole is the exception: report it privately, as [SECURITY.md](SECURITY.md) says.
+
 ## Testing on your hardware
 
 This is the most useful help there is. Several laptops and handhelds are supported from published protocols only, and stay
