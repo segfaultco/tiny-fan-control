@@ -155,7 +155,7 @@ public sealed class FanCurveTests
                 return ValueTask.FromResult<float?>(30f);
             }
         };
-        var curve = new FanCurve("Case", sensor, [], [(20f, 30), (50f, 75)]);
+        var curve = new FanCurve("Case", sensor, [], [(20f, 30), (50f, 75)], time: new ManualTime());
 
         await curve.UpdateTargetAsync(TestContext.Current.CancellationToken);
         await curve.UpdateTargetAsync(TestContext.Current.CancellationToken);
