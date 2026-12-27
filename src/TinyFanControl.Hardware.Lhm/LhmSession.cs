@@ -471,15 +471,17 @@ internal sealed class LhmSession : IHardwareSession
 
     /// <summary>Finds the control that drives <paramref name="fan"/>, or <see langword="null"/> when none does.</summary>
     /// <remarks>
-    /// When all of a chip's controls are named after its fans, the name decides. Otherwise the names say nothing, such
-    /// as "Fan Control #1", and the number does: /fan/N is driven by /control/N. The number alone isn't enough, because
-    /// some boards cross them: on an ASUS P8P67, the output with the first chassis fan's number drives the second.
+    /// The number decides: /fan/N is driven by /control/N. Some motherboards cross them, though: on an ASUS P8P67, the
+    /// output with the first chassis fan's number drives the second. So when all of a motherboard chip's controls are
+    /// named after its fans, rather than "Fan Control #1", the name decides. A GPU's names only count its fans up, where
+    /// its numbers come from the driver.
     /// </remarks>
     private static ISensor? ControlOf(ISensor fan)
     {
         var fans = fan.Hardware.Sensors.Where(sensor => sensor.SensorType == SensorType.Fan).ToArray();
         var controls = fan.Hardware.Sensors.Where(sensor => sensor.SensorType == SensorType.Control).ToArray();
-        var byName = controls.All(control => fans.Any(candidate => candidate.Name == control.Name));
+        var byName = fan.Hardware.HardwareType == HardwareType.SuperIO &&
+            controls.All(control => fans.Any(candidate => candidate.Name == control.Name));
 
         return controls.FirstOrDefault(control => byName ? control.Name == fan.Name : control.Index == fan.Index);
     }
