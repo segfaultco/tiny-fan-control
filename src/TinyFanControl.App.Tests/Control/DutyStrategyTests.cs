@@ -222,6 +222,21 @@ public sealed class DutyStrategyTests
     }
 
     [Fact]
+    public async Task ApplyAsync_WritesAgainADutyThatWasOverriddenBeyondIt()
+    {
+        var fan = new Fan { Runs = 80f, AlwaysRead = true };
+        var strategy = new DutyStrategy(fan.Controller, time, log);
+        await TickAsync(fan, strategy, 40);
+
+        // Another program's 20 % is closer to 40 % than the 80 % before it, but no step on the way there.
+        fan.Runs = 20f;
+        await TickAsync(fan, strategy, 40);
+
+        Assert.Equal([40f, 40f], fan.Writes);
+        Assert.Equal(40f, fan.Runs);
+    }
+
+    [Fact]
     public async Task ApplyAsync_DoesNotMarkDegradedAFanThatLosesAWriteNowAndThen()
     {
         var fan = new Fan { Lost = 1 };
