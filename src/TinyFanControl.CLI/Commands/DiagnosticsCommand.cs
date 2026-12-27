@@ -16,7 +16,8 @@ public sealed class DiagnosticsCommand : Command
 
     private Option<int> RecordOption { get; } = new("--record")
     {
-        Description = "Also record temperatures and fans for this many seconds, for a problem that shows over time"
+        Description = "Also record temperatures and fans for this many seconds, for a problem that shows over time",
+        CustomParser = PositiveNumber.Parse
     };
 
     private Option<bool> DumpsOption { get; } = new("--dumps")

@@ -1,5 +1,4 @@
 using System.CommandLine;
-using System.CommandLine.Parsing;
 using Spectre.Console;
 using Spectre.Console.Rendering;
 using TinyFanControl.Ipc;
@@ -17,7 +16,7 @@ public sealed class ListCommand : Command
     {
         Description = "Refresh interval in milliseconds for watch mode",
         DefaultValueFactory = _ => 2000, // as often as the service reads the hardware
-        CustomParser = ParseInterval
+        CustomParser = PositiveNumber.Parse
     };
 
     public ListCommand(IDaemonClient client, IAnsiConsole console) : base("list", "List all fans and temperature sensors")
@@ -61,15 +60,5 @@ public sealed class ListCommand : Command
             async Task<IRenderable> GetDashboardAsync() =>
                 Dashboard.Of(await client.GetSnapshotAsync(cancellationToken).ConfigureAwait(false));
         });
-    }
-
-    private static int ParseInterval(ArgumentResult result)
-    {
-        if (!int.TryParse(result.Tokens[0].Value, out var milliseconds) || milliseconds <= 0)
-        {
-            result.AddError("--interval must be a whole number greater than 0.");
-        }
-
-        return milliseconds;
     }
 }
