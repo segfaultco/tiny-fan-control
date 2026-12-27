@@ -50,9 +50,12 @@ public static class DiagnosticsFile
         path = Path.GetFullPath(path);
         var redactor = Redactor.ForThisUser();
         var dumps = folders.Dumps();
+
+        // Not in the try: a file that can't be replaced, such as one another program has open, must not be deleted either.
+        var created = File.Create(path);
         try
         {
-            await using var file = File.Create(path);
+            await using var file = created;
             await using var zip = new ZipArchive(file, ZipArchiveMode.Create);
 
             await AddAsync("snapshot.json", async () =>

@@ -127,6 +127,20 @@ public sealed class DiagnosticsFileTests : IDisposable
         Assert.False(File.Exists(ZipPath));
     }
 
+    [Fact]
+    public async Task KeepsAnOldFileThatItCantReplace()
+    {
+        Write("diagnostics.zip", "an old one");
+
+        // As a program does that reads the file and lets others delete it, but not write to it.
+        using (new FileStream(ZipPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
+        {
+            await Assert.ThrowsAsync<IOException>(() => SaveAsync(new()));
+        }
+
+        Assert.Equal("an old one", await File.ReadAllTextAsync(ZipPath, Token));
+    }
+
     private Task<SavedDiagnostics> SaveAsync(DiagnosticsOptions options, CancellationToken? cancellationToken = null) => DiagnosticsFile.SaveAsync(
         ZipPath,
         service,
