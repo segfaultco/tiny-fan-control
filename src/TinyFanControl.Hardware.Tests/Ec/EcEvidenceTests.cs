@@ -68,6 +68,19 @@ public sealed class EcEvidenceTests
     }
 
     [Fact]
+    public void Plan_OfANameDeclaredTwice_ReadsTheFieldTheNameStandsFor()
+    {
+        var firmware = EcFirmware.Of(new SyntheticAml()
+            .Region("ECOR", space: 0x03, offset: 0)
+            .Field("ECOR", (null, 0x84 * 8), ("HSPD", 16))
+            .Field("ECOR", (null, 0x10 * 8), ("HSPD", 16))
+            .Build());
+
+        Assert.Equal(0x84, firmware.Fields["HSPD"]!.Offset);
+        Assert.Equal(new EcPlannedField("HSPD", 0x84, 16), Assert.Single(firmware.ReadPlan.Fields));
+    }
+
+    [Fact]
     public void FindUses_FindsEveryFieldTheCodeStoresInto()
     {
         var table = new SyntheticAml()

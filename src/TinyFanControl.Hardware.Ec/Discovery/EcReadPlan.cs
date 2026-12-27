@@ -50,7 +50,9 @@ internal sealed record EcReadPlan(IReadOnlyList<EcPlannedField> Fields, IReadOnl
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var field in fields.Fields.OrderBy(field => field.Offset).ThenBy(field => field.Bit))
         {
-            if (!seen.Add(field.Name))
+            // Where two regions name a field alike, the name stands for the one declared first, as in EcFieldMap: planning
+            // the other would record one register and test another.
+            if (field != fields[field.Name] || !seen.Add(field.Name))
                 continue;
 
             var reason = field switch
