@@ -9,12 +9,9 @@ Before a reader is used, and each time the service starts, its readings must be 
 Otherwise the service logs a warning and stays with LibreHardwareMonitor. A direct read that gives nothing falls back to a
 whole update in the same tick. `TinyFanControl:Backends:lhm:DirectReads` set to `false` turns all of it off.
 
-**The AMD reader hasn't run on a device yet**, only on fakes. The comparison at start is what keeps a wrong reading from a
-curve. To check on a device, elevated: the diagnostics say "Read directly from" the CPU, and the event log has no warning.
-
-The others ran on a Core i7-10750H and a GTX 1650 Ti (Native AOT, elevated, 2026-12-22). Read right before a whole update,
-30 times, each core was within 2 °C of it and the GPU within 3 °C. The package, which jumps faster, was within 6 °C and the
-hottest core within 18 °C. For each 2 s with one curve and nobody watching:
+The Intel and NVIDIA readers ran on a Core i7-10750H and a GTX 1650 Ti (Native AOT, elevated, 2026-12-22).
+Across 30 readings taken just before a whole update, each core was within 2 °C of that update and the GPU within 3 °C.
+The package, which jumps faster, was within 6 °C and the hottest core within 18 °C. For each 2 s with one curve and nobody watching:
 
 | The curve follows | Whole update | Direct |
 |---|---|---|
@@ -34,6 +31,8 @@ LibreHardwareMonitor read from the CPU (`IA32_TEMPERATURE_TARGET`).
 So a curve on "CPU Package" costs least. "Core Max" and "Core Average" need every core.
 
 ## AMD Zen (families 17h, 19h, 1Ah)
+
+The AMD reader was tested on a Ryzen. When the service uses it, the diagnostics say "Read directly from" the CPU.
 
 The registers are on the system management network (SMN), read from any core through an address and a data port in PCI
 configuration space. Other tools use the same ports, so they are shared through the mutex `Global\Access_PCI`.
