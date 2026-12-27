@@ -53,7 +53,7 @@ public abstract class BackendContractTests
         "Ramp",
         new TemperatureSensor("ramp"),
         [],
-        [(shape.TemperaturesC[0], shape.MinPercent), (shape.TemperaturesC[^1], shape.MaxPercent)]);
+        [(shape.TemperaturesC[0], shape.MinPercents[0]), (shape.TemperaturesC[^1], shape.MaxPercent)]);
 
     [Fact]
     public void Probe_FindsTheHardwareWithoutWritingToIt()

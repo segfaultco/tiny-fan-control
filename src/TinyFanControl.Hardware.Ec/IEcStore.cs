@@ -14,10 +14,6 @@ public sealed record EcTestMark(byte Register, byte AutoValue);
 /// </summary>
 public interface IEcStore
 {
-    string SelectionLocation { get; }
-
-    string DeviceProfileLocation { get; }
-
     string TestMarkLocation { get; }
 
     /// <summary>Gets the saved choice, or why there is none that can be used. No saved choice is neither.</summary>

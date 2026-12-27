@@ -89,8 +89,7 @@ public sealed class DutyController : FanController
     /// <exception cref="InvalidOperationException">Thrown when the controller is not acquired.</exception>
     public async Task SetDutyAsync(float percent, CancellationToken cancellationToken = default)
     {
-        ThrowUnlessFinite(percent, nameof(percent));
-        if (percent < MinPercent || percent > MaxPercent)
+        if (!float.IsFinite(percent) || percent < MinPercent || percent > MaxPercent)
             throw new ArgumentOutOfRangeException(nameof(percent), $"The duty must be within {MinPercent}–{MaxPercent} %.");
 
         ThrowUnlessAcquired();

@@ -79,15 +79,9 @@ public sealed class UpdateEngine
         if (state.Target is { } target)
             await DoAsync(token => FinishInstallAsync(target, token), cancellationToken).ConfigureAwait(false);
 
-        using var timer = time.CreateTimer(_ => CheckOnSchedule(), null, FirstCheck, CheckInterval);
+        using var timer = time.CreateTimer(_ => { if (status.AutomaticChecks) RequestCheck(); }, null, FirstCheck, CheckInterval);
         await foreach (var work in requests.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
             await DoAsync(work, cancellationToken).ConfigureAwait(false);
-    }
-
-    private void CheckOnSchedule()
-    {
-        if (status.AutomaticChecks)
-            RequestCheck();
     }
 
     /// <summary>The status changes at once, so a client sees what it asked for in the answer, and nobody else gets to ask.</summary>

@@ -20,9 +20,6 @@ internal sealed class GuardedBackend(IHardwareBackend backend, ILogger logger) :
     /// <summary>How opening or the last read failed, or <see langword="null"/> when it worked.</summary>
     private BackendProbe? failure;
 
-    /// <summary>Cached status object, replaced only when <see cref="probe"/> or <see cref="failure"/> changes.</summary>
-    private BackendStatus? status;
-
     /// <summary>Whether the fans a crashed run may have driven were handed back.</summary>
     private bool leftoversReleased;
 
@@ -33,7 +30,8 @@ internal sealed class GuardedBackend(IHardwareBackend backend, ILogger logger) :
     public IHardwareSession? Session { get; private set; }
 
     /// <summary>Gets how the backend is doing, or <see langword="null"/> until it was probed.</summary>
-    public BackendStatus? Status => status;
+    /// <remarks>Replaced only when it changes: <see cref="HardwareRuntime"/> compares references.</remarks>
+    public BackendStatus? Status { get; private set; }
 
     /// <summary>Opens the backend if its probe finds its hardware, then releases its fans.</summary>
     public async ValueTask OpenAsync(CancellationToken cancellationToken)
@@ -64,7 +62,7 @@ internal sealed class GuardedBackend(IHardwareBackend backend, ILogger logger) :
         Dispose();
         probe = null;
         failure = null;
-        status = null;
+        Status = null;
         leftoversReleased = false;
         await OpenAsync(cancellationToken).ConfigureAwait(false);
         if (Session is null || failure is not null)
@@ -199,5 +197,5 @@ internal sealed class GuardedBackend(IHardwareBackend backend, ILogger logger) :
             logger.LogInformation("Hardware backend {Backend} works again.", backend.Id);
     }
 
-    private void UpdateStatus() => status = (failure ?? probe) is { } state ? new(backend.Id, state) : null;
+    private void UpdateStatus() => Status = (failure ?? probe) is { } state ? new(backend.Id, state) : null;
 }

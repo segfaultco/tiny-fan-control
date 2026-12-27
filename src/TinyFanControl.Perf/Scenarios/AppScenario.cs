@@ -152,7 +152,6 @@ internal sealed partial class AppScenario : IScenario
     /// <summary>The least-squares growth per step of <paramref name="values"/>, so one noisy sample barely moves it.</summary>
     private static double Slope(double[] values)
     {
-        if (values.Length < 2) return 0;
         var meanX = (values.Length - 1) / 2.0;
         var meanY = values.Average();
         var covariance = values.Select((y, x) => (x - meanX) * (y - meanY)).Sum();

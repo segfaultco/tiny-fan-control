@@ -86,12 +86,9 @@ public sealed partial class UpdateViewModel : ObservableObject
     [ObservableProperty]
     public partial string? AvailableVersion { get; private set; }
 
-    /// <summary>That there is a version to install, in one line for the tray; otherwise empty.</summary>
+    /// <summary>Whether there is a version to install.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasAvailable))]
-    public partial string AvailableText { get; private set; } = "";
-
-    public bool HasAvailable => AvailableText.Length > 0;
+    public partial bool HasAvailable { get; private set; }
 
     /// <summary>What the main window says, or null.</summary>
     [ObservableProperty]
@@ -192,9 +189,7 @@ public sealed partial class UpdateViewModel : ObservableObject
         IsBusy = connected && status is { Phase: not UpdatePhaseDto.Idle };
         IsReady = connected && status is { Phase: UpdatePhaseDto.Idle };
         AvailableVersion = status?.AvailableVersion;
-        AvailableText = connected && status is { AvailableVersion: { } version, Phase: UpdatePhaseDto.Idle or UpdatePhaseDto.Checking }
-            ? Strings.VersionAvailable.With(version)
-            : "";
+        HasAvailable = connected && status is { AvailableVersion: not null, Phase: UpdatePhaseDto.Idle or UpdatePhaseDto.Checking };
 
         CanSetAutomaticChecks = connected && HasUpdater;
 
