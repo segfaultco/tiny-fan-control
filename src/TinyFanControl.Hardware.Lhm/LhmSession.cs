@@ -497,23 +497,35 @@ internal sealed class LhmSession : IHardwareSession
     /// that a driver misreports would cap the fan, where a minimum too high only makes it louder.
     /// </para>
     /// </remarks>
-    private DutyController CreateController(ISensor sensor, IControl control, HardwareGroup group) => new(DeviceIdOf(sensor.Identifier), MinimumOf(control))
+    private DutyController CreateController(ISensor sensor, IControl control, HardwareGroup group)
     {
-        SetDutyHandler = (speed, _) =>
+        var releaseFailed = false;
+        return new(DeviceIdOf(sensor.Identifier), MinimumOf(control))
         {
-            ObjectDisposedException.ThrowIf(disposed, this);
-            // No Update() first: writing the duty cycle needs no fresh readings.
-            Write(control, speed);
-            return Task.CompletedTask;
-        },
-        ReleaseHandler = _ =>
-        {
-            ObjectDisposedException.ThrowIf(disposed, this);
-            Release(control);
-            return Task.CompletedTask;
-        },
-        ReadBackHandler = _ => ValueTask.FromResult(group.IsRead ? sensor.Value : null),
-    };
+            SetDutyHandler = (speed, _) =>
+            {
+                ObjectDisposedException.ThrowIf(disposed, this);
+                // No Update() first: writing the duty cycle needs no fresh readings.
+                Write(control, speed);
+                return Task.CompletedTask;
+            },
+            ReleaseHandler = _ =>
+            {
+                ObjectDisposedException.ThrowIf(disposed, this);
+
+                // LibreHardwareMonitor takes a control for handed back before it writes that to the chip, and then does nothing
+                // when asked again. So a control it failed for is first set to the speed it has.
+                if (releaseFailed)
+                    control.SetSoftware(control.SoftwareValue);
+
+                releaseFailed = true;
+                Release(control);
+                releaseFailed = false;
+                return Task.CompletedTask;
+            },
+            ReadBackHandler = _ => ValueTask.FromResult(group.IsRead ? sensor.Value : null),
+        };
+    }
 
     /// <summary>A Radeon fan's controller, which drives the fan through ADLX rather than the control's own writes.</summary>
     /// <remarks>Its read-back is the speed of the curve the driver holds, read only while the fan is driven.</remarks>
