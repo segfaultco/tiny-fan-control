@@ -6,7 +6,7 @@
 
   <ItemGroup>
     <Compile Include="../TinyFanControl.Update.Tests/FakeUpdates.cs" Link="Updates/FakeUpdates.cs" />
-    <Compile Include="../TinyFanControl.Update.Tests/ManualTime.cs" Link="Updates/ManualTime.cs" />
+    <Compile Include="../TinyFanControl.App.Tests/Control/ManualTime.cs" Link="Updates/ManualTime.cs" />
     <Compile Include="../TinyFanControl.Update.Tests/SigningKey.cs" Link="Updates/SigningKey.cs" />
   </ItemGroup>
 

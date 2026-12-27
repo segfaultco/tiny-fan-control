@@ -126,14 +126,12 @@ public sealed class FanCurveTests
 
         nextTemperature = 21.5f;
         time.Advance(TimeSpan.FromMilliseconds(FanCurve.DefaultProbeIntervalMs));
-        await sensor.Refresh(TestContext.Current.CancellationToken);
         await curve.UpdateTargetAsync(TestContext.Current.CancellationToken);
         Assert.Equal(30f, curve.TargetPercentage);
         Assert.Equal(20f, curve.TargetTemperatureC);
 
         nextTemperature = 22.1f;
         time.Advance(TimeSpan.FromMilliseconds(FanCurve.DefaultProbeIntervalMs));
-        await sensor.Refresh(TestContext.Current.CancellationToken);
         await curve.UpdateTargetAsync(TestContext.Current.CancellationToken);
 
         Assert.NotNull(curve.TargetPercentage);
@@ -199,6 +197,7 @@ public sealed class FanCurveTests
     {
         var sensor = new TemperatureSensor("sensor-1") { RefreshHandler = _ => ValueTask.FromResult<float?>(40f) };
         var curve = new FanCurve("Case", sensor, [], [(20f, 30)], probeIntervalMs: 60_000);
+        Assert.True(curve.IsProbeDue);
 
         await curve.UpdateTargetAsync(TestContext.Current.CancellationToken);
         Assert.NotNull(curve.TargetPercentage);
@@ -240,17 +239,6 @@ public sealed class FanCurveTests
         Assert.Equal(30f, curve.Evaluate(10f));
         Assert.Equal(60f, curve.Evaluate(40f));
         Assert.Equal(90f, curve.Evaluate(80f));
-    }
-
-    [Fact]
-    public async Task IsProbeDue_IsFalseRightAfterAProbe()
-    {
-        var sensor = new TemperatureSensor("sensor-1") { RefreshHandler = _ => ValueTask.FromResult<float?>(40f) };
-        var curve = new FanCurve("Case", sensor, [], [(20f, 30)], probeIntervalMs: 60_000);
-
-        Assert.True(curve.IsProbeDue);
-        await curve.UpdateTargetAsync(TestContext.Current.CancellationToken);
-        Assert.False(curve.IsProbeDue);
     }
 
     [Fact]

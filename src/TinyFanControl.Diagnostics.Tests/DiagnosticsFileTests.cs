@@ -134,12 +134,11 @@ public sealed class DiagnosticsFileTests : IDisposable
         new DiagnosticsFolders(Path.Combine(root, "Data"), Path.Combine(root, "App")),
         cancellationToken ?? Token);
 
-    private string Write(string name, string text)
+    private void Write(string name, string text)
     {
         var path = Path.GetFullPath(Path.Combine(root, name));
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, text);
-        return path;
     }
 
     private async Task<Dictionary<string, string>> ReadAsync()

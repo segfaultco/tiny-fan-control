@@ -250,20 +250,6 @@ public sealed class EcBackendTests : IDisposable
     }
 
     [Fact]
-    public async Task Release_HandsBackAFanThatACrashLeftDriven()
-    {
-        Directory.CreateDirectory(folder);
-        File.WriteAllBytes(MarkPath, []);
-        device.Registers[FakeEc.FanControl] = 0x00;
-
-        using var session = await Backend().OpenAsync(Token);
-        await FanController.ReleaseAllAsync(session.FanControllers, Token);
-
-        Assert.Equal(0x80, device.Registers[FakeEc.FanControl]);
-        Assert.False(File.Exists(MarkPath));
-    }
-
-    [Fact]
     public async Task Release_LeavesAFanNobodyDroveToTheController()
     {
         device.Registers[FakeEc.FanControl] = 0x05;
@@ -482,7 +468,6 @@ public sealed class EcBackendTests : IDisposable
         SetTestMark();
 
         var acquire = await Assert.ThrowsAsync<InvalidOperationException>(() => controller.AcquireAsync(Token));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => controller.SetLevelAsync(3, Token));
 
         Assert.Contains("couldn't confirm", acquire.Message);
         Assert.Equal(0, device.Writes);

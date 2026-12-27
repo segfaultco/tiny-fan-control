@@ -1,5 +1,4 @@
 using TinyFanControl.Hardware.Ec.Firmware;
-using TinyFanControl.Hardware.Ec;
 using Xunit;
 
 namespace TinyFanControl.Hardware.Tests.Ec;

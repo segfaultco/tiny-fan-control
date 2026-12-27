@@ -12,8 +12,6 @@ internal sealed class FakeAlly : IAllyFirmware
 
     public static MachineIdentity Machine { get; } = new("ASUSTeK COMPUTER INC.", "ROG Ally RC71L_RC71L", "RC71L", "RC71L.342");
 
-    public uint Mode { get; set; }
-
     /// <summary>Gets or sets what both fans read, in hundreds of RPM.</summary>
     public int? FanSpeed { get; set; } = 35;
 
@@ -67,7 +65,6 @@ internal sealed class FakeAlly : IAllyFirmware
         if (mode > 2)
             throw new ArgumentOutOfRangeException(nameof(mode), $"Mode {mode} must never be written.");
 
-        Mode = mode;
         SelectedModes.Add(mode);
         Curves.Clear();
     }

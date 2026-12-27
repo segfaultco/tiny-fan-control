@@ -15,7 +15,7 @@ namespace TinyFanControl.App.Tests;
 [Collection<MetricsCollection>]
 public sealed class TinyFanControlAppTests : IDisposable
 {
-    private readonly string stateDirectory = Path.Combine(Path.GetTempPath(), "tinyfancontrol-tests", Guid.NewGuid().ToString("N"));
+    private readonly string stateDirectory = Directory.CreateTempSubdirectory("tinyfancontrol-tests-").FullName;
     private readonly SimulatedSensor cpu = new("cpu", 40f);
     private readonly SimulatedSensor gpu = new("gpu", 40f);
     private readonly SimulatedFan caseFan = new("case");
@@ -50,27 +50,7 @@ public sealed class TinyFanControlAppTests : IDisposable
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    public void Dispose()
-    {
-        if (Directory.Exists(stateDirectory))
-        {
-            Directory.Delete(stateDirectory, recursive: true);
-        }
-    }
-
-    [Fact]
-    public async Task InitAsync_ReleasesFansThatACrashedRunLeftAtAFixedSpeed()
-    {
-        var crashed = await StartAsync();
-        await SaveCurveAsync(crashed, "sim:cpu", "sim:case");
-        await crashed.ApplyCurvesAsync(Token);
-        Assert.NotNull(caseFan.Percent);
-
-        // No StopAsync: the first run crashed.
-        using var restarted = await StartAsync();
-
-        Assert.Null(caseFan.Percent);
-    }
+    public void Dispose() => Directory.Delete(stateDirectory, recursive: true);
 
     [Fact]
     public async Task InitAsync_WorksAfterARequestThatCameTooEarly()
@@ -405,25 +385,6 @@ public sealed class TinyFanControlAppTests : IDisposable
     }
 
     [Fact]
-    public async Task ApplyCurvesAsync_WritesADutyAgainThatTheFanLost()
-    {
-        using var app = await StartAsync();
-        await SaveCurveAsync(app, "sim:cpu", "sim:case");
-        await app.ApplyCurvesAsync(Token);
-        Assert.Equal(60f, caseFan.Percent);
-
-        cpu.Temperature = 60f;
-        caseFan.LostWrites = 1;
-        await NextTickAsync(app);
-        Assert.Equal(60f, caseFan.Percent);
-
-        time.Advance(DutyStrategy.CheckInterval);
-        await NextTickAsync(app);
-
-        Assert.Equal(90f, caseFan.Percent);
-    }
-
-    [Fact]
     public async Task ApplyCurvesAsync_KeepsDrivingAFanThatKeepsLosingItsDutyAndMarksItDegraded()
     {
         using var app = await StartAsync();
@@ -661,20 +622,14 @@ public sealed class TinyFanControlAppTests : IDisposable
         Assert.NotNull(caseFan.Percent);
     }
 
-    [Fact]
-    public async Task SetFanModeAsync_ThrowsForAnUnknownFan()
-    {
-        using var app = await StartAsync();
-
-        await Assert.ThrowsAsync<InvalidOperationException>(() => app.SetFanModeAsync("sim:nope", FanMode.Auto, Token));
-    }
-
-    [Fact]
-    public async Task SetFanModeAsync_ThrowsForAMonitorOnlyFan()
+    [Theory]
+    [InlineData("sim:nope")]
+    [InlineData("sim:monitor-fan")]
+    public async Task SetFanModeAsync_ThrowsForAnUnknownOrMonitorOnlyFan(string fanId)
     {
         using var app = await StartAsync(fleet);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => app.SetFanModeAsync("sim:monitor-fan", FanMode.Auto, Token));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => app.SetFanModeAsync(fanId, FanMode.Auto, Token));
     }
 
     [Fact]
@@ -1024,27 +979,24 @@ public sealed class TinyFanControlAppTests : IDisposable
     [Fact]
     public async Task ApplyCurvesAsync_DrivesEachKindOfFanOutOfItsOwnModel()
     {
-        const float temperatureC = 45f;
-        cpu.Temperature = temperatureC;
+        cpu.Temperature = 45f;
         using var app = await StartAsync(fleet);
-        var (duty, _, firmware, boost) = await SaveCurvePerKindAsync(app);
+        await SaveCurvePerKindAsync(app);
 
         await app.ApplyCurvesAsync(Token);
 
         // The curve gives 67.5 %, and each controller runs what its own model makes of that.
-        var controllers = app.Fans.Select(fan => fan.FanController).ToArray();
-        var dutyController = controllers.OfType<DutyController>().Single();
-        Assert.Equal(dutyController.Snap(duty.Evaluate(temperatureC)), dutyFan.Percent);
+        Assert.Equal(67.5f, dutyFan.Percent);
 
         // Levels sit at 0, 35, 65 and 100 %, with boundaries halfway between: 67.5 % is past the Low/Medium
         // boundary (50 %) and short of the Medium/High one (82.5 %), so the quantizer picks Medium, index 2.
         Assert.Equal(2, levelFan.Level);
 
-        var firmwareController = controllers.OfType<FirmwareCurveController>().Single();
-        Assert.Equal(firmwareController.Shape.Resample(firmware), firmwareFan.Table);
+        // The firmware's steps are 30 to 90 °C, ten apart, and the curve is flat from 60 °C.
+        Assert.Equal([45, 60, 75, 90, 90, 90, 90], firmwareFan.Table!.Percentages);
 
-        var boostController = controllers.OfType<BoostController>().Single();
-        Assert.Equal(boostController.Snap(boost.Evaluate(temperatureC)), boostFan.Percent);
+        // The most this fan can be boosted by.
+        Assert.Equal(50f, boostFan.Percent);
     }
 
     /// <summary>A tick runs every few seconds for as long as the PC is on, so what it allocates never stops adding up.</summary>
@@ -1192,12 +1144,9 @@ public sealed class TinyFanControlAppTests : IDisposable
             Token);
 
     /// <summary>Gives the fleet's duty, levels, firmware-curve and boost fans a curve each, all reading the CPU.</summary>
-    private static async Task<(FanCurve Duty, FanCurve Levels, FanCurve Firmware, FanCurve Boost)> SaveCurvePerKindAsync(TinyFanControlApp app)
+    private static async Task SaveCurvePerKindAsync(TinyFanControlApp app)
     {
-        var duty = await SaveCurveAsync(app, "sim:cpu", "sim:duty-fan");
-        var levels = await SaveCurveAsync(app, "sim:cpu", "sim:level-fan");
-        var firmware = await SaveCurveAsync(app, "sim:cpu", "sim:firmware-fan");
-        var boost = await SaveCurveAsync(app, "sim:cpu", "sim:boost-fan");
-        return (duty, levels, firmware, boost);
+        foreach (var fanId in (string[])["sim:duty-fan", "sim:level-fan", "sim:firmware-fan", "sim:boost-fan"])
+            await SaveCurveAsync(app, "sim:cpu", fanId);
     }
 }

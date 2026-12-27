@@ -2,9 +2,7 @@ using System.Diagnostics.Metrics;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using TinyFanControl.App;
-using TinyFanControl.App.Hardware;
 using TinyFanControl.Core.Diagnostics;
-using TinyFanControl.Core.Models;
 using Xunit;
 
 namespace TinyFanControl.Service.Tests;

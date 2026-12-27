@@ -1,7 +1,6 @@
 using System.Text.Json;
 using TinyFanControl.Hardware.Ec.Firmware;
 using TinyFanControl.Hardware.Ec.Profiles;
-using TinyFanControl.Hardware.Platform;
 using TinyFanControl.Persistence;
 using Xunit;
 

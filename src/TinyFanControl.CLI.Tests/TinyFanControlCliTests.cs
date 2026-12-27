@@ -430,26 +430,6 @@ public sealed class TinyFanControlCliTests
         Assert.Contains("Couldn't restore firmware control.", error.ToString());
     }
 
-    [Fact]
-    public async Task Discover_TakesOneThingToDoAtATime()
-    {
-        Assert.Equal(1, await RunAsync("discover", "--test", "0", "--accept", "0"));
-
-        Assert.Contains("Use only one of --test, --accept, --cancel and --export.", error.ToString());
-        Assert.Empty(service.Sent);
-    }
-
-    [Theory]
-    [InlineData("Use only one of --test, --accept, --cancel and --export.", "discover", "--export", "--accept", "0")]
-    [InlineData("--output is where --export writes: add --export.", "discover", "--output", "profile.json")]
-    public async Task DiscoverExport_IsAThingToDoOnItsOwn(string expected, params string[] args)
-    {
-        Assert.Equal(1, await RunAsync(args));
-
-        Assert.Contains(expected, error.ToString());
-        Assert.Empty(service.Sent);
-    }
-
     /// <summary>Where Windows writes one and a half as 1,5, reading 1.5 its way would make it 15.</summary>
     [Fact]
     public async Task NumbersAreTheSameInEveryLocale()
@@ -487,6 +467,9 @@ public sealed class TinyFanControlCliTests
     [InlineData("--output must name a file.", "diagnostics", "--output", "")]
     [InlineData("--output must name a file.", "diagnostics", "--output", " ")]
     [InlineData("--output must name a file.", "discover", "--export", "--output", @"C:\")]
+    [InlineData("Use only one of --test, --accept, --cancel and --export.", "discover", "--test", "0", "--accept", "0")]
+    [InlineData("Use only one of --test, --accept, --cancel and --export.", "discover", "--export", "--accept", "0")]
+    [InlineData("--output is where --export writes: add --export.", "discover", "--output", "profile.json")]
     [InlineData("--id", "thermal-profile")]
     public async Task ABadOptionIsToldOnStderrWithoutAskingTheService(string expected, params string[] args)
     {

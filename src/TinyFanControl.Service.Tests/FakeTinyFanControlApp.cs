@@ -65,10 +65,7 @@ internal sealed class FakeTinyFanControlApp : ITinyFanControlApp
         return Task.CompletedTask;
     }
 
-    /// <summary>Gets the last 30 s each device reports, by id; a device not in it has none.</summary>
-    public Dictionary<string, float?[]> Recent { get; } = new(StringComparer.OrdinalIgnoreCase);
-
-    public float?[] RecentReadings(string deviceId) => Recent.GetValueOrDefault(deviceId, []);
+    public float?[] RecentReadings(string deviceId) => [];
 
     /// <summary>Gets or sets what discovery shows; null where the service can't look.</summary>
     public DiscoveryStatus? Discovery { get; set; }

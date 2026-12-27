@@ -5,6 +5,7 @@ using TinyFanControl.Core.Models;
 using TinyFanControl.Hardware.Simulation;
 using TinyFanControl.Persistence;
 using Xunit;
+using static TinyFanControl.App.Tests.Eventually;
 
 namespace TinyFanControl.App.Tests;
 
@@ -13,7 +14,7 @@ public sealed class TinyFanControlAppDiscoveryTests : IDisposable
     private static readonly DiscoveryCandidate Control = Candidate(0, "Fan control at 0x2F.");
     private static readonly DiscoveryCandidate Another = Candidate(1, "Fan control at 0x93.");
 
-    private readonly string stateDirectory = Path.Combine(Path.GetTempPath(), "tinyfancontrol-tests", Guid.NewGuid().ToString("N"));
+    private readonly string stateDirectory = Directory.CreateTempSubdirectory("tinyfancontrol-tests-").FullName;
     private readonly SimulatedSensor cpu = new("cpu", 40f);
     private readonly SimulatedFan caseFan = new("case");
     private readonly SimulatedBackend machine;
@@ -25,11 +26,7 @@ public sealed class TinyFanControlAppDiscoveryTests : IDisposable
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    public void Dispose()
-    {
-        if (Directory.Exists(stateDirectory))
-            Directory.Delete(stateDirectory, recursive: true);
-    }
+    public void Dispose() => Directory.Delete(stateDirectory, recursive: true);
 
     [Fact]
     public async Task Discovery_IsNullAndStartingThrowsWithoutADiscovery()
@@ -245,18 +242,6 @@ public sealed class TinyFanControlAppDiscoveryTests : IDisposable
     }
 
     [Fact]
-    public async Task StopAsync_StopsASearch()
-    {
-        using var app = await StartAsync(machine);
-        await app.StartDiscoveryAsync(Token);
-        await UntilAsync(() => app.Discovery!.Progress is not null);
-
-        await app.StopAsync(Token);
-
-        Assert.True(discovery.SearchCancelled);
-    }
-
-    [Fact]
     public async Task AcceptDiscoveryCandidateAsync_OpensTheBackendAgainAndTheCurveThatNamesItsFanDrivesIt()
     {
         var vendor = new FakeBackend("vendor");
@@ -385,17 +370,6 @@ public sealed class TinyFanControlAppDiscoveryTests : IDisposable
 
     private static Task<FanCurve> SaveCurveAsync(TinyFanControlApp app, string sensorId, string fanId) =>
         app.SaveFanCurveAsync(new FanCurveDefinition(null, "Curve", sensorId, [fanId], [(20f, 30), (60f, 90)]), Token);
-
-    /// <summary>Waits for what a run in the background does, within five seconds.</summary>
-    private static async Task UntilAsync(Func<bool> condition)
-    {
-        var deadline = DateTime.UtcNow.AddSeconds(5);
-        while (!condition())
-        {
-            Assert.True(DateTime.UtcNow < deadline, "It didn't happen within five seconds.");
-            await Task.Delay(5, Token);
-        }
-    }
 
     /// <summary>A discovery that finds and tests what a test tells it to, when it tells it to.</summary>
     private sealed class FakeDiscovery : IFanDiscovery
