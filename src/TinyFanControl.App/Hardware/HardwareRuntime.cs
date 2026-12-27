@@ -36,6 +36,10 @@ public sealed class HardwareRuntime : IDisposable
     }
 
     internal FanDevice[] Fans { get; private set; } = [];
+
+    /// <summary>Gets what drives the fans of the open sessions, also what was paired with no fan.</summary>
+    internal FanController[] FanControllers { get; private set; } = [];
+
     internal TemperatureSensor[] TemperatureSensors { get; private set; } = [];
     internal ThermalProfileControl[] ThermalProfiles { get; private set; } = [];
 
@@ -87,6 +91,7 @@ public sealed class HardwareRuntime : IDisposable
     private void CollectDevices()
     {
         Fans = Sessions.SelectMany(session => session.Fans).ToArray();
+        FanControllers = Sessions.SelectMany(session => session.FanControllers).ToArray();
         TemperatureSensors = Sessions.SelectMany(session => session.TemperatureSensors).ToArray();
         ThermalProfiles = Sessions.SelectMany(session => session.ThermalProfiles).ToArray();
     }

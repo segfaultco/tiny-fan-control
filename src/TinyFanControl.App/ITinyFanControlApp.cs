@@ -141,14 +141,14 @@ public interface ITinyFanControlApp : IDisposable
         float?[] RecentReadings(string deviceId);
 
         /// <summary>Refreshes every fan and sensor reading and applies the curves.</summary>
-        /// <exception cref="FanCurvesFailedException">Thrown when a curve failed; its fans were released and the others ran.</exception>
+        /// <exception cref="FanCurvesFailedException">Thrown when a curve failed or a fan could not be handed back; the other curves ran.</exception>
         Task RefreshAsync(CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Applies the curves only, which reads just the sensors they are bound to, and a fan only when its output is due
         /// a check. For ticks when nobody is looking at the other readings.
         /// </summary>
-        /// <exception cref="FanCurvesFailedException">Thrown when a curve failed; its fans were released and the others ran.</exception>
+        /// <exception cref="FanCurvesFailedException">Thrown when a curve failed or a fan could not be handed back; the other curves ran.</exception>
         Task ApplyCurvesAsync(CancellationToken cancellationToken = default);
 
         /// <summary>
@@ -161,7 +161,7 @@ public interface ITinyFanControlApp : IDisposable
         /// Selects the thermal profile again and takes the fans back: the curves apply at once, uploading firmware
         /// tables anew.
         /// </summary>
-        /// <exception cref="FanCurvesFailedException">Thrown when a curve failed; its fans were released and the others ran.</exception>
+        /// <exception cref="FanCurvesFailedException">Thrown when a curve failed or a fan could not be handed back; the other curves ran.</exception>
         Task ResumeAsync(CancellationToken cancellationToken = default);
 
         /// <summary>

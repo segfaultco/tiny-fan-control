@@ -89,8 +89,8 @@ public sealed partial class TinyFanControlApp(
             if (!MayDrive)
                 return TimeSpan.MaxValue;
 
-            // A tick ends an identification that ran its time.
-            var earliest = identification is null ? TimeSpan.MaxValue : RetryInterval;
+            // A tick ends an identification that ran its time, and hands back a fan that was left behind.
+            var earliest = identification is null && !IsAnyFanLeftBehind() ? TimeSpan.MaxValue : RetryInterval;
             foreach (var plan in plans)
             {
                 var remaining = plan.TimeUntilDue;
@@ -181,7 +181,7 @@ public sealed partial class TinyFanControlApp(
         var fan = Fans.GetControllable(fanId);
         var modes = new HashSet<string>(autoFanIds, autoFanIds.Comparer);
         var changed = mode is FanMode.Auto ? modes.Add(fan.Id) : modes.Remove(fan.Id);
-        if (changed)
+        if (changed || fan.FanController is { IsReleaseOwed: true })
         {
             autoFanIds = modes;
             await ReplanAsync(cancellationToken).ConfigureAwait(false);
@@ -461,13 +461,16 @@ public sealed partial class TinyFanControlApp(
     /// <summary>
     /// Applies each due curve on its own. A curve that fails, e.g. because its sensor stopped giving readings, hands
     /// its fans back to their firmware until it works again, and the other curves still run. So does one whose sensor is
-    /// asleep, which is no failure. Also ends an identification that ran its time.
+    /// asleep, which is no failure. Also ends an identification that ran its time, and hands back the fans left behind.
     /// </summary>
-    /// <exception cref="FanCurvesFailedException">Thrown after every curve ran, when any of them failed.</exception>
+    /// <exception cref="FanCurvesFailedException">
+    /// Thrown after every curve ran, when any of them failed or a fan could not be handed back.
+    /// </exception>
     private async Task ApplyDueCurvesAsync(bool refreshSensor, CancellationToken cancellationToken)
     {
         List<Exception>? failures = null;
-        if (identification is { } running && Time.GetElapsedTime(running.Timestamp) >= IdentifyLimit)
+        if (identification is { } running &&
+            (running.Controller.IsReleaseOwed || Time.GetElapsedTime(running.Timestamp) >= IdentifyLimit))
         {
             try
             {
@@ -504,6 +507,18 @@ public sealed partial class TinyFanControlApp(
             }
         }
 
+        if (IsAnyFanLeftBehind())
+        {
+            try
+            {
+                await ReleaseLeftBehindAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (AggregateException exception)
+            {
+                (failures ??= []).AddRange(exception.InnerExceptions); // and the next tick tries again
+            }
+        }
+
         if (failures is { Count: > 0 })
             throw new FanCurvesFailedException(failures);
     }
@@ -532,23 +547,53 @@ public sealed partial class TinyFanControlApp(
     /// <exception cref="AggregateException">Thrown when some of those controllers could not be released.</exception>
     private async Task ReplanAsync(CancellationToken cancellationToken)
     {
-        var previous = plans;
         plans = PlanCurves();
         WakeRequested?.Invoke();
         await PersistChangesAsync(cancellationToken).ConfigureAwait(false);
 
-        await ReleaseDroppedAsync(previous, cancellationToken).ConfigureAwait(false);
+        await ReleaseLeftBehindAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Hands back the controllers that <paramref name="previous"/> drove and the plan no longer does.</summary>
-    /// <exception cref="AggregateException">Thrown when some of them could not be released.</exception>
-    private Task ReleaseDroppedAsync(CurvePlan[] previous, CancellationToken cancellationToken) =>
-        FanController.ReleaseAllAsync(
-            previous
-                .SelectMany(plan => plan.Controllers)
-                .Where(controller => controller.IsAcquired)
-                .Except(plans.SelectMany(plan => plan.Controllers)),
-            cancellationToken);
+    /// <summary>
+    /// Hands back the controllers left behind: those the plan just dropped, and those an earlier attempt failed for. So
+    /// a request made again doesn't report success while its fan still isn't with its firmware.
+    /// </summary>
+    /// <exception cref="AggregateException">Thrown when some of them could not be released. The ticks try again.</exception>
+    private Task ReleaseLeftBehindAsync(CancellationToken cancellationToken) =>
+        FanController.ReleaseAllAsync(Hardware.FanControllers.Where(IsLeftBehind), cancellationToken);
+
+    private bool IsAnyFanLeftBehind()
+    {
+        // Every tick asks this, so no lambda: it would allocate.
+        foreach (var controller in Hardware.FanControllers)
+        {
+            if (IsLeftBehind(controller))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether the fan of <paramref name="controller"/> isn't with its firmware although neither a curve nor an
+    /// identification drives it. Those two hand their own fans back, and try again when that fails.
+    /// </summary>
+    private bool IsLeftBehind(FanController controller)
+    {
+        if (controller is { IsAcquired: false, IsReleaseOwed: false } || controller == identification?.Controller)
+            return false;
+
+        foreach (var plan in plans)
+        {
+            foreach (var strategy in plan.Strategies)
+            {
+                if (strategy.Controller == controller)
+                    return false;
+            }
+        }
+
+        return true;
+    }
 
     /// <summary>Restores the saved choices onto the devices the hardware has now, and plans the curves.</summary>
     private async Task RestoreChoicesAsync(CancellationToken cancellationToken)
