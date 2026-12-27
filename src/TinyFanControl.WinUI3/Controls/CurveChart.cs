@@ -687,7 +687,15 @@ public sealed partial class CurveChart : UserControl
     private void DrawOperatingLabel(double temperatureC, double percentage, HoldBand? hold)
     {
         var column = ColumnAt(temperatureC);
-        var label = (Math.Round(Temperatures.ToShown(temperatureC)), Temperatures.Unit, Math.Round(percentage), column, hold?.LowC, hold?.HighC);
+
+        // Rounded as the text rounds, or a reading that reaches a half would keep the label from before it.
+        var label = (
+            Math.Round(Temperatures.ToShown(temperatureC), MidpointRounding.AwayFromZero),
+            Temperatures.Unit,
+            Math.Round(percentage, MidpointRounding.AwayFromZero),
+            column,
+            hold?.LowC,
+            hold?.HighC);
         if (label == _drawnLabel) return;
         _drawnLabel = label;
 
