@@ -93,7 +93,7 @@ try {
         foreach ($side in $sides.Keys) {
             Write-Host "== $side (direct run)"
             $parts = $commands[$side].Split(' ', [StringSplitOptions]::RemoveEmptyEntries)
-            & $parts[0] $parts[1..($parts.Length - 1)]
+            Invoke-Checked "tfcperf ($side)" { & $parts[0] $parts[1..($parts.Length - 1)] }
         }
     }
 
@@ -118,10 +118,12 @@ try {
             }
         }
 
-        if ($haveBunx) {
-            & bunx "@hona/strobe@$StrobeVersion" @strobeArgs
-        } else {
-            & mise exec bun@latest -- bunx "@hona/strobe@$StrobeVersion" @strobeArgs
+        Invoke-Checked 'Strobe' {
+            if ($haveBunx) {
+                & bunx "@hona/strobe@$StrobeVersion" @strobeArgs
+            } else {
+                & mise exec bun@latest -- bunx "@hona/strobe@$StrobeVersion" @strobeArgs
+            }
         }
     } finally {
         Pop-Location
