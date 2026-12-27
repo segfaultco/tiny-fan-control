@@ -121,7 +121,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Fills the lanes before the flyout opens, which sizes it.</summary>
     internal void RefreshTrayLanes()
     {
-        Sync();
+        Sync(isShown: true);
         foreach (var curve in Curves) curve.UpdateLanes();
     }
 
@@ -384,7 +384,10 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     /// <summary>Pulls the service's latest state into the view models. UI thread only.</summary>
-    public void Sync()
+    public void Sync() => Sync(IsWindowShown || IsTrayFlyoutOpen);
+
+    /// <param name="isShown">Whether something shows the state, or is about to.</param>
+    private void Sync(bool isShown)
     {
         Interlocked.Exchange(ref _syncQueued, 0);
 
@@ -398,7 +401,7 @@ public sealed partial class MainViewModel : ObservableObject
         ConnectionError = state.Error;
 
         // When neither the main window nor the tray flyout is open (e.g. background update download), skip all visual sync.
-        if (!IsWindowShown && !IsTrayFlyoutOpen)
+        if (!isShown)
         {
             return;
         }
