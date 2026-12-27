@@ -134,7 +134,9 @@ public sealed partial class NewCurveDialog : ContentDialog
     {
         0 => SelectedSensor is not null,
         1 => FanList.SelectedItems.Count > 0,
-        _ => !string.IsNullOrWhiteSpace(NameBox.Text),
+
+        // The sensor picked on the first step leaves the list when the service no longer has it.
+        _ => SelectedSensor is not null && !string.IsNullOrWhiteSpace(NameBox.Text),
     };
 
     /// <summary>Names the curve after its sensor, unless the user typed a name of their own.</summary>
