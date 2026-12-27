@@ -202,6 +202,25 @@ public sealed class DutyStrategyTests
     }
 
     [Fact]
+    public async Task ApplyAsync_AfterARelease_ForgetsWhatTheFanRanBeforeIt()
+    {
+        var fan = new Fan();
+        var strategy = new DutyStrategy(fan.Controller, time, log);
+        await TickAsync(fan, strategy, 50);
+        await TickAsync(fan, strategy, 50);
+        await fan.Controller.ReleaseAsync(Token);
+
+        // The takeover is lost, and the firmware meanwhile runs the fan a little faster than before: no ramp to 90 %.
+        fan.Lost = 1;
+        await TickAsync(fan, strategy, 90);
+        fan.Runs = 60f;
+        await TickAsync(fan, strategy, 90);
+
+        Assert.Equal([50f, 90f, 90f], fan.Writes);
+        Assert.Equal(90f, fan.Runs);
+    }
+
+    [Fact]
     public async Task ApplyAsync_MarksDegradedAFanThatLosesItsDutyWrittenAgain()
     {
         var fan = new Fan { Lost = int.MaxValue };
