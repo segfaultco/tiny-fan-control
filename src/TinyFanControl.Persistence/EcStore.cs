@@ -59,7 +59,7 @@ public sealed class EcStore : IEcStore
             return StoreFile.Read(DeviceProfileLocation, PersistenceContext.Default.EcDeviceProfile) switch
             {
                 null => (null, null),
-                EcDeviceProfile { Profile: { } profile, Layout.Length: > 0 } device when profile.Problem() is null => (device, null),
+                EcDeviceProfile { Profile: { } profile } device when IsComplete(device) && profile.Problem() is null => (device, null),
                 EcDeviceProfile or Malformed => (null, $"This device's fan profile in {DeviceProfileLocation} is incomplete or damaged, and was ignored."),
             };
         }
@@ -68,6 +68,10 @@ public sealed class EcStore : IEcStore
             return (null, $"This device's fan profile in {DeviceProfileLocation} couldn't be opened, and isn't used until it can: {exception.Message}");
         }
     }
+
+    /// <summary>JSON's <c>null</c> gets past the constructor, which only asks that each value is there.</summary>
+    private static bool IsComplete(EcDeviceProfile device) =>
+        device is { Manufacturer: not null, SystemFamily: not null, Product: not null, BiosVersion: not null, Layout.Length: > 0, Evidence: not null, Test: not null };
 
     public void PersistDeviceProfile(EcDeviceProfile device)
     {
