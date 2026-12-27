@@ -8,7 +8,6 @@ internal sealed class Redactor
     private readonly (Regex Pattern, string Replacement)[] rules;
 
     /// <param name="userNames">The names the user goes by. One that isn't known is empty, and takes nothing out.</param>
-    /// <param name="computerName">The computer's name.</param>
     public Redactor(IEnumerable<string> userNames, string computerName)
     {
         rules =
@@ -28,7 +27,7 @@ internal sealed class Redactor
 
     /// <remarks>The profile's folder can differ from the name the user signs in with: paths have the one, accounts the other.</remarks>
     public static Redactor ForThisUser() => new(
-        [Path.GetFileName(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)) ?? "", Environment.UserName],
+        [Path.GetFileName(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)), Environment.UserName],
         Environment.MachineName);
 
     public string Redact(string text) => rules.Aggregate(text, (current, rule) => rule.Pattern.Replace(current, rule.Replacement));

@@ -19,11 +19,11 @@ public sealed class RedactorTests
     [InlineData(@"C:\Users\tester.CONTOSO\Desktop", @"C:\Users\<user>\Desktop")]
     [InlineData(@"CONTOSO\tester", @"CONTOSO\<user>")]
     public void TakesOutTheProfilesFolderAndTheNameTheUserSignsInWith(string text, string expected) =>
-        Assert.Equal(expected, new Redactor(["tester.CONTOSO", "tester"], "TESTERS-PC").Redact(text));
+        Assert.Equal(expected, new Redactor(["tester", "tester.CONTOSO"], "TESTERS-PC").Redact(text));
 
     [Fact]
     public void LeavesTheTextAloneWithoutAUserName() =>
-        Assert.Equal(@"C:\Windows\x", new Redactor(["", ""], "TESTERS-PC").Redact(@"C:\Windows\x"));
+        Assert.Equal(@"C:\\Windows\\x", new Redactor(["", ""], "TESTERS-PC").Redact(@"C:\\Windows\\x"));
 
     [Theory]
     [InlineData("Machine: Acer, Nitro AN515-58")]
