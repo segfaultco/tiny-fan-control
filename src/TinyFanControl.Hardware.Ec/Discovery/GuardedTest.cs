@@ -139,7 +139,7 @@ internal static class GuardedTest
         try
         {
             Report("Reading the fan's speed before the test", 0f);
-            var baseline = new List<float>();
+            var baseline = new List<double>();
             for (var read = 0; read < BaselineReads; read++)
             {
                 if (Speed() is { } rpm)
@@ -151,7 +151,7 @@ internal static class GuardedTest
             if (baseline.Count == 0)
                 throw new TestFailedException("The fan's speed couldn't be read, so the test didn't start.");
 
-            var before = baseline.Average();
+            var before = Median.Of(baseline);
             var full = control.FullValue ?? control.Levels[^1].Value;
             cancellationToken.ThrowIfCancellationRequested();
             if (controller.Read(control.Register) != control.AutoValue)
