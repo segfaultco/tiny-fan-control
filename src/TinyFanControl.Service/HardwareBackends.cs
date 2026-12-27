@@ -52,7 +52,6 @@ public static class HardwareBackends
                 DrivenMarkPath(configuration, FrameworkBackend.BackendId)));
             var ecStore = new EcStore(DataFolder.PathOf(configuration, EcProfileFile));
             services.AddSingleton<IHardwareBackend>(new EcBackend(
-                ExperimentalOptionsOf(configuration, EcBackend.BackendId),
                 DrivenMarkPath(configuration, EcBackend.BackendId),
                 ecStore));
 

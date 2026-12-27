@@ -1,6 +1,5 @@
 using TinyFanControl.Core.Hardware;
 using TinyFanControl.Hardware.Ec;
-using TinyFanControl.Hardware.Platform;
 using TinyFanControl.Persistence;
 
 namespace TinyFanControl.Hardware.Tests.Ec;
@@ -15,7 +14,6 @@ public sealed class EcBackendContractTests : BackendContractTests, IDisposable
         var store = new EcStore(Path.Combine(folder, "ec-profile.json"));
         store.PersistSelection(Validated.OptIn());
         Backend = new EcBackend(
-            new ExperimentalOptions(),
             Path.Combine(folder, "ec.driven"),
             store,
             FakeEc.ThinkPad,

@@ -30,15 +30,13 @@ public sealed class EcBackend : IHardwareBackend
     /// <summary>What the last probe authorized and opened, for the open that follows it.</summary>
     private (EcAuthority Authority, string Reason, IEmbeddedController Controller)? probed;
 
-    /// <param name="options">Kept for the configuration every backend has. It grants nothing here.</param>
     /// <param name="drivenMarkPath">The file that remembers, across a crash, that the fan may be driven.</param>
     /// <param name="store">Persists the user's opt-in choice, device profile, and test crash-recovery mark.</param>
-    public EcBackend(ExperimentalOptions options, string drivenMarkPath, IEcStore store)
-        : this(options, drivenMarkPath, store, MachineIdentity.Current(), EcFirmware.OfThisMachine, PawnIoEmbeddedController.TryOpen, BuiltInProfiles.All)
+    public EcBackend(string drivenMarkPath, IEcStore store)
+        : this(drivenMarkPath, store, MachineIdentity.Current(), EcFirmware.OfThisMachine, PawnIoEmbeddedController.TryOpen, BuiltInProfiles.All)
     {
     }
 
-    /// <param name="options">Kept for the configuration every backend has. It grants nothing here.</param>
     /// <param name="drivenMarkPath">The file that remembers, across a crash, that the fan may be driven.</param>
     /// <param name="store">Persists the user's opt-in choice, device profile, and test crash-recovery mark.</param>
     /// <param name="machine">The machine to probe; tests pass one.</param>
@@ -46,7 +44,6 @@ public sealed class EcBackend : IHardwareBackend
     /// <param name="open">Opens the embedded controller, reading the register it is given to tell; tests pass a fake.</param>
     /// <param name="profiles">The built-in profiles; tests pass validated ones.</param>
     internal EcBackend(
-        ExperimentalOptions options,
         string drivenMarkPath,
         IEcStore store,
         MachineIdentity machine,
@@ -54,9 +51,7 @@ public sealed class EcBackend : IHardwareBackend
         Func<byte, IEmbeddedController?> open,
         IReadOnlyList<IBuiltInProfile> profiles)
     {
-        ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(store);
-        Options = options;
         this.machine = machine;
         drivenMark = new DrivenMark(drivenMarkPath);
         this.store = store;
@@ -66,8 +61,6 @@ public sealed class EcBackend : IHardwareBackend
     }
 
     public string Id => BackendId;
-
-    public ExperimentalOptions Options { get; }
 
     /// <summary>Checks that the policy lets the service in and that the controller answers. Keeps both for <see cref="OpenAsync"/>.</summary>
     public BackendProbe Probe()

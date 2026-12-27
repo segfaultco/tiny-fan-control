@@ -4,7 +4,6 @@ using TinyFanControl.Core.Hardware;
 using TinyFanControl.Hardware.Asus;
 using TinyFanControl.Hardware.Dell;
 using TinyFanControl.Hardware.Ec.Discovery;
-using TinyFanControl.Hardware.Ec;
 using TinyFanControl.Hardware.Framework;
 using TinyFanControl.Hardware.Lenovo;
 using TinyFanControl.Hardware.Lhm;
@@ -62,14 +61,6 @@ public sealed class HardwareBackendsTests
     {
         Assert.False(Backend<FrameworkBackend>([]).Options.Experimental);
         Assert.True(Backend<FrameworkBackend>(new() { ["TinyFanControl:Backends:framework-ec:Experimental"] = "true" }).Options.Experimental);
-    }
-
-    /// <summary>No profile was tested on a device yet, so only the user may turn it on.</summary>
-    [Fact]
-    public void AddHardwareBackends_LetsTheUserTurnOnTheEmbeddedController()
-    {
-        Assert.False(Backend<EcBackend>([]).Options.Experimental);
-        Assert.True(Backend<EcBackend>(new() { ["TinyFanControl:Backends:ec:Experimental"] = "true" }).Options.Experimental);
     }
 
     [Fact]
