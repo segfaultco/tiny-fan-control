@@ -198,6 +198,7 @@ internal sealed partial class Verify : IScenario
             json.WriteNumber("count", runs);
             json.WriteNumber("warmupSeconds", warmup);
             json.WriteNumber("windowSeconds", window);
+            json.WriteBoolean("watchedUsesAppClient", true);
             json.WriteEndObject();
 
             json.WriteStartObject("tests");
@@ -226,6 +227,9 @@ internal sealed partial class Verify : IScenario
         var otherMachine = baseRoot is { } b1 && Text(b1, "machine", "cpu") != Text(nowRoot, "machine", "cpu");
         var baseElevated = baseRoot is { } b2 && Flag(b2, "machine", "elevated");
         var otherElevation = baseRoot is not null && baseElevated != Flag(nowRoot, "machine", "elevated");
+        // Older runs opened a new pipe per poll, charging the service for a handshake every tick.
+        var differentWatcher = baseRoot is { } b3
+            && Flag(b3, "runs", "watchedUsesAppClient") != Flag(nowRoot, "runs", "watchedUsesAppClient");
 
         var regressions = 0;
         var rows = new List<string>();
@@ -237,6 +241,12 @@ internal sealed partial class Verify : IScenario
             if (otherElevation && name.StartsWith(RealHardware, StringComparison.Ordinal)) continue;
 
             var value = metric.Value.GetDecimal();
+            if (differentWatcher && name.StartsWith("service-watched.", StringComparison.Ordinal))
+            {
+                rows.Add($"| {name} | | {Format(value)} | | polling changed |");
+                continue;
+            }
+
             if (baseRoot?.GetProperty("metrics").TryGetProperty(name, out var old) != true)
             {
                 rows.Add($"| {name} | | {Format(value)} | | |");
