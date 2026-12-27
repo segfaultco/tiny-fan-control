@@ -113,6 +113,25 @@ public sealed class TinyFanControlAppHeaderCheckTests : IDisposable
     }
 
     [Fact]
+    public async Task CancelHeaderCheckAsync_WaitsForACheckQueuedAheadOfIt()
+    {
+        using var app = await StartAsync();
+
+        // Hold the gate for a reading so the check and its cancellation both arrive before the check can start.
+        var reading = new TaskCompletionSource<float?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        app.Fans.Single(fan => fan.Id == "sim:stopped").RefreshHandler = _ => new ValueTask<float?>(reading.Task);
+        var refresh = app.RefreshAsync(Token);
+        var check = app.StartHeaderCheckAsync(Token);
+        var cancel = app.CancelHeaderCheckAsync(Token);
+        reading.SetResult(0f);
+        await Task.WhenAll(refresh, check, cancel).WaitAsync(TimeSpan.FromSeconds(5), Token);
+
+        Assert.Equal(HeaderCheckState.Done, app.HeaderCheck.State);
+        Assert.All(app.HeaderCheck.Fans, fan => Assert.Equal(HeaderCheckOutcome.NotChecked, fan.Outcome));
+        Assert.True(stopped.IsAuto);
+    }
+
+    [Fact]
     public async Task HeaderCheck_EndsWhenTheMachineSleeps()
     {
         using var app = await StartAsync();
