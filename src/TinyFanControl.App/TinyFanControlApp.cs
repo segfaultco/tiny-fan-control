@@ -290,7 +290,7 @@ public sealed partial class TinyFanControlApp(
 
         foreach (var curve in fanCurves)
         {
-            RecordReadings(curve, fansRead: null);
+            RecordReadings(curve, devicesRead: null);
         }
 
         if (!MayDrive)
@@ -303,8 +303,8 @@ public sealed partial class TinyFanControlApp(
     public float?[] RecentReadings(string deviceId) => History.Recent(deviceId);
 
     /// <summary>Keeps what a curve's sensor and fans read this tick; an asleep sensor read nothing.</summary>
-    /// <param name="fansRead">The fans this tick read, or null when it read every one.</param>
-    private void RecordReadings(FanCurve curve, IReadOnlySet<string>? fansRead)
+    /// <param name="devicesRead">The devices this tick read, or null when it read every one.</param>
+    private void RecordReadings(FanCurve curve, IReadOnlySet<string>? devicesRead)
     {
         History.Record(curve.Sensor.Id, curve.Sensor.IsAsleep ? null : curve.Sensor.CurrentTemperature);
 
@@ -314,10 +314,17 @@ public sealed partial class TinyFanControlApp(
         {
             // A fan this tick didn't read leaves the slot as it is: an earlier tick in the same slot may have read it.
             var fan = fans[i];
-            if (fansRead is null || fansRead.Contains(fan.Id))
+            if (devicesRead is null || WasRead(fan, devicesRead))
                 History.Record(fan.Id, fan.CurrentSpeed);
         }
     }
+
+    /// <summary>
+    /// Whether <paramref name="fan"/> was read along with <paramref name="devicesRead"/>. A tick only asks for controllers,
+    /// whose hardware reads their fan's speed too, and a controller may have an id of its own: LibreHardwareMonitor's do.
+    /// </summary>
+    private static bool WasRead(FanDevice fan, IReadOnlySet<string> devicesRead) =>
+        devicesRead.Contains(fan.Id) || (fan.FanController is { } controller && devicesRead.Contains(controller.Id));
 
     public async Task ApplyCurvesAsync(CancellationToken cancellationToken = default)
     {
@@ -417,7 +424,7 @@ public sealed partial class TinyFanControlApp(
             for (var i = 0; i < fans.Count; i++) // by index, like RecordReadings
             {
                 var fan = fans[i];
-                if (!dueDeviceIds.Contains(fan.Id)) continue;
+                if (!WasRead(fan, dueDeviceIds)) continue;
 
                 try
                 {

@@ -31,6 +31,9 @@ internal sealed class FakeBackend(string id, ProbeResult probe = ProbeResult.Sup
     /// <summary>Gets how many times it was opened.</summary>
     public int Openings { get; private set; }
 
+    /// <summary>Gets the id of what drives its fan, where that isn't the fan's own.</summary>
+    public string? ControllerId { get; init; }
+
     public string Id => id;
 
     public BackendProbe Probe() => ProbeFailure is null ? new(probe, "Fake.") : throw ProbeFailure;
@@ -57,8 +60,9 @@ internal sealed class FakeSession : IHardwareSession
         this.backend = backend;
         FanControllers =
         [
-            new DutyController($"{backend.Id}:fan")
+            new DutyController(backend.ControllerId ?? $"{backend.Id}:fan")
             {
+                ReadBackHandler = _ => ValueTask.FromResult(Duty),
                 SetDutyHandler = (duty, _) => Task.FromResult(Duty = duty),
                 ReleaseHandler = _ => Release(),
             },
