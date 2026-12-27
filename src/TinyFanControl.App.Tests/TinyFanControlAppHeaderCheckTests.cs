@@ -73,6 +73,22 @@ public sealed class TinyFanControlAppHeaderCheckTests : IDisposable
     }
 
     [Fact]
+    public async Task HeaderCheck_GoesOnAfterAHeaderThatFails()
+    {
+        using var app = await StartAsync();
+        app.Fans.Single(fan => fan.Id == "sim:stopped").RefreshHandler =
+            _ => stopped.IsAuto ? ValueTask.FromResult<float?>(0f) : throw new IOException("The chip didn't answer.");
+
+        await app.StartHeaderCheckAsync(Token);
+        await FinishAsync(app);
+
+        Assert.Equal(
+            [new HeaderCheckResult("sim:stopped", HeaderCheckOutcome.NotChecked), new HeaderCheckResult("sim:empty", HeaderCheckOutcome.NoSpeedSignal)],
+            app.HeaderCheck.Fans);
+        Assert.True(stopped.IsAuto);
+    }
+
+    [Fact]
     public async Task HeaderCheck_HandsEachFanBackToItsCurve()
     {
         using var app = await StartAsync();
