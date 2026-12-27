@@ -1,3 +1,4 @@
+using LibreHardwareMonitor.Hardware;
 using Microsoft.Extensions.Logging.Abstractions;
 using TinyFanControl.Core.Models;
 using TinyFanControl.Hardware.Lhm;
@@ -44,7 +45,24 @@ public sealed class FanPairingTests
         Assert.Null(FanNamed(session, "Power Fan").FanController);
     }
 
-    private static LhmSession Open(FakeSuperIo chip) => new([chip.Hardware], () => { }, _ => false, TimeProvider.System, NullLogger.Instance);
+    /// <summary>LibreHardwareMonitor numbers them by the driver's cooler id, but names them by their place in each list.</summary>
+    [Fact]
+    public void AnNvidiaFan_IsDrivenByTheControlWithItsNumber_WhateverTheNames()
+    {
+        var gpu = new FakeHardware(HardwareType.GpuNvidia, "NVIDIA GeForce", "gpu-nvidia", "0");
+        gpu.AddSensor(SensorType.Fan, "fan", 1, 900f, "GPU Fan 1");
+        gpu.AddSensor(SensorType.Fan, "fan", 2, 900f, "GPU Fan 2");
+        gpu.AddSensor(SensorType.Control, "control", 2, 50f, "GPU Fan 1");
+        gpu.AddSensor(SensorType.Control, "control", 1, 50f, "GPU Fan 2");
+        using var session = Open(gpu);
+
+        Assert.Equal("lhm:/gpu-nvidia/0/control/1", FanNamed(session, "GPU Fan 1").FanController?.Id);
+        Assert.Equal("lhm:/gpu-nvidia/0/control/2", FanNamed(session, "GPU Fan 2").FanController?.Id);
+    }
+
+    private static LhmSession Open(FakeSuperIo chip) => Open(chip.Hardware);
+
+    private static LhmSession Open(IHardware hardware) => new([hardware], () => { }, _ => false, TimeProvider.System, NullLogger.Instance);
 
     private static FanDevice FanNamed(LhmSession session, string name) =>
         Assert.Single(session.Fans, fan => fan.Name.EndsWith($" - {name}", StringComparison.Ordinal));
