@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using TinyFanControl.Core.Models;
 using TinyFanControl.Persistence;
@@ -265,6 +266,171 @@ public sealed class AppStateStoreTests : IDisposable
         Assert.True(File.Exists(FilePath));
     }
 
+    /// <summary>One damaged entry of <c>curves</c> each. The fan and the id are only its own, unless it says so.</summary>
+    public static TheoryData<string> UnusableCurves =>
+    [
+        // null where a value should be
+        Damaged("\"id\": \"3f2504e0-4f89-11d3-9a0c-0305e82c3302\"", "\"id\": null"),
+        Damaged("\"Damaged\"", "null"),
+        Damaged("\"cpu\"", "null"),
+        Damaged("[ \"fan-2\" ]", "null"),
+        Damaged("\"fan-2\"", "\"fan-2\", null"),
+        Damaged("\"probeIntervalMs\": 2000", "\"probeIntervalMs\": null"),
+        Damaged("[ { \"temperatureC\": 30, \"percentage\": 25 } ]", "null"),
+        Damaged("{ \"temperatureC\": 30, \"percentage\": 25 }", "null"),
+        Damaged("\"percentage\": 25", "\"percentage\": null"),
+
+        // a wrong type
+        "5",
+        "\"curve\"",
+        "[ null ]",
+        Damaged("\"Damaged\"", "{ \"text\": \"Damaged\" }"),
+        Damaged("[ \"fan-2\" ]", "\"fan-2\""),
+        Damaged("\"temperatureC\": 30", "\"temperatureC\": \"warm\""),
+
+        // something missing
+        "{}",
+        Damaged("\"id\": \"3f2504e0-4f89-11d3-9a0c-0305e82c3302\",", ""),
+        Damaged("\"name\": \"Damaged\",", ""),
+        Damaged("\"sensorId\": \"cpu\",", ""),
+        Damaged(", \"percentage\": 25", ""),
+
+        // text that isn't text: half a surrogate pair, which can't be written as a string again
+        Damaged("Damaged", "\\uD800"),
+
+        // what FanCurve refuses, also for a sensor that is gone: a number past float's range can't be written again
+        Damaged("Damaged", " "),
+        Damaged("{ \"temperatureC\": 30, \"percentage\": 25 }", ""),
+        Damaged("\"temperatureHysteresisC\": 2", "\"temperatureHysteresisC\": -1"),
+        Damaged("\"temperatureC\": 30", "\"temperatureC\": 1e999"),
+        Damaged("\"temperatureC\": 30", "\"temperatureC\": 1e999").Replace("\"cpu\"", "\"gone\""),
+    ];
+
+    [Theory]
+    [MemberData(nameof(UnusableCurves))]
+    public async Task RehydrateAsync_LeavesOutACurveItCannotUseAndEverySaveKeepsIt(string damaged)
+    {
+        var token = TestContext.Current.CancellationToken;
+        FanDevice[] fans = [ControllableFan("fan-1"), ControllableFan("fan-2")];
+        await File.WriteAllTextAsync(FilePath, State(damaged, GoodCurve), token);
+
+        // Three starts, with two saves each.
+        for (var start = 0; start < 3; start++)
+        {
+            var store = new AppStateStore(FilePath);
+            var state = await store.RehydrateAsync(fans, [new TemperatureSensor("cpu")], token);
+
+            Assert.Equal(["Good"], state.FanCurves.Select(curve => curve.Name));
+            Assert.Equal(["fan-1"], state.FanCurves.Single().Fans.Select(fan => fan.Id));
+            Assert.Equal(["fan-3"], state.AutoFanIds);
+
+            await store.PersistAsync(state, token);
+            await store.PersistAsync(state, token);
+        }
+
+        Assert.Contains(damaged, await File.ReadAllTextAsync(FilePath, token));
+        Assert.Equal(2, await SavedCurveCount(token));
+        Assert.False(File.Exists($"{FilePath}.unreadable"));
+    }
+
+    /// <summary>An editor that saves in an old code page writes an ü that isn't UTF-8. It is the user's text all the same.</summary>
+    [Fact]
+    public async Task PersistAsync_KeepsTheBytesOfACurveThatIsNotUtf8()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var damaged = Damaged("Damaged", "L\u00fcfter");
+        await File.WriteAllTextAsync(FilePath, State(damaged, GoodCurve), Encoding.Latin1, token);
+
+        var store = new AppStateStore(FilePath);
+        var state = await store.RehydrateAsync([ControllableFan("fan-1")], [new TemperatureSensor("cpu")], token);
+        await store.PersistAsync(state, token);
+
+        Assert.Single(state.FanCurves);
+        Assert.Contains(damaged, await File.ReadAllTextAsync(FilePath, Encoding.Latin1, token));
+    }
+
+    [Fact]
+    public async Task RehydrateAsync_DropsANullCurve()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await File.WriteAllTextAsync(FilePath, State("null", GoodCurve), token);
+        var store = new AppStateStore(FilePath);
+
+        var state = await store.RehydrateAsync([ControllableFan("fan-1")], [new TemperatureSensor("cpu")], token);
+        await store.PersistAsync(state, token);
+
+        Assert.Single(state.FanCurves);
+        Assert.Equal(1, await SavedCurveCount(token));
+    }
+
+    [Theory]
+    [InlineData("""{ "curves": null, "fanModes": { "fan-3": "auto" }, "thermalProfileId": "quiet" }""", 0, 1)]
+    [InlineData("""{ "fanModes": { "fan-3": "auto" }, "thermalProfileId": "quiet" }""", 0, 1)]
+    [InlineData($$"""{ "curves": [ {{GoodCurve}} ], "fanModes": null, "thermalProfileId": "quiet" }""", 1, 0)]
+    [InlineData($$"""{ "curves": [ {{GoodCurve}} ], "thermalProfileId": "quiet" }""", 1, 0)]
+    public async Task RehydrateAsync_RestoresTheRestWhenCurvesOrFanModesAreNullOrMissing(string contents, int curves, int autoFans)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await File.WriteAllTextAsync(FilePath, contents, token);
+
+        var state = await new AppStateStore(FilePath).RehydrateAsync([ControllableFan("fan-1")], [new TemperatureSensor("cpu")], token);
+
+        Assert.Equal((curves, autoFans, "quiet"), (state.FanCurves.Count, state.AutoFanIds.Count, state.ThermalProfileId));
+    }
+
+    [Fact]
+    public async Task RehydrateAsync_GivesTheFansOfACurveItCannotUseToTheNextThatWantsThem()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await File.WriteAllTextAsync(FilePath, State(Damaged("Damaged", " ").Replace("fan-2", "fan-1"), GoodCurve), token);
+
+        var state = await new AppStateStore(FilePath).RehydrateAsync([ControllableFan("fan-1")], [new TemperatureSensor("cpu")], token);
+
+        Assert.Equal(["fan-1"], Assert.Single(state.FanCurves).Fans.Select(fan => fan.Id));
+    }
+
+    /// <summary>One id, one curve: the one that works wins, and deleting it doesn't bring the damaged one back.</summary>
+    [Theory]
+    [InlineData("Damaged", " ")]
+    [InlineData("\"fan-2\"", "null")]
+    [InlineData("\"id\"", "\"ID\"", "Damaged", " ")]
+    public async Task PersistAsync_ForgetsACurveItCannotUseOnceAnotherHasItsId(params string[] damage)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var sensor = new TemperatureSensor("cpu");
+        var damaged = damage.Chunk(2).Aggregate(DamagedCurve, (json, change) => json.Replace(change[0], change[1]));
+        await File.WriteAllTextAsync(FilePath, State(damaged, GoodCurve), token);
+
+        var store = new AppStateStore(FilePath);
+        var state = await store.RehydrateAsync([], [sensor], token);
+        var replacement = new FanCurve("Replacement", sensor, [], [(20f, 30)], id: Guid.Parse("3f2504e0-4f89-11d3-9a0c-0305e82c3302"));
+        await store.PersistAsync(state with { FanCurves = [.. state.FanCurves, replacement] }, token);
+
+        Assert.Equal(2, await SavedCurveCount(token));
+        var restored = await new AppStateStore(FilePath).RehydrateAsync([], [sensor], token);
+        Assert.Equal(["Good", "Replacement"], restored.FanCurves.Select(curve => curve.Name));
+
+        await store.PersistAsync(state, token);
+        Assert.Equal(1, await SavedCurveCount(token));
+    }
+
+    /// <summary>The file can hold both already. Deleting the curve the user sees deletes that id, whether or not its sensor is there.</summary>
+    [Theory]
+    [InlineData("cpu", 0)]
+    [InlineData("gone", 1)]
+    public async Task RehydrateAsync_ForgetsACurveItCannotUseWhenAnotherHasItsId(string sensorId, int savedAfterDeletingAll)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var twin = DamagedCurve.Replace("Damaged", "Twin").Replace("\"cpu\"", $"\"{sensorId}\"");
+        await File.WriteAllTextAsync(FilePath, State(Damaged("Damaged", " "), twin), token);
+
+        var store = new AppStateStore(FilePath);
+        var state = await store.RehydrateAsync([], [new TemperatureSensor("cpu")], token);
+        await store.PersistAsync(state with { FanCurves = [] }, token);
+
+        Assert.Equal(savedAfterDeletingAll, await SavedCurveCount(token));
+    }
+
     [Fact]
     public async Task PersistAsync_KeepsTheCurvesOfAFanThatIsOnlyMonitoredForAWhile()
     {
@@ -312,6 +478,28 @@ public sealed class AppStateStoreTests : IDisposable
         await store.PersistAsync(monitored with { FanCurves = [monitored.FanCurves.First()] }, token);
         var restored = await new AppStateStore(FilePath).RehydrateAsync([lhmFan, .. ecFans], [cpu], token);
         Assert.Equal(["lhm:fan"], Assert.Single(restored.FanCurves).Fans.Select(fan => fan.Id));
+    }
+
+    private const string GoodCurve =
+        """{ "id": "3f2504e0-4f89-11d3-9a0c-0305e82c3301", "name": "Good", "sensorId": "cpu", "fanIds": [ "fan-1" ], "temperatureHysteresisC": 2, "probeIntervalMs": 2000, "points": [ { "temperatureC": 30, "percentage": 25 } ] }""";
+
+    private const string DamagedCurve =
+        """{ "id": "3f2504e0-4f89-11d3-9a0c-0305e82c3302", "name": "Damaged", "sensorId": "cpu", "fanIds": [ "fan-2" ], "temperatureHysteresisC": 2, "probeIntervalMs": 2000, "points": [ { "temperatureC": 30, "percentage": 25 } ] }""";
+
+    /// <summary>A curve that would be fine but for <paramref name="damage"/> in place of <paramref name="part"/>.</summary>
+    private static string Damaged(string part, string damage)
+    {
+        Assert.Contains(part, DamagedCurve);
+        return DamagedCurve.Replace(part, damage);
+    }
+
+    private static string State(params string[] curves) =>
+        $$"""{ "curves": [ {{string.Join(", ", curves)}} ], "fanModes": { "fan-3": "auto" } }""";
+
+    private async Task<int> SavedCurveCount(CancellationToken token)
+    {
+        using var document = JsonDocument.Parse(await File.ReadAllBytesAsync(FilePath, token));
+        return document.RootElement.GetProperty("curves").GetArrayLength();
     }
 
     private static FanDevice ControllableFan(string id) => new(id) { FanController = new DutyController($"control-{id}") };
