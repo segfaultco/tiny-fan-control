@@ -158,8 +158,8 @@ internal sealed class LhmSession : IHardwareSession
             {
                 // LibreHardwareMonitor only reads the controls of some devices, such as Aquacomputer's D5 Next: a curve
                 // there would do nothing, so their fans are only read too.
-                if (sensor.Control is not null)
-                    controllers.Add(CreateController(sensor, group));
+                if (sensor.Control is { } control)
+                    controllers.Add(CreateController(sensor, control, group));
             }
             else if (radeonFans.Drive)
             {
@@ -485,19 +485,19 @@ internal sealed class LhmSession : IHardwareSession
     /// that a driver misreports would cap the fan, where a minimum too high only makes it louder.
     /// </para>
     /// </remarks>
-    private DutyController CreateController(ISensor sensor, HardwareGroup group) => new(DeviceIdOf(sensor.Identifier), MinimumOf(sensor.Control))
+    private DutyController CreateController(ISensor sensor, IControl control, HardwareGroup group) => new(DeviceIdOf(sensor.Identifier), MinimumOf(control))
     {
         SetDutyHandler = (speed, _) =>
         {
             ObjectDisposedException.ThrowIf(disposed, this);
             // No Update() first: writing the duty cycle needs no fresh readings.
-            Write(sensor.Control, speed);
+            Write(control, speed);
             return Task.CompletedTask;
         },
         ReleaseHandler = _ =>
         {
             ObjectDisposedException.ThrowIf(disposed, this);
-            Release(sensor.Control);
+            Release(control);
             return Task.CompletedTask;
         },
         ReadBackHandler = _ => ValueTask.FromResult(group.IsRead ? sensor.Value : null),
@@ -528,7 +528,7 @@ internal sealed class LhmSession : IHardwareSession
     }
 
     /// <summary>Gets the lowest duty <paramref name="control"/> takes, or 0 when it doesn't say anything sensible.</summary>
-    private static float MinimumOf(IControl? control) =>
+    private static float MinimumOf(IControl control) =>
         control is { MinSoftwareValue: >= 0f and < 100f and var minimum } ? minimum : 0f;
 
     /// <summary>Writes <paramref name="speed"/> to <paramref name="control"/>, also when it already holds it.</summary>
@@ -537,11 +537,8 @@ internal sealed class LhmSession : IHardwareSession
     /// never reach a chip that lost it. The next float up truncates to the same register value, or the next one: at
     /// most 1/255 more.
     /// </remarks>
-    private static void Write(IControl? control, float speed)
+    private static void Write(IControl control, float speed)
     {
-        if (control is null)
-            return;
-
         control.SetSoftware(control.ControlMode == ControlMode.Software && control.SoftwareValue == speed
             ? MathF.BitIncrement(speed)
             : speed);
@@ -562,9 +559,9 @@ internal sealed class LhmSession : IHardwareSession
     /// is the speed the crashed run left behind, which this can't undo. Never writing to a control nobody drove also
     /// keeps a second session off the service's fans.
     /// </remarks>
-    private static void Release(IControl? control)
+    private static void Release(IControl control)
     {
-        if (control?.ControlMode == ControlMode.Software)
+        if (control.ControlMode == ControlMode.Software)
         {
             control.SetDefault();
         }
