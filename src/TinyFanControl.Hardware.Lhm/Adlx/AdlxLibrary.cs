@@ -291,7 +291,9 @@ internal sealed unsafe class AdlxLibrary : IAdlx
                     var curve = new FanCurvePoint[SizeOf(list)];
                     Read(list, curve);
                     byte on = 0;
-                    Check(fanTuning1->pVtbl->GetDefaultZeroRPMState(fanTuning1, &on), "the default zero RPM");
+                    if (HasZeroRpm)
+                        Check(fanTuning1->pVtbl->GetDefaultZeroRPMState(fanTuning1, &on), "the default zero RPM");
+
                     return (curve, on != 0);
                 }
                 finally
