@@ -6,11 +6,13 @@ namespace TinyFanControl.Hardware.Tests.Dell;
 /// <summary>An XPS 15 9500 that behaves as a real one did; see <c>.issue/hw/dell.md</c>. Its lists were recorded on it.</summary>
 internal sealed class FakeDell : IDellFirmware
 {
-    private const string FanList = "07000000000000020000FF";
     private const string TemperatureList =
         "3800000000388155005229813300442C814600082D814B005524812800441F812300082A813C00442B814300442E813700082E815000111E814600FF";
 
     public static MachineIdentity Machine { get; } = new("Dell Inc.", "XPS 15 9500", "05XYW7", "1.40.0");
+
+    /// <summary>Gets or sets the list of its fans, in hexadecimal digits.</summary>
+    public string FanList { get; set; } = "07000000000000020000FF";
 
     /// <summary>Gets or sets what every fan reads, in RPM.</summary>
     public uint? FanSpeed { get; set; } = 2800;
