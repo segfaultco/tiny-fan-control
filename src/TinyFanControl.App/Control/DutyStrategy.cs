@@ -90,7 +90,11 @@ internal sealed class DutyStrategy(DutyController controller, TimeProvider time,
             return false;
 
         var gap = MathF.Abs(reported - written);
-        var ramping = lastReported is { } previous && gap < MathF.Abs(previous - written) - Tolerance;
+
+        // Closer, and still on the same side: a ramp doesn't pass its duty, but another program's duty may lie beyond it.
+        var ramping = lastReported is { } previous
+            && reported > written == previous > written
+            && gap < MathF.Abs(previous - written) - Tolerance;
         lastReported = reported;
 
         if (gap <= Tolerance || ramping)
