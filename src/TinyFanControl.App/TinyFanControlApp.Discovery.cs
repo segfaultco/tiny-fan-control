@@ -134,6 +134,7 @@ public sealed partial class TinyFanControlApp
 
         var previous = plans;
         await RestoreChoicesAsync(CancellationToken.None).ConfigureAwait(false);
+        WakeRequested?.Invoke(); // a curve may have its fan back, and the daemon sleeps while none has
         try
         {
             await ReleaseDroppedAsync(previous, CancellationToken.None).ConfigureAwait(false);
