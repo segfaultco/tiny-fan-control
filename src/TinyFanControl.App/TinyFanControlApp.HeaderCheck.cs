@@ -57,12 +57,7 @@ public sealed partial class TinyFanControlApp
         headerCheckStatus = new HeaderCheckStatus(
             HeaderCheckState.Checking,
             [.. fans.Select(fan => new HeaderCheckResult(fan.Id, HeaderCheckOutcome.Waiting))]);
-        WakeRequested?.Invoke();
-        StartBackground(token => CheckHeadersAsync(fans, token), publish: done =>
-        {
-            headerCheckStatus = done;
-            WakeRequested?.Invoke();
-        });
+        StartBackground(token => CheckHeadersAsync(fans, token), publish: done => headerCheckStatus = done);
     }
 
     public Task CancelHeaderCheckAsync(CancellationToken cancellationToken = default) =>

@@ -55,7 +55,7 @@ internal sealed class EcFirmware
     public static EcFirmware? OfThisMachine()
     {
         lock (CurrentLock)
-            return current ??= AcpiTables.ReadDsdt() is { } dsdt ? Of(dsdt) : null;
+            return current ??= AcpiTables.Read("DSDT") is { } dsdt ? Of(dsdt) : null;
     }
 
     /// <summary>Whether it declares a field of <paramref name="width"/> bits that starts at <paramref name="register"/>.</summary>

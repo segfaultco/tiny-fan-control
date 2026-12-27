@@ -47,7 +47,6 @@ internal static class ControlPatterns
         if (autos.Length == 0 || levels.Length == 0 || use.Written.Contains(100))
             return null;
 
-        var auto = (byte)(autos.Contains(ModeAutoBit) ? ModeAutoBit : autos.Min());
         var hasFull = use.Written.Contains(ModeFullSpeed) || use.Compared.Contains(ModeFullSpeed);
         var values = Enumerable.Range(0, LevelCount).Select(level => ((byte)level, level.ToString())).ToList();
         if (hasFull)
@@ -57,16 +56,16 @@ internal static class ControlPatterns
         var unexplained = use.Written.Count(value => !explained.Contains(value));
         var score = 3 + (hasFull ? 2 : 0) + Math.Min(levels.Length, 3) + (use.Compared.Count > 0 ? 1 : 0) - unexplained;
         // A common on/off flag (0 and 0xFF) is not evidence for eight fan speeds.
-        if (autos.Length != 1 || auto != ModeAutoBit || !levels.Contains(0) || !levels.Contains(7) || unexplained != 0)
+        if (autos is not [ModeAutoBit] || !levels.Contains(0) || !levels.Contains(7) || unexplained != 0)
             return new ControlCandidate(use.Field, "mode byte", null, score,
                 $"{Uses(use)}. The speed range or automatic mode is ambiguous, so this setting can't be tested.");
 
         return new ControlCandidate(
             use.Field,
             "mode byte",
-            new EcFanControl(use.Field.Register(), auto, hasFull ? (byte)ModeFullSpeed : null, Evenly([.. values])),
+            new EcFanControl((byte)use.Field.Offset, (byte)ModeAutoBit, hasFull ? (byte)ModeFullSpeed : null, Evenly([.. values])),
             score,
-            $"{Uses(use)}: a mode byte, where 0x{auto:X2} hands the fan back, 0–7 are levels" +
+            $"{Uses(use)}: a mode byte, where 0x{ModeAutoBit:X2} hands the fan back, 0–7 are levels" +
             (hasFull ? " and 0x40 is full speed." : "."));
     }
 
@@ -87,7 +86,7 @@ internal static class ControlPatterns
         // Only try percentages that the firmware actually writes, including an intermediate speed.
         var values = duties.Order().Select(value => new EcLevel($"{value} %", (byte)value, value)).ToArray();
         var control = others is [<= byte.MaxValue] && duties.Contains(0) && duties.Length >= 3
-            ? new EcFanControl(use.Field.Register(), (byte)others[0], 100, values) : null;
+            ? new EcFanControl((byte)use.Field.Offset, (byte)others[0], 100, values) : null;
         var handBack = control is null
             ? "; the speeds or automatic setting are unclear, so it can't be tested"
             : $"; 0x{others[0]:X2} likely hands it back";
@@ -119,6 +118,4 @@ internal static class ControlPatterns
     }
 
     private static string List(IEnumerable<long> values) => string.Join(", ", values.Order().Select(value => $"0x{value:X2}"));
-
-    private static byte Register(this EcField field) => (byte)field.Offset;
 }

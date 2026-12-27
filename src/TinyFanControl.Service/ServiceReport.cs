@@ -3,7 +3,6 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 using TinyFanControl.App;
-using TinyFanControl.Hardware.Ec;
 using TinyFanControl.Hardware.Platform;
 
 namespace TinyFanControl.Service;

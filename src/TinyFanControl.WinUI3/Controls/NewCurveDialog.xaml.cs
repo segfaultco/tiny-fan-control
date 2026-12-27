@@ -1,9 +1,7 @@
 using System;
 using System.Linq;
-using System.Numerics;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Shapes;
 using TinyFanControl.WinUI3.Models;
 using TinyFanControl.WinUI3.Services;

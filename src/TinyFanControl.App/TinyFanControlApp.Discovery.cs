@@ -64,7 +64,7 @@ public sealed partial class TinyFanControlApp
 
         var finder = RequireDiscovery();
         RequireDiscoveryIdle();
-        CandidateOf(candidate);
+        RequireCandidate(candidate);
 
         // Nothing else may drive a fan while the test does: its fan may be one a curve drives, through another backend.
         discoveryHoldsFans = true;
@@ -114,7 +114,7 @@ public sealed partial class TinyFanControlApp
 
         var finder = RequireDiscovery();
         RequireDiscoveryIdle();
-        CandidateOf(candidate);
+        RequireCandidate(candidate);
         await EndIdentificationAsync(cancellationToken).ConfigureAwait(false);
 
         // Saved first, so that the curves come back onto the devices the backend has once it is open again.
@@ -215,15 +215,14 @@ public sealed partial class TinyFanControlApp
             throw new InvalidOperationException("The machine is going to sleep.");
     }
 
-    /// <summary>Gets a candidate the last search found.</summary>
-    private DiscoveryCandidate CandidateOf(int index)
+    private void RequireCandidate(int index)
     {
         var status = discoveryStatus!;
         if (status.State is not DiscoveryState.Ready)
             throw new InvalidOperationException("No fan controls were found yet: look for them first.");
 
-        return status.Candidates.FirstOrDefault(candidate => candidate.Index == index)
-            ?? throw new ArgumentOutOfRangeException(nameof(index), index, "The last search found no such candidate.");
+        if (!status.Candidates.Any(candidate => candidate.Index == index))
+            throw new ArgumentOutOfRangeException(nameof(index), index, "The last search found no such candidate.");
     }
 
     /// <summary>

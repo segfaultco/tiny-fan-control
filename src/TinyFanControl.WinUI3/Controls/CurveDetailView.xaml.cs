@@ -112,7 +112,7 @@ public sealed partial class CurveDetailView : UserControl
             PresetsMenu.Items.Add(item);
         }
 
-        if (curve.PresetName == CurvePresets.CustomName)
+        if (curve.PresetName == Strings.PresetCustom)
         {
             PresetsMenu.Items.Add(new MenuFlyoutSeparator());
             PresetsMenu.Items.Add(new RadioMenuFlyoutItem

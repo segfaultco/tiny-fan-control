@@ -31,19 +31,12 @@ internal sealed record EcReadPlan(IReadOnlyList<EcPlannedField> Fields, IReadOnl
 {
     private const int MaxReadWidth = 16;
 
-    /// <summary>Gets how many register reads one pass over the plan takes.</summary>
-    public int ReadsPerPass => Fields.Sum(planned => planned.Width / 8);
-
     /// <param name="fields">What the firmware declares.</param>
     /// <param name="written">The fields its code stores into.</param>
     /// <param name="controls">The written fields that may be a fan control, read all the same.</param>
     public static EcReadPlan From(EcFieldMap fields, IReadOnlySet<string> written, IReadOnlySet<string> controls)
     {
         var windows = OverlaidBytes(fields.Fields);
-        var wide = fields.Fields
-            .Where(field => field.Width > MaxReadWidth)
-            .SelectMany(field => BytesOf(field))
-            .ToHashSet();
 
         var planned = new List<EcPlannedField>();
         var skipped = new List<EcSkippedField>();
@@ -59,7 +52,6 @@ internal sealed record EcReadPlan(IReadOnlyList<EcPlannedField> Fields, IReadOnl
                 { Bit: not 0 } or { Width: not (8 or 16) } => "bit flags",
                 _ when field.Offset + field.Width / 8 > 0x100 => "past the last register",
                 _ when BytesOf(field).Any(windows.Contains) => "a paged window, declared more than once",
-                _ when BytesOf(field).Any(wide.Contains) => "inside a wider field",
                 _ when written.Contains(field.Name) && !controls.Contains(field.Name) => "the firmware's code writes it",
                 _ => null,
             };

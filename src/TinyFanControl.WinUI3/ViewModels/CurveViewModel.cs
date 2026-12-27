@@ -646,7 +646,7 @@ public sealed partial class CurveViewModel : ObservableObject
         }
 
         _draftVersion++;
-        PresetName = CurvePresets.Match(DraftPoints())?.Name ?? CurvePresets.CustomName;
+        PresetName = CurvePresets.Match(DraftPoints())?.Name ?? Strings.PresetCustom;
         RefreshDraftState();
         UpdateChart();
     }

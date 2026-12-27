@@ -126,12 +126,6 @@ public closed class FanController
             throw new InvalidOperationException($"Fan controller '{Id}' must be acquired before it is written to.");
     }
 
-    private protected static void ThrowUnlessFinite(float value, string parameterName)
-    {
-        if (!float.IsFinite(value))
-            throw new ArgumentOutOfRangeException(parameterName, "The value must be a finite number.");
-    }
-
     private protected static Task Unsupported<T>(T value, CancellationToken cancellationToken) =>
         throw new InvalidOperationException("This fan controller has no write operation configured.");
 }

@@ -29,8 +29,6 @@ public sealed class ReadingHistory(TimeProvider? time = null)
     /// <summary>Records what a device read now; null when it gave nothing.</summary>
     public void Record(string deviceId, float? value)
     {
-        ArgumentNullException.ThrowIfNull(deviceId);
-
         var slot = CurrentSlot();
         lock (gate)
         {
@@ -55,8 +53,6 @@ public sealed class ReadingHistory(TimeProvider? time = null)
     /// </remarks>
     public float?[] Recent(string deviceId)
     {
-        ArgumentNullException.ThrowIfNull(deviceId);
-
         var now = CurrentSlot();
         lock (gate)
         {

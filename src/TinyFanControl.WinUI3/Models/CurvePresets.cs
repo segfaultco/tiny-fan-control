@@ -8,9 +8,6 @@ public sealed record CurvePreset(string Name, string Description, IReadOnlyList<
 
 public static class CurvePresets
 {
-    /// <summary>Shown in place of a preset name once the points no longer match any preset.</summary>
-    public static string CustomName => Strings.PresetCustom;
-
     // Explicit array casts: CsWinRT has no trim/AOT-safe concrete type for a collection expression that
     // targets IReadOnlyList<T> (CsWinRT1032).
     public static IReadOnlyList<CurvePreset> All { get; } =

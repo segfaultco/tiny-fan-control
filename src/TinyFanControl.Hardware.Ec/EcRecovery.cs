@@ -45,15 +45,8 @@ public static class EcRecovery
         IReadOnlyList<IBuiltInProfile> profiles)
     {
         ArgumentNullException.ThrowIfNull(store);
-        try
-        {
-            if (!store.HasTestMark)
-                return null;
-        }
-        catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
-        {
-            return new EcHandBack(false, $"Whether a fan control test was cut short can't be told: {exception.Message}");
-        }
+        if (!store.HasTestMark)
+            return null;
 
         if (store.RehydrateTestMark() is not { } record)
             return new EcHandBack(false, $"A fan control test was cut short, but {store.TestMarkLocation} can't be read, so its fan isn't handed back.");

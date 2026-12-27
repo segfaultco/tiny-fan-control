@@ -24,9 +24,9 @@ public sealed class RealFirmwareTests
     }
 
     [Fact]
-    public void ReadDsdt_GivesThisMachinesTable()
+    public void Read_GivesThisMachinesDsdt()
     {
-        var dsdt = AcpiTables.ReadDsdt();
+        var dsdt = AcpiTables.Read("DSDT");
 
         Assert.NotNull(dsdt);
         Assert.Equal("DSDT"u8.ToArray(), dsdt[..4]);
