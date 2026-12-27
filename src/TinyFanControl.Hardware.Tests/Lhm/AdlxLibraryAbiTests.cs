@@ -113,6 +113,17 @@ public sealed unsafe class AdlxLibraryAbiTests : IDisposable
         Assert.Equal(ADLX_RESULT.ADLX_OK, stub.TerminateResult);
     }
 
+    [Fact]
+    public void Open_CleansUpWhenTheFanRefusesItsRanges()
+    {
+        stub.GetRangesResult = ADLX_RESULT.ADLX_FAIL;
+
+        Assert.Null(stub.Open(out var why));
+
+        Assert.Contains("the fan's ranges", why);
+        Assert.Equal(ADLX_RESULT.ADLX_OK, stub.TerminateResult);
+    }
+
     /// <summary>
     /// Allocates real ClangSharp-generated C vtables in unmanaged memory and counts the references
     /// returned to <see cref="AdlxLibrary"/>, failing <c>ADLXTerminate</c> with <c>ADLX_ORPHAN_OBJECTS</c> on leaks.
@@ -219,6 +230,7 @@ public sealed unsafe class AdlxLibraryAbiTests : IDisposable
         public ulong NegotiatedVersion { get; private set; }
         public ADLX_RESULT InitializeResult { get; set; } = ADLX_RESULT.ADLX_OK;
         public ADLX_RESULT GetTuningServicesResult { get; set; } = ADLX_RESULT.ADLX_OK;
+        public ADLX_RESULT GetRangesResult { get; set; } = ADLX_RESULT.ADLX_OK;
         public ADLX_RESULT SetCurveResult { get; set; } = ADLX_RESULT.ADLX_OK;
         public ADLX_RESULT TerminateResult { get; private set; } = ADLX_RESULT.ADLX_FAIL;
         public bool ExposeManualFanTuning1 { get; set; } = true;
@@ -371,7 +383,7 @@ public sealed unsafe class AdlxLibraryAbiTests : IDisposable
         {
             *speed = new ADLX_IntRange { minValue = 30, maxValue = 100, step = 1 };
             *temperature = new ADLX_IntRange { minValue = 20, maxValue = 100, step = 1 };
-            return ADLX_RESULT.ADLX_OK;
+            return active!.GetRangesResult;
         }
 
         [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
