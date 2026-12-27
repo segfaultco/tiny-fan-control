@@ -209,7 +209,10 @@ public sealed class EcDiscovery : IFanDiscovery
             evidenceTimings,
             Scaled(progress, 0f, ReadsShare),
             cancellationToken).ConfigureAwait(false);
-        var findings = EcEvidenceAnalysis.Analyze(recording, machine.SystemFamily, [found]);
+
+        // Some firmwares leave the family empty, and a profile without a name can't be saved.
+        var name = machine.SystemFamily.Length > 0 ? machine.SystemFamily : machine.Product;
+        var findings = EcEvidenceAnalysis.Analyze(recording, name, [found]);
         if (recording.StoppedBecause is not null || findings.Proposal is not { Fan.Control: { } control } inferred)
         {
             var why = recording.StoppedBecause ?? EcEvidenceAnalysis.Conclusion(recording, findings);
