@@ -211,8 +211,8 @@ public sealed class EcDiscovery : IFanDiscovery
             cancellationToken).ConfigureAwait(false);
 
         // Some firmwares leave the family empty, and a profile without a name can't be saved.
-        string[] names = [machine.SystemFamily, machine.Product, machine.Manufacturer, "Laptop"];
-        var findings = EcEvidenceAnalysis.Analyze(recording, names.First(name => name.Length > 0), [found]);
+        var name = machine.SystemFamily.Length > 0 ? machine.SystemFamily : machine.Product;
+        var findings = EcEvidenceAnalysis.Analyze(recording, name, [found]);
         if (recording.StoppedBecause is not null || findings.Proposal is not { Fan.Control: { } control } inferred)
         {
             var why = recording.StoppedBecause ?? EcEvidenceAnalysis.Conclusion(recording, findings);

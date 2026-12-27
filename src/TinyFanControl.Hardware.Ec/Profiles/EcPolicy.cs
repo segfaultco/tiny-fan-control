@@ -128,7 +128,7 @@ internal static class EcPolicy
     }
 
     private static string Made(EcDeviceProfile device) =>
-        $"Your fan profile for this {device.SystemFamily}, made {device.Made:yyyy-MM-dd} with firmware {device.BiosVersion.Trim()}";
+        $"Your fan profile for this {device.Profile.Name}, made {device.Made:yyyy-MM-dd} with firmware {device.BiosVersion.Trim()}";
 
     private static (EcAuthority? Authority, string Reason) AuthorizeBuiltIn(
         MachineIdentity machine,
