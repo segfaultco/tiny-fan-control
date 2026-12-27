@@ -46,7 +46,7 @@ public sealed class FanCurveTests
 
     [Theory]
     [InlineData(-0.1f)]
-    [InlineData(20.1f)]
+    [InlineData(5.1f)]
     [InlineData(float.NaN)]
     [InlineData(float.PositiveInfinity)]
     [InlineData(float.NegativeInfinity)]
@@ -58,7 +58,7 @@ public sealed class FanCurveTests
 
     [Fact]
     public void Constructor_AcceptsTheMaximumTemperatureHysteresis() =>
-        Assert.Equal(20f, new FanCurve("Case", new TemperatureSensor("sensor-1"), [], [(20f, 30)], temperatureHysteresisC: 20f).TemperatureHysteresisC);
+        Assert.Equal(5f, new FanCurve("Case", new TemperatureSensor("sensor-1"), [], [(20f, 30)], temperatureHysteresisC: 5f).TemperatureHysteresisC);
 
     [Theory]
     [InlineData(1499, 1500)]

@@ -36,7 +36,7 @@ public sealed class AttachFanCurveCommand : Command
     private Option<float> HysteresisOption { get; } = new("--hysteresis-c")
     {
         Description = $"Optional temperature hysteresis in °C, at most {SaveFanCurveMessage.MaximumTemperatureHysteresisC}",
-        DefaultValueFactory = _ => 0f,
+        DefaultValueFactory = _ => SaveFanCurveMessage.DefaultTemperatureHysteresisC,
         CustomParser = ParseHysteresis
     };
 
