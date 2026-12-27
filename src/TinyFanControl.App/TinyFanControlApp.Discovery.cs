@@ -166,9 +166,6 @@ public sealed partial class TinyFanControlApp
     /// </summary>
     private async Task CancelRunAsync(bool headerCheck, CancellationToken cancellationToken)
     {
-        if (IsHeaderCheckRunning() != headerCheck)
-            return;
-
         // A running one works without the gate: cancel it straight away.
         var run = Volatile.Read(ref discoveryRun);
         if (run is null)
