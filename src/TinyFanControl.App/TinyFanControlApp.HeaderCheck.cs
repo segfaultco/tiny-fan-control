@@ -77,11 +77,9 @@ public sealed partial class TinyFanControlApp
             results[i] = results[i] with { Outcome = HeaderCheckOutcome.Checking };
             headerCheckStatus = headerCheckStatus with { Fans = [.. results] };
             var outcome = HeaderCheckOutcome.NotChecked;
-            var goesOn = false;
             try
             {
                 outcome = await CheckHeaderAsync(fans[i], cancellationToken).ConfigureAwait(false);
-                goesOn = outcome is not HeaderCheckOutcome.NotChecked;
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -89,12 +87,13 @@ public sealed partial class TinyFanControlApp
             catch (Exception exception)
             {
                 Logger.LogWarning(exception, "Checking the header of fan {FanId} failed.", fans[i].Id);
-                goesOn = true; // the other headers may well work
+                results[i] = results[i] with { Outcome = HeaderCheckOutcome.NotChecked };
+                continue; // the other headers may well work
             }
 
             results[i] = results[i] with { Outcome = outcome };
             headerCheckStatus = headerCheckStatus with { Fans = [.. results] };
-            if (!goesOn)
+            if (outcome is HeaderCheckOutcome.NotChecked)
                 break;
         }
 
