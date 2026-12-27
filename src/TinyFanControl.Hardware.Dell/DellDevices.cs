@@ -14,7 +14,6 @@ internal static class DellDevices
     private const int TemperatureEntrySize = 5;
 
     private const int ListHeaderSize = 4;
-    private const byte EndOfList = 0xFF;
 
     public static string[] ReadFanNames(IDellFirmware firmware) =>
         Numbered(Types(firmware.ReadList(FanMethod), FanEntrySize).Select(FanName).ToArray());
@@ -27,10 +26,10 @@ internal static class DellDevices
 
     private static IEnumerable<byte> Types(byte[] list, int entrySize)
     {
-        // The list starts with its size. The rest of the buffer is zeros, which would read as more CPU fans.
-        var end = Math.Min(list.Length, ListHeaderSize + (long)BinaryPrimitives.ReadUInt32LittleEndian(list));
-        for (var entry = ListHeaderSize; entry < end && list[entry] != EndOfList; entry += entrySize)
-            yield return list[entry];
+        // The size counts the closing 0xFF. Without fans it is 0; without sensors, an error far above any size takes its place.
+        var size = BinaryPrimitives.ReadUInt32LittleEndian(list);
+        var count = size <= list.Length - ListHeaderSize ? (int)size / entrySize : 0;
+        return Enumerable.Range(0, count).Select(index => list[ListHeaderSize + (index * entrySize)]);
     }
 
     private static string FanName(byte type) => type switch

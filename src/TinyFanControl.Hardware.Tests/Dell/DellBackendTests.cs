@@ -58,15 +58,15 @@ public sealed class DellBackendTests : IDisposable
     }
 
     [Theory]
-    [InlineData("00000000", 0)]
-    [InlineData("06000000000000020000", 2)]
-    public async Task OpenAsync_ListsNoFansBeyondTheListsSize(string list, int fans)
+    [InlineData("00000000")] // no devices
+    [InlineData("FEFFFFFF")] // an error instead of a list
+    public async Task OpenAsync_ListsNoFansWithoutAList(string list)
     {
         device.FanList = list;
 
         using var session = await Backend().OpenAsync(Token);
 
-        Assert.Equal(fans, session.Fans.Count);
+        Assert.Empty(session.Fans);
     }
 
     [Theory]
