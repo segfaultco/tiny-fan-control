@@ -359,18 +359,27 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    /// <summary>The last curve created here, which the chart reveals when it first draws it.</summary>
+    private string? _createdCurveId;
+
     /// <summary>Creates a curve on the service and selects it. Throws when the service rejects it.</summary>
     public async Task CreateCurveAsync(FanCurve curve)
     {
         var id = Guid.NewGuid().ToString();
+        _createdCurveId = id;
         await Service.SaveCurveAsync(id, curve);
         Sync();
 
-        if (FindCurve(id) is { } created)
-        {
-            created.RequestReveal();
-            SelectedItem = created;
-        }
+        if (FindCurve(id) is { } created) SelectedItem = created;
+    }
+
+    private CurveViewModel AddCurve(CurveInfo info)
+    {
+        var curve = new CurveViewModel(this, info);
+
+        // Asked for before anything can draw it: a sync already opens the curve when the page of one of its fans is open.
+        if (string.Equals(info.Id, _createdCurveId, StringComparison.OrdinalIgnoreCase)) curve.RequestReveal();
+        return curve;
     }
 
     /// <summary>
@@ -410,7 +419,7 @@ public sealed partial class MainViewModel : ObservableObject
             // Sensors and fans first: curves look both up by id.
             SyncById(Sensors, state.Sensors, static sensor => sensor.Id, static info => info.Id, static info => new SensorViewModel(info), static (sensor, info) => sensor.Update(info));
             _placementsDirty |= SyncById(Fans, state.Fans, static fan => fan.Id, static info => info.Id, info => new FanViewModel(this, info), static (fan, info) => fan.Update(info));
-            SyncById(Curves, state.Curves, static curve => curve.Id, static info => info.Id, info => new CurveViewModel(this, info), static (curve, info) => curve.Update(info));
+            SyncById(Curves, state.Curves, static curve => curve.Id, static info => info.Id, AddCurve, static (curve, info) => curve.Update(info));
             SyncById(Profiles, state.Profiles, static profile => profile.Id, static info => info.Id, static info => new ThermalProfileViewModel(info), static (profile, info) => profile.Update(info));
             ActiveProfile = Profiles.FirstOrDefault(profile => profile.IsActive);
 
