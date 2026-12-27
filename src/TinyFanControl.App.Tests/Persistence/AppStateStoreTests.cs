@@ -160,6 +160,27 @@ public sealed class AppStateStoreTests : IDisposable
         Assert.Equal("sim:profile/quiet", state.ThermalProfileId);
     }
 
+    [Theory]
+    [InlineData("null")]
+    [InlineData("""{ "id": "3f2504e0-4f89-11d3-9a0c-0305e82c3302", "name": "Broken", "sensorId": null, "fanIds": [], "points": [ { "temperatureC": 30, "percentage": 25 } ] }""")]
+    [InlineData("""{ "id": "3f2504e0-4f89-11d3-9a0c-0305e82c3302", "name": "Broken", "sensorId": "lhm:cpu", "fanIds": [ null ], "points": [ { "temperatureC": 30, "percentage": 25 } ] }""")]
+    [InlineData("""{ "id": "3f2504e0-4f89-11d3-9a0c-0305e82c3302", "name": "Broken", "sensorId": "lhm:cpu", "fanIds": [], "points": [ null ] }""")]
+    public async Task RehydrateAsync_LeavesOutOnlyTheCurveWithAMissingValue(string broken)
+    {
+        await File.WriteAllTextAsync(FilePath, $$"""
+            {
+              "curves": [
+                {{broken}},
+                { "id": "3f2504e0-4f89-11d3-9a0c-0305e82c3301", "name": "Whole", "sensorId": "lhm:cpu", "fanIds": [], "points": [ { "temperatureC": 30, "percentage": 25 } ] }
+              ]
+            }
+            """, TestContext.Current.CancellationToken);
+
+        var state = await new AppStateStore(FilePath).RehydrateAsync([], [new TemperatureSensor("lhm:cpu")], TestContext.Current.CancellationToken);
+
+        Assert.Equal(["Whole"], state.FanCurves.Select(curve => curve.Name));
+    }
+
     [Fact]
     public async Task RehydrateAsync_IgnoresUnknownFieldsAndTheNextSaveDropsThem()
     {
