@@ -23,7 +23,7 @@ public enum HeaderCheckOutcomeDto : byte
     /// <summary>It reported no speed at full duty: nothing on it reports one, or its firmware keeps the duty.</summary>
     NoSpeedSignal = 3,
 
-    /// <summary>The check stopped before or while it ran, or gave its fan to one being identified.</summary>
+    /// <summary>The check stopped before or while it ran, failed on it, or gave its fan to one being identified.</summary>
     NotChecked = 4,
 }
 

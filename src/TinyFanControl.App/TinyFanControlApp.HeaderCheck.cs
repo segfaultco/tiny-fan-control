@@ -82,6 +82,8 @@ public sealed partial class TinyFanControlApp
             catch (Exception exception)
             {
                 Logger.LogWarning(exception, "Checking the header of fan {FanId} failed.", fans[i].Id);
+                results[i] = results[i] with { Outcome = HeaderCheckOutcome.NotChecked };
+                continue; // the other headers may well work
             }
 
             results[i] = results[i] with { Outcome = outcome };
