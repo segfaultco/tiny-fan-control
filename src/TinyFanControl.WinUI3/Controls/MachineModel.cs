@@ -1593,7 +1593,7 @@ public sealed partial class MachineModel : UserControl
     private void Spin(ModelFan fan, params Path[] parts)
     {
         // A fixed start angle per fan, so neighbours don't turn in lockstep.
-        var entry = new SpinEntry(new FanSpin(Vector3.Zero, Math.Abs(fan.Id.GetHashCode()) % 360, parts), fan.Rpm);
+        var entry = new SpinEntry(new FanSpin(Vector3.Zero, (uint)fan.Id.GetHashCode() % 360, parts), fan.Rpm);
         _spinning[fan.Id] = entry;
         if (CanSpin) entry.Spin.Turn(fan.Rpm);
     }
