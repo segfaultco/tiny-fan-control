@@ -75,6 +75,7 @@ public sealed partial class TinyFanControlApp
         catch (Exception exception)
         {
             discoveryHoldsFans = false;
+            WakeRequested?.Invoke(); // the ticks try again, and the daemon may sleep
             if (exception is OperationCanceledException)
                 throw;
 
@@ -132,12 +133,11 @@ public sealed partial class TinyFanControlApp
             reopenFailure = exception;
         }
 
-        var previous = plans;
         await RestoreChoicesAsync(CancellationToken.None).ConfigureAwait(false);
         WakeRequested?.Invoke(); // a curve may have its fan back, and the daemon sleeps while none has
         try
         {
-            await ReleaseDroppedAsync(previous, CancellationToken.None).ConfigureAwait(false);
+            await ReleaseLeftBehindAsync(CancellationToken.None).ConfigureAwait(false);
         }
         catch (AggregateException exception)
         {

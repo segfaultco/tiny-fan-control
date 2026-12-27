@@ -46,6 +46,12 @@ public closed class FanController
     public bool IsAcquired { get; private set; }
 
     /// <summary>
+    /// Gets a value indicating whether the last <see cref="ReleaseAsync"/> didn't get through and the fan wasn't acquired
+    /// since: it may still run what it was last set to, although <see cref="IsAcquired"/> is <see langword="false"/>.
+    /// </summary>
+    public bool IsReleaseOwed { get; private set; }
+
+    /// <summary>
     /// Takes the fan from its firmware, so that it accepts writes. Does nothing when it is already acquired.
     /// </summary>
     public async Task AcquireAsync(CancellationToken cancellationToken = default)
@@ -57,6 +63,7 @@ public closed class FanController
             await AcquireHandler(cancellationToken).ConfigureAwait(false);
 
         IsAcquired = true;
+        IsReleaseOwed = false;
     }
 
     /// <summary>Runs the fan as fast as the hardware allows, until the next write or release.</summary>
@@ -77,13 +84,16 @@ public closed class FanController
     /// <remarks>
     /// Releases a controller this run never acquired too: after a crash, the hardware may still hold what the
     /// previous run wrote. What the controller was last set to is forgotten first, so that a release that fails
-    /// still makes the next write go through.
+    /// still makes the next write go through. <see cref="IsAcquired"/> is cleared first too: a backend whose fans share
+    /// one switch looks at it to see whether another fan is still driven.
     /// </remarks>
     public async Task ReleaseAsync(CancellationToken cancellationToken = default)
     {
+        IsReleaseOwed = true;
         IsAcquired = false;
         ForgetOutput();
         await (ReleaseHandler?.Invoke(cancellationToken) ?? DriveToMaximumAsync(cancellationToken)).ConfigureAwait(false);
+        IsReleaseOwed = false;
     }
 
     /// <summary>Releases every one of <paramref name="controllers"/>. One that fails doesn't stop the others.</summary>
