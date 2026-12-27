@@ -68,6 +68,8 @@ public sealed class AllyBackendTests : IDisposable
     [InlineData(0x0000FFFFu, null)]
     [InlineData(0u, null)]
     [InlineData(0xFFFFFFFEu, null)]
+    [InlineData(0x80000000u, null)]
+    [InlineData(0x80000037u, null)]
     public void Decode_ReadsNothingFromADeviceTheFirmwareDoesNotHave(uint response, int? expected) =>
         Assert.Equal(expected, AtkAcpi.Decode(response));
 

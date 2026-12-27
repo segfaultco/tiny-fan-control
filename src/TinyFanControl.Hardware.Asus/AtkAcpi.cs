@@ -63,7 +63,7 @@ internal sealed class AtkAcpi : IAllyFirmware
     }
 
     /// <summary>Gets the value in a read's response, or <see langword="null"/> when the firmware doesn't have the device.</summary>
-    internal static int? Decode(uint response) => unchecked((int)response) - PresenceOffset is >= 0 and var value ? value & 0xFFFF : null;
+    internal static int? Decode(uint response) => unchecked((int)response) is >= PresenceOffset and var value ? value & 0xFFFF : null;
 
     private uint Send(ReadOnlySpan<byte> request)
     {
