@@ -92,5 +92,9 @@ more, so report both. Avoid quotes in a command: they run it through `cmd.exe`, 
   to sleep by the end, and a longer warm-up helps. Unelevated, `idle-tick` may put its curve on the GPU: see
   `curve_sensor`.
 - **`service`** refuses to run beside another service. Close the app too, or it polls the measured one.
+- **`service --watched`** measures the service alone. It uses the app's `PipeDaemonClient` from warm-up through the
+  last poll, reusing the pipe while the service keeps it open. The delay after each reply (2000 ms by default)
+  carries over from warm-up. Older `service-watched` baselines opened a pipe for every poll. `verify` reports
+  `polling changed` for that comparison. Remeasure both versions with the same harness.
 - **`gui`** refuses to run beside an open app unless you pass `--kill-existing`. Don't set `--settle-ms` to 0 with
   `--minimize`: WinUI crashes (`0xC000027B`) when a window with a `TitleBar` is minimized before its first layout.

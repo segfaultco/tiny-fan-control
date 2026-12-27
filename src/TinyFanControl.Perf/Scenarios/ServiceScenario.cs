@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.IO.Pipes;
 using TinyFanControl.Core.Models;
 using TinyFanControl.Hardware.Simulation;
 using TinyFanControl.Ipc;
@@ -14,7 +13,6 @@ namespace TinyFanControl.Perf.Scenarios;
 internal sealed class ServiceScenario : IScenario
 {
     internal const string ProcessName = "TinyFanControl.Service";
-    private const string PipeName = "tinyfancontrol-service";
 
     /// <summary>Waiting for the service to be ready counts as watching it, which its ClientActivity remembers for 10 s.</summary>
     internal const int MinWarmupSeconds = 15;
@@ -28,15 +26,14 @@ internal sealed class ServiceScenario : IScenario
 
     public string Usage => $"--exe <{ProcessName}.exe> [--warmup-s 60] [--seconds 60] [--watched] [--poll-ms 2000] [--probe-ms 2000[,...]] [-- <service args, as --key=value>]";
 
-    public string Description => "CPU per tick and memory of the service on simulated hardware. --watched polls it like the app.";
+    public string Description => "CPU per tick and memory of the service on simulated hardware. --watched polls with the app's pipe client.";
 
     public async Task<int> RunAsync(Options options, Report report)
     {
         var exe = Path.GetFullPath(options.RequiredString("exe"));
         var warmup = TimeSpan.FromSeconds(options.Int("warmup-s", 60, min: MinWarmupSeconds));
         var window = TimeSpan.FromSeconds(options.Int("seconds", 60));
-        var pollMs = options.Int("poll-ms", 2000);
-        TimeSpan? pollInterval = options.Flag("watched") ? TimeSpan.FromMilliseconds(pollMs) : null;
+        var pollInterval = TimeSpan.FromMilliseconds(options.Int("poll-ms", 2000));
         var probeIntervals = options.Ints("probe-ms", FanCurve.DefaultProbeIntervalMs, min: FanCurve.MinimumProbeIntervalMs);
 
         CheckCanSimulate(exe);
@@ -58,8 +55,10 @@ internal sealed class ServiceScenario : IScenario
         try
         {
             await WaitUntilReadyAsync(curves);
-            await RunForAsync(service, warmup, pollInterval);
-            await MeasureAsync(service, window, pollInterval, report);
+
+            using var watcher = options.Flag("watched") ? new Watcher(pollInterval) : null;
+            await RunForAsync(service, warmup, watcher);
+            await MeasureAsync(service, window, watcher, report);
             return 0;
         }
         catch (Exception exception)
@@ -113,21 +112,34 @@ internal sealed class ServiceScenario : IScenario
     /// <summary>Waits until the service has opened the simulated machine and bound every curve to it.</summary>
     internal static async Task WaitUntilReadyAsync(int curves)
     {
-        var start = Stopwatch.GetTimestamp();
-        while ((await RequestSnapshotAsync()).FanCurves.Count != curves)
+        // A cold start can outlast the app's connect timeout. Close this probe before any scenario warms up.
+        using var patience = new CancellationTokenSource(Timeout);
+        try
         {
-            if (Stopwatch.GetElapsedTime(start) > Timeout) throw new TimeoutException($"It did not load the {curves} curves.");
-            await Task.Delay(100);
+            while ((await StartupSnapshotAsync()).FanCurves.Count != curves)
+            {
+                await Task.Delay(100, patience.Token);
+            }
+        }
+        catch (OperationCanceledException exception) when (patience.IsCancellationRequested)
+        {
+            throw new TimeoutException($"It did not load the {curves} curves.", exception);
+        }
+
+        async Task<CurrentSnapshotMessage> StartupSnapshotAsync()
+        {
+            await using var pipe = await ServicePipe.ConnectAsync(ServicePipe.Name, patience.Token);
+            return (CurrentSnapshotMessage)await new StreamProtocol().RequestAsync(pipe, new RequestSnapshotMessage(), patience.Token);
         }
     }
 
-    private static async Task MeasureAsync(Process service, TimeSpan window, TimeSpan? pollInterval, Report report)
+    private static async Task MeasureAsync(Process service, TimeSpan window, Watcher? watcher, Report report)
     {
         var cpuStart = service.TotalProcessorTime;
         var activity = new ProcessActivity(service);
         var start = Stopwatch.GetTimestamp();
 
-        var requests = await RunForAsync(service, window, pollInterval);
+        var requests = await RunForAsync(service, window, watcher);
 
         var ticks = Stopwatch.GetElapsedTime(start) / Tick;
         var used = activity.SoFar();
@@ -138,35 +150,37 @@ internal sealed class ServiceScenario : IScenario
         report.Add("icu_loaded", service.Modules.Cast<ProcessModule>().Any(IsIcu) ? 1 : 0);
     }
 
-    /// <summary>
-    /// Lets the service run for <paramref name="duration"/>, polling it every <paramref name="pollInterval"/> if there
-    /// is one. Returns how many requests it answered.
-    /// </summary>
-    private static async Task<int> RunForAsync(Process service, TimeSpan duration, TimeSpan? pollInterval)
+    /// <summary>Lets the service run for <paramref name="duration"/> and returns how many polls it answered, if watched.</summary>
+    private static async Task<int> RunForAsync(Process service, TimeSpan duration, Watcher? watcher)
     {
-        var requests = 0;
         var end = Task.WhenAny(Task.Delay(duration), service.WaitForExitAsync());
-        while (pollInterval is { } interval && !end.IsCompleted)
-        {
-            await RequestSnapshotAsync();
-            requests++;
-            await Task.WhenAny(end, Task.Delay(interval));
-        }
-
+        var requests = watcher is null ? 0 : await watcher.PollUntilAsync(end);
         await end;
         if (service.HasExited) throw new InvalidOperationException("It exited.");
         return requests;
     }
 
-    /// <summary>Asks for a snapshot over a connection of its own, like the app.</summary>
-    /// <remarks>On another thread, because the protocol's reads block theirs, and a service that hangs must time out.</remarks>
-    private static Task<CurrentSnapshotMessage> RequestSnapshotAsync() =>
-        Task.Run(async () =>
+    /// <summary>Warm-up and measurement share the app's client and the delay until its next poll.</summary>
+    private sealed class Watcher(TimeSpan interval) : IDisposable
+    {
+        private readonly PipeDaemonClient _client = new();
+        private Task _nextPoll = Task.CompletedTask;
+
+        public async Task<int> PollUntilAsync(Task end)
         {
-            await using var pipe = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
-            await pipe.ConnectAsync();
-            return (CurrentSnapshotMessage)await new StreamProtocol().RequestAsync(pipe, new RequestSnapshotMessage(), CancellationToken.None);
-        }).WaitAsync(Timeout);
+            var requests = 0;
+            while (await Task.WhenAny(end, _nextPoll) != end)
+            {
+                await _client.GetSnapshotAsync(CancellationToken.None);
+                requests++;
+                _nextPoll = Task.Delay(interval);
+            }
+
+            return requests;
+        }
+
+        public void Dispose() => _client.Dispose();
+    }
 
     private static bool IsIcu(ProcessModule module) =>
         module.ModuleName.StartsWith("icu", StringComparison.OrdinalIgnoreCase);
