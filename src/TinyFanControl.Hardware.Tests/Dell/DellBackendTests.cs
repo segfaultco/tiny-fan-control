@@ -58,6 +58,18 @@ public sealed class DellBackendTests : IDisposable
     }
 
     [Theory]
+    [InlineData("00000000", 0)]
+    [InlineData("06000000000000020000", 2)]
+    public async Task OpenAsync_ListsNoFansBeyondTheListsSize(string list, int fans)
+    {
+        device.FanList = list;
+
+        using var session = await Backend().OpenAsync(Token);
+
+        Assert.Equal(fans, session.Fans.Count);
+    }
+
+    [Theory]
     [InlineData(0x10A3u, 0u, "04000000A3100000" + "0400000000000000" + "0400000000000000" + "0400000000000000")]
     [InlineData(0x01A3u, 0x0201u, "04000000A3010000" + "0400000001020000" + "0400000000000000" + "0400000000000000")]
     public void WriteRequest_LaysACommandOutAsTheFirmwareTakesIt(uint command, uint argument, string expected)

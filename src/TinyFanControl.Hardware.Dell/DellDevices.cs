@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using TinyFanControl.Core.Models;
 
 namespace TinyFanControl.Hardware.Dell;
@@ -26,7 +27,9 @@ internal static class DellDevices
 
     private static IEnumerable<byte> Types(byte[] list, int entrySize)
     {
-        for (var entry = ListHeaderSize; entry < list.Length && list[entry] != EndOfList; entry += entrySize)
+        // The list starts with its size. The rest of the buffer is zeros, which would read as more CPU fans.
+        var end = Math.Min(list.Length, ListHeaderSize + (long)BinaryPrimitives.ReadUInt32LittleEndian(list));
+        for (var entry = ListHeaderSize; entry < end && list[entry] != EndOfList; entry += entrySize)
             yield return list[entry];
     }
 
