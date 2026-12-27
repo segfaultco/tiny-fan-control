@@ -70,6 +70,18 @@ public sealed unsafe class AdlxLibraryAbiTests : IDisposable
     }
 
     [Fact]
+    public void Defaults_OfAFanWithoutZeroRpm_AreItsCurveAlone()
+    {
+        stub.SupportsZeroRpm = false;
+        using var library = stub.Open(out _);
+
+        var fan = Assert.Single(library!.Fans);
+        Assert.False(fan.HasZeroRpm);
+        Assert.Equal(StubAdlx.DefaultCurve, fan.Defaults!.Value.Curve);
+        Assert.False(fan.Defaults!.Value.ZeroRpm);
+    }
+
+    [Fact]
     public void WriteCurve_ReportsResetNeededAndInvalidPointWithoutLeakingObjects()
     {
         using var library = stub.Open(out _);
@@ -223,6 +235,7 @@ public sealed unsafe class AdlxLibraryAbiTests : IDisposable
         public ADLX_RESULT TerminateResult { get; private set; } = ADLX_RESULT.ADLX_FAIL;
         public bool ExposeManualFanTuning1 { get; set; } = true;
         public int InvalidPointIndex { get; set; } = -1;
+        public bool SupportsZeroRpm { get; set; } = true;
         public bool ZeroRpmState { get; set; } = true;
         public FanCurvePoint[] CurrentCurve { get; private set; }
         public int LiveReferences { get; private set; }
@@ -414,7 +427,7 @@ public sealed unsafe class AdlxLibraryAbiTests : IDisposable
         [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
         private static ADLX_RESULT IsSupportedZeroRPM(IADLXManualFanTuning* self, byte* supported)
         {
-            *supported = 1;
+            *supported = active!.SupportsZeroRpm ? (byte)1 : (byte)0;
             return ADLX_RESULT.ADLX_OK;
         }
 
@@ -443,7 +456,7 @@ public sealed unsafe class AdlxLibraryAbiTests : IDisposable
         private static ADLX_RESULT GetDefaultZeroRPMState(IADLXManualFanTuning1* self, byte* enabled)
         {
             *enabled = 1;
-            return ADLX_RESULT.ADLX_OK;
+            return active!.SupportsZeroRpm ? ADLX_RESULT.ADLX_OK : ADLX_RESULT.ADLX_NOT_SUPPORTED;
         }
 
         [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
