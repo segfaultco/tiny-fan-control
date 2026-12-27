@@ -16,7 +16,7 @@ namespace TinyFanControl.EndToEnd.Tests;
 [Collection(nameof(Sandbox))] // whose tests build the MSI, which replaces the payload: never at the same time
 public sealed class PublishedServiceTests(ITestOutputHelper output) : IAsyncLifetime
 {
-    private static readonly string[] Experimental = ["lenovo-wmi", "asus-atk", "dell-wmi", "framework-ec", "ec"];
+    private static readonly string[] Experimental = ["lenovo-wmi", "asus-atk", "dell-wmi", "framework-ec"];
 
     private readonly string data = Path.Combine(Path.GetTempPath(), $"tinyfancontrol-e2e-service-{Guid.NewGuid():N}");
     private readonly PipeDaemonClient client = new();
@@ -65,7 +65,7 @@ public sealed class PublishedServiceTests(ITestOutputHelper output) : IAsyncLife
 
         StartService([.. Experimental.Select(id => $"--TinyFanControl:Backends:{id}:Experimental=true")]);
         var snapshot = await WaitForAsync(snapshot => snapshot.Backends.Count > 0);
-        Assert.Equal(["lhm", .. Experimental], snapshot.Backends.Select(backend => backend.Id));
+        Assert.Equal(["lhm", .. Experimental, "ec"], snapshot.Backends.Select(backend => backend.Id));
         Assert.All(snapshot.Backends, backend => Assert.True(backend.Probe is ProbeResultDto.Supported or ProbeResultDto.Unsupported, backend.ToString()));
 
         await RunCliAsync("discover"); // reads the ACPI tables, not the embedded controller

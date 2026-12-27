@@ -51,7 +51,7 @@ public sealed class RealDiscoveryWorkflowTests : IDisposable
         Log($"{machine.Manufacturer} {machine.SystemFamily} ({machine.Product}), firmware {machine.BiosVersion}; data in {folder}");
 
         var ecStore = new EcStore(ProfilePath);
-        var ec = new EcBackend(new ExperimentalOptions(), Path.Combine(folder, "ec.driven"), ecStore);
+        var ec = new EcBackend(Path.Combine(folder, "ec.driven"), ecStore);
         var runtime = new HardwareRuntime([new LhmBackend(new LhmOptions(), NullLogger.Instance), ec]);
         using var app = new TinyFanControlApp(runtime, new AppStateStore(Path.Combine(folder, "state.json")), discovery: new EcDiscovery(ecStore));
         try

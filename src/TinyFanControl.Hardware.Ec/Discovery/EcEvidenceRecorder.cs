@@ -86,7 +86,7 @@ internal static class EcEvidenceRecorder
             cancellationToken.ThrowIfCancellationRequested();
             var passStart = time.GetTimestamp();
             var elapsed = time.GetElapsedTime(start, passStart);
-            var reference = await ReadReferenceAsync(referenceTemperature, cancellationToken).ConfigureAwait(false);
+            var reference = await referenceTemperature(cancellationToken).ConfigureAwait(false);
             var values = new int[plan.Fields.Count];
             for (var index = 0; index < plan.Fields.Count; index++)
             {
@@ -198,18 +198,6 @@ internal static class EcEvidenceRecorder
     private static int? Read(IEmbeddedController controller, EcPlannedField field) => field.Width == 16
         ? EcRegisters.TryReadWord(controller, field.Register, bigEndian: false)
         : EcRegisters.TryRead(controller, field.Register);
-
-    private static async ValueTask<float?> ReadReferenceAsync(Func<CancellationToken, ValueTask<float?>> read, CancellationToken cancellationToken)
-    {
-        try
-        {
-            return await read(cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            return null;
-        }
-    }
 
     /// <summary>The controller, for reading only.</summary>
     private sealed class ReadOnly(IEmbeddedController controller) : IEmbeddedController

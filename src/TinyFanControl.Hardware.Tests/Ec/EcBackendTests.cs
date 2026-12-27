@@ -69,15 +69,6 @@ public sealed class EcBackendTests : IDisposable
     }
 
     [Fact]
-    public void Probe_TheExperimentalOptionGrantsNothing()
-    {
-        var probe = Backend(profiles: BuiltInProfiles.All, experimental: true).Probe();
-
-        Assert.Equal(ProbeResult.Unsupported, probe.Result);
-        Assert.Empty(openedWith);
-    }
-
-    [Fact]
     public void Probe_IgnoresAMachineThatIsNotALenovo()
     {
         var dell = new MachineIdentity("Dell Inc.", "XPS 15 9500", "05XYW7", "1.40.0", "XPS");
@@ -123,7 +114,7 @@ public sealed class EcBackendTests : IDisposable
     [Fact]
     public void Probe_SaysSoWhenTheControllerCantBeReached()
     {
-        var backend = new EcBackend(new ExperimentalOptions(), MarkPath, new EcStore(ProfilePath), FakeEc.ThinkPad, SyntheticAml.Firmware(SyntheticAml.ThinkPad), _ => null, Validated.Control);
+        var backend = new EcBackend(MarkPath, new EcStore(ProfilePath), FakeEc.ThinkPad, SyntheticAml.Firmware(SyntheticAml.ThinkPad), _ => null, Validated.Control);
 
         Assert.Equal(ProbeResult.Unsupported, backend.Probe().Result);
     }
@@ -500,15 +491,14 @@ public sealed class EcBackendTests : IDisposable
         File.WriteAllText(ProfilePath, EcSelectionStoreTests.LegacyProfile);
     }
 
-    private EcBackend Backend(MachineIdentity? machine = null, IReadOnlyList<IBuiltInProfile>? profiles = null, bool experimental = false, bool optIn = true) =>
-        Backend(SyntheticAml.ThinkPad(), machine, profiles, experimental, optIn);
+    private EcBackend Backend(MachineIdentity? machine = null, IReadOnlyList<IBuiltInProfile>? profiles = null, bool optIn = true) =>
+        Backend(SyntheticAml.ThinkPad(), machine, profiles, optIn);
 
     /// <param name="optIn">Whether the user accepted the validated control, unless a test saved another choice already.</param>
     private EcBackend Backend(
         byte[]? dsdt,
         MachineIdentity? machine = null,
         IReadOnlyList<IBuiltInProfile>? profiles = null,
-        bool experimental = false,
         bool optIn = true)
     {
         var store = new EcStore(ProfilePath);
@@ -516,7 +506,6 @@ public sealed class EcBackendTests : IDisposable
             store.PersistSelection(Validated.OptIn());
 
         return new(
-            new ExperimentalOptions { Experimental = experimental },
             MarkPath,
             store,
             machine ?? FakeEc.ThinkPad,
