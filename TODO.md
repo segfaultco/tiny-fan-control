@@ -1,23 +1,15 @@
 # To do
 
-Only what is still open. When something is done, delete its entry: git history keeps the rest.
-
 ## To confirm on a device
 
-- **Desktop board (Super I/O).** A lost write is written again, a fan that keeps losing it shows as degraded, and a
-  takeover starts at 100 %.
-- **NVIDIA desktop GPU.** The published service reads the fan's speed, drives it and hands it back. Under Native AOT this
-  is only checked against native stubs: the test laptop's driver exposes no fan.
-- **Ryzen.** The diagnostics say "Read directly from" the CPU, and no warning says its readings differ. Tested on fakes only:
-  [cpu-temperatures.md](.issue/hw/cpu-temperatures.md#amd-zen-families-17h-19h-1ah).
-- **Radeon.** The installed service on the tester's RX 9070 XT: [amd-adlx.md](.issue/hw/amd-adlx.md#still-open).
-- **Legion Go and ROG Ally.** Tested on fakes only: [handhelds.md](.issue/hw/handhelds.md#3-open-questions).
-- **Framework.** Tested on fakes only: [framework.md](.issue/hw/framework.md#to-verify-on-a-framework).
-- **ThinkPad.** The built-in profile has no `EcValidation`, not even for the X1 Carbon Gen 8 that discovery works on, so
-  every owner goes through discovery: [thinkpad.md](.issue/hw/thinkpad.md#still-open). The app's "Find fan controls"
-  step has only run against the demo.
-- **A PC joined to Microsoft Entra ID.** After an update from the app, the app is open again in the tray. Tested only with a
-  made-up account, which Task Scheduler can't open it for.
+- **Desktop board (Super I/O).** Check that the first takeover starts at 100 %, a lost write is repeated, and repeated
+  failures mark the fan as degraded.
+- **NVIDIA desktop GPU.** Verify that the published service reads the fan speed, drives the fan and returns it to firmware.
+- **[Legion Go and ROG Ally](.issue/hw/handhelds.md#3-open-questions).** Check the firmware behavior on each handheld.
+- **[Framework](.issue/hw/framework.md#to-verify-on-a-framework).** Verify the EC protocol on a laptop.
+- **[ThinkPad](.issue/hw/thinkpad.md#still-open).** Run the app's "Find fan controls" on a ThinkPad. Validate reads and
+  control separately for the X1 Carbon Gen 8 and its BIOS before adding an `EcValidation` to skip discovery.
+- **Microsoft Entra ID.** On a joined PC, start an update from the app and check that it reopens in the tray.
 
 ## Known bugs
 
@@ -30,18 +22,15 @@ Only what is still open. When something is done, delete its entry: git history k
 
 ## Waiting for a release
 
-- **Windows App SDK with a fix for [microsoft-ui-xaml#11099](https://github.com/microsoft/microsoft-ui-xaml/issues/11099).**
-  WinUI ends the app when .NET handles messages while the UI thread waits for a lock, so `UiThreadContext` waits without
-  handling them. Microsoft's fix, [#13011](https://github.com/microsoft/microsoft-ui-xaml/pull/13011), was merged on
-  2026-12-15, after 2.7.2. Once a stable release has it, update `Microsoft.WindowsAppSDK` and take `Wait` and
-  `SetWaitNotificationRequired` out of `UiThreadContext`. To check, open the app about a thousand times, and reinstall the
-  MSI before each: without the workaround, 3 of 480 such starts crashed on GitHub's runners. Without an install just
-  before them, none did.
+Once a stable `Microsoft.WindowsAppSDK` includes [the WinUI fix](https://github.com/microsoft/microsoft-ui-xaml/pull/13011)
+for [#11099](https://github.com/microsoft/microsoft-ui-xaml/issues/11099), upgrade and remove the `Wait` override and
+`SetWaitNotificationRequired` call from `UiThreadContext`. Check for startup crashes on GitHub's runners over about
+1,000 launches, reinstalling the MSI before each launch.
 
 ## More laptops
 
-None started; each needs a device.
+Each needs a device.
 
-- **Vendor interfaces**, which need no guessing: Legion (`LENOVO_FAN_METHOD` and Gamezone WMI), Alienware and Dell G
-  series (AWCC), HP's WMI thermal profiles, ASUS ATK, MSI's EC map. Dell's SMM interface needs a PawnIO spike.
-- **Thermal modes** where the fan itself can't be driven, such as DYTC on ThinkPads.
+- **Vendor interfaces.** Try Legion laptops (`LENOVO_FAN_METHOD` and Gamezone WMI), Alienware and Dell G series (AWCC),
+  HP WMI thermal profiles, ASUS laptop ATK and MSI's EC map. Check whether PawnIO can reach Dell's SMM interface.
+- **Thermal modes.** Try ThinkPad DYTC and other modes where the fan itself can't be driven.

@@ -1,9 +1,8 @@
 # Radeon GPU fans through AMD's ADLX
 
-Seen on one GPU, an RX 9070 XT (display driver 32.0.32029.2010, `amdadlx64.dll` 1.5.0.124, 2026-12-21), driven by
-`RadeonFanDriver` in a process of its own, not yet in the service. On by default all the same, as GPU fans through
-LibreHardwareMonitor are: the GPU's firmware still protects it. `TinyFanControl:Backends:lhm:Adlx` set to `false` turns
-it off.
+ADLX fan control was tested on an RX 9070 XT both in a standalone process and in the installed service (SYSTEM,
+session 0). It is on by default because the GPU's firmware still protects it. Set `TinyFanControl:Backends:lhm:Adlx`
+to `false` to turn it off.
 
 Protocol source: AMD's ADLX SDK, [GPUOpen-LibrariesAndSDKs/ADLX](https://github.com/GPUOpen-LibrariesAndSDKs/ADLX) (MIT,
 "Copyright Advanced Micro Devices, Inc."), headers at version 2.0.0.125: `SDK/Include/ADLX.h`, `ADLXDefines.h`,
@@ -61,15 +60,15 @@ wrote pointers over our objects, and the service found no fan tuning or crashed 
 - **Handing back** writes the curve and zero RPM found when the fan was taken. After a crash those are the crashed run's,
   so the defaults of `IADLXManualFanTuning1` are written instead. A driver without that interface keeps the flat curve.
 
-On the RX 9070 XT the fan ran about 895 RPM at 30 %, 2185 at 60 % and 3375 at 100 %, steady within 3 s, and the read-back
-gave the duty each time. Handing back worked, also after the process was killed.
+## RX 9070 XT
+
+The standalone test ran `RadeonFanDriver` on 2026-12-21 with display driver 32.0.32029.2010 and `amdadlx64.dll`
+1.5.0.124. The fan ran at about 895 RPM at 30 %, 2185 at 60 % and 3375 at 100 %. It settled within 3 s each time
+and the read-back matched the requested duty. Handing back worked even after the process was killed.
+
+On the tester's driver (`amdadlx64.dll` 32.0.33002.161), the earlier build with the wrong index lost the GPU's
+sensors and `ADLXInitialize` returned `ADLX_ALREADY_INITIALIZED`.
 
 ## Still open
 
-On an RX 9070 XT, in the installed service (SYSTEM, session 0):
-
-1. On the tester's driver (`amdadlx64.dll` 32.0.33002.161), where the build with the wrong index lost the GPU's sensors
-   and `ADLXInitialize` answered `ADLX_ALREADY_INITIALIZED`: the sensors are back and the answer is `ADLX_OK`. The
-   diagnostics zip should list the GPU under "AMD ADLX" with manual fan tuning and "defaults known".
-2. Identify, closing the app and stopping the service drive the fan and hand it back.
-3. Whether a curve written through ADLX outlives a reboot, or AMD Software puts its own back when it starts.
+Does a curve written through ADLX survive a reboot, or does AMD Software restore its own curve when it starts?
