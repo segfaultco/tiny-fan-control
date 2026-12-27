@@ -65,8 +65,7 @@ internal sealed class DutyStrategy(DutyController controller, TimeProvider time,
         // A controller only remembers a duty while it is acquired.
         if (controller.Duty is not { } written)
         {
-            // Taking over: the next tick checks the first duty. The reading tells a ramp from then on, and without one
-            // nothing does: what the fan ran before it was released says nothing any more.
+            // Taking over: the next tick checks the first duty. The reading tells a ramp from then on.
             lastReported = reading;
             rewritten = false;
             checkedTimestamp = null;
