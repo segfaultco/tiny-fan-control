@@ -311,7 +311,18 @@ public sealed partial class CurveChart : UserControl
 
         _drawnHold = hold is null ? null : (curve.Id, hold);
 
-        if (curve.TakeReveal() && Motion.IsEnabled) PlayReveal();
+        if (curve.TakeReveal() && Motion.IsEnabled)
+        {
+            // Once the page is laid out: a new height for the chart draws the points again, and those would miss it.
+            LayoutUpdated -= OnRevealLaidOut;
+            LayoutUpdated += OnRevealLaidOut;
+        }
+    }
+
+    private void OnRevealLaidOut(object? sender, object e)
+    {
+        LayoutUpdated -= OnRevealLaidOut;
+        PlayReveal();
     }
 
     /// <summary>
