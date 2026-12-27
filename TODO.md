@@ -16,9 +16,8 @@
 - **After a crash, a motherboard fan that is released keeps its last speed.** When the service hangs or is killed, the next
   run finds that speed in the chip, and LibreHardwareMonitor takes it for the firmware's own setting. Curves take their fans
   over again, so it shows only when a fan is released after that, by Auto, a deleted or failing curve or an uninstall, and
-  lasts until the PC restarts. The log still says that a failed curve's fans are under firmware control. Not seen on a real
-  desktop yet; if it is, remember the driven fans across a crash, and release those left behind to 100 % until the restart.
-  Closing LibreHardwareMonitor would put the old speed back.
+  lasts until the PC restarts. Not seen on a real desktop yet; if it is, remember the driven fans across a crash, and release
+  those left behind to 100 % until the restart. Closing LibreHardwareMonitor would put the old speed back.
 
 ## Waiting for a release
 

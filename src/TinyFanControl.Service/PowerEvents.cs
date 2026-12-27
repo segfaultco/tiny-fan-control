@@ -33,7 +33,7 @@ public sealed class PowerEvents(ITinyFanControlApp app, ILogger<PowerEvents> log
         }
         catch (FanCurvesFailedException exception)
         {
-            logger.LogWarning(exception, "A fan curve failed on resume; its fans are under firmware control until it recovers.");
+            logger.LogWarning(exception, "On resume, a fan curve failed, or a fan could not be handed back to its firmware; the next ticks try again.");
         }
         catch (Exception exception)
         {

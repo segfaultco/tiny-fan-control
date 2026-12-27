@@ -45,7 +45,7 @@ public sealed class BackgroundDaemon(
     /// </summary>
     internal Action<string, Exception?> FailFast { get; init; } = Environment.FailFast;
 
-    /// <summary>Whether the last tick had a curve fail, so that one that keeps failing is logged once.</summary>
+    /// <summary>Whether the last tick had a curve or a hand-back fail, so that one that keeps failing is logged once.</summary>
     private bool curvesFailing;
 
     private bool IsDiscovering => app.Discovery?.State is DiscoveryState.Discovering or DiscoveryState.Testing;
@@ -181,8 +181,8 @@ public sealed class BackgroundDaemon(
     }
 
     /// <summary>
-    /// Runs one tick. A curve that fails has already handed its fans back to their firmware, and the next tick tries
-    /// again. Any other failure releases every fan and ends the process.
+    /// Runs one tick. A curve that fails has already handed its fans back to their firmware, as far as that works, and
+    /// the next tick tries again. Any other failure releases every fan and ends the process.
     /// </summary>
     private async Task TickAsync(bool readEverything, CancellationToken cancellationToken)
     {
@@ -191,14 +191,14 @@ public sealed class BackgroundDaemon(
         {
             await (readEverything ? app.RefreshAsync(cancellationToken) : app.ApplyCurvesAsync(cancellationToken)).ConfigureAwait(false);
             if (curvesFailing)
-                logger.LogInformation("Every fan curve works again.");
+                logger.LogInformation("Every fan curve works again, and every fan could be handed back.");
 
             curvesFailing = false;
         }
         catch (FanCurvesFailedException exception)
         {
             if (!curvesFailing)
-                logger.LogWarning(exception, "A fan curve failed; its fans are under firmware control until it recovers.");
+                logger.LogWarning(exception, "A fan curve failed, or a fan could not be handed back to its firmware; the next ticks try again.");
 
             curvesFailing = true;
         }

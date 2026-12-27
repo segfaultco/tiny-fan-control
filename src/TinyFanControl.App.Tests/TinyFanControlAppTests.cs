@@ -540,6 +540,111 @@ public sealed class TinyFanControlAppTests : IDisposable
         Assert.Equal(0, curveFailures); // the curve didn't fail, only the release
     }
 
+    [Theory]
+    [InlineData("auto")]
+    [InlineData("delete")]
+    [InlineData("curve loses the fan")]
+    public async Task ApplyCurvesAsync_HandsBackAFanNothingDrivesUntilThatWorks(string change)
+    {
+        var vendor = new FakeBackend("vendor");
+        using var app = await StartAsync(vendor, machine);
+        var curve = await SaveCurveAsync(app, "sim:cpu", "vendor:fan");
+        await SaveCurveAsync(app, "sim:cpu", "sim:gpu-fan");
+        await app.ApplyCurvesAsync(Token);
+        Assert.NotNull(vendor.Session!.Duty);
+        var releases = vendor.Session.Releases;
+
+        Task ChangeAsync() => change switch
+        {
+            "auto" => app.SetFanModeAsync("vendor:fan", FanMode.Auto, Token),
+            "delete" => app.DeleteFanCurveAsync(curve.Id, Token),
+            _ => SaveCurveAsync(app, "sim:cpu", "sim:case", curve.Id),
+        };
+
+        // Asked again, it must not say that it worked: the fan still isn't with its firmware.
+        vendor.ReleaseFailure = new IOException("The firmware stopped answering.");
+        await Assert.ThrowsAsync<AggregateException>(ChangeAsync);
+        await Assert.ThrowsAsync<AggregateException>(ChangeAsync);
+
+        for (var tick = 0; tick < 3; tick++)
+        {
+            cpu.Temperature += 5f;
+            var before = gpuFan.Percent;
+            var failure = await Assert.ThrowsAsync<FanCurvesFailedException>(() => NextTickAsync(app));
+            Assert.Same(vendor.ReleaseFailure, Assert.Single(failure.InnerExceptions));
+            Assert.NotEqual(before, gpuFan.Percent); // the other curves still run
+        }
+
+        Assert.NotNull(vendor.Session.Duty);
+        vendor.ReleaseFailure = null;
+        await NextTickAsync(app);
+        await NextTickAsync(app);
+
+        Assert.Null(vendor.Session.Duty);
+        Assert.Equal(releases + 1, vendor.Session.Releases);
+        await ChangeAsync();
+    }
+
+    [Fact]
+    public async Task NextTickDelay_RetriesAtDefaultPaceToHandBackAFanWithNoCurveLeft()
+    {
+        var vendor = new FakeBackend("vendor");
+        using var app = await StartAsync(vendor, machine);
+        var curve = await SaveCurveAsync(app, "sim:cpu", "vendor:fan");
+        await app.ApplyCurvesAsync(Token);
+
+        vendor.ReleaseFailure = new IOException("The firmware stopped answering.");
+        await Assert.ThrowsAsync<AggregateException>(() => app.DeleteFanCurveAsync(curve.Id, Token));
+        Assert.Equal(TimeSpan.FromSeconds(2), app.NextTickDelay);
+
+        vendor.ReleaseFailure = null;
+        await app.ApplyCurvesAsync(Token);
+        Assert.Null(vendor.Session!.Duty);
+        Assert.Equal(TimeSpan.MaxValue, app.NextTickDelay);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ApplyCurvesAsync_LeavesAFanItCouldNotHandBackToWhateverDrivesItSince(bool identified)
+    {
+        var vendor = new FakeBackend("vendor");
+        using var app = await StartAsync(vendor, machine);
+        var curve = await SaveCurveAsync(app, "sim:cpu", "vendor:fan");
+        await app.ApplyCurvesAsync(Token);
+        var releases = vendor.Session!.Releases;
+        vendor.ReleaseFailure = new IOException("The firmware stopped answering.");
+        await Assert.ThrowsAsync<AggregateException>(() => app.DeleteFanCurveAsync(curve.Id, Token));
+        vendor.ReleaseFailure = null;
+
+        await (identified ? app.IdentifyFanAsync("vendor:fan", Token) : SaveCurveAsync(app, "sim:cpu", "vendor:fan"));
+        await NextTickAsync(app);
+        await NextTickAsync(app);
+
+        Assert.NotNull(vendor.Session.Duty);
+        Assert.Equal(releases, vendor.Session.Releases);
+    }
+
+    [Fact]
+    public async Task SuspendAsync_AFanItCouldNotHandBackIsHandedBackAfterTheResume()
+    {
+        var vendor = new FakeBackend("vendor");
+        using var app = await StartAsync(vendor, machine);
+        await SaveCurveAsync(app, "sim:gpu", "vendor:fan");
+        await app.ApplyCurvesAsync(Token);
+        vendor.ReleaseFailure = new IOException("The firmware stopped answering.");
+        await Assert.ThrowsAsync<AggregateException>(() => app.SuspendAsync(Token));
+        Assert.Equal(TimeSpan.MaxValue, app.NextTickDelay);
+        await NextTickAsync(app); // tries nothing while the machine sleeps
+
+        // Its curve doesn't take it back either: the sensor is asleep.
+        vendor.ReleaseFailure = null;
+        gpu.IsAsleep = true;
+        await app.ResumeAsync(Token);
+
+        Assert.Null(vendor.Session!.Duty);
+    }
+
     [Fact]
     public async Task StopAsync_ReleasesEveryFanThenSavesTheCurves()
     {
@@ -828,6 +933,26 @@ public sealed class TinyFanControlAppTests : IDisposable
         await app.ApplyCurvesAsync(Token);
         Assert.True(caseFan.IsAuto);
         Assert.Null(app.IdentifiedFanId);
+    }
+
+    [Fact]
+    public async Task IdentifyFanAsync_EndsOnALaterTickWhenTheFanCouldNotBeHandedBack()
+    {
+        var vendor = new FakeBackend("vendor");
+        using var app = await StartAsync(vendor);
+        await app.IdentifyFanAsync("vendor:fan", Token);
+
+        vendor.ReleaseFailure = new IOException("The firmware stopped answering.");
+        await Assert.ThrowsAsync<IOException>(() => app.IdentifyFanAsync(null, Token));
+        var failure = await Assert.ThrowsAsync<FanCurvesFailedException>(() => app.ApplyCurvesAsync(Token));
+        Assert.Single(failure.InnerExceptions); // tried once
+
+        vendor.ReleaseFailure = null;
+        await app.ApplyCurvesAsync(Token);
+
+        Assert.Null(vendor.Session!.Duty);
+        Assert.Null(app.IdentifiedFanId);
+        Assert.Equal(TimeSpan.MaxValue, app.NextTickDelay);
     }
 
     [Fact]

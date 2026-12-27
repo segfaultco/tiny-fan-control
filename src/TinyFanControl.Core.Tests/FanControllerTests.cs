@@ -164,4 +164,28 @@ public sealed class FanControllerTests
         Assert.Null(controller.Duty);
         Assert.False(controller.IsAcquired);
     }
+
+    [Fact]
+    public async Task ReleaseAsync_IsOwedAfterAFailureUntilItWorksOrTheFanIsAcquired()
+    {
+        var token = TestContext.Current.CancellationToken;
+        Exception? failure = new IOException("Busy.");
+        var controller = new DutyController("control-1")
+        {
+            ReleaseHandler = _ => failure is null ? Task.CompletedTask : throw failure
+        };
+        await controller.AcquireAsync(token);
+
+        await Assert.ThrowsAsync<IOException>(() => controller.ReleaseAsync(token));
+        Assert.True(controller.IsReleaseOwed);
+        Assert.False(controller.IsAcquired);
+
+        await controller.AcquireAsync(token);
+        Assert.False(controller.IsReleaseOwed);
+
+        await Assert.ThrowsAsync<IOException>(() => controller.ReleaseAsync(token));
+        failure = null;
+        await controller.ReleaseAsync(token);
+        Assert.False(controller.IsReleaseOwed);
+    }
 }

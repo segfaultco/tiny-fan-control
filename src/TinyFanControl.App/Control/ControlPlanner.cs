@@ -10,10 +10,11 @@ internal sealed record CurvePlan(FanCurve Curve, IFanControlStrategy[] Strategie
     public IEnumerable<FanController> Controllers => Strategies.Select(strategy => strategy.Controller);
 
     /// <summary>
-    /// Gets whether the curve is still at work: it has a target, or one of its fans is acquired, as after an edit. Neither
-    /// once its fans were handed back and it was reset.
+    /// Gets whether the curve is still at work: it has a target, or one of its fans is acquired, as after an edit, or
+    /// couldn't be handed back. None of them once its fans were handed back and it was reset.
     /// </summary>
-    public bool IsActive => Curve.TargetPercentage is not null || Array.Exists(Strategies, strategy => strategy.Controller.IsAcquired);
+    public bool IsActive => Curve.TargetPercentage is not null ||
+        Array.Exists(Strategies, strategy => strategy.Controller.IsAcquired || strategy.Controller.IsReleaseOwed);
 
     /// <summary>
     /// Gets how long until the curve has to run: until its next probe, or longer while its fans' firmware runs it. A curve

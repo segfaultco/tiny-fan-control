@@ -115,7 +115,8 @@ internal sealed class GuardedBackend(IHardwareBackend backend, ILogger logger) :
         foreach (var controller in session.FanControllers)
         {
             var fan = session.Fans.FirstOrDefault(candidate => candidate.FanController == controller);
-            text.Append($"{controller.GetType().Name} {controller.Id}: {(controller.IsAcquired ? "driven" : "released")}, fan {fan?.Id ?? "none"}\n");
+            var state = controller.IsAcquired ? "driven" : controller.IsReleaseOwed ? "release failed" : "released";
+            text.Append($"{controller.GetType().Name} {controller.Id}: {state}, fan {fan?.Id ?? "none"}\n");
         }
 
         try

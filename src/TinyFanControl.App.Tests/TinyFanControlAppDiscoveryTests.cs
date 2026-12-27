@@ -312,6 +312,56 @@ public sealed class TinyFanControlAppDiscoveryTests : IDisposable
     }
 
     [Fact]
+    public async Task AcceptDiscoveryCandidateAsync_AFanItCouldNotHandBackIsTriedAgainUntilItsBackendReopens()
+    {
+        var vendor = new FakeBackend("vendor");
+        using var app = await StartAsync(vendor, machine);
+        await SaveCurveAsync(app, "sim:cpu", "vendor:fan");
+        await app.ApplyCurvesAsync(Token);
+        await DiscoverAsync(app);
+        discovery.BackendId = "vendor";
+        var first = vendor.Session!;
+        vendor.ReleaseFailure = new IOException("The firmware stopped answering.");
+        await Assert.ThrowsAsync<AggregateException>(() => app.SetFanModeAsync("vendor:fan", FanMode.Auto, Token));
+
+        // Its session stays open, so the fan can still be handed back.
+        await Assert.ThrowsAsync<InvalidOperationException>(() => app.AcceptDiscoveryCandidateAsync(Another.Index, Token));
+        Assert.Equal(0, first.Disposals);
+        await Assert.ThrowsAsync<FanCurvesFailedException>(() => app.ApplyCurvesAsync(Token));
+
+        vendor.ReleaseFailure = null;
+        await app.AcceptDiscoveryCandidateAsync(Another.Index, Token);
+        Assert.Equal(1, first.Disposals);
+        var releases = first.Releases;
+        await app.ApplyCurvesAsync(Token);
+
+        Assert.Equal(TimeSpan.MaxValue, app.NextTickDelay);
+        Assert.Null(first.Duty);
+        Assert.Equal(releases, first.Releases);
+    }
+
+    [Fact]
+    public async Task TestDiscoveryCandidateAsync_AFanItCouldNotHandBackIsTriedAgain()
+    {
+        var vendor = new FakeBackend("vendor");
+        using var app = await StartAsync(vendor);
+        await DiscoverAsync(app);
+        var releases = vendor.Session!.Releases;
+        vendor.ReleaseFailure = new IOException("The firmware stopped answering.");
+        var woken = false;
+        app.WakeRequested += () => woken = true;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => app.TestDiscoveryCandidateAsync(Control.Index, Token));
+
+        Assert.True(woken); // the daemon sleeps while no curve drives a fan
+        Assert.Equal(TimeSpan.FromSeconds(2), app.NextTickDelay);
+        vendor.ReleaseFailure = null;
+        await app.ApplyCurvesAsync(Token);
+        Assert.Equal(releases + 1, vendor.Session.Releases);
+        Assert.Equal(TimeSpan.MaxValue, app.NextTickDelay);
+    }
+
+    [Fact]
     public async Task AcceptDiscoveryCandidateAsync_EndsAnIdentification()
     {
         using var app = await StartAsync(machine);
