@@ -27,8 +27,7 @@ public sealed record FanCurve(
     float HysteresisC,
     int ProbeIntervalMs)
 {
-    // Same default as TinyFanControl.Core.Models.FanCurve.
-    public const float DefaultHysteresisC = 1f;
+    public const float DefaultHysteresisC = SaveFanCurveMessage.DefaultTemperatureHysteresisC;
     public const int DefaultProbeIntervalMs = SaveFanCurveMessage.DefaultProbeIntervalMs;
     public const int MinimumProbeIntervalMs = SaveFanCurveMessage.MinimumProbeIntervalMs;
     public const int MaximumProbeIntervalMs = SaveFanCurveMessage.MaximumProbeIntervalMs;

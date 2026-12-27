@@ -259,7 +259,7 @@
                     Header="{x:Bind Curve.HysteresisHeader, Mode=OneWay}"
                     IsEnabled="{x:Bind Curve.UsesHysteresis, Mode=OneWay}"
                     LargeChange="1"
-                    Maximum="36"
+                    Maximum="9"
                     Minimum="0"
                     SmallChange="0.5"
                     Style="{StaticResource CompactNumberBoxStyle}"
