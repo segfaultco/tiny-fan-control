@@ -8,14 +8,8 @@ namespace TinyFanControl.Core.Models;
 /// </remarks>
 public sealed class FanDevice
 {
-    /// <summary>
-    /// Gets the unique identifier for this fan device.
-    /// </summary>
     public string Id { get; }
 
-    /// <summary>
-    /// Gets the human-readable fan name.
-    /// </summary>
     public string Name { get; init; } = string.Empty;
 
     /// <summary>
@@ -23,9 +17,6 @@ public sealed class FanDevice
     /// </summary>
     public string HardwareName { get; init; } = string.Empty;
 
-    /// <summary>
-    /// Gets the kind of hardware this device belongs to.
-    /// </summary>
     public HardwareKind HardwareKind { get; init; }
 
     /// <summary>
@@ -48,11 +39,6 @@ public sealed class FanDevice
     /// </summary>
     public Func<CancellationToken, ValueTask<float?>>? RefreshHandler { get; set; }
 
-    /// <summary>
-    /// Initializes a new instance of the <see cref="FanDevice"/> class.
-    /// </summary>
-    /// <param name="id">Unique fan identifier.</param>
-    /// <exception cref="ArgumentException">Thrown when <paramref name="id"/> is null, empty, or whitespace.</exception>
     public FanDevice(string id)
     {
         if (string.IsNullOrWhiteSpace(id))
@@ -61,11 +47,6 @@ public sealed class FanDevice
         Id = id;
     }
 
-    /// <summary>
-    /// Refreshes the current fan speed using <see cref="RefreshHandler"/> when available.
-    /// </summary>
-    /// <param name="cancellationToken">A token used to cancel the refresh operation.</param>
-    /// <returns>A task that completes when refresh is finished.</returns>
     public async Task Refresh(CancellationToken cancellationToken = default)
     {
         if (RefreshHandler is null)

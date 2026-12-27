@@ -45,7 +45,6 @@ internal sealed class FakeFramework : ICrosEc
     /// <summary>Gets the duty each fan was last given, in percent.</summary>
     public int?[] Duty { get; }
 
-    /// <summary>Gets every command it was sent: the command, its version and its request.</summary>
     public List<(ushort Command, byte Version, byte[] Request)> Commands { get; } = [];
 
     public int Reads { get; private set; }

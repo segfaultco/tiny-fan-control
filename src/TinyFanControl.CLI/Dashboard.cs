@@ -65,7 +65,6 @@ public static class Dashboard
         return table;
     }
 
-    /// <summary>Describes what drives a fan, and the range it can be driven over.</summary>
     private static string ControlText(FanControlDto control) => control.Kind switch
     {
         ControlKindDto.Duty => $"Duty up to {control.MaxPercent} %",

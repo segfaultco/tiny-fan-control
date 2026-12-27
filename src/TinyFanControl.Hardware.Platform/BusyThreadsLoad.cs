@@ -60,7 +60,6 @@ public sealed class BusyThreadsLoad(int workers) : ICpuLoad
 
         public int Workers => threads.Length;
 
-        /// <summary>Whether every thread has ended.</summary>
         public bool IsStopped => threads.All(thread => !thread.IsAlive);
 
         /// <summary>How many rounds of work <paramref name="worker"/> finished: tests see each thread work.</summary>

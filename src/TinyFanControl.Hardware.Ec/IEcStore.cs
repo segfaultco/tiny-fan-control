@@ -5,8 +5,6 @@ namespace TinyFanControl.Hardware.Ec;
 /// <summary>
 /// What a test crash-recovery mark holds: the control register and the value that hands the fan back to the firmware.
 /// </summary>
-/// <param name="Register">The control's register.</param>
-/// <param name="AutoValue">The value that hands the fan back to the firmware.</param>
 public sealed record EcTestMark(byte Register, byte AutoValue);
 
 /// <summary>

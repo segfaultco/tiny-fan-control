@@ -6,7 +6,6 @@ namespace TinyFanControl.Service;
 /// </summary>
 internal static class DataFolder
 {
-    /// <summary>Gets the path of <paramref name="fileName"/> in the folder.</summary>
     public static string PathOf(IConfiguration configuration, string fileName) => Path.Combine(
         configuration["TinyFanControl:DataFolder"]
             ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TinyFanControl"),

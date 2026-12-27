@@ -26,9 +26,6 @@ public closed class FanController
         Id = id;
     }
 
-    /// <summary>
-    /// Gets the unique identifier for this fan controller.
-    /// </summary>
     public string Id { get; }
 
     /// <summary>
@@ -51,8 +48,6 @@ public closed class FanController
     /// <summary>
     /// Takes the fan from its firmware, so that it accepts writes. Does nothing when it is already acquired.
     /// </summary>
-    /// <param name="cancellationToken">A token used to cancel the acquisition.</param>
-    /// <returns>A task that completes when the fan accepts writes.</returns>
     public async Task AcquireAsync(CancellationToken cancellationToken = default)
     {
         if (IsAcquired)
@@ -84,8 +79,6 @@ public closed class FanController
     /// previous run wrote. What the controller was last set to is forgotten first, so that a release that fails
     /// still makes the next write go through.
     /// </remarks>
-    /// <param name="cancellationToken">A token used to cancel the release.</param>
-    /// <returns>A task that completes when the fan is released.</returns>
     public async Task ReleaseAsync(CancellationToken cancellationToken = default)
     {
         IsAcquired = false;

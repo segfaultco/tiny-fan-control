@@ -50,10 +50,6 @@ public sealed class DiscoverCommand : Command
     private readonly TextWriter error;
     private readonly TimeSpan pollInterval;
 
-    /// <param name="client">The service.</param>
-    /// <param name="console">Where it shows what happens.</param>
-    /// <param name="error">Where it tells why it failed.</param>
-    /// <param name="pollInterval">How often it asks the service how a search or a test goes.</param>
     public DiscoverCommand(IDaemonClient client, IAnsiConsole console, TextWriter error, TimeSpan pollInterval)
         : base("discover", "Look for this machine's fan control. It reads the firmware's tables and writes nothing; only a test reaches the embedded controller")
     {

@@ -53,7 +53,6 @@ public sealed class ThermalProfileControl
     public Func<string, CancellationToken, Task> SelectHandler { get; init; } =
         (_, _) => throw new InvalidOperationException("This thermal profile control has no select operation configured.");
 
-    /// <summary>Returns whether one of <see cref="Profiles"/> has <paramref name="profileId"/>.</summary>
     public bool Contains(string profileId) =>
         Profiles.Any(profile => string.Equals(profile.Id, profileId, StringComparison.OrdinalIgnoreCase));
 

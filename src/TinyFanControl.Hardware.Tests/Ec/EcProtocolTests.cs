@@ -477,7 +477,6 @@ public sealed class EcProtocolTests
         /// <summary>Gets or sets how long the CPU is busy reading the status.</summary>
         public TimeSpan StatusReadTakes { get; set; }
 
-        /// <summary>Gets or sets what happens right after the next command.</summary>
         public Action? AfterCommand { get; set; }
 
         public Action? AfterRead { get; set; }
@@ -490,7 +489,6 @@ public sealed class EcProtocolTests
         /// <summary>Gets the registers read commands asked for, in order.</summary>
         public List<byte> AskedFor { get; } = [];
 
-        /// <summary>Gets or sets the byte waiting in the output buffer.</summary>
         public byte? Output { get; set; }
 
         /// <summary>Gets or sets whether the controller never takes a byte.</summary>
@@ -511,7 +509,6 @@ public sealed class EcProtocolTests
         /// <summary>What the controller gives Windows when it takes the pending input byte.</summary>
         public byte? ReplyAfterInput { get; set; }
 
-        /// <summary>Gets how many commands were written while an event waited for Windows.</summary>
         public int CommandsDuringAnEvent { get; private set; }
 
         /// <summary>Gets how many bytes were read that no read command of this protocol asked for.</summary>
