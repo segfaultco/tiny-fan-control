@@ -185,10 +185,24 @@ internal sealed class FakeControl(ISensor sensor) : IControl
 
     public float SoftwareValue { get; private set; }
 
+    /// <summary>Makes handing the control back to the chip fail, or <see langword="null"/> to let it work.</summary>
+    public Exception? ReleaseFailure { get; set; }
+
+    /// <summary>Gets how often the chip got the control back.</summary>
+    public int Releases { get; private set; }
+
+    /// <remarks>LibreHardwareMonitor changes the mode first, and writes to the chip only when that is a change.</remarks>
     public void SetDefault()
     {
-        ControlMode = ControlMode.Default;
         Writes++;
+        if (ControlMode == ControlMode.Default)
+            return;
+
+        ControlMode = ControlMode.Default;
+        if (ReleaseFailure is not null)
+            throw ReleaseFailure;
+
+        Releases++;
     }
 
     public void SetSoftware(float value)

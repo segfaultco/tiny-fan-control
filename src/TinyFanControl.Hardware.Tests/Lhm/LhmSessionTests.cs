@@ -349,6 +349,29 @@ public sealed class LhmSessionTests
     }
 
     [Fact]
+    public async Task ReleaseAsync_ReachesTheChipAgainAfterItFailed()
+    {
+        using var session = await desktop.Backend.OpenAsync(Token);
+        var controller = CaseController(session);
+        var control = desktop.Controls.Single(item => item.Identifier.ToString() == "/lpc/nct6798d/0/control/0");
+        await controller.AcquireAsync(Token);
+        await controller.SetDutyAsync(50, Token);
+
+        control.ReleaseFailure = new IOException("The device didn't answer.");
+        await Assert.ThrowsAsync<IOException>(() => controller.ReleaseAsync(Token));
+        await Assert.ThrowsAsync<IOException>(() => controller.ReleaseAsync(Token));
+        Assert.Equal(0, control.Releases);
+
+        control.ReleaseFailure = null;
+        await controller.ReleaseAsync(Token);
+        await controller.ReleaseAsync(Token);
+
+        Assert.Equal(1, control.Releases);
+        Assert.Equal(ControlMode.Default, control.ControlMode);
+        Assert.All(control.ChipWrites.Skip(1), value => Assert.Equal(50f, value)); // no other speed meanwhile
+    }
+
+    [Fact]
     public async Task OpenAsync_TakesTheLowestDutyTheControlAccepts()
     {
         desktop.Controls.Single(item => item.Identifier.ToString() == "/lpc/nct6798d/0/control/0").MinSoftwareValue = 30f;
