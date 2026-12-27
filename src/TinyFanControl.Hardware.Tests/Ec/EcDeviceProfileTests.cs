@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using TinyFanControl.Hardware.Ec.Firmware;
 using TinyFanControl.Hardware.Ec.Profiles;
 using TinyFanControl.Hardware.Platform;
@@ -117,6 +118,29 @@ public sealed class EcDeviceProfileTests : IDisposable
         File.WriteAllText(FilePath, contents);
 
         var (loaded, problem) = new EcStore(SelectionPath).RehydrateDeviceProfile();
+
+        Assert.Null(loaded);
+        Assert.Contains("ignored", problem);
+    }
+
+    [Theory]
+    [InlineData("manufacturer")]
+    [InlineData("systemFamily")]
+    [InlineData("product")]
+    [InlineData("biosVersion")]
+    [InlineData("layout")]
+    [InlineData("evidence")]
+    [InlineData("test")]
+    public void Store_IgnoresAProfileWithoutAValue(string property)
+    {
+        var store = new EcStore(SelectionPath);
+        store.PersistDeviceProfile(Device());
+        var json = JsonNode.Parse(File.ReadAllText(FilePath))!.AsObject();
+        Assert.True(json.ContainsKey(property));
+        json[property] = null;
+        File.WriteAllText(FilePath, json.ToJsonString());
+
+        var (loaded, problem) = store.RehydrateDeviceProfile();
 
         Assert.Null(loaded);
         Assert.Contains("ignored", problem);
