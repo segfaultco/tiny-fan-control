@@ -311,5 +311,5 @@ public sealed class AppStateStoreTests : IDisposable
         Assert.Equal(["lhm:fan"], Assert.Single(restored.FanCurves).Fans.Select(fan => fan.Id));
     }
 
-    private static FanDevice ControllableFan(string id) => new(id) { FanController = new DutyController(id) };
+    private static FanDevice ControllableFan(string id) => new(id) { FanController = new DutyController($"control-{id}") };
 }

@@ -559,7 +559,6 @@ public sealed class TinyFanControlAppTests : IDisposable
     [Fact]
     public async Task StopAsync_KeepsTheSavedStateWhenTheHardwareNeverOpened()
     {
-        Directory.CreateDirectory(stateDirectory);
         await File.WriteAllTextAsync(StatePath, "{ \"schemaVersion\": 2, \"curves\": [] }", Token);
         using var cancellation = new CancellationTokenSource();
         using var app = CreateApp(new FakeBackend("slow") { Opening = cancellation.Cancel });
