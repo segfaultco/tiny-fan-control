@@ -73,7 +73,7 @@ public interface ITinyFanControlApp : IDisposable
 
         /// <summary>
         /// Starts looking for the machine's fan controls, in the background: <see cref="Discovery"/> tells how it goes. It
-        /// only reads, and puts the CPU to work for about a minute. Forgets what an earlier search found.
+        /// only reads. Forgets what an earlier search found.
         /// </summary>
         /// <exception cref="InvalidOperationException">
         /// Thrown when this app can't look for fan controls, a search or a test is running, or the machine is going to sleep.
@@ -82,13 +82,14 @@ public interface ITinyFanControlApp : IDisposable
 
         /// <summary>
         /// Pauses curves and starts a background test of a candidate's control. The test requests full speed, then
-        /// each level, with a one-minute limit. Its outcome reports whether firmware control was restored.
+        /// each level, within twelve minutes. Its outcome reports whether firmware control was restored.
         /// </summary>
         /// <param name="candidate">The candidate's index, as <see cref="Discovery"/> lists it.</param>
         /// <param name="cancellationToken">A token used to cancel the request; <see cref="CancelDiscoveryAsync"/> stops the test.</param>
         /// <exception cref="ArgumentOutOfRangeException">Thrown when there is no such candidate.</exception>
         /// <exception cref="InvalidOperationException">
-        /// Thrown when nothing was found yet, a search or a test is running, or the machine is going to sleep.
+        /// Thrown when nothing was found yet, a search, a test or a check of the fan headers is running, a fan couldn't be
+        /// handed back to its firmware, or the machine is going to sleep.
         /// </exception>
         Task TestDiscoveryCandidateAsync(int candidate, CancellationToken cancellationToken = default);
 

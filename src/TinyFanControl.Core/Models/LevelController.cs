@@ -56,6 +56,8 @@ public sealed class LevelController : FanController
     /// <summary>
     /// Writes a level through <see cref="SetLevelHandler"/>.
     /// </summary>
+    /// <param name="level">The level's index in <see cref="Levels"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="level"/> is not an index in <see cref="Levels"/>.</exception>
     /// <exception cref="InvalidOperationException">Thrown when the controller is not acquired.</exception>
     public async Task SetLevelAsync(int level, CancellationToken cancellationToken = default)
     {

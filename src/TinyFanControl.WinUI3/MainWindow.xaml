@@ -455,7 +455,6 @@
                         Fan="{x:Bind ViewModel.SelectedFan, Mode=OneWay}"
                         NewCurveRequested="OnNewCurveForFanRequested"/>
 
-                    <!-- No curves: nothing drives the fans yet. -->
                     <controls:FirstCurveView
                         NewCurveRequested="OnNewCurveClicked"
                         ViewModel="{x:Bind ViewModel.FirstCurve}"
