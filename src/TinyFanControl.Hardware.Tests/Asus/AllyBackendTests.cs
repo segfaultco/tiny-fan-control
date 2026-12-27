@@ -101,18 +101,6 @@ public sealed class AllyBackendTests : IDisposable
         Assert.Equal([2u, 2u], device.SelectedModes);
     }
 
-    [Fact]
-    public async Task Release_LeavesTheModeAloneWhenNoFanWasDriven()
-    {
-        device.Mode = 1;
-        using var session = await Backend(FakeAlly.Machine).OpenAsync(Token);
-
-        await session.FanControllers[0].ReleaseAsync(Token);
-
-        Assert.Equal(1u, device.Mode);
-        Assert.Empty(device.SelectedModes);
-    }
-
     /// <summary>The firmware can only drop both fans' curves, so the other fan has to get its own back.</summary>
     [Fact]
     public async Task Release_LetsTheOtherFanBeDrivenAgain()

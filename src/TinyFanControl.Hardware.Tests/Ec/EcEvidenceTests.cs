@@ -114,6 +114,7 @@ public sealed class EcEvidenceTests
         Assert.Contains(recording.Samples, sample => sample.Loaded);
         Assert.False(load.IsRunning);
         Assert.Equal(1, load.Starts);
+        Assert.Equal(0, laptop.Writes);
     }
 
     [Fact]
@@ -243,15 +244,6 @@ public sealed class EcEvidenceTests
         Assert.Equal(2, recording.Samples.Count);
         Assert.Equal(21, laptop.Reads);
         Assert.False(load.IsRunning);
-    }
-
-    [Fact]
-    public async Task Record_NeverWrites()
-    {
-        var recording = await RecordAsync();
-
-        Assert.NotEmpty(recording.Samples);
-        Assert.Equal(0, laptop.Writes);
     }
 
     [Fact]

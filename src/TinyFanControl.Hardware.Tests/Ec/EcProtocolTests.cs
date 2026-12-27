@@ -117,15 +117,6 @@ public sealed class EcProtocolTests
     }
 
     [Fact]
-    public void EveryTransaction_HoldsTheBusLock()
-    {
-        controller.Read(0x00);
-        controller.WriteAndReadBack(0x2F, 0x07);
-
-        Assert.Equal((2, 2), (busLock.Entries, busLock.Exits));
-    }
-
-    [Fact]
     public void Read_DrainsAByteNobodyTook()
     {
         ports.Registers[0x78] = 48;

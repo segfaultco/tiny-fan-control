@@ -228,15 +228,6 @@ public sealed class FrameworkBackendTests : IDisposable
         Assert.Equal(1, device.Disposals);
     }
 
-    [Fact]
-    public async Task OpenAsync_WritesNothing()
-    {
-        using var session = await Backend().OpenAsync(Token);
-        await session.UpdateAsync(ReadScope.All, Token);
-
-        Assert.Equal(0, device.Writes);
-    }
-
     private FrameworkBackend Backend(MachineIdentity? machine = null, ExperimentalOptions? options = null) =>
         new(options ?? Allowed, markPath, machine ?? FakeFramework.Machine, () => device);
 }

@@ -43,14 +43,14 @@ public sealed class RealEcReadTests
 
         using var opened = PawnIoEmbeddedController.TryOpen(plan.Fields[0].Register);
         Assert.SkipWhen(opened is null, "The embedded controller can't be reached: run elevated, with PawnIO installed.");
-        var controller = new Counting(opened!);
+        var controller = new ReadOnly(opened!);
 
         // The reference the service gives discovery: the hottest CPU temperature LibreHardwareMonitor reads.
         using var sensors = await new LhmBackend().OpenAsync(TestContext.Current.CancellationToken);
         var cpus = sensors.TemperatureSensors.Where(sensor => sensor.HardwareKind == HardwareKind.Cpu).ToArray();
         output?.WriteLine($"Reference: the hottest of {cpus.Length} CPU temperatures");
 
-        var progress = new Reporter(report => output?.WriteLine($"{DateTime.Now:HH:mm:ss} {report.Phase}: {report.Text}"));
+        var progress = new EcDiscoveryTests.Reporter(report => output?.WriteLine($"{DateTime.Now:HH:mm:ss} {report.Phase}: {report.Text}"));
         var recording = await EcEvidenceRecorder.RecordAsync(
             controller,
             plan,
@@ -80,7 +80,6 @@ public sealed class RealEcReadTests
         foreach (var line in report)
             output?.WriteLine(line);
 
-        Assert.Equal(0, controller.Writes);
         Assert.NotEmpty(recording.Samples);
     }
 
@@ -114,28 +113,18 @@ public sealed class RealEcReadTests
                 string.Join(",", sample.Values.Select(value => value.ToString(CultureInfo.InvariantCulture)));
     }
 
-    /// <summary>Counts what reaches the controller; a write fails the run.</summary>
-    private sealed class Counting(IEmbeddedController controller) : IEmbeddedController
+    /// <summary>The controller, for reading only: a write fails the run.</summary>
+    private sealed class ReadOnly(IEmbeddedController controller) : IEmbeddedController
     {
-        public int Writes { get; private set; }
-
         public byte Read(byte register) => controller.Read(register);
 
         public int ReadBatch(ReadOnlySpan<byte> registers, Span<byte?> values) => controller.ReadBatch(registers, values);
 
-        public byte WriteAndReadBack(byte register, byte value)
-        {
-            Writes++;
+        public byte WriteAndReadBack(byte register, byte value) =>
             throw new InvalidOperationException("A firmware-assisted read tried to write.");
-        }
 
         public void Dispose()
         {
         }
-    }
-
-    private sealed class Reporter(Action<DiscoveryProgress> report) : IProgress<DiscoveryProgress>
-    {
-        public void Report(DiscoveryProgress value) => report(value);
     }
 }

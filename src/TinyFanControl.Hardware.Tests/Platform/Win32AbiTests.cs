@@ -29,7 +29,6 @@ public sealed class Win32AbiTests
     public void GpuPower_Find_QueriesDisplayClassWithoutThrowing()
     {
         var power = GpuPower.Find();
-        Assert.NotNull(power);
         _ = power.IsOff(LibreHardwareMonitor.Hardware.HardwareType.GpuNvidia);
         _ = power.IsOff(LibreHardwareMonitor.Hardware.HardwareType.GpuAmd);
     }

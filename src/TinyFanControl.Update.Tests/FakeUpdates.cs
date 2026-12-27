@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using TinyFanControl.App.Tests.Control;
 
 namespace TinyFanControl.Update.Tests;
 
@@ -22,8 +23,6 @@ internal sealed class FakeUpdates : IReleaseSource, IInstaller, ITrayApp, IUpdat
     public Func<Task<SignedChecksums>> GetLatest { get; set; }
 
     public Func<Task> Download { get; set; } = () => Task.CompletedTask;
-
-    public Func<Task> Close { get; set; } = () => Task.CompletedTask;
 
     /// <summary>Unless replaced, an install that goes on until Windows Installer stops the service.</summary>
     public Func<CancellationToken, Task<int>> Install { get; set; } = async token =>
@@ -73,7 +72,7 @@ internal sealed class FakeUpdates : IReleaseSource, IInstaller, ITrayApp, IUpdat
     Task ITrayApp.CloseAsync(CancellationToken cancellationToken)
     {
         events.Enqueue("close");
-        return Close();
+        return Task.CompletedTask;
     }
 
     Task ITrayApp.ReopenAsync(IReadOnlyList<string> users, CancellationToken cancellationToken)

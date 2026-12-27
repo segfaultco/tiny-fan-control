@@ -1,7 +1,6 @@
 using TinyFanControl.Hardware.Ec.Discovery;
 using TinyFanControl.Hardware.Ec.Firmware;
 using TinyFanControl.Hardware.Ec.Profiles;
-using TinyFanControl.Hardware.Ec;
 using Xunit;
 
 namespace TinyFanControl.Hardware.Tests.Ec;

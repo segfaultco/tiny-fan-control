@@ -5,19 +5,14 @@ namespace TinyFanControl.Core.Tests;
 
 public sealed class FanControllerTests
 {
-    [Fact]
-    public void Constructor_ThrowsWhenIdIsNull()
-    {
-        Assert.Throws<ArgumentException>(() => new DutyController(null!));
-    }
-
     [Theory]
+    [InlineData(null)]
     [InlineData("")]
     [InlineData(" ")]
     [InlineData("\t")]
-    public void Constructor_ThrowsWhenIdIsWhitespace(string id)
+    public void Constructor_ThrowsWithoutAnId(string? id)
     {
-        Assert.Throws<ArgumentException>(() => new DutyController(id));
+        Assert.Throws<ArgumentException>(() => new DutyController(id!));
     }
 
     [Theory]
@@ -46,39 +41,17 @@ public sealed class FanControllerTests
     [InlineData(float.NaN)]
     [InlineData(float.PositiveInfinity)]
     [InlineData(float.NegativeInfinity)]
-    public async Task SetDutyAsync_ThrowsWhenDutyIsNotFinite(float percent)
+    [InlineData(19.9f)]
+    [InlineData(80.1f)]
+    public async Task SetDutyAsync_ThrowsWhenDutyIsNotFiniteOrOutsideTheLimits(float percent)
     {
-        var controller = new DutyController("control-1")
+        var controller = new DutyController("control-1", minPercent: 20, maxPercent: 80)
         {
             SetDutyHandler = (_, _) => Task.CompletedTask
         };
         await controller.AcquireAsync(TestContext.Current.CancellationToken);
 
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => controller.SetDutyAsync(percent, TestContext.Current.CancellationToken));
-    }
-
-    [Fact]
-    public async Task SetDutyAsync_ThrowsBelowMinPercent()
-    {
-        var controller = new DutyController("control-1", minPercent: 20, maxPercent: 80)
-        {
-            SetDutyHandler = (_, _) => Task.CompletedTask
-        };
-        await controller.AcquireAsync(TestContext.Current.CancellationToken);
-
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => controller.SetDutyAsync(19.9f, TestContext.Current.CancellationToken));
-    }
-
-    [Fact]
-    public async Task SetDutyAsync_ThrowsAboveMaxPercent()
-    {
-        var controller = new DutyController("control-1", minPercent: 20, maxPercent: 80)
-        {
-            SetDutyHandler = (_, _) => Task.CompletedTask
-        };
-        await controller.AcquireAsync(TestContext.Current.CancellationToken);
-
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => controller.SetDutyAsync(80.1f, TestContext.Current.CancellationToken));
     }
 
     [Fact]

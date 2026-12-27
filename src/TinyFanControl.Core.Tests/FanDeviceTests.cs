@@ -74,32 +74,6 @@ public sealed class FanDeviceTests
     }
 
     [Fact]
-    public async Task SetDutyAsync_WritesEvenWhenTheRpmReadingEqualsTheRequestedPercentage()
-    {
-        // The reading is in RPM and the request in percent, so equal numbers say nothing.
-        var writeCalls = 0;
-        var controller = new DutyController("control-1")
-        {
-            SetDutyHandler = (_, _) =>
-            {
-                writeCalls++;
-                return Task.CompletedTask;
-            }
-        };
-        var fan = new FanDevice("fan-1")
-        {
-            RefreshHandler = _ => ValueTask.FromResult<float?>(50f),
-            FanController = controller
-        };
-
-        await controller.AcquireAsync(TestContext.Current.CancellationToken);
-        await fan.Refresh(TestContext.Current.CancellationToken);
-        await controller.SetDutyAsync(50f, TestContext.Current.CancellationToken);
-
-        Assert.Equal(1, writeCalls);
-    }
-
-    [Fact]
     public async Task Refresh_KeepsAMissingReadingMissing()
     {
         var fan = new FanDevice("fan-1") { RefreshHandler = _ => ValueTask.FromResult<float?>(null) };

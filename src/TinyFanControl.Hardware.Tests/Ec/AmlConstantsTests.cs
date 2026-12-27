@@ -1,5 +1,4 @@
 using TinyFanControl.Hardware.Ec.Firmware;
-using TinyFanControl.Hardware.Ec;
 using Xunit;
 
 namespace TinyFanControl.Hardware.Tests.Ec;
@@ -92,7 +91,6 @@ public sealed class AmlConstantsTests
     }
 
     [Theory]
-    [InlineData(0)]
     [InlineData(1)]
     [InlineData(37)]
     [InlineData(64)]

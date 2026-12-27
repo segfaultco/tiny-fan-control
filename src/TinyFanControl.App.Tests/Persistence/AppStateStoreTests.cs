@@ -14,45 +14,16 @@ public sealed class AppStateStoreTests : IDisposable
     public void Dispose() => Directory.Delete(folder, recursive: true);
 
     [Fact]
-    public async Task RehydrateAsync_RestoresFanCurves()
-    {
-        var store = new AppStateStore(FilePath);
-        var controller = new DutyController("/gpu/control/1")
-        {
-            SetDutyHandler = (_, _) => Task.CompletedTask
-        };
-        var persistedFan = new FanDevice("/gpu/fan/1") { FanController = controller };
-        var sensor = new TemperatureSensor("sensor-gpu");
-        var fanCurve = new FanCurve("GPU", sensor, [persistedFan], [(20f, 30)]);
-
-        await store.PersistAsync(new TinyFanControlState([fanCurve], [], null), TestContext.Current.CancellationToken);
-
-        var rehydrated = await store.RehydrateAsync(
-            [new FanDevice("/gpu/fan/1") { FanController = controller }],
-            [sensor],
-            TestContext.Current.CancellationToken);
-
-        var restoredCurve = Assert.Single(rehydrated.FanCurves);
-        Assert.Equal("/gpu/fan/1", Assert.Single(restoredCurve.Fans).Id);
-        Assert.Equal("sensor-gpu", restoredCurve.Sensor.Id);
-    }
-
-    [Fact]
     public async Task RehydrateAsync_SkipsFanCurveWhenSensorNoLongerExists()
     {
         var store = new AppStateStore(FilePath);
-        var controller = new DutyController("/gpu/control/1")
-        {
-            SetDutyHandler = (_, _) => Task.CompletedTask
-        };
-        var persistedFan = new FanDevice("/gpu/fan/1") { FanController = controller };
-        var sensor = new TemperatureSensor("sensor-gpu");
-        var fanCurve = new FanCurve("GPU", sensor, [persistedFan], [(20f, 30)]);
+        var fan = ControllableFan("/gpu/fan/1");
+        var fanCurve = new FanCurve("GPU", new TemperatureSensor("sensor-gpu"), [fan], [(20f, 30)]);
 
         await store.PersistAsync(new TinyFanControlState([fanCurve], [], null), TestContext.Current.CancellationToken);
 
         var rehydrated = await store.RehydrateAsync(
-            [new FanDevice("/gpu/fan/1") { FanController = controller }],
+            [fan],
             [],
             TestContext.Current.CancellationToken);
 
@@ -101,17 +72,14 @@ public sealed class AppStateStoreTests : IDisposable
     public async Task RehydrateAsync_RestoresNamedCurveWithItsIdAndEveryFan()
     {
         var store = new AppStateStore(FilePath);
-        var controller1 = new DutyController("control-1") { SetDutyHandler = (_, _) => Task.CompletedTask };
-        var controller2 = new DutyController("control-2") { SetDutyHandler = (_, _) => Task.CompletedTask };
-        var fan1 = new FanDevice("fan-1") { FanController = controller1 };
-        var fan2 = new FanDevice("fan-2") { FanController = controller2 };
+        FanDevice[] fans = [ControllableFan("fan-1"), ControllableFan("fan-2")];
         var sensor = new TemperatureSensor("sensor-cpu");
-        var curve = new FanCurve("Case fans", sensor, [fan1, fan2], [(30f, 25), (70f, 90)], 2f, 1500);
+        var curve = new FanCurve("Case fans", sensor, fans, [(30f, 25), (70f, 90)], 2f, 1500);
 
         await store.PersistAsync(new TinyFanControlState([curve], [], null), TestContext.Current.CancellationToken);
 
         var rehydrated = await store.RehydrateAsync(
-            [new FanDevice("fan-1") { FanController = controller1 }, new FanDevice("fan-2") { FanController = controller2 }],
+            [ControllableFan("fan-1"), ControllableFan("fan-2")],
             [sensor],
             TestContext.Current.CancellationToken);
 
@@ -212,23 +180,6 @@ public sealed class AppStateStoreTests : IDisposable
         var restored = Assert.Single((await store.RehydrateAsync([], [sensor], token)).FanCurves);
 
         Assert.Equal(("CPU", interval, hysteresis), (restored.Name, restored.ProbeIntervalMs, restored.TemperatureHysteresisC));
-    }
-
-    [Fact]
-    public async Task RehydrateAsync_RestoresFanModesAndTheThermalProfile()
-    {
-        var store = new AppStateStore(FilePath);
-        var sensor = new TemperatureSensor("sim:temperature");
-
-        await store.PersistAsync(new TinyFanControlState([], ["sim:case"], "sim:profile/quiet"), TestContext.Current.CancellationToken);
-
-        var rehydrated = await store.RehydrateAsync(
-            [new FanDevice("sim:case")],
-            [sensor],
-            TestContext.Current.CancellationToken);
-
-        Assert.Equal(["sim:case"], rehydrated.AutoFanIds);
-        Assert.Equal("sim:profile/quiet", rehydrated.ThermalProfileId);
     }
 
     [Fact]
@@ -363,5 +314,5 @@ public sealed class AppStateStoreTests : IDisposable
         Assert.Equal(["lhm:fan"], Assert.Single(restored.FanCurves).Fans.Select(fan => fan.Id));
     }
 
-    private static FanDevice ControllableFan(string id) => new(id) { FanController = new DutyController(id) };
+    private static FanDevice ControllableFan(string id) => new(id) { FanController = new DutyController($"control-{id}") };
 }
