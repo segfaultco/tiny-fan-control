@@ -99,6 +99,12 @@ public sealed class AppStateStore : IAppStateStore
 
         foreach (var persistedCurve in persistedState.Curves ?? [])
         {
+            if (!IsComplete(persistedCurve))
+            {
+                Logger?.LogError("A saved fan curve lacks some of its values, and is left out.");
+                continue;
+            }
+
             if (!sensorsById.TryGetValue(persistedCurve.SensorId, out var sensor))
             {
                 curvesToKeep.Add(persistedCurve);
@@ -141,6 +147,12 @@ public sealed class AppStateStore : IAppStateStore
 
         return new TinyFanControlState(curves, autoFanIds, persistedState.ThermalProfileId);
     }
+
+    /// <summary>JSON's <c>null</c> gets past <see langword="required"/>, which only asks that each value is there.</summary>
+    private static bool IsComplete(PersistedCurve? curve) =>
+        curve is { SensorId: not null }
+        && curve.FanIds?.Contains(null!) is not true
+        && curve.Points?.Contains(null!) is not true;
 
     public async Task PersistAsync(TinyFanControlState state, CancellationToken cancellationToken = default)
     {
