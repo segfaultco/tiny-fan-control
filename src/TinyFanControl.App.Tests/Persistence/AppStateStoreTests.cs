@@ -200,7 +200,10 @@ public sealed class AppStateStoreTests : IDisposable
         var token = TestContext.Current.CancellationToken;
         var store = new AppStateStore(FilePath);
         var sensor = new TemperatureSensor("sensor-cpu");
-        await store.PersistAsync(new TinyFanControlState([new FanCurve("CPU", sensor, [], [(20f, 30)], temperatureHysteresisC: 7.25f, probeIntervalMs: 1500)], [], null), token);
+
+        // A random id may hold a 1500 too, and would be edited with the interval.
+        var curve = new FanCurve("CPU", sensor, [], [(20f, 30)], temperatureHysteresisC: 7.25f, probeIntervalMs: 1500, id: Guid.Empty);
+        await store.PersistAsync(new TinyFanControlState([curve], [], null), token);
         var saved = await File.ReadAllTextAsync(FilePath, token);
         Assert.Contains("1500", saved);
         Assert.Contains("7.25", saved);
