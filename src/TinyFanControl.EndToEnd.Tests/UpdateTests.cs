@@ -244,8 +244,14 @@ public sealed partial class UpdateTests : IDisposable
     }
 
     /// <summary>Gives a fan a curve, and gets the curve's id.</summary>
-    private static async Task<string> AttachCurveAsync() => CurveId().Match(await Sandbox.ExecAsync(
-        Sandbox.Cli, "attach-curve", "--fan-id", "sim:case", "--sensor-id", "sim:cpu", "--points", "30:20,60:50,80:100")).Value;
+    private static async Task<string> AttachCurveAsync()
+    {
+        var output = await Sandbox.ExecAsync(
+            Sandbox.Cli, "attach-curve", "--fan-id", "sim:case", "--sensor-id", "sim:cpu", "--points", "30:20,60:50,80:100");
+        var id = CurveId().Match(output);
+        Assert.True(id.Success, $"No curve id in: {output}"); // without one, every later look for it would find it
+        return id.Value;
+    }
 
     /// <summary>Waits for the app to offer the update, which it does after the service's first check, and installs it.</summary>
     private static async Task InstallFromTheAppAsync(string version)
