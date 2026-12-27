@@ -374,16 +374,17 @@ public sealed class TinyFanControlAppTests : IDisposable
     public async Task ApplyCurvesAsync_KeepsTheSpeedOfAFanWhoseControllerHasAnIdOfItsOwn()
     {
         var backend = new FakeBackend("chip") { ControllerId = "chip:control" };
-        using var app = new TinyFanControlApp(new HardwareRuntime([backend]), new AppStateStore(StatePath, time: time), time);
-        await app.InitAsync(Token);
+        using var app = await StartAsync(backend);
         await SaveCurveAsync(app, "chip:sensor", "chip:fan");
 
-        await app.ApplyCurvesAsync(Token);
-        time.Advance(TimeSpan.FromMilliseconds(ReadingHistory.SlotMs));
-        await app.ApplyCurvesAsync(Token);
+        for (var tick = 0; tick < 3; tick++)
+        {
+            await app.ApplyCurvesAsync(Token);
+            time.Advance(TimeSpan.FromMilliseconds(ReadingHistory.SlotMs));
+        }
 
-        // The second tick read the chip, to check the duty the first one wrote.
-        Assert.Equal([null, 1000f], app.RecentReadings("chip:fan")[^2..]);
+        // Every tick reads the chip for the sensor, and its fan along with it. The first one hadn't written a duty yet.
+        Assert.Equal([null, 1000f, 1000f], app.RecentReadings("chip:fan")[^3..]);
     }
 
     [Fact]

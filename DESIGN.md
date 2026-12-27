@@ -94,7 +94,7 @@ Use `ControlCornerRadius` for controls and `OverlayCornerRadius` for larger pane
 - **Measurements.** Align level labels, proportional bars and right-aligned speeds in columns. Scale to the fastest measured speed. A failed return to firmware control gets a visible error and recovery guidance.
 - **Curve editor.** Keep compact numeric inputs alongside the dot-matrix chart so a point can be edited precisely. Apply and Revert act on the draft.
 - **Settings.** A dialog, not a page, grouped as Windows Settings is, with a heading over each stack of `SettingsCard`s. A setting takes effect at once, without Apply. One that has nothing behind it yet is off, disabled and marked “Coming later”. Leave out status, links and duplicates of the sidebar. Feedback is a bare icon beside the Settings row.
-- **Tray flyout.** Read-only, and only the curves. Each curve's sensor and fans get a lane with the last 30 s in the curve editor's dot matrix, on one time grid, so a rising temperature lines up with the fans it speeds up. A missing reading is an unlit column. Fan lanes start empty, because the service reads speeds only while a client watches.
+- **Tray flyout.** Read-only, and only the curves. Each curve's sensor and fans get a lane with the last 30 s in the curve editor's dot matrix, on one time grid, so a rising temperature lines up with the fans it speeds up. A missing reading is an unlit column. Fan lanes start with gaps, because with no client watching the service keeps only the speeds it reads anyway.
 
 ## Do's and Don'ts
 
