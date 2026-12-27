@@ -457,9 +457,7 @@ internal sealed class LhmSession : IHardwareSession
 
     private FanDevice CreateFan(ISensor sensor, Source source, IReadOnlyDictionary<string, DutyController> controllersById)
     {
-        // A fan header's tachometer and its PWM output share a number: /fan/N is driven by /control/N.
-        var controlIdentifier = sensor.Identifier.ToString().Replace("/fan/", "/control/", StringComparison.OrdinalIgnoreCase);
-        controllersById.TryGetValue(DeviceIdOf(controlIdentifier), out var controller);
+        var controller = ControlOf(sensor) is { } control ? controllersById.GetValueOrDefault(DeviceIdOf(control.Identifier)) : null;
 
         return new FanDevice(DeviceIdOf(sensor.Identifier))
         {
@@ -469,6 +467,21 @@ internal sealed class LhmSession : IHardwareSession
             FanController = controller,
             RefreshHandler = _ => ValueTask.FromResult(ReadingOf(source)),
         };
+    }
+
+    /// <summary>Finds the control that drives <paramref name="fan"/>, or <see langword="null"/> when none does.</summary>
+    /// <remarks>
+    /// When all of a chip's controls are named after its fans, the name decides. Otherwise the names say nothing, such
+    /// as "Fan Control #1", and the number does: /fan/N is driven by /control/N. The number alone isn't enough, because
+    /// some boards cross them: on an ASUS P8P67, the output with the first chassis fan's number drives the second.
+    /// </remarks>
+    private static ISensor? ControlOf(ISensor fan)
+    {
+        var fans = fan.Hardware.Sensors.Where(sensor => sensor.SensorType == SensorType.Fan).ToArray();
+        var controls = fan.Hardware.Sensors.Where(sensor => sensor.SensorType == SensorType.Control).ToArray();
+        var byName = controls.All(control => fans.Any(candidate => candidate.Name == control.Name));
+
+        return controls.FirstOrDefault(control => byName ? control.Name == fan.Name : control.Index == fan.Index);
     }
 
     /// <remarks>
@@ -568,9 +581,7 @@ internal sealed class LhmSession : IHardwareSession
     private static string LpcReportOf(string? report) =>
         report?.IndexOf("\nLpcIO", StringComparison.Ordinal) is { } start and >= 0 ? report[(start + 1)..] : string.Empty;
 
-    private static string DeviceIdOf(Identifier identifier) => DeviceIdOf(identifier.ToString());
-
-    private static string DeviceIdOf(string identifier) => $"{LhmBackend.BackendId}:{identifier}";
+    private static string DeviceIdOf(Identifier identifier) => $"{LhmBackend.BackendId}:{identifier}";
 
     private static string NameOf(ISensor sensor) => $"{sensor.Hardware.Name} - {sensor.Name}";
 

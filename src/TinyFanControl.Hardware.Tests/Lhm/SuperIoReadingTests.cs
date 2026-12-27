@@ -1,6 +1,3 @@
-using System.Reflection;
-using System.Runtime.CompilerServices;
-using LibreHardwareMonitor.Hardware;
 using Microsoft.Extensions.Logging.Abstractions;
 using TinyFanControl.App.Tests.Control;
 using TinyFanControl.Core.Hardware;
@@ -98,42 +95,5 @@ public sealed class SuperIoReadingTests
             foreach (var fan in session.Fans)
                 await fan.Refresh(Token);
         }
-    }
-
-    /// <summary>What LibreHardwareMonitor's internal <c>ISuperIO</c> asks a chip. Nothing here reaches real hardware.</summary>
-    public class FakeSuperIo : DispatchProxy
-    {
-        private const string Namespace = "LibreHardwareMonitor.Hardware.Motherboard.";
-
-        public float?[] Temperatures { get; } = [40f, 35f];
-
-        public float?[] Fans { get; } = [900f];
-
-        internal IHardware Hardware { get; private set; } = null!;
-
-        public static FakeSuperIo Create()
-        {
-            var chip = (FakeSuperIo)Create(TypeOf("Lpc.ISuperIO"), typeof(FakeSuperIo));
-            chip.Hardware = (IHardware)Activator.CreateInstance(
-                TypeOf("SuperIOHardware"),
-                RuntimeHelpers.GetUninitializedObject(TypeOf("Motherboard")),
-                chip,
-                Enum.Parse(TypeOf("Manufacturer"), "Unknown"),
-                Enum.Parse(TypeOf("Model"), "Unknown"),
-                new LhmSettings(),
-                0)!;
-            return chip;
-        }
-
-        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) => targetMethod?.Name switch
-        {
-            "get_Chip" => Enum.Parse(targetMethod.ReturnType, "IT8688E"),
-            "get_Temperatures" => Temperatures,
-            "get_Fans" => Fans,
-            "get_Controls" or "get_Voltages" => Array.Empty<float?>(),
-            _ => null,
-        };
-
-        private static Type TypeOf(string name) => typeof(Computer).Assembly.GetType(Namespace + name, throwOnError: true)!;
     }
 }
