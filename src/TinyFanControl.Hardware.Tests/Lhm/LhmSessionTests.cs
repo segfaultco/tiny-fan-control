@@ -77,6 +77,20 @@ public sealed class LhmSessionTests
             session.FanControllers.Select(controller => controller.Id));
     }
 
+    /// <summary>As an Aquacomputer D5 Next's: nothing would reach the fan.</summary>
+    [Fact]
+    public async Task OpenAsync_OffersNoControllerForAControlThatCannotBeWritten()
+    {
+        foreach (var sensor in desktop.Sensors)
+            sensor.Control = null;
+
+        using var session = await desktop.Backend.OpenAsync(Token);
+
+        Assert.Empty(session.FanControllers);
+        Assert.NotEmpty(session.Fans);
+        Assert.All(session.Fans, fan => Assert.Null(fan.FanController));
+    }
+
     [Fact]
     public async Task OpenAsync_DescribesDevicesByTheirChip()
     {

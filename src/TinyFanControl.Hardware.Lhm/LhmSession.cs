@@ -156,7 +156,10 @@ internal sealed class LhmSession : IHardwareSession
             var group = groupsByHardware[sensor.Hardware];
             if (radeonFans?.FanOf(sensor.Hardware) is not { } radeonFan)
             {
-                controllers.Add(CreateController(sensor, group));
+                // LibreHardwareMonitor only reads the controls of some devices, such as Aquacomputer's D5 Next: a curve
+                // there would do nothing, so their fans are only read too.
+                if (sensor.Control is not null)
+                    controllers.Add(CreateController(sensor, group));
             }
             else if (radeonFans.Drive)
             {
