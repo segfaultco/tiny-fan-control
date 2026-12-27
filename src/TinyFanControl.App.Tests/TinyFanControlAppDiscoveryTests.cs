@@ -275,8 +275,11 @@ public sealed class TinyFanControlAppDiscoveryTests : IDisposable
 
         discovery.Accepting = () => vendor.OpenFailure = null;
         discovery.BackendId = "vendor";
+        var wakes = 0;
+        app.WakeRequested += () => wakes++;
         await app.AcceptDiscoveryCandidateAsync(Another.Index, Token);
 
+        Assert.Equal(1, wakes);
         Assert.Equal([Another.Index], discovery.Accepted);
         Assert.Equal(Another.Index, app.Discovery!.AcceptedCandidate);
         Assert.Contains(app.Fans, fan => fan.Id == "vendor:fan");
