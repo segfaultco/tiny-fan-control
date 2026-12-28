@@ -119,6 +119,19 @@ public sealed partial class CurveViewModel : ObservableObject
     public partial string OverlayCaption { get; private set; } = "";
 
     /// <summary>
+    /// The curve as its fans run it, when that leaves one of them nearly stopped while it is hot
+    /// (<see cref="CurveMath.IsSlowWhenHot"/>); otherwise null. Stays the same list until it differs.
+    /// </summary>
+    public IReadOnlyList<CurvePoint>? SlowWhenHotCurve { get; private set; }
+
+    /// <summary>Whether the chart marks <see cref="SlowWhenHotCurve"/>, which <see cref="SlowWhenHotText"/> then puts in words.</summary>
+    [ObservableProperty]
+    public partial bool IsSlowWhenHot { get; private set; }
+
+    public string SlowWhenHotText =>
+        Strings.SlowWhenHot.With(Format.Temperature(CurveMath.HotTemperatureC), Format.Percent(CurveMath.SlowPercentage));
+
+    /// <summary>
     /// The most the fans add, one mark per distinct limit, when every fan the curve drives boosts over its firmware;
     /// otherwise empty.
     /// </summary>
@@ -460,7 +473,7 @@ public sealed partial class CurveViewModel : ObservableObject
     private int _overlayDraftVersion = -1;
     private int _overlayFansHash;
     private bool _chartStale = true;
-    private (int DraftVersion, float? ReadingC, HoldBand? Hold, CurveOverlay? Overlay, TemperatureUnit Unit) _lastChartState;
+    private (int DraftVersion, float? ReadingC, HoldBand? Hold, CurveOverlay? Overlay, IReadOnlyList<CurvePoint>? SlowWhenHot, TemperatureUnit Unit) _lastChartState;
 
     private void UpdateChart()
     {
@@ -476,9 +489,14 @@ public sealed partial class CurveViewModel : ObservableObject
             HasOverlay = Overlay is not null;
             OverlayCaption = Overlay?.Caption ?? "";
             BoostLimits = ComputeBoostLimits();
+
+            // Kept while it is the same, or the chart would draw it again for a new name or a new snapshot's fans.
+            var slow = FindSlowWhenHotCurve();
+            if (slow is null || SlowWhenHotCurve?.SequenceEqual(slow) != true) SlowWhenHotCurve = slow;
+            IsSlowWhenHot = slow is not null;
         }
 
-        var nextState = (_draftVersion, SelectedSensor?.TemperatureC, Hold, Overlay, Temperatures.Unit);
+        var nextState = (_draftVersion, SelectedSensor?.TemperatureC, Hold, Overlay, SlowWhenHotCurve, Temperatures.Unit);
         if (nextState == _lastChartState) return;
 
         _lastChartState = nextState;
@@ -509,6 +527,7 @@ public sealed partial class CurveViewModel : ObservableObject
         OnPropertyChanged(nameof(TemperatureSymbol));
         OnPropertyChanged(nameof(PointTemperatureName));
         OnPropertyChanged(nameof(HysteresisHeader));
+        OnPropertyChanged(nameof(SlowWhenHotText));
         if (_owner.IsTrayFlyoutOpen) UpdateLanes();
         RefreshChart();
     }
@@ -827,6 +846,35 @@ public sealed partial class CurveViewModel : ObservableObject
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// What <see cref="SlowWhenHotCurve"/> holds. A boost adds to the firmware's own cooling, so a boost fan is never slow
+    /// for its curve, nor is a level fan that has no level that low. Firmware raises a low curve to the least it allows.
+    /// </summary>
+    private CurvePoint[]? FindSlowWhenHotCurve()
+    {
+        var points = DraftPoints();
+        CurvePoint[]? table = null;
+        foreach (var fan in Fans)
+        {
+            if (!Follows(fan)) continue;
+
+            switch (fan.Control)
+            {
+                case { Kind: ControlKindDto.Duty }:
+                case { Kind: ControlKindDto.Levels, Levels: [{ Percent: < (float)CurveMath.SlowPercentage }, ..] }:
+                    if (CurveMath.IsSlowWhenHot(points)) return points;
+                    break;
+                case { Kind: ControlKindDto.FirmwareCurve } firmware when table is null:
+                    var percentages = CurveMath.Resample(points, firmware);
+                    var steps = percentages.Select((percentage, i) => new CurvePoint(firmware.FirmwareTemperaturesC[i], percentage)).ToArray();
+                    if (CurveMath.IsSlowWhenHot(steps)) table = steps;
+                    break;
+            }
+        }
+
+        return table;
     }
 
     /// <summary>Whether the service has the fan on this curve, not just the draft.</summary>

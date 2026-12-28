@@ -496,60 +496,85 @@
 
                 <controls:CurveChart Grid.Row="1" MinHeight="160" Curve="{x:Bind Curve, Mode=OneWay}"/>
 
-                <!-- The chart's key: why the green line is there, when it is, and what the hysteresis does right now. -->
+                <!-- The chart's key: why the green line and the red cells are there, when they are, and what the hysteresis does right now. -->
                 <Grid Grid.Row="2" MinHeight="28" ColumnSpacing="16">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <Button
-                        x:Uid="OverlayButton"
-                        Height="28"
-                        Margin="-6,0,0,0"
-                        Padding="6,0"
-                        HorizontalAlignment="Left"
-                        AutomationProperties.Name="{x:Bind Curve.OverlayCaption, Mode=OneWay}"
-                        Background="Transparent"
-                        BorderThickness="0"
-                        Visibility="{x:Bind Curve.HasOverlay, Mode=OneWay}">
-                        <Grid ColumnSpacing="6">
+                    <StackPanel VerticalAlignment="Center">
+                        <Button
+                            x:Uid="OverlayButton"
+                            Height="28"
+                            Margin="-6,0,0,0"
+                            Padding="6,0"
+                            HorizontalAlignment="Left"
+                            AutomationProperties.Name="{x:Bind Curve.OverlayCaption, Mode=OneWay}"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Visibility="{x:Bind Curve.HasOverlay, Mode=OneWay}">
+                            <Grid ColumnSpacing="6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Rectangle
+                                    Width="16"
+                                    Height="3"
+                                    VerticalAlignment="Center"
+                                    Fill="{ThemeResource SystemFillColorSuccessBrush}"/>
+                                <TextBlock
+                                    Grid.Column="1"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Style="{StaticResource CaptionTextBlockStyle}"
+                                    Text="{x:Bind Curve.OverlayCaption, Mode=OneWay}"
+                                    TextTrimming="CharacterEllipsis"
+                                    TextWrapping="NoWrap"/>
+                                <FontIcon
+                                    Grid.Column="2"
+                                    FontSize="12"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Glyph="&#xE946;"/>
+                            </Grid>
+                            <Button.Flyout>
+                                <Flyout Opening="OnOverlayHelpOpening" Placement="TopEdgeAlignedLeft">
+                                    <StackPanel MaxWidth="320" Spacing="8">
+                                        <TextBlock x:Uid="OverlayHeading" Style="{StaticResource BodyStrongTextBlockStyle}"/>
+                                        <TextBlock x:Name="OverlayReason" Style="{StaticResource BodyTextBlockStyle}" TextWrapping="Wrap"/>
+                                        <TextBlock
+                                            x:Name="OverlayWhen"
+                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                            Style="{StaticResource BodyTextBlockStyle}"
+                                            TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </Flyout>
+                            </Button.Flyout>
+                        </Button>
+                        <!-- What is red on the chart. In a row that is there anyway, so that it doesn't push the chart about under a dragged point. -->
+                        <Grid
+                            x:Name="SlowWhenHotNote"
+                            ColumnSpacing="6"
+                            Visibility="{x:Bind Curve.IsSlowWhenHot, Mode=OneWay}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <Rectangle
-                                Width="16"
-                                Height="3"
-                                VerticalAlignment="Center"
-                                Fill="{ThemeResource SystemFillColorSuccessBrush}"/>
-                            <TextBlock
-                                Grid.Column="1"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Style="{StaticResource CaptionTextBlockStyle}"
-                                Text="{x:Bind Curve.OverlayCaption, Mode=OneWay}"
-                                TextTrimming="CharacterEllipsis"
-                                TextWrapping="NoWrap"/>
                             <FontIcon
-                                Grid.Column="2"
+                                Margin="0,2,0,0"
+                                VerticalAlignment="Top"
                                 FontSize="12"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Glyph="&#xE946;"/>
+                                Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                Glyph="&#xE7BA;"/>
+                            <TextBlock
+                                x:Name="SlowWhenHotLabel"
+                                Grid.Column="1"
+                                AutomationProperties.LiveSetting="Polite"
+                                Style="{StaticResource CaptionTextBlockStyle}"
+                                Text="{x:Bind Curve.SlowWhenHotText, Mode=OneWay}"
+                                TextWrapping="Wrap"/>
                         </Grid>
-                        <Button.Flyout>
-                            <Flyout Opening="OnOverlayHelpOpening" Placement="TopEdgeAlignedLeft">
-                                <StackPanel MaxWidth="320" Spacing="8">
-                                    <TextBlock x:Uid="OverlayHeading" Style="{StaticResource BodyStrongTextBlockStyle}"/>
-                                    <TextBlock x:Name="OverlayReason" Style="{StaticResource BodyTextBlockStyle}" TextWrapping="Wrap"/>
-                                    <TextBlock
-                                        x:Name="OverlayWhen"
-                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                        Style="{StaticResource BodyTextBlockStyle}"
-                                        TextWrapping="Wrap"/>
-                                </StackPanel>
-                            </Flyout>
-                        </Button.Flyout>
-                    </Button>
+                    </StackPanel>
                     <StackPanel
                         Grid.Column="1"
                         VerticalAlignment="Center"

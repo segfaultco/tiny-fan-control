@@ -652,6 +652,9 @@
   <data name="WouldHold" xml:space="preserve">
     <value>Mantendría el {0} de {1} a {2}</value>
   </data>
+  <data name="SlowWhenHot" xml:space="preserve">
+    <value>A partir de {0}, los ventiladores de esta curva pueden bajar del {1}</value>
+  </data>
   <data name="BoostLimit" xml:space="preserve">
     <value>Límite +{0:0}%</value>
   </data>
