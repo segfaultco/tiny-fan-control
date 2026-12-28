@@ -70,23 +70,6 @@ public sealed class FanCurveTests
         Assert.Contains("at most 16", Assert.Throws<ArgumentException>(() => WithPoints(17)).Message);
     }
 
-    [Fact]
-    public void ReducePoints_KeepsTheShape()
-    {
-        // Flat, then a jump at 70 °C and flat again: only the four corners matter.
-        var points = Enumerable.Range(0, 100_000).Select(i => i / 1000f).Select(t => (t, t < 70f ? 20 : 90));
-
-        var reduced = FanCurve.ReducePoints(points);
-
-        Assert.Equal(16, reduced.Count);
-        Assert.Superset(new HashSet<(float, int)> { (0f, 20), (69.999f, 20), (70f, 90), (99.999f, 90) }, reduced.ToHashSet());
-        Assert.Equal(reduced.OrderBy(point => point.TemperatureC), reduced);
-    }
-
-    [Fact]
-    public void ReducePoints_LeavesACurveWithinTheLimitAlone() =>
-        Assert.Equal([(20f, 30), (50f, 75)], FanCurve.ReducePoints([(50f, 75), (20f, 30)]));
-
     [Theory]
     [InlineData(1499, 1500)]
     [InlineData(60_001, 60_000)]

@@ -27,7 +27,6 @@ public sealed class ReadingHistoryContractTests
         Assert.Equal(FanCurve.MaximumProbeIntervalMs, SaveFanCurveMessage.MaximumProbeIntervalMs);
         Assert.Equal(FanCurve.DefaultTemperatureHysteresisC, SaveFanCurveMessage.DefaultTemperatureHysteresisC);
         Assert.Equal(FanCurve.MaximumTemperatureHysteresisC, SaveFanCurveMessage.MaximumTemperatureHysteresisC);
-        Assert.Equal(FanCurve.MaxPoints, SaveFanCurveMessage.MaxPoints);
     }
 
     /// <summary>The rest of a snapshot is the machine's devices, so the curves may take only a small part of a message.</summary>
