@@ -136,15 +136,20 @@ public sealed partial class TinyFanControlApp(
     /// Puts <paramref name="saved"/> in the place of the curve with its id, or last. A fan follows at most one curve, so
     /// its fans are taken out of every other one.
     /// </summary>
+    /// <exception cref="InvalidOperationException">Thrown when the curve is new and there are <see cref="FanCurve.MaxCurves"/> already.</exception>
     internal static FanCurve[] Put(FanCurve[] curves, FanCurve saved)
     {
+        var isNew = curves.All(curve => curve.Id != saved.Id);
+        if (isNew && curves.Length >= FanCurve.MaxCurves)
+            throw new InvalidOperationException($"There can be at most {FanCurve.MaxCurves} fan curves. Delete one first.");
+
         var taken = saved.Fans.Select(fan => fan.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var updated = curves.Select(curve =>
             curve.Id == saved.Id ? saved
             : curve.Fans.Any(fan => taken.Contains(fan.Id)) ? curve.WithFans(curve.Fans.Where(fan => !taken.Contains(fan.Id)))
             : curve);
 
-        return curves.Any(curve => curve.Id == saved.Id) ? [.. updated] : [.. updated, saved];
+        return isNew ? [.. updated, saved] : [.. updated];
     }
 
     public async Task DeleteFanCurveAsync(

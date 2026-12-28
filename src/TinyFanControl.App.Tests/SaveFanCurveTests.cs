@@ -69,6 +69,19 @@ public sealed class SaveFanCurveTests
     }
 
     [Fact]
+    public void Put_RefusesANewCurvePastTheLimitButStillReplacesOne()
+    {
+        var sensor = new TemperatureSensor("sensor-1");
+        FanCurve[] full = [.. Enumerable.Range(0, 64).Select(i => new FanCurve($"Curve {i}", sensor, [], [(20f, 30)]))];
+        var replacement = new FanCurve("Replacement", sensor, [], [(20f, 30)], id: full[0].Id);
+
+        Assert.Same(replacement, TinyFanControlApp.Put(full, replacement)[0]);
+        Assert.Equal(64, TinyFanControlApp.Put(full[1..], full[0]).Length);
+        var exception = Assert.Throws<InvalidOperationException>(() => TinyFanControlApp.Put(full, new FanCurve("One more", sensor, [], [(20f, 30)])));
+        Assert.Contains("at most 64", exception.Message);
+    }
+
+    [Fact]
     public void Put_MovesFansOutOfOtherCurves()
     {
         var fan1 = ControllableFan("fan-1");

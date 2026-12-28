@@ -40,6 +40,16 @@ public sealed class FanCurve : IEquatable<FanCurve>
     public const int MaxNameLength = 64;
 
     /// <summary>
+    /// Most points a curve accepts. Every snapshot has every curve's points, and a client refuses a snapshot that is too long.
+    /// </summary>
+    public const int MaxPoints = 16;
+
+    /// <summary>
+    /// Most curves there can be, for the same reason.
+    /// </summary>
+    public const int MaxCurves = 64;
+
+    /// <summary>
     /// Gets the unique identifier for this curve. It survives edits and restarts.
     /// </summary>
     public Guid Id { get; }
@@ -154,8 +164,8 @@ public sealed class FanCurve : IEquatable<FanCurve>
     /// Thrown when <paramref name="sensor"/>, <paramref name="fans"/>, or <paramref name="points"/> is <see langword="null"/>.
     /// </exception>
     /// <exception cref="ArgumentException">
-    /// Thrown when the name is blank or too long, a fan appears twice, no points are provided, a point's temperature is
-    /// non-finite, or two points share the same temperature.
+    /// Thrown when the name is blank or too long, a fan appears twice, there are no points or more than
+    /// <see cref="MaxPoints"/>, a point's temperature is non-finite, or two points share the same temperature.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Thrown when <paramref name="temperatureHysteresisC"/> is not between 0 and <see cref="MaximumTemperatureHysteresisC"/>,
@@ -205,6 +215,8 @@ public sealed class FanCurve : IEquatable<FanCurve>
         ProbeIntervalMs = probeIntervalMs;
         this.time = time ?? TimeProvider.System;
         Points = NormalizePoints(points);
+        if (Points.Count > MaxPoints)
+            throw new ArgumentException($"A fan curve can have at most {MaxPoints} points.", nameof(points));
     }
 
     /// <summary>
@@ -268,27 +280,29 @@ public sealed class FanCurve : IEquatable<FanCurve>
     /// Gets the curve's value at <paramref name="temperatureC"/>, in percent: linear between points, flat before the
     /// first point and after the last.
     /// </summary>
-    public float Evaluate(float temperatureC)
+    public float Evaluate(float temperatureC) => Evaluate(Points, temperatureC);
+
+    private static float Evaluate(IReadOnlyList<(float TemperatureC, int Percentage)> points, float temperatureC)
     {
-        if (temperatureC <= Points[0].TemperatureC)
-            return Points[0].Percentage;
+        if (temperatureC <= points[0].TemperatureC)
+            return points[0].Percentage;
 
-        if (temperatureC >= Points[^1].TemperatureC)
-            return Points[^1].Percentage;
+        if (temperatureC >= points[^1].TemperatureC)
+            return points[^1].Percentage;
 
-        for (var index = 1; index < Points.Count; index++)
+        for (var index = 1; index < points.Count; index++)
         {
-            var upperPoint = Points[index];
+            var upperPoint = points[index];
             if (temperatureC > upperPoint.TemperatureC)
                 continue;
 
-            var lowerPoint = Points[index - 1];
+            var lowerPoint = points[index - 1];
             var ratio = (temperatureC - lowerPoint.TemperatureC) / (upperPoint.TemperatureC - lowerPoint.TemperatureC);
 
             return lowerPoint.Percentage + ((upperPoint.Percentage - lowerPoint.Percentage) * ratio);
         }
 
-        return Points[^1].Percentage;
+        return points[^1].Percentage;
     }
 
     public bool Equals(FanCurve? other) => other is not null && Id == other.Id;
@@ -302,6 +316,28 @@ public sealed class FanCurve : IEquatable<FanCurve>
     {
         var name = string.IsNullOrWhiteSpace(fan.Name) ? fan.Id : fan.Name.Trim();
         return name.Length <= MaxNameLength ? name : name[..MaxNameLength];
+    }
+
+    /// <summary>
+    /// Brings points within <see cref="MaxPoints"/>, for a curve saved before there was a limit. It keeps the first and the
+    /// last, then adds the point farthest from the curve so far, until the curve is full.
+    /// </summary>
+    /// <exception cref="ArgumentException">Thrown when the points are not valid, whatever their number.</exception>
+    public static IReadOnlyList<(float TemperatureC, int Percentage)> ReducePoints(
+            IEnumerable<(float TemperatureC, int Percentage)> points)
+    {
+        var all = NormalizePoints(points);
+        if (all.Count <= MaxPoints)
+            return all;
+
+        (float TemperatureC, int Percentage)[] kept = [all[0], all[^1]];
+        while (kept.Length < MaxPoints)
+        {
+            var farthest = all.Where(point => !kept.Contains(point)).MaxBy(point => MathF.Abs(point.Percentage - Evaluate(kept, point.TemperatureC)));
+            kept = [.. kept.Append(farthest).OrderBy(point => point.TemperatureC)];
+        }
+
+        return kept;
     }
 
     private static IReadOnlyList<(float TemperatureC, int Percentage)> NormalizePoints(

@@ -184,6 +184,42 @@ public sealed class AppStateStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task RehydrateAsync_ReducesACurveSavedWithTooManyPoints()
+    {
+        var token = TestContext.Current.CancellationToken;
+        const string onePoint = "{ \"temperatureC\": 30, \"percentage\": 25 }";
+        Assert.Contains(onePoint, GoodCurve);
+        var points = string.Join(", ", Enumerable.Range(0, 100).Select(i => $"{{ \"temperatureC\": {i}, \"percentage\": {i} }}"));
+        await File.WriteAllTextAsync(FilePath, State(GoodCurve.Replace(onePoint, points)), token);
+
+        var state = await new AppStateStore(FilePath).RehydrateAsync([ControllableFan("fan-1")], [new TemperatureSensor("cpu")], token);
+
+        var curve = Assert.Single(state.FanCurves);
+        Assert.Equal(["fan-1"], curve.Fans.Select(fan => fan.Id));
+        Assert.Equal(FanCurve.MaxPoints, curve.Points.Count);
+        Assert.Equal(((0f, 0), (99f, 99)), (curve.Points[0], curve.Points[^1]));
+    }
+
+    [Fact]
+    public async Task RehydrateAsync_LeavesOutCurvesPastTheLimitAndEverySaveKeepsThem()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var sensor = new TemperatureSensor("cpu");
+        FanCurve[] curves = [.. Enumerable.Range(0, 66).Select(i => new FanCurve($"Curve {i}", sensor, [], [(20f, 30)]))];
+        await new AppStateStore(FilePath).PersistAsync(new TinyFanControlState(curves, [], null), token);
+
+        var store = new AppStateStore(FilePath);
+        var state = await store.RehydrateAsync([], [sensor], token);
+        Assert.Equal(curves[..64], state.FanCurves);
+        await store.PersistAsync(state, token);
+        Assert.Equal(66, await SavedCurveCount(token));
+
+        // Once there is room, they are back.
+        await store.PersistAsync(state with { FanCurves = curves[..62] }, token);
+        Assert.Equal([.. curves[..62], .. curves[64..]], (await new AppStateStore(FilePath).RehydrateAsync([], [sensor], token)).FanCurves);
+    }
+
+    [Fact]
     public async Task RehydrateAsync_KeepsTheModeOfAFanThatIsGone()
     {
         var store = new AppStateStore(FilePath);

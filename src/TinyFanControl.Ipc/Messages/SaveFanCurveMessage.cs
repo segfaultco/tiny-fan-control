@@ -20,6 +20,7 @@ public sealed record SaveFanCurveMessage(
     public const float DefaultTemperatureHysteresisC = 2f;
     public const float MaximumTemperatureHysteresisC = 5f;
     public const int MaxNameLength = 64;
+    public const int MaxPoints = 16;
 
     public IMessage.IpcMessageType Identifier => IMessage.IpcMessageType.SaveFanCurve;
 
