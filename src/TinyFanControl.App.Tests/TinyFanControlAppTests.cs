@@ -561,9 +561,7 @@ public sealed class TinyFanControlAppTests : IDisposable
             _ => SaveCurveAsync(app, "sim:cpu", "sim:case", curve.Id),
         };
 
-        // Asked again, it must not say that it worked: the fan still isn't with its firmware.
         vendor.ReleaseFailure = new IOException("The firmware stopped answering.");
-        await Assert.ThrowsAsync<AggregateException>(ChangeAsync);
         await Assert.ThrowsAsync<AggregateException>(ChangeAsync);
 
         for (var tick = 0; tick < 3; tick++)
@@ -583,6 +581,35 @@ public sealed class TinyFanControlAppTests : IDisposable
         Assert.Null(vendor.Session.Duty);
         Assert.Equal(releases + 1, vendor.Session.Releases);
         await ChangeAsync();
+    }
+
+    [Fact]
+    public async Task DeleteFanCurveAsync_AFanItCouldNotHandBackFailsOnlyRequestsAboutThatFan()
+    {
+        var vendor = new FakeBackend("vendor");
+        using var app = await StartAsync(vendor, machine);
+        var curve = await SaveCurveAsync(app, "sim:cpu", "vendor:fan");
+        await app.ApplyCurvesAsync(Token);
+        vendor.ReleaseFailure = new IOException("The firmware stopped answering.");
+        await Assert.ThrowsAsync<AggregateException>(() => app.DeleteFanCurveAsync(curve.Id, Token));
+
+        // Nor do they hold up what they are about: the other fan goes to its curve, and back to its firmware.
+        var other = await SaveCurveAsync(app, "sim:cpu", "sim:gpu-fan");
+        await Assert.ThrowsAsync<FanCurvesFailedException>(() => NextTickAsync(app));
+        Assert.False(gpuFan.IsAuto);
+        await app.SetFanModeAsync("sim:gpu-fan", FanMode.Auto, Token);
+        Assert.True(gpuFan.IsAuto);
+        await app.SetFanModeAsync("sim:gpu-fan", FanMode.Curve, Token);
+        await app.DeleteFanCurveAsync(other.Id, Token);
+
+        // Its curve is gone, but a request that names the fan must not say that it worked, however often it is made.
+        await Assert.ThrowsAsync<AggregateException>(() => app.SetFanModeAsync("vendor:fan", FanMode.Auto, Token));
+        await Assert.ThrowsAsync<AggregateException>(() => app.SetFanModeAsync("vendor:fan", FanMode.Auto, Token));
+
+        vendor.ReleaseFailure = null;
+        await app.SetFanModeAsync("vendor:fan", FanMode.Auto, Token);
+        Assert.Null(vendor.Session!.Duty);
+        Assert.Equal(TimeSpan.MaxValue, app.NextTickDelay);
     }
 
     [Fact]
