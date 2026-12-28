@@ -18,6 +18,33 @@ $app = 'src\TinyFanControl.WinUI3\bin\x64\Release\net11.0-windows10.0.26100.0\wi
 
 It exits 0 when the scenario ran, however bad the result, 1 when it could not measure, and 2 on bad usage.
 
+## Windows Energy Meter on desktops and laptops
+
+Use the built-in Windows Energy Meter performance counters on machines that expose them. No battery,
+LibreHardwareMonitor session or service change is needed. List channels first, then choose one by name.
+
+```powershell
+.\src\TinyFanControl.Perf\Measure-Energy.ps1 -List
+# Example for an Intel CPU package. Use a channel listed on your machine.
+.\src\TinyFanControl.Perf\Measure-Energy.ps1 -Meter RAPL_Package0_PKG -Seconds 300
+```
+
+The script reads Windows' cumulative energy and meter time twice and sleeps in between. It reports the
+difference in watt-hours (`meter_energy_wh`) and average watts (`meter_average_w`) over `elapsed_s`.
+Use several minutes for comparisons. Short windows are useful for checking the counter. Missing channels,
+stalled or decreasing counters and inconsistent meter time fail the run.
+
+A CPU package channel covers all work on that package, including the observer. RAPL values can be modelled.
+Channels may overlap, so avoid summing them or using `_Total`. For whole-desktop input energy use a wall meter.
+To estimate the cost of a change, alternate builds on the same machine and channel with matched workload,
+warm-up, background activity, power mode and window length. Compare paired differences against run-to-run
+variation. Include a repeated unchanged build to measure noise.
+
+For attribution, record a separate [Windows Performance Recorder](https://learn.microsoft.com/en-us/windows-hardware/test/wpt/windows-performance-recorder)
+trace and inspect CPU activity by process in Windows Performance Analyzer. Tracing itself adds work.
+Windows' [Energy Estimation Engine](https://learn.microsoft.com/en-us/shows/defrag-tools/157-energy-estimation-engine-e3)
+also provides historical app estimates through `powercfg /srumutil`. Neither gives a direct per-process meter.
+
 ## Whole-machine battery discharge
 
 On a Windows laptop, unplug, let the workload settle, then run `& $tfcperf battery --seconds 900`. This opt-in
