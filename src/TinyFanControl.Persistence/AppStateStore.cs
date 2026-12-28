@@ -58,11 +58,10 @@ internal sealed class PersistedCurveEntryConverter : JsonConverter<PersistedCurv
 
 internal sealed record class PersistedAppState
 {
-    public IReadOnlyCollection<PersistedCurveEntry> Curves { get; init => field = value ?? []; } = [];
+    public IReadOnlyCollection<PersistedCurveEntry> Curves { get => field ?? []; init; }
 
     /// <summary>The fans whose mode is not the default, <see cref="FanMode.Curve"/>, by id.</summary>
-    public IReadOnlyDictionary<string, FanMode> FanModes { get; init => field = value ?? new Dictionary<string, FanMode>(); } =
-        new Dictionary<string, FanMode>();
+    public IReadOnlyDictionary<string, FanMode> FanModes { get => field ?? new Dictionary<string, FanMode>(); init; }
 
     public string? ThermalProfileId { get; init; }
 }
@@ -86,7 +85,7 @@ public sealed class AppStateStore : IAppStateStore
     /// Curves that can't be used, as they were read: every persist writes them again, for someone to repair, until another
     /// curve has their id.
     /// </summary>
-    private IReadOnlyCollection<(Guid? Id, JsonElement Json)> unusableCurves = [];
+    private IReadOnlyCollection<JsonElement> unusableCurves = [];
 
     /// <summary>The name of the state file the real hardware's choices are saved to.</summary>
     public const string StateFileName = "tinyfancontrol-state.json";
@@ -128,12 +127,9 @@ public sealed class AppStateStore : IAppStateStore
         var curves = new List<FanCurve>();
         var curveIds = new HashSet<Guid>();
 
-        // A fan follows one curve; the first curve that claims it keeps it.
-        var claimedFanIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
         var curvesToKeep = new List<PersistedCurve>();
         var fanIdsToKeep = new Dictionary<Guid, string[]>();
-        var unusable = new List<(Guid? Id, JsonElement Json)>();
+        var unusable = new List<JsonElement>();
 
         // A fan that is there but can't be controlled now counts as missing: it keeps its place in its curves until it can again.
         FanDevice? ControllableFan(string fanId) => fansById.TryGetValue(fanId, out var fan) && fan.IsControllable ? fan : null;
@@ -158,7 +154,8 @@ public sealed class AppStateStore : IAppStateStore
                 var curve = new FanCurve(
                     persistedCurve.Name,
                     sensor ?? new TemperatureSensor(persistedCurve.SensorId),
-                    persistedCurve.FanIds.Select(ControllableFan).OfType<FanDevice>().Distinct().Where(fan => !claimedFanIds.Contains(fan.Id)),
+                    // A fan follows one curve; the first curve that claims it keeps it.
+                    persistedCurve.FanIds.Select(ControllableFan).OfType<FanDevice>().Except(curves.SelectMany(claimed => claimed.Fans)),
                     persistedCurve.Points.Select(point => (point.TemperatureC, point.Percentage)),
                     persistedCurve.TemperatureHysteresisC,
                     persistedCurve.ProbeIntervalMs,
@@ -172,14 +169,13 @@ public sealed class AppStateStore : IAppStateStore
                 else if (curveIds.Add(curve.Id))
                 {
                     curves.Add(curve);
-                    claimedFanIds.UnionWith(curve.Fans.Select(fan => fan.Id));
                     fanIdsToKeep[curve.Id] = [.. persistedCurve.FanIds.Where(fanId => ControllableFan(fanId) is null)];
                 }
             }
             catch (Exception exception) when (exception is JsonException or ArgumentException)
             {
                 Logger?.LogError(exception, "A saved fan curve is not valid, and is left out. It stays in {Path} as it is, unless another curve has its id.", FilePath);
-                unusable.Add((IdOf(json), json));
+                unusable.Add(json);
             }
         }
 
@@ -224,7 +220,7 @@ public sealed class AppStateStore : IAppStateStore
 
         var persistedState = new PersistedAppState
         {
-            Curves = [.. persistedCurves, .. missingCurves, .. unusableCurves.Select(curve => curve.Json)],
+            Curves = [.. persistedCurves, .. missingCurves, .. unusableCurves],
             FanModes = state.AutoFanIds.ToDictionary(fanId => fanId, _ => FanMode.Auto, StringComparer.OrdinalIgnoreCase),
             ThermalProfileId = state.ThermalProfileId,
         };
@@ -245,8 +241,8 @@ public sealed class AppStateStore : IAppStateStore
         }
     }
 
-    private static (Guid? Id, JsonElement Json)[] WithoutIds(IEnumerable<(Guid? Id, JsonElement Json)> curves, HashSet<Guid> ids) =>
-        [.. curves.Where(curve => curve.Id is not { } id || !ids.Contains(id))];
+    private static JsonElement[] WithoutIds(IEnumerable<JsonElement> curves, HashSet<Guid> ids) =>
+        [.. curves.Where(json => IdOf(json) is not { } id || !ids.Contains(id))];
 
     private async Task<PersistedAppState> ReadStateAsync(CancellationToken cancellationToken)
     {
