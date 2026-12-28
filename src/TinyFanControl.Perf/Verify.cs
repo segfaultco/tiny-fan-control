@@ -39,6 +39,9 @@ internal sealed partial class Verify : IScenario
         ["threads_per_cycle"] = (0.5m, 0),
     };
 
+    private const string NativeAot = "native-aot";
+    private const string Jit = "jit";
+
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
 
 #if DEBUG
@@ -49,9 +52,9 @@ internal sealed partial class Verify : IScenario
 
     public string Name => "verify";
 
-    public string Usage => "[--runs 3] [--warmup-s 60] [--seconds 60] [--label local] [--update-baseline] [--baseline <json>] [--result <json>]";
+    public string Usage => "[--jit] [--runs 3] [--warmup-s 60] [--seconds 60] [--label local] [--update-baseline] [--baseline <json>] [--result <json>]";
 
-    public string Description => "The verification loop: build, test, measure what recurs every tick, compare with the baseline.";
+    public string Description => "Publish the Native AOT service and app (--jit for development), test, measure and compare.";
 
     public async Task<int> RunAsync(Options options, Report report)
     {
@@ -72,13 +75,18 @@ internal sealed partial class Verify : IScenario
 
         try
         {
-            var dirty = resultPath is not null
-                ? Read(resultPath).RootElement.GetProperty("dirty").GetBoolean()
-                : Run("git", ["status", "--porcelain"], repo, capture: true).Length > 0;
+            using var saved = resultPath is null ? null : Read(resultPath);
+            var mode = saved is null ? (options.Flag("jit") ? Jit : NativeAot) : Mode(saved.RootElement);
+            if (options.Flag("jit") && mode != Jit)
+                throw new UsageException("--jit doesn't match the saved result's mode.");
+            if (mode == NativeAot) baselines = Path.Combine(baselines, NativeAot);
+
+            var dirty = saved?.RootElement.GetProperty("dirty").GetBoolean()
+                ?? Run("git", ["status", "--porcelain"], repo, capture: true).Length > 0;
             if (updateBaseline && dirty)
                 throw new UsageException("A baseline must come from a commit: this checkout, or the result, has uncommitted changes.");
 
-            resultPath ??= await MeasureAsync(repo, label, dirty, runs, warmup, window);
+            resultPath ??= await MeasureAsync(repo, mode, label, dirty, runs, warmup, window);
 
             // Each machine has a baseline of its own. Until this one has, another machine's still checks allocations.
             string cpu;
@@ -106,10 +114,35 @@ internal sealed partial class Verify : IScenario
         }
     }
 
-    private static async Task<string> MeasureAsync(string repo, string label, bool dirty, int runs, int warmup, int window)
+    private static string Mode(JsonElement root)
     {
-        var run = Path.Combine(repo, "artifacts", "verify", $"{DateTime.Now.ToString("yyyyMMdd-HHmmss", Invariant)}-{label}");
-        Directory.CreateDirectory(run);
+        if (!root.TryGetProperty("mode", out var mode)) return Jit;
+        if (mode.ValueKind == JsonValueKind.String && mode.GetString() is NativeAot or Jit)
+            return mode.GetString()!;
+        throw new UsageException($"Unknown verification mode '{mode}'.");
+    }
+
+    private static (string Service, string App) Build(string repo, string run, string mode)
+    {
+        if (mode == NativeAot)
+        {
+            // Match PreparePayload in the installer. Both projects enable PublishAot.
+            var version = File.ReadAllText(Path.Combine(repo, "version.txt")).Trim();
+            string Publish(string project, params string[] options)
+            {
+                var output = Path.Combine(run, project);
+                Console.WriteLine($"== publishing {project} ({mode})");
+                Run(Dotnet, ["publish", $"src/{project}", "-c", "Release", "-r", "win-x64", "--self-contained",
+                    $"-p:Version={version}", "-p:DebugType=portable", "-p:ContinuousIntegrationBuild=true",
+                    .. options, "-o", output], repo);
+                var exe = Path.Combine(output, $"{project}.exe");
+                if (!File.Exists(exe) || File.Exists(Path.ChangeExtension(exe, ".runtimeconfig.json")))
+                    throw new VerifyException($"Expected a Native AOT executable at {exe}.");
+                return exe;
+            }
+
+            return (Publish("TinyFanControl.Service"), Publish("TinyFanControl.WinUI3", "-p:Platform=x64"));
+        }
 
         Console.WriteLine("== building src/TinyFanControl.Service");
         Run(Dotnet, ["build", "src/TinyFanControl.Service", "-c", "Release", "-v:quiet", "-nologo"], repo);
@@ -121,6 +154,14 @@ internal sealed partial class Verify : IScenario
         var appExe = Directory.GetFiles(Path.Combine(repo, "src", "TinyFanControl.WinUI3", "bin", platform, "Release"), "TinyFanControl.WinUI3.exe", SearchOption.AllDirectories)
             .SingleOrDefault(path => Path.GetFileName(Path.GetDirectoryName(path)) == rid)
             ?? throw new VerifyException($"The app's build left no TinyFanControl.WinUI3.exe for {rid}.");
+        return (Path.Combine(repo, "src", "TinyFanControl.Service", "bin", "Release", "net11.0", "TinyFanControl.Service.exe"), appExe);
+    }
+
+    private static async Task<string> MeasureAsync(string repo, string mode, string label, bool dirty, int runs, int warmup, int window)
+    {
+        var run = Path.Combine(repo, "artifacts", "verify", $"{DateTime.Now.ToString("yyyyMMdd-HHmmss", Invariant)}-{mode}-{label}");
+        Directory.CreateDirectory(run);
+        var (serviceExe, appExe) = Build(repo, run, mode);
 
         var tests = (Passed: 0, Skipped: 0);
         foreach (var project in Directory.GetFiles(Path.Combine(repo, "src"), "*.Tests.csproj", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
@@ -135,7 +176,6 @@ internal sealed partial class Verify : IScenario
         }
 
         string[] timing = ["--warmup-s", $"{warmup}", "--seconds", $"{window}"];
-        var serviceExe = Path.Combine(repo, "src", "TinyFanControl.Service", "bin", "Release", "net11.0", "TinyFanControl.Service.exe");
         string[] service = ["service", "--exe", serviceExe, .. timing];
         string[] app = ["app", "--service", serviceExe, "--exe", appExe, .. timing];
         var scenarios = new (string Name, string[] Args)[]
@@ -178,6 +218,7 @@ internal sealed partial class Verify : IScenario
         {
             json.WriteStartObject();
             json.WriteString("label", label);
+            json.WriteString("mode", mode);
             json.WriteString("commit", Run("git", ["rev-parse", "HEAD"], repo, capture: true).Trim());
             json.WriteBoolean("dirty", dirty);
             json.WriteString("date", DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", Invariant));
@@ -221,6 +262,9 @@ internal sealed partial class Verify : IScenario
         using var baseline = File.Exists(baselinePath) ? Read(baselinePath) : null;
         var nowRoot = now.RootElement;
         var baseRoot = baseline?.RootElement;
+        var mode = Mode(nowRoot);
+        if (baseRoot is { } baselineResult && Mode(baselineResult) != mode)
+            throw new UsageException($"Cannot compare a {mode} result with a {Mode(baselineResult)} baseline ({baselinePath}).");
 
         var comparison = baseRoot is { } previous ? new RunComparison(previous, nowRoot) : null;
 
@@ -267,6 +311,7 @@ internal sealed partial class Verify : IScenario
             .Append($"# {Text(nowRoot, "label")} at {Text(nowRoot, "commit")}")
             .Append(Flag(nowRoot, "dirty") ? " with uncommitted changes" : "").Append('\n')
             .Append('\n')
+            .Append($"Service and app run in {mode} mode. sim-tick, sim-tick-watched and idle-tick run inside tfcperf on the JIT.\n\n")
             .Append($"{note} {tests.GetProperty("passed").GetInt32()} tests passed, {tests.GetProperty("skipped").GetInt32()} skipped.\n")
             .Append('\n')
             .Append("| Metric | Baseline | Now | Change | Verdict |\n")

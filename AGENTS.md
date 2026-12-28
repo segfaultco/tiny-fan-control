@@ -48,7 +48,8 @@ The developer's machine may have TinyFanControl installed and running, with real
 
 ## Native AOT
 
-What ships is AOT, but the tests, Debug builds and `tfcperf` run on the JIT, so they don't catch what AOT breaks. Some of it
+What ships is AOT. `tfcperf verify` publishes the service and app that way unless given `--jit`. The harness itself,
+the tests and Debug builds run on the JIT, so they don't catch what AOT breaks. Some of it
 gives no build warning either. After changing bindings, serialization or interop, run the published exe.
 
 - JSON goes through a source-generated `JsonSerializerContext`.
