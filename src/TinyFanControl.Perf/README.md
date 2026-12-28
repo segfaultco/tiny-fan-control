@@ -20,14 +20,18 @@ It exits 0 when the scenario ran, however bad the result, 1 when it could not me
 
 ## Verification loop
 
-`tfcperf verify` builds the service and the app, runs the tests and the scenarios that measure what recurs every tick, and
-compares the medians with this machine's baseline in `.issue/measurements/baselines/`. It takes about 45 minutes. Close
+`tfcperf verify` publishes the service and app with the MSI's settings (Release, self-contained win-x64, Native AOT).
+It needs Visual Studio's C++ build tools. It runs the tests and scenarios and compares the medians with this machine's
+baseline in `.issue/measurements/baselines/native-aot/`. Allow about 45 minutes plus publishing time. Close
 the app and stop the service first, stay signed in, and leave the machine alone: the app's window opens for a few minutes
 of it. Run it elevated to measure what users get, since the service runs as SYSTEM and real hardware then shows more
 sensors; `idle-tick` only compares with a baseline measured at the same elevation.
 
 ```sh
 dotnet run --project src/TinyFanControl.Perf -c Release -- verify
+
+# Development build, using the original JIT baselines in .issue/measurements/baselines/.
+dotnet run --project src/TinyFanControl.Perf -c Release -- verify --jit
 
 # Shorter, to see that it runs. CPU and memory only compare with a baseline measured for as long.
 dotnet run --project src/TinyFanControl.Perf -c Release -- verify --runs 1 --warmup-s 15 --seconds 10
@@ -42,8 +46,17 @@ dotnet run --project src/TinyFanControl.Perf -c Release -- verify --label baseli
 | `tray` | The service, and the app in the tray, which doesn't poll |
 | `full-app` | The service, and the app with its window open, polling every 2 s |
 | `closed`, `window-cycles` | The service, and the app after its window was opened and closed; its growth per open and close |
-| `idle-tick` | Reading this machine's real hardware, which every row above adds to |
-| `sim-tick` | The tick alone, in process: allocations only |
+| `idle-tick` | Reading this machine's real hardware inside the JIT harness |
+| `sim-tick`, `sim-tick-watched` | Tick allocations on simulated hardware inside the JIT harness |
+
+The result's `mode` (`native-aot` or `jit`) describes only the service and app processes. The last two rows always
+measure JIT code. The harness and tests also run on the JIT in both modes.
+
+`verify --result <result.json>` repeats just the comparison using the saved mode. Older files without a mode count
+as JIT. Even an explicit `--baseline <file.json>` must match the result's mode before comparison or replacement.
+The first Native AOT run can report no baseline. Use `--update-baseline` on a clean result to establish one.
+After building the Release harness, run `pwsh -File src/TinyFanControl.Perf/Test-VerifyModes.ps1` to check these
+rules with saved results only.
 
 It exits 1 when the build or a test fails, a scenario can't measure, or a metric is worse than the baseline by more than
 its tolerance (`Tolerances` in `Verify.cs`). A machine without a baseline compares only the allocations on simulated
@@ -93,7 +106,7 @@ more, so report both. Avoid quotes in a command: they run it through `cmd.exe`, 
   Changing profiles or deleting the file requires a new baseline. Results record that random ID and the power
   scheme GUID, avoiding computer and account names, hardware serial numbers and custom plan names.
 - **CPU per tick:** compare `cpu_mcycles_per_tick`, which is exact. `cpu_ms_per_tick` moves in 15.6 ms steps. `tfcperf`
-  and the service it starts run without tiered JIT, whose background compiling was most of the per-tick number.
+  and the development builds it starts run without tiered JIT, whose background compiling was most of the per-tick number.
   `jit_methods` above 0 means the window still paid for compiling.
 - **Wakeups** count context switches. A thread started and ended within a tick is missed; its cycles are not.
 - **Laptop dGPU:** a query that wakes a sleeping NVIDIA GPU costs hundreds of ms, so keep `--spacing-ms` at the service's
