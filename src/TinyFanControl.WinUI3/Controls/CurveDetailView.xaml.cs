@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using TinyFanControl.Ipc;
 using TinyFanControl.WinUI3.Models;
@@ -37,6 +38,13 @@ public sealed partial class CurveDetailView : UserControl
         InitializeComponent();
         OnCurveChanged();
         Motion.AttachRise(AppliedNote);
+
+        // This is how a screen reader hears that an edit left the fans nearly stopped while it is hot.
+        SlowWhenHotNote.RegisterPropertyChangedCallback(VisibilityProperty, (_, _) =>
+        {
+            if (SlowWhenHotNote.Visibility != Visibility.Visible) return;
+            FrameworkElementAutomationPeer.CreatePeerForElement(SlowWhenHotLabel)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+        });
     }
 
     public CurveViewModel? Curve

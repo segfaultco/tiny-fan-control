@@ -13,6 +13,18 @@ public static class CurveMath
     /// <summary>Closest two points may get; the service rejects curves with duplicate temperatures.</summary>
     public const double MinimumGapC = 1;
 
+    /// <summary>Fans under <see cref="SlowPercentage"/> at this temperature or more, in °C, are worth a warning.</summary>
+    public const double HotTemperatureC = 80;
+
+    /// <inheritdoc cref="HotTemperatureC"/>
+    public const double SlowPercentage = 10;
+
+    /// <summary>
+    /// What a curve can be off by between two points, whose temperatures the service keeps as floats: exactly 10 % isn't
+    /// under it.
+    /// </summary>
+    private const double Rounding = 0.001;
+
     /// <summary>
     /// Fan speed for a temperature, evaluated the way the service does: linear between points and flat
     /// before the first and after the last point. <paramref name="points"/> must be sorted by temperature.
@@ -37,6 +49,25 @@ public static class CurveMath
         }
 
         return points[^1].Percentage;
+    }
+
+    /// <summary>
+    /// Whether the curve gives less than <see cref="SlowPercentage"/> somewhere in the part of the range that is at
+    /// <see cref="HotTemperatureC"/> or more.
+    /// </summary>
+    public static bool IsSlowWhenHot(IReadOnlyList<CurvePoint> points, double fromC = HotTemperatureC, double toC = MaxTemperatureC)
+    {
+        fromC = Math.Max(fromC, HotTemperatureC);
+        if (toC <= fromC) return false;
+
+        // Straight between its points, the curve is lowest at one of them or at an end of the range.
+        var lowest = Math.Min(Evaluate(points, fromC), Evaluate(points, toC));
+        for (var i = 0; i < points.Count; i++)
+        {
+            if (points[i].TemperatureC > fromC && points[i].TemperatureC < toC) lowest = Math.Min(lowest, points[i].Percentage);
+        }
+
+        return lowest < SlowPercentage - Rounding;
     }
 
     /// <summary>

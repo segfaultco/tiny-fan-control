@@ -652,6 +652,9 @@
   <data name="WouldHold" xml:space="preserve">
     <value>Würde {0} von {1} bis {2} halten</value>
   </data>
+  <data name="SlowWhenHot" xml:space="preserve">
+    <value>Ab {0} können Lüfter mit dieser Kurve unter {1} fallen</value>
+  </data>
   <data name="BoostLimit" xml:space="preserve">
     <value>Grenze +{0:0}%</value>
   </data>

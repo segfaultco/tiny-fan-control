@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Numerics;
 using System.Runtime.CompilerServices;
@@ -28,7 +29,8 @@ namespace TinyFanControl.WinUI3.Controls;
 /// space to add one. The column at the sensor's current temperature is highlighted; around it, the columns the hysteresis
 /// holds the fan speed over are flattened to that speed, quietly: the hysteresis is set beside its number box, not here.
 /// A fan that runs the curve as a firmware table has that table overlaid on it, and a boost curve marks the most its fans
-/// add; a level fan gets nothing extra. Disabling the control fades it and ignores input.
+/// add; a level fan gets nothing extra. Where the curve leaves a fan nearly stopped while it is hot, the columns are red up to
+/// the speed that wouldn't be. Disabling the control fades it and ignores input.
 /// </summary>
 /// <remarks>
 /// The matrix can hold thousands of cells, so it is painted into one bitmap at the screen's pixel density
@@ -102,7 +104,7 @@ public sealed partial class CurveChart : UserControl
     private MatrixContent? _drawnMatrix;
     private Palette _palette;
     private int? _drawnStaticLayer;
-    private (double Temperature, TemperatureUnit Unit, double Percentage, int Column, double? LowC, double? HighC)? _drawnLabel;
+    private (double Temperature, TemperatureUnit Unit, double Percentage, int Column, double? LowC, double? HighC, bool OverRed)? _drawnLabel;
     private bool _dirtyWhileHidden;
 
     private readonly DispatcherQueueHandler _queuedRedraw;
@@ -415,12 +417,13 @@ public sealed partial class CurveChart : UserControl
         // The same array for the same points: a copy would be garbage on every reading.
         var points = _drawnMatrix is { } last && IsShapeOf(curve, last.Points) ? last.Points : curve.DraftPoints();
         var (nowColumn, nowLit) = operating is { } now ? (ColumnAt(now.TemperatureC), LitRows(now.Percentage)) : (-1, 0);
-        if (hold is null) return new MatrixContent(points, nowColumn, nowLit, 0, 0, 0);
+        var slow = curve.SlowWhenHotCurve;
+        if (hold is null) return new MatrixContent(points, slow, nowColumn, nowLit, 0, 0, 0);
 
         // The columns with their middle strictly inside the band.
         var heldFrom = (int)Math.Floor((hold.LowC * _columns / CurveMath.MaxTemperatureC) - 0.5) + 1;
         var heldTo = (int)Math.Ceiling((hold.HighC * _columns / CurveMath.MaxTemperatureC) - 0.5);
-        return new MatrixContent(points, nowColumn, nowLit, heldFrom, heldTo, LitRows(hold.Percentage));
+        return new MatrixContent(points, slow, nowColumn, nowLit, heldFrom, heldTo, LitRows(hold.Percentage));
     }
 
     private static bool IsShapeOf(CurveViewModel curve, CurvePoint[] points)
@@ -475,7 +478,7 @@ public sealed partial class CurveChart : UserControl
         for (var i = 0; i < _columns; i++)
         {
             // Most columns show the same curve as before, and nothing else.
-            if (matrix.Points == last?.Points && matrix.LookOf(i) == Look.Plain && last?.LookOf(i) == Look.Plain) continue;
+            if (matrix.Points == last?.Points && matrix.Slow == last?.Slow && matrix.LookOf(i) == Look.Plain && last?.LookOf(i) == Look.Plain) continue;
 
             var column = ColumnOf(matrix, i);
             if (last is { } before && column == ColumnOf(before, i)) continue;
@@ -489,17 +492,20 @@ public sealed partial class CurveChart : UserControl
     private Column ColumnOf(in MatrixContent matrix, int index)
     {
         var look = matrix.LookOf(index);
-        if (look == Look.Now) return new Column(look, matrix.NowLit, 0);
+        var slow = matrix.Slow is { } curve &&
+            CurveMath.IsSlowWhenHot(curve, (double)index / _columns * CurveMath.MaxTemperatureC, (index + 1.0) / _columns * CurveMath.MaxTemperatureC);
+        if (look == Look.Now) return new Column(look, matrix.NowLit, 0, slow);
 
         // Each column shows the curve at the temperature in its middle.
         var onCurve = LitRows(CurveMath.Evaluate(matrix.Points, (index + 0.5) / _columns * CurveMath.MaxTemperatureC));
-        return look == Look.Held ? new Column(look, matrix.HeldLit, onCurve) : new Column(look, onCurve, 0);
+        return look == Look.Held ? new Column(look, matrix.HeldLit, onCurve, slow) : new Column(look, onCurve, 0, slow);
     }
 
     private Palette ReadPalette()
     {
         var accent = ThemeColor("AccentFillColorDefaultBrush");
         var caution = ThemeColor("SystemFillColorCautionBrush");
+        var critical = ThemeColor("SystemFillColorCriticalBrush");
         var idle = ThemeColor("DividerStrokeColorDefaultBrush");
         var off = Premultiply(idle);
 
@@ -510,7 +516,8 @@ public sealed partial class CurveChart : UserControl
             Now: (Premultiply(caution), Premultiply(WithAlpha(caution, 0.55)), Premultiply(WithAlpha(idle, 2))),
             Held: (Premultiply(WithAlpha(accent, 0.8)), Premultiply(WithAlpha(accent, 0.4)), off),
             Withheld: Premultiply(WithAlpha(ThemeColor(WarmerBrushKey), 0.3)),
-            Kept: Premultiply(WithAlpha(ThemeColor(CoolerBrushKey), 0.5)));
+            Kept: Premultiply(WithAlpha(ThemeColor(CoolerBrushKey), 0.5)),
+            Slow: (Premultiply(critical), Premultiply(WithAlpha(critical, 0.65))));
     }
 
     private void PaintColumn(Span<uint> pixels, int stridePx, int index, Column column)
@@ -523,6 +530,7 @@ public sealed partial class CurveChart : UserControl
         };
         var left = ColumnLeftPx(index);
         var width = ColumnLeftPx(index + 1) - _gapPx - left;
+        var slowRows = column.Slow ? SlowRows : 0;
 
         for (var row = 0; row < _rows; row++)
         {
@@ -535,6 +543,9 @@ public sealed partial class CurveChart : UserControl
                 if (row >= column.Lit && row < column.OnCurve) color = _palette.Withheld;
                 else if (row < column.Lit && row >= column.OnCurve) color = _palette.Kept;
             }
+
+            // The current reading keeps its color; the red above it still says that it is slow.
+            if (row < slowRows && (row >= column.Lit || column.Look != Look.Now)) color = row < column.Lit ? _palette.Slow.Lit : _palette.Slow.Off;
 
             FillCell(pixels, stridePx, left, width, _rows - 1 - row, color);
         }
@@ -565,6 +576,9 @@ public sealed partial class CurveChart : UserControl
     private int ColumnLeftPx(int column) => (int)Math.Round((double)column * (_widthPx + _gapPx) / _columns);
 
     private int LitRows(double percentage) => (int)Math.Round(percentage / 100 * _rows);
+
+    /// <summary>How many cells of a slow column are red. Rounded up, so that there is always one, also where the curve lights none.</summary>
+    private int SlowRows => (int)Math.Ceiling(CurveMath.SlowPercentage / 100 * _rows);
 
     private int ColumnAt(double temperatureC) =>
         Math.Clamp((int)(temperatureC / CurveMath.MaxTemperatureC * _columns), 0, _columns - 1);
@@ -697,6 +711,7 @@ public sealed partial class CurveChart : UserControl
     private void DrawOperatingLabel(double temperatureC, double percentage, HoldBand? hold)
     {
         var column = ColumnAt(temperatureC);
+        var overRed = temperatureC >= CurveMath.HotTemperatureC && Curve is { IsSlowWhenHot: true };
 
         // Rounded as the text rounds, or a reading that reaches a half would keep the label from before it.
         var label = (
@@ -705,13 +720,17 @@ public sealed partial class CurveChart : UserControl
             Math.Round(percentage, MidpointRounding.AwayFromZero),
             column,
             hold?.LowC,
-            hold?.HighC);
+            hold?.HighC,
+            overRed);
         if (label == _drawnLabel) return;
         _drawnLabel = label;
 
         var columnLeft = ColumnLeftPx(column) / _scale;
         var columnRight = ColumnLeftPx(column + 1) / _scale;
         var top = Y(percentage);
+
+        // On the red cells it couldn't be read.
+        if (overRed) top = Math.Min(top, Y(100.0 * SlowRows / _rows));
 
         if (hold is not null)
         {
@@ -886,9 +905,10 @@ public sealed partial class CurveChart : UserControl
     private readonly record struct ChartFrame(double Scale, int WidthPx, int Rows, double PlotTop, ElementTheme Theme);
 
     /// <summary>What the matrix shows: the curve, the current reading, and the band that the hysteresis holds.</summary>
+    /// <param name="Slow">The curve whose slow part, while it is hot, is marked; null for none.</param>
     /// <param name="NowColumn">-1 without a reading.</param>
     /// <param name="HeldTo">The column after the last one held.</param>
-    private readonly record struct MatrixContent(CurvePoint[] Points, int NowColumn, int NowLit, int HeldFrom, int HeldTo, int HeldLit)
+    private readonly record struct MatrixContent(CurvePoint[] Points, IReadOnlyList<CurvePoint>? Slow, int NowColumn, int NowLit, int HeldFrom, int HeldTo, int HeldLit)
     {
         public Look LookOf(int column) =>
             column == NowColumn ? Look.Now : column >= HeldFrom && column < HeldTo ? Look.Held : Look.Plain;
@@ -897,7 +917,8 @@ public sealed partial class CurveChart : UserControl
     /// <summary>How one column of the matrix looks.</summary>
     /// <param name="Lit">How many of its cells are lit, from the bottom.</param>
     /// <param name="OnCurve">How many the curve would light, for a held one.</param>
-    private readonly record struct Column(Look Look, int Lit, int OnCurve);
+    /// <param name="Slow">Whether a fan nearly stops somewhere in it, while it is hot.</param>
+    private readonly record struct Column(Look Look, int Lit, int OnCurve, bool Slow);
 
     private enum Look
     {
@@ -916,7 +937,8 @@ public sealed partial class CurveChart : UserControl
         (uint Cap, uint Body, uint Off) Now,
         (uint Cap, uint Body, uint Off) Held,
         uint Withheld,
-        uint Kept);
+        uint Kept,
+        (uint Lit, uint Off) Slow);
 }
 
 /// <summary>A draggable point handle that sets its own hover cursor through <see cref="UIElement.ProtectedCursor"/>.</summary>

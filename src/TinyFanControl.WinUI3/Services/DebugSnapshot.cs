@@ -35,6 +35,7 @@ namespace TinyFanControl.WinUI3.Services;
 /// <item><c>TINYFANCONTROL_SNAPSHOT_OVERRIDE</c>: Light or Dark, as picked in Settings against THEME, which is Windows'.</item>
 /// <item><c>TINYFANCONTROL_SNAPSHOT_UNIT</c>: Celsius or Fahrenheit.</item>
 /// <item><c>TINYFANCONTROL_SNAPSHOT_EDIT</c>: 1 to select a curve point and nudge it, leaving unsaved changes.</item>
+/// <item><c>TINYFANCONTROL_SNAPSHOT_POINTS</c>: points to give the selected curve, in °C and percent, e.g. 40:20,90:5.</item>
 /// <item><c>TINYFANCONTROL_SNAPSHOT_APPLIED</c>: 1, with EDIT, to apply that change and show its confirmation.</item>
 /// <item><c>TINYFANCONTROL_SNAPSHOT_FANS</c>: how many fans to put on the selected curve, 0 for none.</item>
 /// <item><c>TINYFANCONTROL_SNAPSHOT_HYSTERESIS</c>: °C of hysteresis to give the selected curve; with APPLIED, applied.</item>
@@ -228,6 +229,14 @@ internal static class DebugSnapshot
                     await curve.ApplyCommand.ExecuteAsync(null);
                     curve.SelectedPoint = null;
                 }
+            }
+
+            if (Environment.GetEnvironmentVariable("TINYFANCONTROL_SNAPSHOT_POINTS") is { Length: > 0 } shape)
+            {
+                var points = shape.Split(',').Select(point => point.Split(':'))
+                    .Select(point => new CurvePoint(double.Parse(point[0], CultureInfo.InvariantCulture), int.Parse(point[1], CultureInfo.InvariantCulture)))
+                    .ToArray();
+                viewModel.SelectedCurve?.ApplyPreset(new CurvePreset("", "", points));
             }
 
             if (int.TryParse(Environment.GetEnvironmentVariable("TINYFANCONTROL_SNAPSHOT_FANS"), out var fanCount) && viewModel.SelectedCurve is { } fanCurve)
