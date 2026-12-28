@@ -77,11 +77,11 @@ internal sealed class Report
     public void Add(string key, double value, string format = "F2") => Add(key, value.ToString(format, CultureInfo.InvariantCulture));
 
     /// <summary>What a process used over <paramref name="ticks"/>, and what it holds now.</summary>
-    public void AddProcess(Process process, (ulong Cycles, long Wakeups) used, double ticks, string prefix = "")
+    public void AddProcess(Process process, (ulong Cycles, long ContextSwitches) used, double ticks, string prefix = "")
     {
         process.Refresh();
         Add($"{prefix}cpu_mcycles_per_tick", used.Cycles / 1e6 / ticks, "F3");
-        Add($"{prefix}wakeups_per_tick", used.Wakeups / ticks);
+        Add($"{prefix}wakeups_per_tick", used.ContextSwitches / ticks);
         Add($"{prefix}private_mb", process.PrivateMemorySize64 / 1048576.0, "F1");
         Add($"{prefix}working_set_mb", process.WorkingSet64 / 1048576.0, "F1");
         Add($"{prefix}threads", process.Threads.Count);

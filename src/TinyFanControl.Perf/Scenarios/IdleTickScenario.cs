@@ -30,7 +30,7 @@ internal sealed class IdleTickScenario : IScenario
 
     public string Usage => "[--warmup-s 60] [--seconds 60] [--sensor <id substring, default the CPU's or any; sim for a simulated one>] [--groups motherboard,cpu,gpu,controller|none]";
 
-    public string Description => "CPU cycles, wakeups and allocations per tick of real hardware with nobody watching, LHM's own threads included.";
+    public string Description => "CPU cycles, context switches and allocations per tick of real hardware with nobody watching, LHM's own threads included.";
 
     public async Task<int> RunAsync(Options options, Report report)
     {
@@ -104,7 +104,7 @@ internal sealed class IdleTickScenario : IScenario
         report.Add("ticks", ticks);
         report.Add("idle_tick_ms", tickTime.TotalMilliseconds / ticks);
         report.Add("cpu_mcycles_per_tick", used.Cycles / 1e6 / ticks, "F3");
-        report.Add("wakeups_per_tick", (double)used.Wakeups / ticks);
+        report.Add("wakeups_per_tick", (double)used.ContextSwitches / ticks);
         report.Add("alloc_bytes_per_tick", (double)allocated / ticks);
         report.Add("hw_updates_per_tick", (double)hardwareUpdates / ticks);
         report.Add("jit_methods", (int)compiled); // Above 0, the window paid for compiling too.
