@@ -14,6 +14,7 @@ IScenario[] scenarios =
     new ServiceScenario(),
     new AppScenario(),
     new GuiScenario(),
+    new BatteryScenario(),
     new Verify(),
 ];
 

@@ -18,6 +18,28 @@ $app = 'src\TinyFanControl.WinUI3\bin\x64\Release\net11.0-windows10.0.26100.0\wi
 
 It exits 0 when the scenario ran, however bad the result, 1 when it could not measure, and 2 on bad usage.
 
+## Whole-machine battery discharge
+
+On a Windows laptop, unplug, let the workload settle, then run `& $tfcperf battery --seconds 900`. This opt-in
+scenario runs independently of `verify`. It observes whatever is already running and changes no power settings.
+
+Every 5 s it reads the signed discharge rate in mW from Windows'
+[`SYSTEM_BATTERY_STATE`](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-system_battery_state).
+It averages adjacent rates over each actual interval and sums the energy. `machine_energy_wh` is the estimated
+energy drawn from the battery in watt-hours. `machine_average_w` divides that by elapsed hours. Check `elapsed_s`
+and `samples` alongside them. Both figures include the display, fans, other programs and the sampler itself.
+They cannot attribute energy to a process.
+
+The minimum is 5 minutes, the default 15. Battery gauges can smooth or repeat readings. Use longer windows
+for noisy results. A failed query, missing or changed battery, AC power, charging, unavailable discharge rate
+or a sampling gap over 10 s invalidates the run (exit 1, no energy result). Brief changes between samples can
+go unseen. Keep the machine awake and unplugged throughout.
+
+Compare runs on the same laptop with the same brightness, power mode, workload, peripherals, background activity,
+starting charge range and thermal conditions. Avoid crossing battery saver thresholds. Alternate the two builds
+in repeated pairs, allowing the same warm-up each time. Compare average watts and the spread of paired differences.
+If the difference is within run-to-run variation, report it as inconclusive.
+
 ## Verification loop
 
 `tfcperf verify` builds the service and the app, runs the tests and the scenarios that measure what recurs every tick, and
@@ -86,7 +108,8 @@ more, so report both. Avoid quotes in a command: they run it through `cmd.exe`, 
 - **CPU per tick:** compare `cpu_mcycles_per_tick`, which is exact. `cpu_ms_per_tick` moves in 15.6 ms steps. `tfcperf`
   and the service it starts run without tiered JIT, whose background compiling was most of the per-tick number.
   `jit_methods` above 0 means the window still paid for compiling.
-- **Wakeups** count context switches. A thread started and ended within a tick is missed; its cycles are not.
+- **Context switches** retain the historical key `wakeups_per_tick` for baseline compatibility. Threads that exit
+  before the final snapshot lose their counts. This counter measures neither CPU sleep exits nor energy.
 - **Laptop dGPU:** a query that wakes a sleeping NVIDIA GPU costs hundreds of ms, so keep `--spacing-ms` at the service's
   2000 when that is what you measure. Opening LibreHardwareMonitor wakes it too: `dgpu_off=0` means it hadn't gone back
   to sleep by the end, and a longer warm-up helps. Unelevated, `idle-tick` may put its curve on the GPU: see
