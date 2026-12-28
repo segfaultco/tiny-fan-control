@@ -49,9 +49,9 @@ Chromium EC host command definitions (include/ec_commands.h). Copyright 2014 The
 
 IN THE APP
 
-Windows App SDK, with Windows ML, ONNX Runtime and DirectML. Copyright (c) Microsoft Corporation.
+Windows App SDK and WinUI. Copyright (c) Microsoft Corporation.
   Microsoft Software License Terms: App\WindowsAppSDK-LICENSE.txt. They cover these files only, not TinyFanControl.
-  Notices of what it includes: App\WindowsAppSDK-NOTICE.txt
+  Notices of what they include: App\WindowsAppSDK-NOTICE.txt and App\WinUI-NOTICE.txt
 
 WebView2. Copyright (C) Microsoft Corporation. All rights reserved.
   BSD License, below.
