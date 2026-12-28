@@ -266,7 +266,7 @@ public sealed class AppStateStoreTests : IDisposable
         Assert.True(File.Exists(FilePath));
     }
 
-    /// <summary>One damaged entry of <c>curves</c> each. The fan and the id are only its own, unless it says so.</summary>
+    /// <summary>Damaged entries of <c>curves</c>. None shares its id or its fan with <see cref="GoodCurve"/>.</summary>
     public static TheoryData<string> UnusableCurves =>
     [
         // null where a value should be
@@ -389,16 +389,20 @@ public sealed class AppStateStoreTests : IDisposable
         Assert.Equal(["fan-1"], Assert.Single(state.FanCurves).Fans.Select(fan => fan.Id));
     }
 
+    public static TheoryData<string> UnusableCurvesWithAnId =>
+    [
+        Damaged("Damaged", " "),
+        Damaged("\"fan-2\"", "null"),
+        Damaged("Damaged", " ").Replace("\"id\"", "\"ID\""),
+    ];
+
     /// <summary>One id, one curve: the one that works wins, and deleting it doesn't bring the damaged one back.</summary>
     [Theory]
-    [InlineData("Damaged", " ")]
-    [InlineData("\"fan-2\"", "null")]
-    [InlineData("\"id\"", "\"ID\"", "Damaged", " ")]
-    public async Task PersistAsync_ForgetsACurveItCannotUseOnceAnotherHasItsId(params string[] damage)
+    [MemberData(nameof(UnusableCurvesWithAnId))]
+    public async Task PersistAsync_ForgetsACurveItCannotUseOnceAnotherHasItsId(string damaged)
     {
         var token = TestContext.Current.CancellationToken;
         var sensor = new TemperatureSensor("cpu");
-        var damaged = damage.Chunk(2).Aggregate(DamagedCurve, (json, change) => json.Replace(change[0], change[1]));
         await File.WriteAllTextAsync(FilePath, State(damaged, GoodCurve), token);
 
         var store = new AppStateStore(FilePath);
