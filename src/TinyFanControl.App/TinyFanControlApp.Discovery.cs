@@ -137,7 +137,7 @@ public sealed partial class TinyFanControlApp
         WakeRequested?.Invoke(); // a curve may have its fan back, and the daemon sleeps while none has
         try
         {
-            await ReleaseLeftBehindAsync(CancellationToken.None).ConfigureAwait(false);
+            await ReleaseLeftBehindAsync(Hardware.FanControllers, CancellationToken.None).ConfigureAwait(false);
         }
         catch (AggregateException exception)
         {
