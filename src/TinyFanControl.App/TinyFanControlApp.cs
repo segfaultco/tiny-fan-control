@@ -184,7 +184,7 @@ public sealed partial class TinyFanControlApp(
         if (changed || fan.FanController is { IsReleaseOwed: true })
         {
             autoFanIds = modes;
-            await ReplanAsync(cancellationToken).ConfigureAwait(false);
+            await ReplanAsync(cancellationToken, fan.FanController).ConfigureAwait(false);
         }
     }
 
@@ -511,7 +511,7 @@ public sealed partial class TinyFanControlApp(
         {
             try
             {
-                await ReleaseLeftBehindAsync(cancellationToken).ConfigureAwait(false);
+                await ReleaseLeftBehindAsync(Hardware.FanControllers, cancellationToken).ConfigureAwait(false);
             }
             catch (AggregateException exception)
             {
@@ -542,25 +542,32 @@ public sealed partial class TinyFanControlApp(
 
     /// <summary>
     /// Plans the curves again after a change, saves the change, then hands back to their firmware the controllers the
-    /// new plan no longer drives: a deleted curve's fans, a fan the user set to Auto.
+    /// new plan no longer drives: a deleted curve's fans, a fan the user set to Auto. Any other fan left behind is up to the
+    /// ticks: the change has nothing to do with it, and must not seem to have failed.
     /// </summary>
+    /// <param name="cancellationToken">Cancels saving and handing back.</param>
+    /// <param name="asked">
+    /// The controller of the fan the change is about, if it is about one. It is handed back even if an earlier change dropped
+    /// it, so that a request made again doesn't report success while its fan still isn't with its firmware.
+    /// </param>
     /// <exception cref="AggregateException">Thrown when some of those controllers could not be released.</exception>
-    private async Task ReplanAsync(CancellationToken cancellationToken)
+    private async Task ReplanAsync(CancellationToken cancellationToken, FanController? asked = null)
     {
+        var affected = plans.SelectMany(plan => plan.Controllers).Append(asked).OfType<FanController>().Distinct();
         plans = PlanCurves();
         WakeRequested?.Invoke();
         await PersistChangesAsync(cancellationToken).ConfigureAwait(false);
 
-        await ReleaseLeftBehindAsync(cancellationToken).ConfigureAwait(false);
+        await ReleaseLeftBehindAsync(affected, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
-    /// Hands back the controllers left behind: those the plan just dropped, and those an earlier attempt failed for. So
-    /// a request made again doesn't report success while its fan still isn't with its firmware.
+    /// Hands back those of <paramref name="controllers"/> that are left behind: the plan just dropped them, or an earlier
+    /// attempt failed.
     /// </summary>
     /// <exception cref="AggregateException">Thrown when some of them could not be released. The ticks try again.</exception>
-    private Task ReleaseLeftBehindAsync(CancellationToken cancellationToken) =>
-        FanController.ReleaseAllAsync(Hardware.FanControllers.Where(IsLeftBehind), cancellationToken);
+    private Task ReleaseLeftBehindAsync(IEnumerable<FanController> controllers, CancellationToken cancellationToken) =>
+        FanController.ReleaseAllAsync(controllers.Where(IsLeftBehind), cancellationToken);
 
     private bool IsAnyFanLeftBehind()
     {
