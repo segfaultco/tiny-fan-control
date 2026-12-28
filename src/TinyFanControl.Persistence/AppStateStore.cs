@@ -73,8 +73,8 @@ public sealed class AppStateStore : IAppStateStore
     private ILogger? Logger { get; }
 
     /// <summary>
-    /// Curves saved for sensors that aren't there right now, or past <see cref="TinyFanControlState.MaxFanCurves"/>: every
-    /// persist writes them again, so a backend that fails to open once doesn't cost the user their curves.
+    /// Curves saved for sensors that aren't there right now: every persist writes them again so a backend that fails to
+    /// open once doesn't cost the user their curves.
     /// </summary>
     private IReadOnlyCollection<PersistedCurve> missingCurves = [];
 
@@ -147,7 +147,6 @@ public sealed class AppStateStore : IAppStateStore
                 {
                     TemperatureHysteresisC = Math.Min(persistedCurve.TemperatureHysteresisC, FanCurve.MaximumTemperatureHysteresisC),
                     ProbeIntervalMs = Math.Clamp(persistedCurve.ProbeIntervalMs, FanCurve.MinimumProbeIntervalMs, FanCurve.MaximumProbeIntervalMs),
-                    Points = ToPersisted(FanCurve.ReducePoints(persistedCurve.Points.Select(point => (point.TemperatureC, point.Percentage)))),
                 };
 
                 // Made for a missing sensor too, so that what is kept for it is as valid as what is restored.
@@ -167,12 +166,7 @@ public sealed class AppStateStore : IAppStateStore
                 {
                     curvesToKeep.Add(persistedCurve);
                 }
-                else if (curves.Count == TinyFanControlState.MaxFanCurves && !curveIds.Contains(curve.Id))
-                {
-                    Logger?.LogError("The saved fan curve {Name} is left out: there can be at most {Max}. It stays in {Path}.", curve.Name, TinyFanControlState.MaxFanCurves, FilePath);
-                    curvesToKeep.Add(persistedCurve);
-                }
-                else if (curveIds.Add(curve.Id))
+                else if (curves.Count < TinyFanControlState.MaxFanCurves && curveIds.Add(curve.Id))
                 {
                     curves.Add(curve);
                     fanIdsToKeep[curve.Id] = [.. persistedCurve.FanIds.Where(fanId => ControllableFan(fanId) is null)];
@@ -220,7 +214,7 @@ public sealed class AppStateStore : IAppStateStore
                 FanIds = [.. fanCurve.Fans.Select(fan => fan.Id), .. missingFanIds.GetValueOrDefault(fanCurve.Id, [])],
                 TemperatureHysteresisC = fanCurve.TemperatureHysteresisC,
                 ProbeIntervalMs = fanCurve.ProbeIntervalMs,
-                Points = ToPersisted(fanCurve.Points),
+                Points = fanCurve.Points.Select(p => new PersistedFanCurvePoint { TemperatureC = p.TemperatureC, Percentage = p.Percentage }).ToArray(),
             })
             .ToArray();
 
@@ -234,9 +228,6 @@ public sealed class AppStateStore : IAppStateStore
         await StoreFile.WriteAsync(FilePath, persistedState, PersistenceContext.Default.PersistedAppState, cancellationToken)
             .ConfigureAwait(false);
     }
-
-    private static PersistedFanCurvePoint[] ToPersisted(IEnumerable<(float TemperatureC, int Percentage)> points) =>
-        [.. points.Select(point => new PersistedFanCurvePoint { TemperatureC = point.TemperatureC, Percentage = point.Percentage })];
 
     private static Guid? IdOf(JsonElement json)
     {

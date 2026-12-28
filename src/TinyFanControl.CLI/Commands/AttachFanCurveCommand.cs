@@ -28,7 +28,7 @@ public sealed class AttachFanCurveCommand : Command
 
     private Option<CurvePointDto[]> PointsOption { get; } = new("--points")
     {
-        Description = $"Curve points as temp:percent pairs separated by commas, e.g. 30:25,50:70, at most {SaveFanCurveMessage.MaxPoints}",
+        Description = "Curve points as temp:percent pairs separated by commas, e.g. 30:25,50:70",
         Required = true,
         CustomParser = ParsePoints
     };
@@ -125,9 +125,6 @@ public sealed class AttachFanCurveCommand : Command
 
             points.Add(new CurvePointDto(temperatureC, percentage));
         }
-
-        if (points.Count > SaveFanCurveMessage.MaxPoints)
-            result.AddError($"--points takes at most {SaveFanCurveMessage.MaxPoints} points.");
 
         return points.ToArray();
     }

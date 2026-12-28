@@ -461,7 +461,6 @@ public sealed class TinyFanControlCliTests
     [InlineData("Invalid point '30'. Use temp:percent format.", "attach-curve", "--fan-id", "f", "--sensor-id", "s", "--points", "30")]
     [InlineData("Invalid temperature 'hot' in point 'hot:25'.", "attach-curve", "--fan-id", "f", "--sensor-id", "s", "--points", "hot:25")]
     [InlineData("Invalid percentage '2.5' in point '30:2.5'.", "attach-curve", "--fan-id", "f", "--sensor-id", "s", "--points", "30:2.5")]
-    [InlineData("--points takes at most 16 points.", "attach-curve", "--fan-id", "f", "--sensor-id", "s", "--points", "1:1,2:2,3:3,4:4,5:5,6:6,7:7,8:8,9:9,10:10,11:11,12:12,13:13,14:14,15:15,16:16,17:17")]
     [InlineData("--interval must be a whole number greater than 0.", "list", "--watch", "--interval", "0")]
     [InlineData("--interval must be a whole number greater than 0.", "list", "--watch", "--interval", "often")]
     [InlineData("Argument 'loud' not recognized.", "fan-mode", "--fan-id", "f", "--mode", "loud")]

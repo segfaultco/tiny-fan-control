@@ -11,7 +11,7 @@ namespace TinyFanControl.App;
 /// <param name="FanIds">
 /// The fans the curve drives. A fan follows at most one curve, so these fans leave any other curve they were in.
 /// </param>
-/// <param name="Points">The curve points as <c>(TemperatureC, Percentage)</c> tuples: at most <see cref="FanCurve.MaxPoints"/>.</param>
+/// <param name="Points">The curve points as <c>(TemperatureC, Percentage)</c> tuples.</param>
 /// <param name="TemperatureHysteresisC">Temperature hysteresis in °C: at most <see cref="FanCurve.MaximumTemperatureHysteresisC"/>.</param>
 /// <param name="ProbeIntervalMs">
 /// Interval between sensor probes, in milliseconds: from <see cref="FanCurve.MinimumProbeIntervalMs"/> to

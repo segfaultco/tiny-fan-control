@@ -32,7 +32,6 @@ public sealed record FanCurve(
     public const int MinimumProbeIntervalMs = SaveFanCurveMessage.MinimumProbeIntervalMs;
     public const int MaximumProbeIntervalMs = SaveFanCurveMessage.MaximumProbeIntervalMs;
     public const int MaxNameLength = SaveFanCurveMessage.MaxNameLength;
-    public const int MaxPoints = SaveFanCurveMessage.MaxPoints;
 }
 
 /// <param name="TargetPercentage">What the curve gives at its last reading, or null while its fans are released.</param>
