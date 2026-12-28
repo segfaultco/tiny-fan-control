@@ -27,5 +27,20 @@ public sealed class ReadingHistoryContractTests
         Assert.Equal(FanCurve.MaximumProbeIntervalMs, SaveFanCurveMessage.MaximumProbeIntervalMs);
         Assert.Equal(FanCurve.DefaultTemperatureHysteresisC, SaveFanCurveMessage.DefaultTemperatureHysteresisC);
         Assert.Equal(FanCurve.MaximumTemperatureHysteresisC, SaveFanCurveMessage.MaximumTemperatureHysteresisC);
+        Assert.Equal(FanCurve.MaxPoints, SaveFanCurveMessage.MaxPoints);
+    }
+
+    /// <summary>The rest of a snapshot is the machine's devices, so the curves may take only a small part of a message.</summary>
+    [Fact]
+    public void AsManyCurvesAsThereCanBe_FitInASnapshot()
+    {
+        var id = new string('x', 200);
+        var points = Enumerable.Repeat(new CurvePointDto(30f, 25), FanCurve.MaxPoints).ToArray();
+        var curve = new CurrentSnapshotMessage.FanCurveDto(id, new string('\u6247', FanCurve.MaxNameLength), id, [id], 2f, 2000, 50f, 50f, points);
+        using var payload = new MemoryStream();
+
+        new CurrentSnapshotMessage([], [], [.. Enumerable.Repeat(curve, FanCurve.MaxCurves)], [], []).WritePayload(new BinaryWriter(payload));
+
+        Assert.InRange(payload.Length, 1, StreamProtocol.MaxPayloadLength / 10);
     }
 }

@@ -30,6 +30,7 @@ public sealed partial class CurveViewModel : ObservableObject
 
     // Last values the commands were told about; refreshes only notify when these change.
     private bool _canApply;
+    private bool _canAddPoint = true;
     private bool _canRemovePoint;
 
     public CurveViewModel(MainViewModel owner, CurveInfo info)
@@ -271,9 +272,13 @@ public sealed partial class CurveViewModel : ObservableObject
         point.Percentage = Math.Clamp(Math.Round(percentage), 0, 100);
     }
 
-    /// <summary>Adds a point unless it would sit closer than <see cref="CurveMath.MinimumGapC"/> to another one.</summary>
+    /// <summary>
+    /// Adds a point unless the curve is full, or it would sit closer than <see cref="CurveMath.MinimumGapC"/> to another one.
+    /// </summary>
     public bool AddPointAt(double temperatureC, double percentage)
     {
+        if (!CanAddPoint()) return false;
+
         temperatureC = Temperatures.Snap(Math.Clamp(temperatureC, CurveMath.MinTemperatureC, CurveMath.MaxTemperatureC));
         var index = Points.Count(point => point.TemperatureC < temperatureC);
         if (index > 0 && temperatureC - Points[index - 1].TemperatureC < CurveMath.MinimumGapC) return false;
@@ -314,8 +319,10 @@ public sealed partial class CurveViewModel : ObservableObject
         (float)HysteresisC,
         (int)ProbeIntervalMs);
 
+    private bool CanAddPoint() => Points.Count < FanCurve.MaxPoints;
+
     /// <summary>Adds a point in the middle of the widest temperature gap, on the current curve.</summary>
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanAddPoint))]
     private void AddPoint()
     {
         var edges = new List<double> { CurveMath.MinTemperatureC };
@@ -513,7 +520,7 @@ public sealed partial class CurveViewModel : ObservableObject
         RefreshChart();
     }
 
-    /// <summary>Tells Apply and Remove buttons to re-query only when their answer changes.</summary>
+    /// <summary>Tells the Apply, Add and Remove buttons to re-query only when their answer changes.</summary>
     private void UpdateCommandStates()
     {
         var canApply = CanApply();
@@ -521,6 +528,13 @@ public sealed partial class CurveViewModel : ObservableObject
         {
             _canApply = canApply;
             ApplyCommand.NotifyCanExecuteChanged();
+        }
+
+        var canAddPoint = CanAddPoint();
+        if (canAddPoint != _canAddPoint)
+        {
+            _canAddPoint = canAddPoint;
+            AddPointCommand.NotifyCanExecuteChanged();
         }
 
         var canRemovePoint = CanRemovePoint();
