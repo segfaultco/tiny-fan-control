@@ -39,7 +39,7 @@ public sealed class ReadingHistoryContractTests
         var curve = new CurrentSnapshotMessage.FanCurveDto(id, new string('\u6247', FanCurve.MaxNameLength), id, [id], 2f, 2000, 50f, 50f, points);
         using var payload = new MemoryStream();
 
-        new CurrentSnapshotMessage([], [], [.. Enumerable.Repeat(curve, FanCurve.MaxCurves)], [], []).WritePayload(new BinaryWriter(payload));
+        new CurrentSnapshotMessage([], [], [.. Enumerable.Repeat(curve, TinyFanControlState.MaxFanCurves)], [], []).WritePayload(new BinaryWriter(payload));
 
         Assert.InRange(payload.Length, 1, StreamProtocol.MaxPayloadLength / 10);
     }

@@ -11,7 +11,13 @@ namespace TinyFanControl.App;
 public sealed record TinyFanControlState(
     IReadOnlyCollection<FanCurve> FanCurves,
     IReadOnlyCollection<string> AutoFanIds,
-    string? ThermalProfileId);
+    string? ThermalProfileId)
+{
+    /// <summary>
+    /// Most curves there can be. Every snapshot has them all, and a client refuses a snapshot that is too long.
+    /// </summary>
+    public const int MaxFanCurves = 64;
+}
 
 public interface IAppStateStore
 {
