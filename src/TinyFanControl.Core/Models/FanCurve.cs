@@ -45,11 +45,6 @@ public sealed class FanCurve : IEquatable<FanCurve>
     public const int MaxPoints = 16;
 
     /// <summary>
-    /// Most curves there can be, for the same reason.
-    /// </summary>
-    public const int MaxCurves = 64;
-
-    /// <summary>
     /// Gets the unique identifier for this curve. It survives edits and restarts.
     /// </summary>
     public Guid Id { get; }

@@ -73,7 +73,7 @@ public sealed class AppStateStore : IAppStateStore
     private ILogger? Logger { get; }
 
     /// <summary>
-    /// Curves saved for sensors that aren't there right now, or past <see cref="FanCurve.MaxCurves"/>: every
+    /// Curves saved for sensors that aren't there right now, or past <see cref="TinyFanControlState.MaxFanCurves"/>: every
     /// persist writes them again, so a backend that fails to open once doesn't cost the user their curves.
     /// </summary>
     private IReadOnlyCollection<PersistedCurve> missingCurves = [];
@@ -167,9 +167,9 @@ public sealed class AppStateStore : IAppStateStore
                 {
                     curvesToKeep.Add(persistedCurve);
                 }
-                else if (curves.Count == FanCurve.MaxCurves && !curveIds.Contains(curve.Id))
+                else if (curves.Count == TinyFanControlState.MaxFanCurves && !curveIds.Contains(curve.Id))
                 {
-                    Logger?.LogError("The saved fan curve {Name} is left out: there can be at most {Max}. It stays in {Path}.", curve.Name, FanCurve.MaxCurves, FilePath);
+                    Logger?.LogError("The saved fan curve {Name} is left out: there can be at most {Max}. It stays in {Path}.", curve.Name, TinyFanControlState.MaxFanCurves, FilePath);
                     curvesToKeep.Add(persistedCurve);
                 }
                 else if (curveIds.Add(curve.Id))
