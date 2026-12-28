@@ -1,5 +1,72 @@
 # Changelog
 
+## [0.1.0](https://github.com/segfaultco/tiny-fan-control/compare/v0.0.2...v0.1.0) (2026-12-28)
+
+
+### Features
+
+* **app:** show where a curve leaves hot fans nearly stopped ([f915fbc](https://github.com/segfaultco/tiny-fan-control/commit/f915fbc26196374f8fd9066f4c3e890488eece13))
+
+
+### Bug Fixes
+
+* **app:** draw a fan whatever its id hashes to ([1ebaa49](https://github.com/segfaultco/tiny-fan-control/commit/1ebaa4994a8233b989743893c1353d5ee42eb450))
+* **app:** keep the app from crashing when it first opens ([8abacbf](https://github.com/segfaultco/tiny-fan-control/commit/8abacbfca6cfc24d8ef1d60c1c00b701d8fa1f98))
+* **app:** keep the chart's label right for readings that end in a half ([d0ce2b6](https://github.com/segfaultco/tiny-fan-control/commit/d0ce2b65f2e6ae3947c3a090b34e8861bd8292e3))
+* **app:** keep the places of fans that are away when the machine setup finishes ([8860395](https://github.com/segfaultco/tiny-fan-control/commit/8860395b630987d8933915cdc8bb9dafc0ca8b9f))
+* **app:** keep valid fan slots when changing machine type ([a6f5580](https://github.com/segfaultco/tiny-fan-control/commit/a6f55800f6331a29402da198dfb04d2a286d8382))
+* **app:** land a new curve's points also when the chart changes height ([5451554](https://github.com/segfaultco/tiny-fan-control/commit/545155488f03f37e91b4169df0b766abd66026a7))
+* **app:** let a curve drive a fan that was left to its firmware before ([efdee59](https://github.com/segfaultco/tiny-fan-control/commit/efdee597e0460bcb0f1762e1ffd51504282d5fb7))
+* **app:** let a new curve's points appear with its sweep again ([aa4c854](https://github.com/segfaultco/tiny-fan-control/commit/aa4c854b0af7d94cb55b1b06f9046410f765ff51))
+* **app:** reveal a new curve at once from its fan's page ([231f5ed](https://github.com/segfaultco/tiny-fan-control/commit/231f5ed73251c7f8001663907f5a5f8a100d1959))
+* **app:** say so when an update's service doesn't come back ([c4ca2ea](https://github.com/segfaultco/tiny-fan-control/commit/c4ca2ea689b4cf7f25fba50e148054ba6ca0d4ef))
+* **app:** show a curve point's number while it is edited ([aee1297](https://github.com/segfaultco/tiny-fan-control/commit/aee129733df088b03d40e694c9086abd3aa50bf7))
+* **app:** show the speed a typed fraction was rounded to ([a8e4d35](https://github.com/segfaultco/tiny-fan-control/commit/a8e4d3556a7eaf20c823cadd8a4786ba0f19677b))
+* **app:** stop the curve editor at 16 points ([9daaea7](https://github.com/segfaultco/tiny-fan-control/commit/9daaea7043145f4f3cc3c998d88d3c0d5d62a96c))
+* **app:** turn the automatic checks' switch back when it couldn't be set ([a0e5f3b](https://github.com/segfaultco/tiny-fan-control/commit/a0e5f3b31391f7d0f792fd832463e4a237c754dc))
+* **cli:** refuse a --record that records nothing ([c791986](https://github.com/segfaultco/tiny-fan-control/commit/c791986ed459ee9a94c5f977de1998aa4a6ae50a))
+* **cli:** refuse a curve's hysteresis with a decimal comma instead of reading 1,5 as 15 ([a4e77cf](https://github.com/segfaultco/tiny-fan-control/commit/a4e77cf97e51c8815a10c8671fb1701b0c33bf80))
+* **cli:** refuse an --output that names no file ([e5c9a24](https://github.com/segfaultco/tiny-fan-control/commit/e5c9a2413d4a97e654af1ad9b255f5bfb2a4ac94))
+* **cli:** say why a file can't be saved instead of crashing ([74bc8e4](https://github.com/segfaultco/tiny-fan-control/commit/74bc8e44b81d94ccd178c9c456240b0093ffde8c))
+* **dell:** list no devices when the firmware gives no list ([5b0773a](https://github.com/segfaultco/tiny-fan-control/commit/5b0773a9d0cbe8e3f686ed1fa4dc8074fb026662))
+* **diagnostics:** keep an old zip that can't be replaced ([43fd54a](https://github.com/segfaultco/tiny-fan-control/commit/43fd54a57307fcfda943be32bd00991092407514))
+* **diagnostics:** take out the name the user signs in with too ([e670642](https://github.com/segfaultco/tiny-fan-control/commit/e670642d63f5425979dc5efc8fc11ca2fc5806c1))
+* **ec:** keep one wrong read from skewing the speed a fan test starts from ([353b286](https://github.com/segfaultco/tiny-fan-control/commit/353b286bc427baab3a8d1cf4593d63e03886f5db))
+* **ec:** name a found profile on machines that don't tell their family ([a0229fa](https://github.com/segfaultco/tiny-fan-control/commit/a0229fa53ebe2c874d477565f6ba4d773e6c1b49))
+* **hardware:** don't offer a control for fans that can only be read ([8e73f45](https://github.com/segfaultco/tiny-fan-control/commit/8e73f45677918936a39c5b3f9456c9aa920e3484))
+* **hardware:** drive the right fan on boards that cross fan and control numbers ([8c77a19](https://github.com/segfaultco/tiny-fan-control/commit/8c77a19d2028a82d3dc9f5fd2c6e1edf1425de15))
+* **hardware:** keep a ROG Ally fan on its curve while the other fan's curve fails ([879fdcb](https://github.com/segfaultco/tiny-fan-control/commit/879fdcb16cb18e57d4a57ef392bb2cb9e49da109))
+* **hardware:** keep expired GPU readings missing across sleep ([c086e1a](https://github.com/segfaultco/tiny-fan-control/commit/c086e1a33b9da7e384f2ce1b7dbd7dcd20de6314))
+* **hardware:** let owners of older ThinkPads use the fan control that passed its test ([b4d46dd](https://github.com/segfaultco/tiny-fan-control/commit/b4d46ddbba2ad8ab16bf86f51f95adf582967d13))
+* **hardware:** pair fans and controls by name only on motherboard chips ([27f4436](https://github.com/segfaultco/tiny-fan-control/commit/27f4436ef5893543863e3a4f3e260f49602de411))
+* **hardware:** read the default curve of Radeons without zero RPM ([be41bf1](https://github.com/segfaultco/tiny-fan-control/commit/be41bf1a6a105da2312dd85d5ccebe1c304581ce))
+* **hardware:** stop driving fans from the last reading of a sensor that went silent ([d254095](https://github.com/segfaultco/tiny-fan-control/commit/d2540956272191814a8882e5d432df8cbe255ed1))
+* **installer:** register the event source that the service writes to ([fee988c](https://github.com/segfaultco/tiny-fan-control/commit/fee988ce0885f7bc49f5b48a485d6550877e68bc))
+* **lhm:** make a repeated hand-back reach the chip ([a96895c](https://github.com/segfaultco/tiny-fan-control/commit/a96895ca460108c80e5990a622fa69df2a535d60))
+* limit hysteresis to 5 °C and make 2 °C the default ([846c4e7](https://github.com/segfaultco/tiny-fan-control/commit/846c4e7dbe9f447ba88b1d819f6c16068f50a7e2))
+* **perf:** benchmark the published Native AOT service and app by default ([9e1a6f3](https://github.com/segfaultco/tiny-fan-control/commit/9e1a6f34199d69939aa5d46e772569111aaac8c7))
+* **perf:** reuse the app's pipe client in watched service runs ([feefc03](https://github.com/segfaultco/tiny-fan-control/commit/feefc037b4f5399cf1c93365ab6d9a117d37599c))
+* **perf:** skip metrics measured under incompatible conditions ([b723560](https://github.com/segfaultco/tiny-fan-control/commit/b72356025f8bfce4e0a17428141538279615f38e))
+* **service:** answer the command line while the app and another command stay connected ([3f92cd8](https://github.com/segfaultco/tiny-fan-control/commit/3f92cd8980c415dc55bb3a86196ea67299c152f2))
+* **service:** cancel a header check that is still starting ([20935d3](https://github.com/segfaultco/tiny-fan-control/commit/20935d35599f39ff3cd9cfc097ffde0b4d27047a))
+* **service:** check the other headers when one fails ([ce29aa1](https://github.com/segfaultco/tiny-fan-control/commit/ce29aa1676c5271414369242297a31d60c737ca9))
+* **service:** forget what a fan ran before it was released ([680bb8b](https://github.com/segfaultco/tiny-fan-control/commit/680bb8b2f0bc6356c0263f1b478685775f865462))
+* **service:** hand a fan back again when its firmware refused ([8f63e86](https://github.com/segfaultco/tiny-fan-control/commit/8f63e8691458ebf7139538632254259148819771))
+* **service:** keep a damaged saved curve from stopping the service ([df59d4e](https://github.com/segfaultco/tiny-fan-control/commit/df59d4e2398b07721a97676437a0e9f7dced2484))
+* **service:** keep the fan speeds that a tick read for the tray's history ([8687b5b](https://github.com/segfaultco/tiny-fan-control/commit/8687b5b272e9e856a2819d71a3a89e28c1f193f4))
+* **service:** limit fan curves to 16 points and 64 curves ([bf6a805](https://github.com/segfaultco/tiny-fan-control/commit/bf6a805f60f71d6ad41bf34f890448e498baddd8))
+* **service:** open the app again after an update for users of Microsoft Entra ID ([363bf1e](https://github.com/segfaultco/tiny-fan-control/commit/363bf1e35db99c9edd75001946cd9dc5fec7e2e6))
+* **service:** report a stuck fan only to requests about it ([f2c7903](https://github.com/segfaultco/tiny-fan-control/commit/f2c79036345dd3ad9dea4c8baf51e95d9518cdbf))
+* **service:** run the curves after a sleep that cut a fan test or header check short ([5c308d4](https://github.com/segfaultco/tiny-fan-control/commit/5c308d457570fb4472395405e7540c1fb4cd0e44))
+* **service:** run the curves right after a fan control is accepted ([5141f61](https://github.com/segfaultco/tiny-fan-control/commit/5141f61d05b6150ab53efc64f27468eb74e1319d))
+* **storage:** keep the curves when their file was edited and saved with a byte order mark ([ee2dba3](https://github.com/segfaultco/tiny-fan-control/commit/ee2dba3b4eb4aef6e107d7cbaf8a53b69661e22d))
+* **storage:** prevent old curves from reclaiming reassigned fans ([a8037fa](https://github.com/segfaultco/tiny-fan-control/commit/a8037fa176829cb79ab4c5099aee3c33afdb250a))
+
+
+### Performance Improvements
+
+* **app:** ship only the Windows App SDK components WinUI needs ([51a828c](https://github.com/segfaultco/tiny-fan-control/commit/51a828c55cf2f21094fbc2bee228723d8468c0e0))
+
 ## [0.0.2](https://github.com/segfaultco/tiny-fan-control/compare/v0.0.1...v0.0.2) (2026-12-23)
 
 
