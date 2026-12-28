@@ -22,9 +22,6 @@ namespace TinyFanControl.Perf;
 /// </remarks>
 internal sealed partial class Verify : IScenario
 {
-    /// <summary>Metrics that depend on what this machine's hardware shows, which depends on elevation too.</summary>
-    private const string RealHardware = "idle-tick.";
-
     /// <summary>How far above the baseline a metric may go: the larger of an amount and a percentage. Others never fail.</summary>
     private static readonly Dictionary<string, (decimal Amount, decimal Percent)> Tolerances = new()
     {
@@ -186,6 +183,7 @@ internal sealed partial class Verify : IScenario
             json.WriteString("date", DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", Invariant));
 
             json.WriteStartObject("machine");
+            json.WriteString("benchmarkId", BenchmarkId(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)));
             json.WriteString("cpu", CpuName());
             json.WriteNumber("cores", Environment.ProcessorCount);
             json.WriteNumber("osBuild", Environment.OSVersion.Version.Build);
@@ -217,19 +215,14 @@ internal sealed partial class Verify : IScenario
     }
 
     /// <summary>Prints and saves the comparison with the baseline, and gets how many metrics regressed.</summary>
-    private static int Compare(string resultPath, string baselinePath)
+    internal static int Compare(string resultPath, string baselinePath)
     {
         using var now = Read(resultPath);
         using var baseline = File.Exists(baselinePath) ? Read(baselinePath) : null;
         var nowRoot = now.RootElement;
         var baseRoot = baseline?.RootElement;
 
-        var otherMachine = baseRoot is { } b1 && Text(b1, "machine", "cpu") != Text(nowRoot, "machine", "cpu");
-        var baseElevated = baseRoot is { } b2 && Flag(b2, "machine", "elevated");
-        var otherElevation = baseRoot is not null && baseElevated != Flag(nowRoot, "machine", "elevated");
-        // Older runs opened a new pipe per poll, charging the service for a handshake every tick.
-        var differentWatcher = baseRoot is { } b3
-            && Flag(b3, "runs", "watchedUsesAppClient") != Flag(nowRoot, "runs", "watchedUsesAppClient");
+        var comparison = baseRoot is { } previous ? new RunComparison(previous, nowRoot) : null;
 
         var regressions = 0;
         var rows = new List<string>();
@@ -237,19 +230,16 @@ internal sealed partial class Verify : IScenario
         {
             var name = metric.Name;
             var kind = name[(name.LastIndexOf('.') + 1)..];
-            if (otherMachine && (kind != "alloc_bytes_per_tick" || name.StartsWith(RealHardware, StringComparison.Ordinal))) continue;
-            if (otherElevation && name.StartsWith(RealHardware, StringComparison.Ordinal)) continue;
-
             var value = metric.Value.GetDecimal();
-            if (differentWatcher && name.StartsWith("service-watched.", StringComparison.Ordinal))
+            if (baseRoot?.GetProperty("metrics").TryGetProperty(name, out var old) != true)
             {
-                rows.Add($"| {name} | | {Format(value)} | | polling changed |");
+                rows.Add($"| {name} | | {Format(value)} | | no baseline |");
                 continue;
             }
 
-            if (baseRoot?.GetProperty("metrics").TryGetProperty(name, out var old) != true)
+            if (comparison?.SkipReason(name) is { } reason)
             {
-                rows.Add($"| {name} | | {Format(value)} | | |");
+                rows.Add($"| {name} | | {Format(value)} | | skipped ({reason}) |");
                 continue;
             }
 
@@ -270,10 +260,7 @@ internal sealed partial class Verify : IScenario
 
         var note = baseRoot is not { } baseValue
             ? $"There is no baseline to compare with at {baselinePath}."
-            : otherMachine
-                ? $"The baseline is from another machine ({Text(baseValue, "machine", "cpu")}), so only allocations on simulated hardware compare."
-                : $"The baseline is {Text(baseValue, "label")} at {Text(baseValue, "commit")}."
-                    + (otherElevation ? $" It was measured {(baseElevated ? "elevated" : "unelevated")}, so idle-tick doesn't compare." : "");
+            : $"The baseline is {Text(baseValue, "label")} at {Text(baseValue, "commit")}.";
 
         var tests = nowRoot.GetProperty("tests");
         var summary = new StringBuilder()
@@ -348,8 +335,21 @@ internal sealed partial class Verify : IScenario
     private static string CpuName() =>
         (Registry.GetValue(@"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString", null) as string ?? "").Trim();
 
+    // Keep a random token across checkouts without publishing a host name or a Windows identifier.
+    internal static Guid BenchmarkId(string localAppData)
+    {
+        var directory = Directory.CreateDirectory(Path.Combine(localAppData, "TinyFanControl", "Perf"));
+        var path = Path.Combine(directory.FullName, "benchmark-id");
+        if (File.Exists(path)) return Guid.Parse(File.ReadAllText(path));
+
+        var id = Guid.NewGuid();
+        File.WriteAllText(path, id.ToString());
+        return id;
+    }
+
+    // The display name can be localized, duplicated or personal.
     private static string PowerPlan(string repo) =>
-        PlanName().Match(Run("powercfg", ["/getactivescheme"], repo, capture: true)) is { Success: true } match ? match.Groups[1].Value : "";
+        PlanId().Match(Run("powercfg", ["/getactivescheme"], repo, capture: true)).Value.ToLowerInvariant();
 
     /// <summary>The middle value, or the mean of the two middle ones.</summary>
     private static decimal Median(List<decimal> values)
@@ -379,8 +379,8 @@ internal sealed partial class Verify : IScenario
     [GeneratedRegex(@"^[\w.-]+$")]
     private static partial Regex LabelPattern();
 
-    [GeneratedRegex(@"\((.*)\)")]
-    private static partial Regex PlanName();
+    [GeneratedRegex(@"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")]
+    private static partial Regex PlanId();
 
     [GeneratedRegex(@"\((r|tm)\)")]
     private static partial Regex Trademark();
