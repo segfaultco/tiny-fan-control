@@ -82,7 +82,16 @@ more, so report both. Avoid quotes in a command: they run it through `cmd.exe`, 
 
 ## Reading results
 
-- **Compare like with like:** same machine, same power plan, same elevation.
+- **What compares:** `verify` shows the current value and a skip reason when it can't compare a metric. Skipped
+  metrics don't count as regressions. Both `sim-tick` allocation counts still compare across machines and power plans.
+  Other metrics need the same CPU, logical processor count, benchmark ID and active Windows power scheme. Timed
+  scenarios also need the same warm-up and measurement window. Neither duration affects `sim-tick`,
+  `sim-tick-watched` or `window-cycles`. Only `idle-tick` needs the same elevation.
+- **Older baselines:** a missing benchmark ID leaves only the simulated allocations comparable. Remeasure to restore
+  the other checks. On first measurement, `verify` saves a random ID in
+  `%LOCALAPPDATA%\TinyFanControl\Perf\benchmark-id`. Checkouts under the same local Windows profile share it.
+  Changing profiles or deleting the file requires a new baseline. Results record that random ID and the power
+  scheme GUID, avoiding computer and account names, hardware serial numbers and custom plan names.
 - **CPU per tick:** compare `cpu_mcycles_per_tick`, which is exact. `cpu_ms_per_tick` moves in 15.6 ms steps. `tfcperf`
   and the service it starts run without tiered JIT, whose background compiling was most of the per-tick number.
   `jit_methods` above 0 means the window still paid for compiling.
