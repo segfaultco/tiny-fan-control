@@ -103,8 +103,7 @@ internal sealed class TrayApp(string exePath, string taskPath, ILogger<TrayApp> 
                 new XElement(ns + "Actions",
                     new XAttribute("Context", "User"),
                     new XElement(ns + "Exec",
-                        new XElement(ns + "Command", exePath),
-                        new XElement(ns + "Arguments", "--tray")))));
+                        new XElement(ns + "Command", exePath)))));
 
         static string Boundary(DateTimeOffset time) => time.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture);
     }

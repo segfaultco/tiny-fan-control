@@ -117,7 +117,7 @@ public sealed partial class MainWindow : WindowEx
             e.Cancel = true;
 
             // Without the tray, closing exits the app; the service keeps the curves. Queued, as Exit closes this window.
-            if (!viewModel.Settings.CloseToTray)
+            if (!viewModel.Settings.KeepInTray)
             {
                 DispatcherQueue.TryEnqueue(Crash.Guard(() => App.Instance!.ExitApplication()));
                 return;

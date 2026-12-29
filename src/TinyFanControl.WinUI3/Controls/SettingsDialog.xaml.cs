@@ -35,9 +35,9 @@ public sealed partial class SettingsDialog : ContentDialog
 
     public string VersionText => Strings.AppVersion.With(Feedback.Version);
 
-    public string TrayText(bool closeToTray) => closeToTray
-        ? Strings.CloseKeepsInTray
-        : Strings.CloseExits;
+    public string TrayText(bool keepInTray) => keepInTray
+        ? Strings.KeepInTrayOn
+        : Strings.KeepInTrayOff;
 
     public string AutomaticChecksText(bool hasUpdater, string? error) => (hasUpdater, error) switch
     {

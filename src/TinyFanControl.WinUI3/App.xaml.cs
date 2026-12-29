@@ -14,7 +14,7 @@ namespace TinyFanControl.WinUI3;
 
 /// <summary>
 /// Tray-resident application. The tray icon lives for the whole process; the main window is created on demand
-/// and hidden when closed. Exit only happens explicitly (tray menu or flyout, or closing the window with Close to tray
+/// and hidden when closed. Exit only happens explicitly (tray menu or flyout, or closing the window with Keep in tray
 /// off), or when an update replaces the app.
 /// </summary>
 public partial class App : Application
@@ -67,7 +67,7 @@ public partial class App : Application
     /// <summary>Handles the first launch and launches redirected from later processes.</summary>
     public void Activate(StartupOptions options)
     {
-        if (!options.TrayOnly) ShowMainWindow();
+        if (!options.Background) ShowMainWindow();
     }
 
     /// <param name="itemId">Curve or fan to select, or null to keep the current selection.</param>

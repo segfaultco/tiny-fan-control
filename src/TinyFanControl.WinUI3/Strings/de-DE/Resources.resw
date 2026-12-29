@@ -330,14 +330,14 @@
   <data name="UnitButtons.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Temperatureinheit</value>
   </data>
-  <data name="ClosingHeading.Text" xml:space="preserve">
-    <value>Schließen</value>
+  <data name="MiscHeading.Text" xml:space="preserve">
+    <value>Sonstiges</value>
   </data>
-  <data name="CloseToTrayCard.Header" xml:space="preserve">
-    <value>In den Infobereich schließen</value>
+  <data name="KeepInTrayCard.Header" xml:space="preserve">
+    <value>Im Infobereich behalten</value>
   </data>
-  <data name="CloseToTraySwitch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>In den Infobereich schließen</value>
+  <data name="KeepInTraySwitch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Im Infobereich behalten</value>
   </data>
   <data name="UpdatesHeading.Text" xml:space="preserve">
     <value>Updates</value>
@@ -854,13 +854,13 @@
     <value>TinyFanControl wird danach geschlossen.</value>
   </data>
   <data name="ClosesAndReopens" xml:space="preserve">
-    <value>TinyFanControl wird geschlossen und im Infobereich wieder geöffnet.</value>
+    <value>TinyFanControl wird geschlossen und wieder geöffnet.</value>
   </data>
   <data name="InstallTitle" xml:space="preserve">
     <value>Neuestes Update installieren?</value>
   </data>
   <data name="InstallText" xml:space="preserve">
-    <value>TinyFanControl lädt die neueste verfügbare Version herunter, wird geschlossen und im Infobereich wieder geöffnet. Während der Installation steuert die Firmware die Lüfter.</value>
+    <value>TinyFanControl lädt die neueste verfügbare Version herunter, wird geschlossen und wieder geöffnet. Während der Installation steuert die Firmware die Lüfter.</value>
   </data>
   <data name="InstallLosesOne" xml:space="preserve">
     <value>Nicht übernommene Änderungen an „{0}“ gehen verloren.</value>
@@ -886,11 +886,11 @@
   <data name="ComingLater" xml:space="preserve">
     <value>Folgt später</value>
   </data>
-  <data name="CloseKeepsInTray" xml:space="preserve">
-    <value>Beim Schließen des Fensters bleibt TinyFanControl im Infobereich.</value>
+  <data name="KeepInTrayOn" xml:space="preserve">
+    <value>TinyFanControl startet bei der Anmeldung im Infobereich und bleibt dort, wenn Sie das Fenster schließen.</value>
   </data>
-  <data name="CloseExits" xml:space="preserve">
-    <value>Beim Schließen des Fensters wird TinyFanControl beendet. Ihre Lüfter behalten ihre Kurven.</value>
+  <data name="KeepInTrayOff" xml:space="preserve">
+    <value>Beim Schließen des Fensters wird TinyFanControl beendet, und bei der Anmeldung startet es nicht. Ihre Lüfter behalten ihre Kurven.</value>
   </data>
   <data name="NoUpdater" xml:space="preserve">
     <value>Diese Version sucht nicht nach Updates.</value>

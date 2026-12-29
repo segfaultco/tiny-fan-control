@@ -8,15 +8,18 @@ using TinyFanControl.WinUI3.Models;
 namespace TinyFanControl.WinUI3.Services;
 
 /// <param name="Theme">Default follows Windows.</param>
-/// <param name="CloseToTray">Closing the window keeps the app in the tray; otherwise closing it exits the app.</param>
+/// <param name="KeepInTray">
+/// The app starts in the tray at sign-in, and closing the window keeps it there; otherwise it doesn't start by itself, and
+/// closing the window exits it.
+/// </param>
 public sealed record AppSettings(
     ElementTheme Theme = ElementTheme.Default,
     TemperatureUnit TemperatureUnit = TemperatureUnit.Celsius,
-    bool CloseToTray = true);
+    bool KeepInTray = true);
 
 /// <summary>
-/// Keeps how the app looks and closes (%LocalAppData%\TinyFanControl\settings.json). The service never sees it. A missing file means
-/// the defaults.
+/// Keeps how the app looks, starts and closes (%LocalAppData%\TinyFanControl\settings.json). The service never sees it.
+/// A missing file means the defaults.
 /// </summary>
 public sealed class AppSettingsStore
 {
@@ -51,7 +54,7 @@ public sealed class AppSettingsStore
         {
             Theme = settings.Theme.ToString(),
             TemperatureUnit = settings.TemperatureUnit.ToString(),
-            CloseToTray = settings.CloseToTray,
+            CloseToTray = settings.KeepInTray,
         };
 
         return StoreFile.WriteAsync(_path, stored, AppStoreContext.Default.StoredSettings);
@@ -67,6 +70,7 @@ public sealed class AppSettingsStore
 
         public string? TemperatureUnit { get; set; }
 
+        /// <summary><see cref="AppSettings.KeepInTray"/>, under the name 0.1.0 saved it with.</summary>
         public bool? CloseToTray { get; set; }
     }
 }

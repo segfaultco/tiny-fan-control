@@ -80,10 +80,11 @@
       <Component Directory="AppFolder">
         <File Id="App" Source="$(Payload)App\TinyFanControl.WinUI3.exe" KeyPath="yes">
           <Shortcut Id="StartMenu" Name="TinyFanControl" Directory="ProgramMenuFolder" />
-          <!-- For the installer to open the app in the tray with: see OpenApp. -->
-          <Shortcut Id="Tray" Name="Tray" Directory="AppFolder" Arguments="--tray" />
         </File>
-        <RegistryValue Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="TinyFanControl" Value="&quot;[#App]&quot; --tray" />
+        <!-- A shortcut 0.1.0 had. Upgrades keep this component, so Windows Installer wouldn't remove it with that version. -->
+        <RemoveFile Id="FormerTrayShortcut" Name="Tray.lnk" On="both" />
+        <!-- For every user. The app ends before it loads for one who turned Keep in tray off: see its Program.cs. -->
+        <RegistryValue Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="TinyFanControl" Value="&quot;[#App]&quot; --background" />
         <!-- As for the service, but in the user's own folder: the app can't write here. -->
         <RegistryKey Root="HKLM" Key="SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\TinyFanControl.WinUI3.exe">
           <RegistryValue Name="DumpFolder" Type="expandable" Value="%LOCALAPPDATA%\TinyFanControl\Dumps" />
@@ -129,18 +130,17 @@
     <util:CloseApplication Id="CloseFormerApp" Target="FanControl.WinUI3.exe" CloseMessage="no" EndSessionMessage="no" TerminateProcess="0" RebootPrompt="no" />
 
     <!--
-      Then opened for whoever is signed in: in the tray after an upgrade, as it was, and with its window, for the setup,
-      after the first install. Only where the installer shows its progress (3 and up), as winget has it do: an update from
-      the app installs quietly, and the service opens the app again itself.
+      Opened for whoever is signed in, for the setup, after the first install only: an upgrade leaves the app closed, and
+      after an update from the app the service opens it again itself. Only where the installer shows its progress (3 and
+      up), as winget has it do.
       The desktop is asked to open it, because the installer may run as administrator, which is how winget starts it, or
-      even as another user. The desktop takes a file but no arguments, hence the shortcut.
+      even as another user.
       WiX has this action ready-made, but there a failure to open the app fails an install that is already done.
     -->
     <Property Id="WixUnelevatedShellExecTarget" Value="[#App]" />
-    <SetProperty Action="OpenInTray" Id="WixUnelevatedShellExecTarget" Value="[AppFolder]Tray.lnk" After="InstallFinalize" Sequence="execute" Condition="WIX_UPGRADE_DETECTED" />
     <CustomAction Id="OpenApp" BinaryRef="Wix4UtilCA_X64" DllEntry="WixUnelevatedShellExec" Return="ignore" />
     <InstallExecuteSequence>
-      <Custom Action="OpenApp" After="OpenInTray" Condition="UILevel &gt;= 3 AND NOT Installed" />
+      <Custom Action="OpenApp" After="InstallFinalize" Condition="UILevel &gt;= 3 AND NOT (Installed OR WIX_UPGRADE_DETECTED)" />
     </InstallExecuteSequence>
 
   </Package>
