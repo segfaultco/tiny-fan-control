@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -11,7 +12,8 @@ using Windows.ApplicationModel.Activation;
 namespace TinyFanControl.WinUI3;
 
 /// <summary>
-/// Single entry point. The first process owns the tray icon; later launches hand their activation to it and exit.
+/// Single entry point. A start in the background that the user turned off ends right here. Otherwise the first process owns
+/// the tray icon; later launches hand their activation to it and exit.
 /// </summary>
 public static partial class Program
 {
@@ -23,6 +25,9 @@ public static partial class Program
     [STAThread]
     private static void Main()
     {
+        // Before WinUI and the rest of the app load.
+        if (IsUnwantedInBackground()) return;
+
         WinRT.ComWrappersSupport.InitializeComWrappers();
 
         // Before anything is looked up. It lasts as long as the process: an unpackaged app's isn't saved.
@@ -49,6 +54,21 @@ public static partial class Program
             SynchronizationContext.SetSynchronizationContext(new UiThreadContext(DispatcherQueue.GetForCurrentThread()));
             _ = new App();
         });
+    }
+
+    /// <summary>Whether the app is started in the background, as at sign-in, for a user who turned Keep in tray off.</summary>
+    private static bool IsUnwantedInBackground()
+    {
+        if (StartupOptions.FromArgs(Environment.GetCommandLineArgs()) is not { Background: true, Demo: false }) return false;
+
+        try
+        {
+            return !AppSettingsStore.ForCurrentUser().Rehydrate().KeepInTray;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false; // the default, as in SettingsViewModel
+        }
     }
 
     private static void RedirectToMainInstance(AppInstance mainInstance)

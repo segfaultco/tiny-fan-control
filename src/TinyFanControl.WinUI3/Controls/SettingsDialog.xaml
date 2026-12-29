@@ -104,17 +104,17 @@
                 </RadioButtons>
             </toolkit:SettingsCard>
 
-            <!-- No start-at-sign-in switch: the service always runs, and opens the app in the tray at every sign-in. -->
-            <TextBlock x:Uid="ClosingHeading" Style="{StaticResource GroupHeaderStyle}"/>
+            <!-- Also decides whether the app starts at sign-in, so there is no switch for that. The service always runs. -->
+            <TextBlock x:Uid="MiscHeading" Style="{StaticResource GroupHeaderStyle}"/>
 
-            <toolkit:SettingsCard x:Uid="CloseToTrayCard" Description="{x:Bind TrayText(Settings.CloseToTray), Mode=OneWay}">
+            <toolkit:SettingsCard x:Uid="KeepInTrayCard" Description="{x:Bind TrayText(Settings.KeepInTray), Mode=OneWay}">
                 <toolkit:SettingsCard.HeaderIcon>
                     <FontIcon Glyph="&#xE89F;"/>
                 </toolkit:SettingsCard.HeaderIcon>
                 <ToggleSwitch
-                    x:Uid="CloseToTraySwitch"
-                    AutomationProperties.HelpText="{x:Bind TrayText(Settings.CloseToTray), Mode=OneWay}"
-                    IsOn="{x:Bind Settings.CloseToTray, Mode=TwoWay}"/>
+                    x:Uid="KeepInTraySwitch"
+                    AutomationProperties.HelpText="{x:Bind TrayText(Settings.KeepInTray), Mode=OneWay}"
+                    IsOn="{x:Bind Settings.KeepInTray, Mode=TwoWay}"/>
             </toolkit:SettingsCard>
 
             <TextBlock x:Uid="UpdatesHeading" Style="{StaticResource GroupHeaderStyle}"/>

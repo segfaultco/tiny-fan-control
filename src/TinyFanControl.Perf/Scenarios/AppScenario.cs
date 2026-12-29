@@ -177,7 +177,7 @@ internal sealed partial class AppScenario : IScenario
     private static Process StartApp(string exe, string appData, bool tray)
     {
         var startInfo = new ProcessStartInfo(exe) { UseShellExecute = false };
-        if (tray) startInfo.ArgumentList.Add("--tray");
+        if (tray) startInfo.ArgumentList.Add("--background");
         startInfo.Environment[AppDataVariable] = appData;
 
         // As the service runs here: what a tick costs, not the background recompiling of the methods it calls.

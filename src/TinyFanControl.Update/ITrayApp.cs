@@ -9,6 +9,6 @@ public interface ITrayApp
     /// <summary>Waits for every copy to close itself, as it does when it sees <see cref="UpdatePhase.Installing"/>, and then ends those that didn't.</summary>
     Task CloseAsync(CancellationToken cancellationToken);
 
-    /// <summary>Opens it for each of the users, in the tray. A user who has signed out meanwhile is left out.</summary>
+    /// <summary>Opens it for each of the users, with its window. A user who has signed out meanwhile is left out.</summary>
     Task ReopenAsync(IReadOnlyList<string> users, CancellationToken cancellationToken);
 }

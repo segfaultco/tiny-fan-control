@@ -100,7 +100,8 @@ public sealed class TrayAppTests : IDisposable
         Assert.Equal(CurrentUser, Value("UserId"));
         Assert.Equal("InteractiveToken", Value("LogonType"));
         Assert.Equal("LeastPrivilege", Value("RunLevel"));
-        Assert.Equal((AppPath, "--tray"), (Value("Command"), Value("Arguments")));
+        Assert.Equal(AppPath, Value("Command"));
+        Assert.DoesNotContain(task.Descendants(), element => element.Name.LocalName == "Arguments"); // so with its window
         Assert.Equal("2026-01-01T12:05:00Z", Value("EndBoundary"));
 
         string Value(string element) => task.Descendants().Single(descendant => descendant.Name.LocalName == element).Value;

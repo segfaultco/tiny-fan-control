@@ -155,8 +155,8 @@ public static class Strings
     // The settings.
     public static CompositeFormat AppVersion => field ??= GetFormat();
     public static string ComingLater => field ??= Get();
-    public static string CloseKeepsInTray => field ??= Get();
-    public static string CloseExits => field ??= Get();
+    public static string KeepInTrayOn => field ??= Get();
+    public static string KeepInTrayOff => field ??= Get();
     public static string NoUpdater => field ??= Get();
     public static string CheckInterval => field ??= Get();
     public static CompositeFormat CouldNotChange => field ??= GetFormat();

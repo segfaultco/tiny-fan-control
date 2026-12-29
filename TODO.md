@@ -9,7 +9,7 @@
 - **[Framework](.issue/hw/framework.md#to-verify-on-a-framework).** Verify the EC protocol on a laptop.
 - **[ThinkPad](.issue/hw/thinkpad.md#still-open).** Run the app's "Find fan controls" on a ThinkPad. Validate reads and
   control separately for the X1 Carbon Gen 8 and its BIOS before adding an `EcValidation` to skip discovery.
-- **Microsoft Entra ID.** On a joined PC, start an update from the app and check that it reopens in the tray.
+- **Microsoft Entra ID.** On a joined PC, start an update from the app and check that its window reopens.
 
 ## Known bugs
 

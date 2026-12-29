@@ -3,9 +3,9 @@
     "TinyFanControl.WinUI3": {
       "commandName": "Project"
     },
-    "TinyFanControl.WinUI3 (tray only)": {
+    "TinyFanControl.WinUI3 (in the background)": {
       "commandName": "Project",
-      "commandLineArgs": "--tray"
+      "commandLineArgs": "--background"
     },
     "TinyFanControl.WinUI3 (demo data)": {
       "commandName": "Project",

@@ -163,9 +163,9 @@ public sealed partial class UpdateTests : IDisposable
             Assert.Contains(updated["log"], line => line.EndsWith("Installation success or error status: 0.", StringComparison.Ordinal));
             Assert.Contains(curve, await Sandbox.ExecAsync(Sandbox.Cli, "list"));
 
+            await Sandbox.WaitForAsync($"Updated to version {Next}"); // its window opened by itself
             await Sandbox.LaunchAppAsync();
-            await Sandbox.WaitForAsync($"Updated to version {Next}");
-            Assert.Equal(["1"], (await ReportAsync(CountApps))["apps"]); // the window opened in the app that was there
+            Assert.Equal(["1"], (await ReportAsync(CountApps))["apps"]); // the app that was there took it over
 
             // To the broken one, which Windows Installer has to take back. Meanwhile, the task that opened the app goes, and the app stays.
             await feed.PublishAsync(Broken, broken);
@@ -179,7 +179,6 @@ public sealed partial class UpdateTests : IDisposable
             Assert.Equal(["Running"], failed["service"]);
             Assert.Contains(curve, await Sandbox.ExecAsync(Sandbox.Cli, "list"));
 
-            await Sandbox.LaunchAppAsync();
             await Sandbox.WaitForAsync("The update isn't installed");
             await Sandbox.WaitForAsync($"Version {Broken} wasn't installed. TinyFanControl is still on version {Next}.");
 

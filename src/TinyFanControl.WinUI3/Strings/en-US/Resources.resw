@@ -330,14 +330,14 @@
   <data name="UnitButtons.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Temperature unit</value>
   </data>
-  <data name="ClosingHeading.Text" xml:space="preserve">
-    <value>Closing</value>
+  <data name="MiscHeading.Text" xml:space="preserve">
+    <value>Misc</value>
   </data>
-  <data name="CloseToTrayCard.Header" xml:space="preserve">
-    <value>Close to tray</value>
+  <data name="KeepInTrayCard.Header" xml:space="preserve">
+    <value>Keep in tray</value>
   </data>
-  <data name="CloseToTraySwitch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Close to tray</value>
+  <data name="KeepInTraySwitch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Keep in tray</value>
   </data>
   <data name="UpdatesHeading.Text" xml:space="preserve">
     <value>Updates</value>
@@ -854,13 +854,13 @@
     <value>TinyFanControl closes when it's done.</value>
   </data>
   <data name="ClosesAndReopens" xml:space="preserve">
-    <value>TinyFanControl closes and reopens in the tray.</value>
+    <value>TinyFanControl closes and reopens.</value>
   </data>
   <data name="InstallTitle" xml:space="preserve">
     <value>Install the latest update?</value>
   </data>
   <data name="InstallText" xml:space="preserve">
-    <value>TinyFanControl downloads the latest available version, closes and reopens in the tray. Your firmware controls the fans during installation.</value>
+    <value>TinyFanControl downloads the latest available version, closes and reopens. Your firmware controls the fans during installation.</value>
   </data>
   <data name="InstallLosesOne" xml:space="preserve">
     <value>Unapplied changes to “{0}” will be lost.</value>
@@ -886,11 +886,11 @@
   <data name="ComingLater" xml:space="preserve">
     <value>Coming later</value>
   </data>
-  <data name="CloseKeepsInTray" xml:space="preserve">
-    <value>Closing the window keeps TinyFanControl in the tray.</value>
+  <data name="KeepInTrayOn" xml:space="preserve">
+    <value>TinyFanControl starts in the tray when you sign in, and stays there when you close the window.</value>
   </data>
-  <data name="CloseExits" xml:space="preserve">
-    <value>Closing the window exits TinyFanControl. Your fans keep their curves.</value>
+  <data name="KeepInTrayOff" xml:space="preserve">
+    <value>Closing the window exits TinyFanControl, and it doesn't start when you sign in. Your fans keep their curves.</value>
   </data>
   <data name="NoUpdater" xml:space="preserve">
     <value>This version doesn't check for updates.</value>

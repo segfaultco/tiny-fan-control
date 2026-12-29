@@ -330,14 +330,14 @@
   <data name="UnitButtons.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Unité de température</value>
   </data>
-  <data name="ClosingHeading.Text" xml:space="preserve">
-    <value>Fermeture</value>
+  <data name="MiscHeading.Text" xml:space="preserve">
+    <value>Divers</value>
   </data>
-  <data name="CloseToTrayCard.Header" xml:space="preserve">
-    <value>Réduire dans la zone de notification</value>
+  <data name="KeepInTrayCard.Header" xml:space="preserve">
+    <value>Garder dans la zone de notification</value>
   </data>
-  <data name="CloseToTraySwitch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Réduire dans la zone de notification</value>
+  <data name="KeepInTraySwitch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Garder dans la zone de notification</value>
   </data>
   <data name="UpdatesHeading.Text" xml:space="preserve">
     <value>Mises à jour</value>
@@ -854,13 +854,13 @@
     <value>TinyFanControl se fermera ensuite.</value>
   </data>
   <data name="ClosesAndReopens" xml:space="preserve">
-    <value>TinyFanControl se ferme et se rouvre dans la zone de notification.</value>
+    <value>TinyFanControl se ferme et se rouvre.</value>
   </data>
   <data name="InstallTitle" xml:space="preserve">
     <value>Installer la dernière mise à jour ?</value>
   </data>
   <data name="InstallText" xml:space="preserve">
-    <value>TinyFanControl télécharge la dernière version disponible, se ferme et se rouvre dans la zone de notification. Votre microprogramme contrôle les ventilateurs pendant l'installation.</value>
+    <value>TinyFanControl télécharge la dernière version disponible, se ferme et se rouvre. Votre microprogramme contrôle les ventilateurs pendant l'installation.</value>
   </data>
   <data name="InstallLosesOne" xml:space="preserve">
     <value>Les modifications non appliquées à « {0} » seront perdues.</value>
@@ -886,11 +886,11 @@
   <data name="ComingLater" xml:space="preserve">
     <value>À venir</value>
   </data>
-  <data name="CloseKeepsInTray" xml:space="preserve">
-    <value>À la fermeture de la fenêtre, TinyFanControl reste dans la zone de notification.</value>
+  <data name="KeepInTrayOn" xml:space="preserve">
+    <value>TinyFanControl démarre dans la zone de notification à l'ouverture de session et y reste à la fermeture de la fenêtre.</value>
   </data>
-  <data name="CloseExits" xml:space="preserve">
-    <value>À la fermeture de la fenêtre, TinyFanControl se termine. Vos ventilateurs gardent leurs courbes.</value>
+  <data name="KeepInTrayOff" xml:space="preserve">
+    <value>À la fermeture de la fenêtre, TinyFanControl se termine, et il ne démarre pas à l'ouverture de session. Vos ventilateurs gardent leurs courbes.</value>
   </data>
   <data name="NoUpdater" xml:space="preserve">
     <value>Cette version ne recherche pas les mises à jour.</value>
