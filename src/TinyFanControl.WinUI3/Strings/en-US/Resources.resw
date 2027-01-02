@@ -661,9 +661,6 @@
   <data name="BoostOverAuto" xml:space="preserve">
     <value>Boost over auto</value>
   </data>
-  <data name="OperatingPoint" xml:space="preserve">
-    <value>Now {0} → {1:0}%</value>
-  </data>
   <data name="OverlayCaptionOne" xml:space="preserve">
     <value>What the firmware really runs: 1 stored point</value>
   </data>
