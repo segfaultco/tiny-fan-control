@@ -19,6 +19,9 @@ public sealed class TinyFanControlService(IDaemonClient client, IServiceHost hos
     private const int PollIntervalMs = 2000;
     private const int MaxDisconnectedPollMs = 15000;
 
+    /// <summary>How long a service that runs may take to answer for the first time before Windows is asked about it.</summary>
+    private const int FirstAnswerMs = 100;
+
     private readonly object _gate = new();
     private volatile ControlState _state = ControlState.Initial;
     private int _sequence;
@@ -61,7 +64,10 @@ public sealed class TinyFanControlService(IDaemonClient client, IServiceHost hos
 
         try
         {
-            var snapshot = await client.GetSnapshotAsync(cancellationToken).ConfigureAwait(false);
+            var request = client.GetSnapshotAsync(cancellationToken);
+            if (_state.Connection == ConnectionStatus.Connecting) await PublishAbsenceAsync(request, sequence).ConfigureAwait(false);
+
+            var snapshot = await request.ConfigureAwait(false);
             Publish(sequence, _ => FromSnapshot(snapshot));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -73,6 +79,21 @@ public sealed class TinyFanControlService(IDaemonClient client, IServiceHost hos
             var problem = host.Diagnose(ex);
             Publish(sequence, state => state with { Connection = ConnectionStatus.Disconnected, Error = ex.Message, Problem = problem });
         }
+    }
+
+    /// <summary>
+    /// Says that the service can't be reached as soon as Windows knows that it doesn't run, while <paramref name="request"/>
+    /// goes on: connecting to it only fails after seconds, and until then the window has nothing to show.
+    /// </summary>
+    private async Task PublishAbsenceAsync(Task request, int sequence)
+    {
+        if (await Task.WhenAny(request, Task.Delay(FirstAnswerMs)).ConfigureAwait(false) == request) return;
+
+        // It may still answer, or its failure says more.
+        var problem = host.Diagnose(failure: null);
+        if (problem is ServiceProblem.NotAnswering or ServiceProblem.Unknown) return;
+
+        Publish(sequence, state => state with { Connection = ConnectionStatus.Disconnected, Problem = problem });
     }
 
     /// <inheritdoc cref="IServiceHost.StartAsync"/>

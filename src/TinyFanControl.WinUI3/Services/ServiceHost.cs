@@ -13,8 +13,9 @@ namespace TinyFanControl.WinUI3.Services;
 /// <summary>What Windows knows about the service, and what it can do for one that doesn't answer.</summary>
 public interface IServiceHost
 {
-    /// <summary>Finds out why the service didn't answer. From any thread.</summary>
-    ServiceProblem Diagnose(Exception failure);
+    /// <summary>Finds out why the service doesn't answer. From any thread.</summary>
+    /// <param name="failure">What asking it ran into, or null while it may still answer.</param>
+    ServiceProblem Diagnose(Exception? failure);
 
     /// <summary>Starts the service, after Windows has asked for an administrator.</summary>
     /// <returns>Whether Windows started it.</returns>
@@ -44,7 +45,7 @@ internal sealed partial class WindowsServiceHost : IServiceHost
     /// <summary>The most that QueryServiceConfig ever returns.</summary>
     private const int MaxConfigSize = 8 * 1024;
 
-    public ServiceProblem Diagnose(Exception failure) => failure switch
+    public ServiceProblem Diagnose(Exception? failure) => failure switch
     {
         DaemonException { InnerException: ProtocolMismatchException } => ServiceProblem.VersionMismatch,
 
@@ -156,7 +157,7 @@ internal sealed class DemoServiceHost(ServiceProblem? problem) : IServiceHost
     /// <summary>Why the demo doesn't answer, or null while it does.</summary>
     public ServiceProblem? Problem { get; private set; } = problem;
 
-    public ServiceProblem Diagnose(Exception failure) => Problem ?? ServiceProblem.Unknown;
+    public ServiceProblem Diagnose(Exception? failure) => Problem ?? ServiceProblem.Unknown;
 
     public async Task<bool> StartAsync()
     {
