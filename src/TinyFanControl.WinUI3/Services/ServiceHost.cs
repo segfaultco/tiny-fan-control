@@ -5,7 +5,6 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Microsoft.Win32.SafeHandles;
-using TinyFanControl.Ipc;
 using TinyFanControl.WinUI3.Models;
 
 namespace TinyFanControl.WinUI3.Services;
@@ -13,8 +12,8 @@ namespace TinyFanControl.WinUI3.Services;
 /// <summary>What Windows knows about the service, and what it can do for one that doesn't answer.</summary>
 public interface IServiceHost
 {
-    /// <summary>Finds out why the service didn't answer. From any thread.</summary>
-    ServiceProblem Diagnose(Exception failure);
+    /// <summary>Finds out why the service doesn't answer. From any thread.</summary>
+    ServiceProblem Diagnose();
 
     /// <summary>Starts the service, after Windows has asked for an administrator.</summary>
     /// <returns>Whether Windows started it.</returns>
@@ -44,14 +43,23 @@ internal sealed partial class WindowsServiceHost : IServiceHost
     /// <summary>The most that QueryServiceConfig ever returns.</summary>
     private const int MaxConfigSize = 8 * 1024;
 
-    public ServiceProblem Diagnose(Exception failure) => failure switch
+    public ServiceProblem Diagnose()
     {
-        DaemonException { InnerException: ProtocolMismatchException } => ServiceProblem.VersionMismatch,
+        using var manager = OpenSCManager(0, 0, ScManagerConnect);
+        if (manager.IsInvalid) return ServiceProblem.Unknown;
 
-        // Something else has the service's pipe, so how the service is says nothing.
-        DaemonException { InnerException: UnauthorizedAccessException } => ServiceProblem.Unknown,
-        _ => AskWindows(),
-    };
+        using var service = OpenService(manager, ServiceName, ServiceQueryConfig | ServiceQueryStatus);
+        if (service.IsInvalid) return Marshal.GetLastPInvokeError() == ErrorServiceDoesNotExist ? ServiceProblem.NotInstalled : ServiceProblem.Unknown;
+
+        if (!QueryServiceStatus(service, out var status)) return ServiceProblem.Unknown;
+        return status.CurrentState switch
+        {
+            ServiceStopped => IsDisabled(service) ? ServiceProblem.Disabled : ServiceProblem.Stopped,
+            ServiceStartPending => ServiceProblem.Starting,
+            ServiceRunning => ServiceProblem.NotAnswering,
+            _ => ServiceProblem.Unknown, // stopping or paused, neither for long
+        };
+    }
 
     public Task<bool> StartAsync() => RunElevatedAsync("net.exe", $"start {ServiceName}");
 
@@ -85,24 +93,6 @@ internal sealed partial class WindowsServiceHost : IServiceHost
         {
             throw new OperationCanceledException(exception.Message, exception);
         }
-    }
-
-    private static ServiceProblem AskWindows()
-    {
-        using var manager = OpenSCManager(0, 0, ScManagerConnect);
-        if (manager.IsInvalid) return ServiceProblem.Unknown;
-
-        using var service = OpenService(manager, ServiceName, ServiceQueryConfig | ServiceQueryStatus);
-        if (service.IsInvalid) return Marshal.GetLastPInvokeError() == ErrorServiceDoesNotExist ? ServiceProblem.NotInstalled : ServiceProblem.Unknown;
-
-        if (!QueryServiceStatus(service, out var status)) return ServiceProblem.Unknown;
-        return status.CurrentState switch
-        {
-            ServiceStopped => IsDisabled(service) ? ServiceProblem.Disabled : ServiceProblem.Stopped,
-            ServiceStartPending => ServiceProblem.Starting,
-            ServiceRunning => ServiceProblem.NotAnswering,
-            _ => ServiceProblem.Unknown, // stopping or paused, neither for long
-        };
     }
 
     private static unsafe bool IsDisabled(ServiceHandle service)
@@ -156,7 +146,7 @@ internal sealed class DemoServiceHost(ServiceProblem? problem) : IServiceHost
     /// <summary>Why the demo doesn't answer, or null while it does.</summary>
     public ServiceProblem? Problem { get; private set; } = problem;
 
-    public ServiceProblem Diagnose(Exception failure) => Problem ?? ServiceProblem.Unknown;
+    public ServiceProblem Diagnose() => Problem ?? ServiceProblem.Unknown;
 
     public async Task<bool> StartAsync()
     {
