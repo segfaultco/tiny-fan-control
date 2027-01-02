@@ -1318,4 +1318,120 @@
   <data name="FinderNotSpeedingUp" xml:space="preserve">
     <value>{0} isn't speeding up. It may already be at full speed.</value>
   </data>
+
+  <!-- The page for a service that can't be reached -->
+  <data name="ServiceShowDetails" xml:space="preserve">
+    <value>Show details</value>
+  </data>
+  <data name="ServiceHideDetails" xml:space="preserve">
+    <value>Hide details</value>
+  </data>
+  <data name="ServiceStart" xml:space="preserve">
+    <value>Start the service</value>
+  </data>
+  <data name="ServiceRestart" xml:space="preserve">
+    <value>Restart the service</value>
+  </data>
+  <data name="ServiceOpenServices" xml:space="preserve">
+    <value>Open Windows' Services</value>
+  </data>
+  <data name="ServiceDownload" xml:space="preserve">
+    <value>Download from GitHub</value>
+  </data>
+  <data name="ServiceCheckButton.Content" xml:space="preserve">
+    <value>Check again</value>
+  </data>
+  <data name="ServiceAsksForAdministrator" xml:space="preserve">
+    <value>{0}, asks for an administrator</value>
+  </data>
+  <data name="ServiceIsBeingStarted" xml:space="preserve">
+    <value>Starting the service…</value>
+  </data>
+  <data name="ServiceIsBeingRestarted" xml:space="preserve">
+    <value>Restarting the service…</value>
+  </data>
+  <data name="ServiceIsBeingChecked" xml:space="preserve">
+    <value>Checking the service…</value>
+  </data>
+  <data name="ServiceStartDeclined" xml:space="preserve">
+    <value>Nothing changed: the administrator prompt was declined.</value>
+  </data>
+  <data name="ServiceStartFailed" xml:space="preserve">
+    <value>Windows couldn't start the service.</value>
+  </data>
+  <data name="ServiceRestartFailed" xml:space="preserve">
+    <value>Windows couldn't restart the service.</value>
+  </data>
+  <data name="ServiceStartedNoAnswer" xml:space="preserve">
+    <value>The service started but hasn't answered yet.</value>
+  </data>
+  <data name="ServiceStoppedAgain" xml:space="preserve">
+    <value>The service started, then stopped again.</value>
+  </data>
+  <data name="ServicesNotOpened" xml:space="preserve">
+    <value>Couldn't open Windows' Services. Press Win+R and run services.msc.</value>
+  </data>
+  <data name="ServiceDownloadAt" xml:space="preserve">
+    <value>Couldn't open the browser. The download is at {0}.</value>
+  </data>
+  <data name="ServiceIfNot" xml:space="preserve">
+    <value>If that doesn't help</value>
+  </data>
+  <data name="ServiceThen" xml:space="preserve">
+    <value>Then</value>
+  </data>
+  <data name="ServiceStepDiagnose" xml:space="preserve">
+    <value>Save diagnostics, then restart Windows.</value>
+  </data>
+  <data name="ServiceStepReport" xml:space="preserve">
+    <value>If it happens again, report the problem.</value>
+  </data>
+  <data name="ServiceStoppedTitle" xml:space="preserve">
+    <value>The service is stopped</value>
+  </data>
+  <data name="ServiceStoppedText" xml:space="preserve">
+    <value>Your fan curves don't run until it starts.</value>
+  </data>
+  <data name="ServiceDisabledTitle" xml:space="preserve">
+    <value>The service is disabled</value>
+  </data>
+  <data name="ServiceDisabledText" xml:space="preserve">
+    <value>Windows doesn't start it, so your fan curves don't run.</value>
+  </data>
+  <data name="ServiceDisabledStep1" xml:space="preserve">
+    <value>Open TinyFanControl and set its startup type to Automatic.</value>
+  </data>
+  <data name="ServiceDisabledStep2" xml:space="preserve">
+    <value>Choose Apply, then Start.</value>
+  </data>
+  <data name="ServiceNotAnsweringTitle" xml:space="preserve">
+    <value>The service isn't answering</value>
+  </data>
+  <data name="ServiceNotAnsweringText" xml:space="preserve">
+    <value>Windows says it is running. If the PC just started, give it a few seconds.</value>
+  </data>
+  <data name="ServiceStartingTitle" xml:space="preserve">
+    <value>The service is starting</value>
+  </data>
+  <data name="ServiceStartingText" xml:space="preserve">
+    <value>This page closes by itself as soon as it answers.</value>
+  </data>
+  <data name="ServiceNotInstalledTitle" xml:space="preserve">
+    <value>The service isn't installed</value>
+  </data>
+  <data name="ServiceNotInstalledText" xml:space="preserve">
+    <value>Your fan curves don't run without it. Download the installer and run it.</value>
+  </data>
+  <data name="ServiceMismatchTitle" xml:space="preserve">
+    <value>The app and service don't match</value>
+  </data>
+  <data name="ServiceMismatchText" xml:space="preserve">
+    <value>Exit TinyFanControl from its tray icon and open it again. If that doesn't help, install the latest version.</value>
+  </data>
+  <data name="ServiceUnknownTitle" xml:space="preserve">
+    <value>Can't reach the service</value>
+  </data>
+  <data name="ServiceUnknownText" xml:space="preserve">
+    <value>The app couldn't find out why.</value>
+  </data>
 </root>

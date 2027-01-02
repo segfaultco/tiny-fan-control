@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="TinyFanControl.WinUI3.Controls.EmptyFanIcon"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    AutomationProperties.AccessibilityView="Raw"
+    IsHitTestVisible="False"
+    IsTabStop="False">
+
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="SketchBrush" Color="#7A7A82"/>
+                    <LinearGradientBrush x:Key="FaceBrush" MappingMode="Absolute" StartPoint="-50,-50" EndPoint="50,50">
+                        <GradientStop Offset="0" Color="#34343A"/>
+                        <GradientStop Offset="1" Color="#1C1C20"/>
+                    </LinearGradientBrush>
+                    <LinearGradientBrush x:Key="SideBrush" MappingMode="Absolute" StartPoint="-14,-14" EndPoint="14,14">
+                        <GradientStop Offset="0" Color="#4B4B52"/>
+                        <GradientStop Offset="0.5" Color="#4B4B52"/>
+                        <GradientStop Offset="0.5" Color="#111114"/>
+                        <GradientStop Offset="1" Color="#111114"/>
+                    </LinearGradientBrush>
+                    <LinearGradientBrush x:Key="WallBrush" MappingMode="Absolute" StartPoint="-40,-40" EndPoint="40,40">
+                        <GradientStop Offset="0" Color="#08080A"/>
+                        <GradientStop Offset="1" Color="#3A3A42"/>
+                    </LinearGradientBrush>
+                    <SolidColorBrush x:Key="EdgeBrush" Color="#8062626A"/>
+                    <SolidColorBrush x:Key="RimBrush" Color="#8C62626A"/>
+                    <SolidColorBrush x:Key="LipBrush" Color="#59000000"/>
+                    <SolidColorBrush x:Key="ScrewBrush" Color="#45454C"/>
+                    <SolidColorBrush x:Key="HoleBrush" Color="#08080A"/>
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="SketchBrush" Color="#A8A8B0"/>
+                    <LinearGradientBrush x:Key="FaceBrush" MappingMode="Absolute" StartPoint="-50,-50" EndPoint="50,50">
+                        <GradientStop Offset="0" Color="#FFFFFF"/>
+                        <GradientStop Offset="1" Color="#E3E3E8"/>
+                    </LinearGradientBrush>
+                    <LinearGradientBrush x:Key="SideBrush" MappingMode="Absolute" StartPoint="-14,-14" EndPoint="14,14">
+                        <GradientStop Offset="0" Color="#FFFFFF"/>
+                        <GradientStop Offset="0.5" Color="#FFFFFF"/>
+                        <GradientStop Offset="0.5" Color="#B4B4BD"/>
+                        <GradientStop Offset="1" Color="#B4B4BD"/>
+                    </LinearGradientBrush>
+                    <LinearGradientBrush x:Key="WallBrush" MappingMode="Absolute" StartPoint="-40,-40" EndPoint="40,40">
+                        <GradientStop Offset="0" Color="#6E6E78"/>
+                        <GradientStop Offset="1" Color="#85858F"/>
+                    </LinearGradientBrush>
+                    <SolidColorBrush x:Key="EdgeBrush" Color="#B3FFFFFF"/>
+                    <SolidColorBrush x:Key="RimBrush" Color="#E6FFFFFF"/>
+                    <SolidColorBrush x:Key="LipBrush" Color="#33000000"/>
+                    <SolidColorBrush x:Key="ScrewBrush" Color="#D2D2D9"/>
+                    <SolidColorBrush x:Key="HoleBrush" Color="#55555E"/>
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="HighContrast">
+                    <SolidColorBrush x:Key="SketchBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+                    <SolidColorBrush x:Key="FaceBrush" Color="{ThemeResource SystemColorWindowColor}"/>
+                    <SolidColorBrush x:Key="SideBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+                    <SolidColorBrush x:Key="WallBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+                    <SolidColorBrush x:Key="EdgeBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+                    <SolidColorBrush x:Key="RimBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+                    <SolidColorBrush x:Key="LipBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+                    <SolidColorBrush x:Key="ScrewBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+                    <SolidColorBrush x:Key="HoleBrush" Color="{ThemeResource SystemColorWindowColor}"/>
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <!-- Paths as in the SVG, back to front. The housing is open, and only an outline shows where the blades were. -->
+    <Viewbox>
+        <Canvas Width="256" Height="256">
+            <Canvas>
+                <Canvas.RenderTransform>
+                    <MatrixTransform Matrix="2.022785,0.202278,0,2.085345,118.654735,136.699767"/>
+                </Canvas.RenderTransform>
+                <Path Data="M-24.76 -59.24H43.24A16 16 0 0 1 59.24 -43.24V24.76A16 16 0 0 1 43.24 40.76H-24.76A16 16 0 0 1 -40.76 24.76V-43.24A16 16 0 0 1 -24.76 -59.24ZM34.67 25.43A43 43 0 0 0 -25.43 -34.67A43 43 0 0 0 34.67 25.43Z" Fill="{ThemeResource SideBrush}"/>
+                <Path Data="M-45.31 -45.31L-36.07 -54.55L-27.07 -45.55L-36.31 -36.31ZM45.31 45.31L54.55 36.07L45.55 27.07L36.31 36.31Z" Fill="{ThemeResource SideBrush}"/>
+                <Path Data="M-43 0A43 43 0 1 0 43 0A43 43 0 1 0 -43 0ZM34.67 25.43A43 43 0 0 0 -25.43 -34.67A43 43 0 0 0 34.67 25.43Z" Fill="{ThemeResource WallBrush}"/>
+                <Path Data="M-25.43 -34.67A43 43 0 0 0 34.67 25.43" Stroke="{ThemeResource EdgeBrush}" StrokeThickness="1"/>
+                <Path Data="M13.28 -4.81C24.76 -6.98 36.1 0 40.96 10.22A40.5 40.5 0 0 1 25.08 31.12C29.41 19.43 25.87 4.36 13.28 -0.23M11.02 4.46C19.86 12.09 21.48 25.3 16.53 35.48A40.5 40.5 0 0 1 -9.71 36.09C2.12 32.19 11.7 20.02 7.43 7.32M2.36 8.48C1.91 20.15 -7.41 29.65 -18.46 32.13A40.5 40.5 0 0 1 -35.29 11.99C-24.82 18.81 -9.42 18.72 -2.11 7.46M-6.18 4.21C-15.59 11.12 -28.73 9.81 -37.64 2.68A40.5 40.5 0 0 1 -32.4 -23.04C-31.25 -10.69 -21.5 1.43 -8.17 0.08M-8.17 -5.12C-19.45 -8.16 -26.63 -19.35 -26.59 -30.68A40.5 40.5 0 0 1 -3.21 -42.61C-12.16 -34.01 -15.53 -18.84 -6.18 -9.25M-2.11 -12.5C-6.77 -23.21 -2.5 -35.82 6.39 -42.84A40.5 40.5 0 0 1 30.29 -32C17.93 -33.61 4.03 -26.81 2.36 -13.52M7.43 -12.36C12.9 -22.68 25.42 -27.2 36.45 -24.63A40.5 40.5 0 0 1 42.88 0.81C36.44 -9.85 22.45 -16.49 11.02 -9.5M-8.48 -2.52A11 11 0 1 0 13.52 -2.52A11 11 0 1 0 -8.48 -2.52Z" Stroke="{ThemeResource SketchBrush}" StrokeDashArray="3.2,2.4" StrokeThickness="1.1"/>
+                <Path Data="M-34 -50H34A16 16 0 0 1 50 -34V34A16 16 0 0 1 34 50H-34A16 16 0 0 1 -50 34V-34A16 16 0 0 1 -34 -50ZM-43 0A43 43 0 1 0 43 0A43 43 0 1 0 -43 0Z" Fill="{ThemeResource FaceBrush}"/>
+                <Path Data="M-34 -49.2H34A15.2 15.2 0 0 1 49.2 -34V34A15.2 15.2 0 0 1 34 49.2H-34A15.2 15.2 0 0 1 -49.2 34V-34A15.2 15.2 0 0 1 -34 -49.2Z" Stroke="{ThemeResource RimBrush}" StrokeThickness="1.2"/>
+                <Path Data="M-44.1 0A44.1 44.1 0 1 0 44.1 0A44.1 44.1 0 1 0 -44.1 0Z" Stroke="{ThemeResource LipBrush}" StrokeThickness="2.2"/>
+                <Path Data="M-44.7 -40.5A4.2 4.2 0 1 0 -36.3 -40.5A4.2 4.2 0 1 0 -44.7 -40.5ZM36.3 -40.5A4.2 4.2 0 1 0 44.7 -40.5A4.2 4.2 0 1 0 36.3 -40.5ZM36.3 40.5A4.2 4.2 0 1 0 44.7 40.5A4.2 4.2 0 1 0 36.3 40.5ZM-44.7 40.5A4.2 4.2 0 1 0 -36.3 40.5A4.2 4.2 0 1 0 -44.7 40.5Z" Fill="{ThemeResource ScrewBrush}"/>
+                <Path Data="M-43.4 -40A2.4 2.4 0 1 0 -38.6 -40A2.4 2.4 0 1 0 -43.4 -40ZM37.6 -40A2.4 2.4 0 1 0 42.4 -40A2.4 2.4 0 1 0 37.6 -40ZM37.6 41A2.4 2.4 0 1 0 42.4 41A2.4 2.4 0 1 0 37.6 41ZM-43.4 41A2.4 2.4 0 1 0 -38.6 41A2.4 2.4 0 1 0 -43.4 41Z" Fill="{ThemeResource HoleBrush}"/>
+            </Canvas>
+        </Canvas>
+    </Viewbox>
+</UserControl>

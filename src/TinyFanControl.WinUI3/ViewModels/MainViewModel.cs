@@ -13,6 +13,19 @@ using TinyFanControl.WinUI3.Services;
 
 namespace TinyFanControl.WinUI3.ViewModels;
 
+/// <summary>What the main window shows under its title bar.</summary>
+public enum AppPage
+{
+    /// <summary>Nothing yet: the service hasn't been heard from, nor given up on.</summary>
+    Blank,
+
+    /// <summary>The service can't be reached, and what to do about it.</summary>
+    ServiceUnavailable,
+
+    /// <summary>The curves or, while it is open, the machine setup.</summary>
+    Workspace,
+}
+
 /// <summary>
 /// App-wide view state shared by the main window and the tray flyout. Lives as long as the app, so the
 /// selection and unsaved drafts survive closing and reopening the window.
@@ -28,6 +41,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         Service = service;
         Updates = new UpdateViewModel(service);
+        ServiceUnavailable = new ServiceUnavailableViewModel(service);
         Settings = new SettingsViewModel(settings);
         Settings.PropertyChanged += (_, e) =>
         {
@@ -45,6 +59,14 @@ public sealed partial class MainViewModel : ObservableObject
 
         FirstCurve = new FirstCurveViewModel(this);
         var dispatcher = DispatcherQueue.GetForCurrentThread();
+        _lostPatience = dispatcher.CreateTimer();
+        _lostPatience.Interval = LostPatience;
+        _lostPatience.IsRepeating = false;
+        _lostPatience.Tick += (_, _) => Crash.Guard(() =>
+        {
+            // A tick that was already queued still comes after Stop.
+            if (IsWindowShown && IsDisconnected) Page = AppPage.ServiceUnavailable;
+        })();
         var sync = Crash.Guard(Sync);
         service.Changed += () =>
         {
@@ -57,6 +79,13 @@ public sealed partial class MainViewModel : ObservableObject
         Sync();
     }
 
+    /// <summary>
+    /// How long a service that answered before may be away until the window gives up on it. Windows starts a crashed one again
+    /// after 5 s, and the poll that finds it back comes at most 14 s after the one that missed it.
+    /// </summary>
+    private static readonly TimeSpan LostPatience = TimeSpan.FromSeconds(15);
+
+    private readonly DispatcherQueueTimer _lostPatience;
     private readonly MachineProfileStore _profiles;
     private Task _savingProfile = Task.CompletedTask;
     private int _syncQueued;
@@ -140,6 +169,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         _polling?.Dispose();
         _polling = null;
+        _lostPatience.Stop();
 
         // Nobody is left to see which fan it is, only to hear it.
         Setup?.Finder.Stop();
@@ -249,9 +279,21 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>The service's updater, for the notice in the window and the tray.</summary>
     public UpdateViewModel Updates { get; }
 
+    /// <summary>What to do about a service that can't be reached.</summary>
+    public ServiceUnavailableViewModel ServiceUnavailable { get; }
+
+    /// <summary>What the main window shows. Blank until the service first answers or turns out not to.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsConnected), nameof(IsDisconnected), nameof(ConnectionText))]
+    public partial AppPage Page { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsConnected), nameof(IsDisconnected))]
     public partial ConnectionStatus Connection { get; set; }
+
+    /// <summary>The connection as the indicator shows it: a service that Windows is starting is still connecting.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ConnectionText))]
+    public partial ConnectionStatus IndicatedConnection { get; private set; }
 
     [ObservableProperty]
     public partial string? ConnectionError { get; set; }
@@ -299,7 +341,7 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty]
     public partial string UnassignedHeader { get; private set; } = "";
 
-    public string ConnectionText => Connection switch
+    public string ConnectionText => IndicatedConnection switch
     {
         ConnectionStatus.Connected => Strings.Connected,
         ConnectionStatus.Disconnected => Strings.ServiceUnavailable,
@@ -404,7 +446,9 @@ public sealed partial class MainViewModel : ObservableObject
         var nextConnection = state.Connection == ConnectionStatus.Disconnected && Updates.IsInstalling ? ConnectionStatus.Connecting : state.Connection;
         var connectionChanged = nextConnection != Connection;
         Connection = nextConnection;
+        IndicatedConnection = IsDisconnected && state.Problem == ServiceProblem.Starting ? ConnectionStatus.Connecting : nextConnection;
         ConnectionError = state.Error;
+        ServiceUnavailable.Sync(state);
 
         // When neither the main window nor the tray flyout is open (e.g. background update download), skip all visual sync.
         if (!IsWindowShown && !IsTrayFlyoutOpen)
@@ -470,7 +514,36 @@ public sealed partial class MainViewModel : ObservableObject
             if (ShowEmptyState) FirstCurve.RefreshLive();
         }
 
-        if (IsWindowShown) Setup?.RefreshLive();
+        if (!IsWindowShown) return;
+
+        Setup?.RefreshLive();
+        ChoosePage();
+    }
+
+    /// <summary>Goes last in a sync, so that a page that shows has its contents.</summary>
+    private void ChoosePage()
+    {
+        switch (Connection)
+        {
+            case ConnectionStatus.Connected:
+                _lostPatience.Stop();
+                Page = AppPage.Workspace;
+                break;
+
+            // Lost while in use: leave the curves up for a while, with a notice beside them, as it mostly comes back.
+            case ConnectionStatus.Disconnected when Page == AppPage.Workspace:
+                if (!_lostPatience.IsRunning) _lostPatience.Start();
+                break;
+
+            case ConnectionStatus.Disconnected:
+                Page = AppPage.ServiceUnavailable;
+                break;
+
+            // An update is replacing the service.
+            case ConnectionStatus.Connecting:
+                _lostPatience.Stop();
+                break;
+        }
     }
 
     private void SyncUnassignedFans()

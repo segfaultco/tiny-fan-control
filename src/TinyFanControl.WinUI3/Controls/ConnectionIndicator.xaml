@@ -12,7 +12,7 @@
             Width="8"
             Height="8"
             VerticalAlignment="Center"
-            Fill="{x:Bind DotBrush(ViewModel.Connection), Mode=OneWay}"/>
+            Fill="{x:Bind DotBrush(ViewModel.IndicatedConnection), Mode=OneWay}"/>
         <TextBlock
             VerticalAlignment="Center"
             Foreground="{ThemeResource TextFillColorSecondaryBrush}"

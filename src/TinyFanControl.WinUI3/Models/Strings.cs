@@ -27,6 +27,45 @@ public static class Strings
     public static string Exit => field ??= Get();
     public static string Cancel => field ??= Get();
 
+    // The page for a service that can't be reached.
+    public static string ServiceShowDetails => field ??= Get();
+    public static string ServiceHideDetails => field ??= Get();
+    public static string ServiceStart => field ??= Get();
+    public static string ServiceRestart => field ??= Get();
+    public static string ServiceOpenServices => field ??= Get();
+    public static string ServiceDownload => field ??= Get();
+    public static CompositeFormat ServiceAsksForAdministrator => field ??= GetFormat();
+    public static string ServiceIsBeingStarted => field ??= Get();
+    public static string ServiceIsBeingRestarted => field ??= Get();
+    public static string ServiceIsBeingChecked => field ??= Get();
+    public static string ServiceStartDeclined => field ??= Get();
+    public static string ServiceStartFailed => field ??= Get();
+    public static string ServiceRestartFailed => field ??= Get();
+    public static string ServiceStartedNoAnswer => field ??= Get();
+    public static string ServiceStoppedAgain => field ??= Get();
+    public static string ServicesNotOpened => field ??= Get();
+    public static CompositeFormat ServiceDownloadAt => field ??= GetFormat();
+    public static string ServiceIfNot => field ??= Get();
+    public static string ServiceThen => field ??= Get();
+    public static string ServiceStepDiagnose => field ??= Get();
+    public static string ServiceStepReport => field ??= Get();
+    public static string ServiceStoppedTitle => field ??= Get();
+    public static string ServiceStoppedText => field ??= Get();
+    public static string ServiceDisabledTitle => field ??= Get();
+    public static string ServiceDisabledText => field ??= Get();
+    public static string ServiceDisabledStep1 => field ??= Get();
+    public static string ServiceDisabledStep2 => field ??= Get();
+    public static string ServiceNotAnsweringTitle => field ??= Get();
+    public static string ServiceNotAnsweringText => field ??= Get();
+    public static string ServiceStartingTitle => field ??= Get();
+    public static string ServiceStartingText => field ??= Get();
+    public static string ServiceNotInstalledTitle => field ??= Get();
+    public static string ServiceNotInstalledText => field ??= Get();
+    public static string ServiceMismatchTitle => field ??= Get();
+    public static string ServiceMismatchText => field ??= Get();
+    public static string ServiceUnknownTitle => field ??= Get();
+    public static string ServiceUnknownText => field ??= Get();
+
     // Fans.
     public static string Auto => field ??= Get();
     public static string AutoNoCurve => field ??= Get();

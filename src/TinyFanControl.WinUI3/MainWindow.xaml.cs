@@ -57,11 +57,16 @@ public sealed partial class MainWindow : WindowEx
     private bool _displayOff;
     private bool _sessionLocked;
     private bool _syncingSelection;
+    private AppPage _shownPage;
+
+    /// <summary>What holds the notices now: the sidebar or, while it is open, the setup.</summary>
+    private Border _noticesIn;
 
     public MainWindow(MainViewModel viewModel)
     {
         ViewModel = viewModel;
         InitializeComponent();
+        _noticesIn = NoticesHost;
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
@@ -146,6 +151,7 @@ public sealed partial class MainWindow : WindowEx
 
         ShowSelection();
         ShowSetup(animate: false);
+        ShowPage();
         DebugSnapshot.TryRun(this);
     }
 
@@ -172,18 +178,26 @@ public sealed partial class MainWindow : WindowEx
     {
         if (await ShowDialogAsync(CreateInstallDialog) != ContentDialogResult.Primary) return;
 
-        // Focus would move on to the next control in line: the thermal profile picker, where an arrow key changes the
-        // firmware's fan profile.
+        // Focus would move on to the next control in line: the machine button, which has nothing to do with the update.
         if (from is { FocusState: not FocusState.Unfocused }) FocusSelection();
         await ViewModel.Updates.InstallAsync();
     }
 
-    /// <summary>Focuses what is selected in the sidebar, or else the Settings button.</summary>
+    /// <summary>Focuses what is selected in the sidebar, or else the Settings button; while the setup is open, its step.</summary>
     private void FocusSelection()
     {
+        if (SetupHost.Visibility == Visibility.Visible && SetupHost.Content is SetupView setup)
+        {
+            setup.FocusPage();
+            return;
+        }
+
         if (Workspace.Visibility != Visibility.Visible) return;
 
         var list = ViewModel.SelectedFan is not null ? UnassignedList : CurveList;
+
+        // A list that was just shown may have no rows to focus yet.
+        list.UpdateLayout();
         if (!list.Focus(FocusState.Programmatic)) SettingsButton.Focus(FocusState.Programmatic);
     }
 
@@ -214,8 +228,55 @@ public sealed partial class MainWindow : WindowEx
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(MainViewModel.SelectedItem)) ShowSelection();
+        if (e.PropertyName == nameof(MainViewModel.Page)) ShowPage();
         if (e.PropertyName == nameof(MainViewModel.Setup)) ShowSetup(animate: true);
         if (e.PropertyName == nameof(MainViewModel.ShowEmptyState)) Motion.NotifyVisibilityChanged();
+    }
+
+    /// <summary>
+    /// Shows nothing, the page about the service, or the workspace, which may be covered by the setup. What a page covers stays
+    /// as it was, with the edits in it.
+    /// </summary>
+    private void ShowPage()
+    {
+        var from = _shownPage;
+        _shownPage = ViewModel.Page;
+        ShowWorkspaceOrSetup();
+        ServiceHost.Visibility = _shownPage == AppPage.ServiceUnavailable ? Visibility.Visible : Visibility.Collapsed;
+        if (_shownPage == AppPage.ServiceUnavailable)
+        {
+            // Made when first needed, then kept: it follows the view model, which lives as long as the window.
+            ServiceHost.Content ??= new ServiceUnavailableView(ViewModel);
+            ((ServiceUnavailableView)ServiceHost.Content).Arrive();
+        }
+
+        Motion.NotifyVisibilityChanged();
+        if (_shownPage != AppPage.Workspace || from == AppPage.Workspace) return;
+
+        // Not on the first answer, which mostly comes at once: the window then just opens with its contents.
+        if (from == AppPage.ServiceUnavailable) RiseInWorkspaceOrSetup();
+
+        // Nothing had focus, or what had it went with the page. Queued behind the layout: a list never shown has no rows.
+        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, Crash.Guard(FocusSelection));
+    }
+
+    private void ShowWorkspaceOrSetup()
+    {
+        var shown = ViewModel.Page == AppPage.Workspace;
+        SetupHost.Visibility = shown && ViewModel.IsSetupOpen ? Visibility.Visible : Visibility.Collapsed;
+        Workspace.Visibility = shown && !ViewModel.IsSetupOpen ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void RiseInWorkspaceOrSetup()
+    {
+        if (SetupHost.Content is SetupView setup)
+        {
+            setup.RiseIn();
+            return;
+        }
+
+        Motion.RiseIn(Sidebar, Motion.PageRise);
+        Motion.RiseIn(Detail, Motion.PageRise);
     }
 
     /// <summary>
@@ -228,25 +289,25 @@ public sealed partial class MainWindow : WindowEx
         {
             if (SetupHost.Content is not SetupView { ViewModel: var shown } || !ReferenceEquals(shown, setup))
             {
-                SetupHost.Content = new SetupView(ViewModel, setup);
+                var view = new SetupView(ViewModel, setup);
+                SetupHost.Content = view;
+                MoveNotices(view.NoticesSlot);
             }
 
-            SetupHost.Visibility = Visibility.Visible;
-            Workspace.Visibility = Visibility.Collapsed;
+            ShowWorkspaceOrSetup();
             Motion.NotifyVisibilityChanged();
-            if (animate) ((SetupView)SetupHost.Content).RiseIn();
+            if (animate) RiseInWorkspaceOrSetup();
         }
         else
         {
             var firstRun = SetupHost.Content is SetupView { ViewModel.IsFirstRun: true };
+            MoveNotices(NoticesHost);
             SetupHost.Content = null;
-            SetupHost.Visibility = Visibility.Collapsed;
-            Workspace.Visibility = Visibility.Visible;
+            ShowWorkspaceOrSetup();
             Motion.NotifyVisibilityChanged();
             if (!animate) return;
 
-            Motion.RiseIn(Sidebar, Motion.PageRise);
-            Motion.RiseIn(Detail, Motion.PageRise);
+            RiseInWorkspaceOrSetup();
 
             // The button that had focus went with the setup. After a first run, start at the curves; otherwise go back
             // to the button that opened it. Queued behind the layout: a list never shown before has no rows to focus.
@@ -256,6 +317,16 @@ public sealed partial class MainWindow : WindowEx
                 if (!firstRun || !CurveList.Focus(FocusState.Programmatic)) MachineButton.Focus(FocusState.Programmatic);
             }));
         }
+    }
+
+    private void MoveNotices(Border host)
+    {
+        if (ReferenceEquals(_noticesIn, host)) return;
+
+        // An element can have only one parent: leave the old one first.
+        _noticesIn.Child = null;
+        host.Child = Notices;
+        _noticesIn = host;
     }
 
     private void OnSettingsPropertyChanged(object? sender, PropertyChangedEventArgs e)

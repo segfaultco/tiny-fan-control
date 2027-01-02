@@ -321,7 +321,7 @@ public sealed partial class SetupView : UserControl
         FocusPage();
     }
 
-    private void FocusPage()
+    internal void FocusPage()
     {
         switch (ViewModel.Page)
         {

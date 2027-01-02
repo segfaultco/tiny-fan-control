@@ -628,13 +628,17 @@
                 </ScrollViewer>
             </Grid>
 
-            <InfoBar
-                x:Name="ErrorBar"
-                x:Uid="SetupErrorBar"
-                Grid.Row="3"
-                Margin="0,12,0,0"
-                IsClosable="True"
-                Severity="Error"/>
+            <StackPanel Grid.Row="3">
+                <InfoBar
+                    x:Name="ErrorBar"
+                    x:Uid="SetupErrorBar"
+                    Margin="0,12,0,0"
+                    IsClosable="True"
+                    Severity="Error"/>
+
+                <!-- The window puts its own notices here while the setup is open. -->
+                <Border x:Name="NoticesSlot" x:FieldModifier="internal"/>
+            </StackPanel>
 
             <Grid Grid.Row="4" Margin="0,16,0,0">
                 <HyperlinkButton

@@ -4,7 +4,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using TinyFanControl.WinUI3.Models;
 using TinyFanControl.WinUI3.Services;
-using Windows.System;
 
 namespace TinyFanControl.WinUI3.Controls;
 
@@ -61,13 +60,13 @@ public sealed partial class FeedbackButton : UserControl
     private async Task DraftAsync(FeedbackKind kind)
     {
         var details = IncludeDetails.IsChecked == true ? _details : "";
-        if (await Launcher.LaunchUriAsync(Feedback.DraftIssue(kind, details)))
+        if (await Feedback.OpenIssueAsync(kind, details) is not { } note)
         {
             Panel.Hide();
             return;
         }
 
-        Failure.Text = Strings.ReportAt.With($"{Feedback.Repository.Host}{Feedback.Repository.AbsolutePath}/issues");
+        Failure.Text = note;
         Failure.Visibility = Visibility.Visible;
     }
 }

@@ -7,9 +7,10 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
-using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using TinyFanControl.WinUI3.Models;
 using TinyFanControl.WinUI3.ViewModels;
+using Windows.System;
 
 namespace TinyFanControl.WinUI3.Services;
 
@@ -46,7 +47,7 @@ internal static class Feedback
         {
             $"TinyFanControl {Version}{(Commit.Length > 0 ? $" ({Commit})" : "")}, {RuntimeInformation.ProcessArchitecture}",
             $"Windows {Environment.OSVersion.Version.ToString(3)}, {RuntimeInformation.OSArchitecture}",
-            $"Service: {viewModel.Connection}",
+            $"Service: {viewModel.Connection}{(state.Problem is { } problem ? $", {problem}: {state.Error}" : "")}",
         };
 
         if (viewModel.Profile is { } profile) lines.Add($"Machine: {profile.Kind}");
@@ -71,9 +72,15 @@ internal static class Feedback
         return string.Join('\n', lines);
     }
 
-    /// <summary>A GitHub page with a new issue filled in, for the user to finish and submit.</summary>
+    /// <summary>Opens a GitHub page with a new issue filled in, for the user to finish and submit.</summary>
     /// <param name="details">From <see cref="SystemDetails"/>, or empty to leave them out.</param>
-    public static Uri DraftIssue(FeedbackKind kind, string details)
+    /// <returns>Null, or what to tell the user when no browser opened: where to report instead.</returns>
+    public static async Task<string?> OpenIssueAsync(FeedbackKind kind, string details) =>
+        await Launcher.LaunchUriAsync(DraftIssue(kind, details)) ? null : Strings.ReportAt.With($"{Repository.Host}{Repository.AbsolutePath}/issues");
+
+    /// <summary>The page for <see cref="OpenIssueAsync"/>, with as many of the details as fit in a link.</summary>
+    /// <param name="details">From <see cref="SystemDetails"/>, or empty to leave them out.</param>
+    private static Uri DraftIssue(FeedbackKind kind, string details)
     {
         var lines = details.Split('\n', StringSplitOptions.RemoveEmptyEntries);
         Uri uri;
@@ -103,7 +110,7 @@ internal static class Feedback
     /// takes its seconds.
     /// </summary>
     /// <returns>Whether it was saved, and what to tell the user: where it is, or why it isn't there.</returns>
-    public static async Task<(bool Saved, string Note)> SaveDiagnosticsAsync(TinyFanControlService service, Button button)
+    public static async Task<(bool Saved, string Note)> SaveDiagnosticsAsync(TinyFanControlService service, ButtonBase button)
     {
         button.IsEnabled = false;
         var label = button.Content;

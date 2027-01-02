@@ -47,14 +47,16 @@ public partial class App : Application
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         var options = StartupOptions.FromArgs(Environment.GetCommandLineArgs());
-        IDaemonClient client = options.Demo ? new DemoDaemonClient(options.DemoLaptop, DebugSnapshot.NoCurves) : new PipeDaemonClient();
+        var demoHost = new DemoServiceHost(DebugSnapshot.Service);
+        IDaemonClient client = options.Demo ? new DemoDaemonClient(options.DemoLaptop, DebugSnapshot.NoCurves, demoHost) : new PipeDaemonClient();
+        IServiceHost host = options.Demo ? demoHost : new WindowsServiceHost();
 
         // The demo laptop starts as on a first run, so that the setup opens and offers to look for its fan's control.
         var profiles = options.Demo
             ? MachineProfileStore.InMemory(options.DemoLaptop ? null : DemoDaemonClient.Machine)
             : MachineProfileStore.ForCurrentUser();
         var settings = options.Demo ? AppSettingsStore.InMemory() : AppSettingsStore.ForCurrentUser();
-        _viewModel = new MainViewModel(new TinyFanControlService(client), profiles, settings);
+        _viewModel = new MainViewModel(new TinyFanControlService(client, host), profiles, settings);
 
         // Queued, so that what noticed it is done with the windows before they close.
         _viewModel.Updates.Installing += static () => UiDispatcher!.TryEnqueue(Crash.Guard(() => Instance!.ExitApplication()));
