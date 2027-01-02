@@ -12,6 +12,7 @@ using Microsoft.UI.Xaml.Media.Imaging;
 using TinyFanControl.Ipc;
 using TinyFanControl.WinUI3.Controls;
 using TinyFanControl.WinUI3.Models;
+using TinyFanControl.WinUI3.ViewModels;
 using Windows.Graphics;
 using Windows.Graphics.Imaging;
 using WinRT;
@@ -58,6 +59,10 @@ namespace TinyFanControl.WinUI3.Services;
 /// that read 0 RPM in: checking, second (the second fan's turn), done or cancelled. Without it the check starts by itself,
 /// as it does for real, but stays at its first answer: a snapshot's window doesn't count as shown, so nothing polls the demo.</item>
 /// <item><c>TINYFANCONTROL_SNAPSHOT_NOCURVES</c>: 1 to start the tower demo with no curves, as on a first run. Also without a snapshot.</item>
+/// <item><c>TINYFANCONTROL_SNAPSHOT_SERVICE</c>: a <see cref="ServiceProblem"/>, e.g. Stopped, for a demo whose service can't be
+/// reached. Also without a snapshot, for a demo to click through: starting the service makes it answer.</item>
+/// <item><c>TINYFANCONTROL_SNAPSHOT_SERVICE_ACTION</c>: with SERVICE, a <see cref="ServiceActivity"/> or
+/// <see cref="ServiceActionResult"/> to show, e.g. Restarting or Declined.</item>
 /// </list>
 /// </summary>
 internal static class DebugSnapshot
@@ -94,6 +99,14 @@ internal static class DebugSnapshot
 #endif
         }
     }
+
+    /// <summary>What is wrong with the demo's service, for <c>TINYFANCONTROL_SNAPSHOT_SERVICE</c>, or null when it answers.</summary>
+#if DEBUG
+    public static ServiceProblem? Service =>
+        Enum.TryParse<ServiceProblem>(Environment.GetEnvironmentVariable("TINYFANCONTROL_SNAPSHOT_SERVICE"), true, out var problem) ? problem : null;
+#else
+    public static ServiceProblem? Service => null;
+#endif
 
     /// <summary>Whether the demo starts with no curves, for <c>TINYFANCONTROL_SNAPSHOT_NOCURVES</c>.</summary>
 #if DEBUG
@@ -265,6 +278,11 @@ internal static class DebugSnapshot
                 viewModel.Settings.TemperatureUnit = unit;
             }
 
+            if (Environment.GetEnvironmentVariable("TINYFANCONTROL_SNAPSHOT_SERVICE_ACTION") is { Length: > 0 } serviceAction)
+            {
+                viewModel.ServiceUnavailable.DebugSetAction(serviceAction);
+            }
+
             if (int.TryParse(Environment.GetEnvironmentVariable("TINYFANCONTROL_SNAPSHOT_DELAY"), out var delay)) await Task.Delay(delay);
 
             // Mica isn't part of the XAML tree, so stand in for it with the matching solid fill.
@@ -367,7 +385,7 @@ internal static class DebugSnapshot
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        Grid.SetRowSpan(presenter, 3);
+        Grid.SetRowSpan(presenter, 2);
         root.Children.Add(presenter);
         return presenter;
     }

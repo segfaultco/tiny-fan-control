@@ -14,7 +14,7 @@ namespace TinyFanControl.WinUI3.Services;
 /// curve drafts live in the view models and only reach the service through <see cref="SaveCurveAsync"/>.
 /// </summary>
 /// <remarks><see cref="Changed"/> can be raised from any thread; subscribers marshal to their dispatcher.</remarks>
-public sealed class TinyFanControlService(IDaemonClient client)
+public sealed class TinyFanControlService(IDaemonClient client, IServiceHost host)
 {
     private const int PollIntervalMs = 2000;
     private const int MaxDisconnectedPollMs = 15000;
@@ -70,9 +70,16 @@ public sealed class TinyFanControlService(IDaemonClient client)
         catch (Exception ex)
         {
             // Keep the last fans so open drafts survive a dropped connection.
-            Publish(sequence, state => state with { Connection = ConnectionStatus.Disconnected, Error = ex.Message });
+            var problem = host.Diagnose(ex);
+            Publish(sequence, state => state with { Connection = ConnectionStatus.Disconnected, Error = ex.Message, Problem = problem });
         }
     }
+
+    /// <inheritdoc cref="IServiceHost.StartAsync"/>
+    public Task<bool> StartAsync() => host.StartAsync();
+
+    /// <inheritdoc cref="IServiceHost.RestartAsync"/>
+    public Task<bool> RestartAsync() => host.RestartAsync();
 
     /// <summary>
     /// Creates the curve with <paramref name="curveId"/> or replaces it; its fans leave any other curve. Throws when

@@ -71,7 +71,7 @@ Use the WinUI text styles and let Windows select the UI typeface and language fa
 
 ## Layout
 
-`MainWindow.xaml` starts at 1040 × 700 DIPs with an 880 × 560 minimum. A 280-DIP sidebar sits beside fluid detail content. Setup replaces that split with a 400-DIP question column and a flexible model stage. Both use an 8-DIP gutter.
+`MainWindow.xaml` starts at 1040 × 700 DIPs with an 880 × 560 minimum. A 280-DIP sidebar sits beside fluid detail content. Setup replaces that split with a 400-DIP question column and a flexible model stage. Both use an 8-DIP gutter. Window-wide notices, such as an update or a lost service, sit at the foot of the left column, above the machine button or the setup’s buttons, so the detail content never changes size. When the service stays unreachable, a single centered composition on plain Mica replaces the split.
 
 Within setup, keep the heading and navigation outside the scrolling content. Allow 8 DIPs between related controls, 12 between row columns and 24 between candidate groups. The nameplate sits below the model.
 
@@ -95,6 +95,7 @@ Use `ControlCornerRadius` for controls and `OverlayCornerRadius` for larger pane
 - **Curve editor.** Keep compact numeric inputs alongside the dot-matrix chart so a point can be edited precisely. Apply and Revert act on the draft.
 - **Settings.** A dialog, not a page, grouped as Windows Settings is, with a heading over each stack of `SettingsCard`s. A setting takes effect at once, without Apply. One that has nothing behind it yet is off, disabled and marked “Coming later”. Leave out status, links and duplicates of the sidebar. Feedback is a bare icon beside the Settings row.
 - **Tray flyout.** Read-only, and only the curves. Each curve's sensor and fans get a lane with the last 30 s in the curve editor's dot matrix, on one time grid, so a rising temperature lines up with the fans it speeds up. A missing reading is an unlit column. Fan lanes start with gaps, because with no client watching the service keeps only the speeds it reads anyway.
+- **Service unavailable.** Takes the whole window, on plain Mica without a card. It can come before the setup, so it never draws the machine. The app’s icon stands beside one left-aligned column, with its housing open and its blades only a dashed outline: the body is the app, and the service that makes it turn is missing. The column has a short headline, one or two sentences, and the action that most likely helps, with a shield when Windows will ask for an administrator. Below come at most two further steps, and links. The error itself stays behind “Show details”, unless nothing else says what is wrong.
 
 ## Do's and Don'ts
 

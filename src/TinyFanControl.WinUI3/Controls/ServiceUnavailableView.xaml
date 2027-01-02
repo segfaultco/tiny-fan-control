@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="TinyFanControl.WinUI3.Controls.ServiceUnavailableView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:TinyFanControl.WinUI3.Controls">
+
+    <ScrollViewer HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto">
+        <!-- At least as tall as its usual contents, so that a progress bar or a message doesn't move the buttons. -->
+        <Grid
+            MinHeight="344"
+            Margin="40,24,40,48"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            ColumnSpacing="40">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="440"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- The app's icon with its blades only outlined: the body is the app, and what makes it turn is missing. -->
+            <controls:EmptyFanIcon
+                Width="144"
+                Height="144"
+                Margin="0,4,0,0"
+                VerticalAlignment="Top"/>
+
+            <StackPanel x:Name="Copy" Grid.Column="1">
+                <TextBlock
+                    x:Name="Headline"
+                    AutomationProperties.HeadingLevel="Level1"
+                    Style="{StaticResource TitleTextBlockStyle}"
+                    Text="{x:Bind ViewModel.Advice.Title, Mode=OneWay}"/>
+                <TextBlock
+                    Margin="0,8,0,0"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Text="{x:Bind ViewModel.Advice.Text, Mode=OneWay}"
+                    TextWrapping="Wrap"/>
+
+                <!-- Focus stays on a button while what it does runs: it would otherwise land on the links below. -->
+                <controls:WrapRow Margin="0,20,0,0">
+                    <Button
+                        x:Name="PrimaryButton"
+                        AllowFocusWhenDisabled="True"
+                        AutomationProperties.Name="{x:Bind ViewModel.Advice.ActionName, Mode=OneWay}"
+                        Command="{x:Bind ViewModel.FixCommand}"
+                        Style="{StaticResource AccentButtonStyle}"
+                        Visibility="{x:Bind controls:ServiceUnavailableView.VisibleWith(ViewModel.Advice.Action), Mode=OneWay}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon
+                                FontSize="14"
+                                Glyph="&#xEA18;"
+                                Visibility="{x:Bind ViewModel.Advice.AsksForAdministrator, Mode=OneWay}"/>
+                            <TextBlock Text="{x:Bind ViewModel.Advice.Action, Mode=OneWay}"/>
+                        </StackPanel>
+                    </Button>
+                    <Button
+                        x:Name="CheckButton"
+                        x:Uid="ServiceCheckButton"
+                        AllowFocusWhenDisabled="True"
+                        Command="{x:Bind ViewModel.CheckCommand}"
+                        Style="{x:Bind controls:ServiceUnavailableView.CheckStyle(ViewModel.Problem), Mode=OneWay}"/>
+                </controls:WrapRow>
+
+                <StackPanel
+                    Margin="0,16,0,0"
+                    Spacing="8"
+                    Visibility="{x:Bind ViewModel.IsWaiting, Mode=OneWay}">
+                    <ProgressBar
+                        AutomationProperties.AccessibilityView="Raw"
+                        IsIndeterminate="{x:Bind controls:ServiceUnavailableView.IsProgressAnimated(ViewModel.IsWaiting, Owner.IsWindowShown, Owner.Page), Mode=OneWay}"/>
+                    <TextBlock
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        Text="{x:Bind ViewModel.ActivityText, Mode=OneWay}"
+                        Visibility="{x:Bind controls:ServiceUnavailableView.VisibleWith(ViewModel.ActivityText), Mode=OneWay}"/>
+                </StackPanel>
+
+                <InfoBar
+                    Margin="0,16,0,0"
+                    IsClosable="False"
+                    IsOpen="{x:Bind ViewModel.HasResult, Mode=OneWay}"
+                    Message="{x:Bind ViewModel.ResultText, Mode=OneWay}"
+                    Severity="{x:Bind ViewModel.ResultSeverity, Mode=OneWay}"
+                    Visibility="{x:Bind ViewModel.HasResult, Mode=OneWay}"/>
+
+                <Grid
+                    Margin="0,24,0,0"
+                    ColumnSpacing="12"
+                    RowSpacing="4"
+                    Visibility="{x:Bind controls:ServiceUnavailableView.VisibleWith(ViewModel.Advice.Steps.Heading), Mode=OneWay}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock
+                        Grid.ColumnSpan="2"
+                        AutomationProperties.HeadingLevel="Level2"
+                        Style="{StaticResource BodyStrongTextBlockStyle}"
+                        Text="{x:Bind ViewModel.Advice.Steps.Heading, Mode=OneWay}"/>
+                    <TextBlock Grid.Row="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="1"/>
+                    <TextBlock
+                        Grid.Row="1"
+                        Grid.Column="1"
+                        Text="{x:Bind ViewModel.Advice.Steps.First, Mode=OneWay}"
+                        TextWrapping="Wrap"/>
+                    <TextBlock Grid.Row="2" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="2"/>
+                    <TextBlock
+                        Grid.Row="2"
+                        Grid.Column="1"
+                        Text="{x:Bind ViewModel.Advice.Steps.Second, Mode=OneWay}"
+                        TextWrapping="Wrap"/>
+                </Grid>
+
+                <controls:WrapRow Margin="0,20,0,0" HorizontalSpacing="20" VerticalSpacing="0">
+                    <HyperlinkButton
+                        x:Name="SaveDiagnosticsButton"
+                        x:Uid="SaveDiagnosticsButton"
+                        Padding="0,5"
+                        AllowFocusWhenDisabled="True"
+                        Click="OnSaveDiagnosticsClicked"/>
+                    <HyperlinkButton
+                        x:Uid="ReportProblemButton"
+                        Padding="0,5"
+                        Click="OnReportClicked"/>
+                    <HyperlinkButton
+                        x:Name="DetailsButton"
+                        Padding="0,5"
+                        Click="OnDetailsClicked"/>
+                </controls:WrapRow>
+                <TextBlock
+                    x:Name="Note"
+                    Margin="0,4,0,0"
+                    IsTextSelectionEnabled="True"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Visibility="{x:Bind controls:ServiceUnavailableView.VisibleWith(Note.Text), Mode=OneWay}"/>
+                <TextBlock
+                    x:Name="Details"
+                    Margin="0,4,0,0"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    IsTextSelectionEnabled="True"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Text="{x:Bind ViewModel.Error, Mode=OneWay}"/>
+            </StackPanel>
+        </Grid>
+    </ScrollViewer>
+</UserControl>

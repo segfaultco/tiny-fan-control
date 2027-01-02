@@ -111,6 +111,7 @@ public sealed partial class DemoDaemonClient : IDaemonClient
 
     private readonly HashSet<string> _autoFanIds = ["demo:fan-2"];
 
+    private readonly DemoServiceHost _host;
     private readonly bool _isLaptop;
 
     /// <summary>The fans reported: a laptop's fan shows up once its control is accepted.</summary>
@@ -134,8 +135,10 @@ public sealed partial class DemoDaemonClient : IDaemonClient
 
     /// <param name="laptop">A laptop whose fan nothing controls yet, in place of the tower with every kind of control.</param>
     /// <param name="noCurves">Start with no curves, as on a first run; the laptop always does.</param>
-    public DemoDaemonClient(bool laptop = false, bool noCurves = false)
+    /// <param name="host">The made-up service behind it: with a problem, no snapshot can be had.</param>
+    internal DemoDaemonClient(bool laptop, bool noCurves, DemoServiceHost host)
     {
+        _host = host;
         _isLaptop = laptop;
         _fans = laptop ? [] : [.. TowerFans];
         _sensors = laptop ? LaptopSensors : TowerSensors;
@@ -149,6 +152,11 @@ public sealed partial class DemoDaemonClient : IDaemonClient
 
     public Task<CurrentSnapshotMessage> GetSnapshotAsync(CancellationToken cancellationToken)
     {
+        if (_host.Problem is not null)
+        {
+            return Task.FromException<CurrentSnapshotMessage>(new DaemonException("The TinyFanControl service isn't answering. Make sure it is installed and running."));
+        }
+
         lock (_gate) return Task.FromResult(Snapshot());
     }
 
