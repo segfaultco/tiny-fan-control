@@ -26,16 +26,25 @@ A service drives the fans; a tray app and a command line ask it to, over a named
 
 ## Install
 
+TinyFanControl needs 64-bit Windows on an Intel or AMD processor. With
+[winget](https://learn.microsoft.com/windows/package-manager/winget/):
+
+```powershell
+winget install SegfaultCo.TinyFanControl
+```
+
+Or with the installer:
+
 1. Download `TinyFanControl-<version>-x64.msi` from the
-   [latest release](https://github.com/segfaultco/tiny-fan-control/releases/latest). It needs 64-bit Windows on an
-   Intel or AMD processor.
+   [latest release](https://github.com/segfaultco/tiny-fan-control/releases/latest).
 2. Run it. It isn't signed with a code-signing certificate, so Windows calls the publisher unknown, and SmartScreen may
    stop it: **More info → Run anyway**. To check the download first, compare `Get-FileHash <the MSI>` with the release's
    `SHA256SUMS`.
-3. The app opens and asks where your fans are. Give a fan a curve: the service drives it from then on, also with the app
-   closed.
 
-The MSI installs the service, the tray app, the `tinyfancontrol` command and, where it is missing, the
+Then the app opens and asks where your fans are. Give a fan a curve: the service drives it from then on, also with the app
+closed.
+
+Both install the service, the tray app, the `tinyfancontrol` command and, where it is missing, the
 [PawnIO](https://pawnio.eu) driver, which reaches the motherboard's fans. Close other fan programs: two can't drive the
 same fan. To remove it, use Windows' **Installed apps**. PawnIO has an entry of its own there, and your curves stay in
 `C:\Program Files\TinyFanControl\Data`.
