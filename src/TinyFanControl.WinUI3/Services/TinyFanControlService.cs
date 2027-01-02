@@ -76,7 +76,14 @@ public sealed class TinyFanControlService(IDaemonClient client, IServiceHost hos
         catch (Exception ex)
         {
             // Keep the last fans so open drafts survive a dropped connection.
-            var problem = host.Diagnose(ex);
+            var problem = ex switch
+            {
+                DaemonException { InnerException: ProtocolMismatchException } => ServiceProblem.VersionMismatch,
+
+                // Something else has the service's pipe, so how the service is says nothing.
+                DaemonException { InnerException: UnauthorizedAccessException } => ServiceProblem.Unknown,
+                _ => host.Diagnose(),
+            };
             Publish(sequence, state => state with { Connection = ConnectionStatus.Disconnected, Error = ex.Message, Problem = problem });
         }
     }
@@ -90,7 +97,7 @@ public sealed class TinyFanControlService(IDaemonClient client, IServiceHost hos
         if (await Task.WhenAny(request, Task.Delay(FirstAnswerMs)).ConfigureAwait(false) == request) return;
 
         // It may still answer, or its failure says more.
-        var problem = host.Diagnose(failure: null);
+        var problem = host.Diagnose();
         if (problem is ServiceProblem.NotAnswering or ServiceProblem.Unknown) return;
 
         Publish(sequence, state => state with { Connection = ConnectionStatus.Disconnected, Problem = problem });
