@@ -1,10 +1,8 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices.WindowsRuntime;
-using System.Text;
 using Microsoft.UI;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Dispatching;
@@ -80,13 +78,6 @@ public sealed partial class CurveChart : UserControl
     private readonly Image _matrix = new() { Stretch = Stretch.Fill, IsHitTestVisible = false };
     private readonly Rectangle _wash = new() { IsHitTestVisible = false, Opacity = 0 };
     private readonly Canvas _staticLayer = new();
-    private readonly TextBlock _operatingLabel = new()
-    {
-        Width = 120,
-        FontSize = 11,
-        IsHitTestVisible = false,
-        Visibility = Visibility.Collapsed,
-    };
     private readonly Brush _transparent = new SolidColorBrush(Colors.Transparent);
     private WriteableBitmap? _bitmap;
     private (int WidthPx, int PitchPx) _bitmapLayout;
@@ -104,7 +95,6 @@ public sealed partial class CurveChart : UserControl
     private MatrixContent? _drawnMatrix;
     private Palette _palette;
     private int? _drawnStaticLayer;
-    private (double Temperature, TemperatureUnit Unit, double Percentage, int Column, double? LowC, double? HighC, bool OverRed)? _drawnLabel;
     private bool _dirtyWhileHidden;
 
     private readonly DispatcherQueueHandler _queuedRedraw;
@@ -127,7 +117,6 @@ public sealed partial class CurveChart : UserControl
         _canvas.Children.Add(_matrix);
         _canvas.Children.Add(_wash);
         _canvas.Children.Add(_staticLayer);
-        _canvas.Children.Add(_operatingLabel);
         Content = _canvas;
         _canvas.SizeChanged += (_, _) => Redraw();
         _canvas.PointerPressed += OnCanvasPressed;
@@ -270,7 +259,6 @@ public sealed partial class CurveChart : UserControl
             _drawnHold = null;
             _staticLayer.Children.Clear();
             _matrix.Visibility = Visibility.Collapsed;
-            _operatingLabel.Visibility = Visibility.Collapsed;
             return;
         }
 
@@ -281,13 +269,11 @@ public sealed partial class CurveChart : UserControl
             _frame = frame;
             _drawnMatrix = null;
             _drawnStaticLayer = null;
-            _drawnLabel = null;
         }
 
-        var operating = curve.OperatingPoint;
         var hold = curve.Hold is { IsOff: false } band ? band : null;
 
-        DrawMatrix(ContentOf(curve, operating, hold));
+        DrawMatrix(ContentOf(curve, hold));
         DrawStep(curve, hold);
 
         var staticLayer = HashStaticLayer(curve);
@@ -299,16 +285,6 @@ public sealed partial class CurveChart : UserControl
             DrawBoostAxis(curve);
             DrawAxisLabels();
             DrawHandles(curve);
-        }
-
-        if (operating is { } currentNow)
-        {
-            DrawOperatingLabel(currentNow.TemperatureC, currentNow.Percentage, hold);
-        }
-        else if (_operatingLabel.Visibility != Visibility.Collapsed)
-        {
-            _operatingLabel.Visibility = Visibility.Collapsed;
-            _drawnLabel = null;
         }
 
         _drawnHold = hold is null ? null : (curve.Id, hold);
@@ -412,11 +388,11 @@ public sealed partial class CurveChart : UserControl
     }
 #endif
 
-    private MatrixContent ContentOf(CurveViewModel curve, (double TemperatureC, double Percentage)? operating, HoldBand? hold)
+    private MatrixContent ContentOf(CurveViewModel curve, HoldBand? hold)
     {
         // The same array for the same points: a copy would be garbage on every reading.
         var points = _drawnMatrix is { } last && IsShapeOf(curve, last.Points) ? last.Points : curve.DraftPoints();
-        var (nowColumn, nowLit) = operating is { } now ? (ColumnAt(now.TemperatureC), LitRows(now.Percentage)) : (-1, 0);
+        var (nowColumn, nowLit) = curve.OperatingPoint is { } now ? (ColumnAt(now.TemperatureC), LitRows(now.Percentage)) : (-1, 0);
         var slow = curve.SlowWhenHotCurve;
         if (hold is null) return new MatrixContent(points, slow, nowColumn, nowLit, 0, 0, 0);
 
@@ -706,53 +682,6 @@ public sealed partial class CurveChart : UserControl
         fade.InsertKeyFrame(1, 0, Motion.EaseOut(visual.Compositor));
         fade.Duration = StepWashDuration;
         visual.StartAnimation(nameof(Visual.Opacity), fade);
-    }
-
-    private void DrawOperatingLabel(double temperatureC, double percentage, HoldBand? hold)
-    {
-        var column = ColumnAt(temperatureC);
-        var overRed = temperatureC >= CurveMath.HotTemperatureC && Curve is { IsSlowWhenHot: true };
-
-        // Rounded as the text rounds, or a reading that reaches a half would keep the label from before it.
-        var label = (
-            Math.Round(Temperatures.ToShown(temperatureC), MidpointRounding.AwayFromZero),
-            Temperatures.Unit,
-            Math.Round(percentage, MidpointRounding.AwayFromZero),
-            column,
-            hold?.LowC,
-            hold?.HighC,
-            overRed);
-        if (label == _drawnLabel) return;
-        _drawnLabel = label;
-
-        var columnLeft = ColumnLeftPx(column) / _scale;
-        var columnRight = ColumnLeftPx(column + 1) / _scale;
-        var top = Y(percentage);
-
-        // On the red cells it couldn't be read.
-        if (overRed) top = Math.Min(top, Y(100.0 * SlowRows / _rows));
-
-        if (hold is not null)
-        {
-            // Clear of the held columns, whose tinted cells can rise above the reading's.
-            columnLeft = Math.Min(columnLeft, X(hold.LowC));
-            columnRight = Math.Max(columnRight, X(hold.HighC));
-        }
-
-        // Curves rise with temperature, so the space up and to the left of the column is usually unlit. The label sits
-        // wholly above the lit cells, so a flat stretch of curve doesn't run under it. Near the left edge it goes to
-        // the right instead.
-        const double labelWidth = 120;
-        const double labelHeight = 16;
-        const double spacing = 6;
-        var onLeft = columnLeft - spacing - labelWidth >= 0;
-
-        _operatingLabel.Text = Strings.OperatingPoint.With(Format.Temperature(temperatureC), percentage);
-        _operatingLabel.Foreground = ThemeBrush("SystemFillColorCautionBrush");
-        _operatingLabel.TextAlignment = onLeft ? TextAlignment.Right : TextAlignment.Left;
-        Canvas.SetLeft(_operatingLabel, onLeft ? columnLeft - spacing - labelWidth : columnRight + spacing);
-        Canvas.SetTop(_operatingLabel, Math.Max(top - labelHeight - 2, PlotTop));
-        _operatingLabel.Visibility = Visibility.Visible;
     }
 
     private void DrawHandles(CurveViewModel curve)

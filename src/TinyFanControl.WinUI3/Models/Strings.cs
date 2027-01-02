@@ -102,7 +102,6 @@ public static class Strings
     public static CompositeFormat WouldHold => field ??= GetFormat();
     public static CompositeFormat PointTemperatureName => field ??= GetFormat();
     public static CompositeFormat HysteresisHeader => field ??= GetFormat();
-    public static CompositeFormat OperatingPoint => field ??= GetFormat();
     public static CompositeFormat SlowWhenHot => field ??= GetFormat();
     public static string BoostOverAuto => field ??= Get();
     public static CompositeFormat BoostLimit => field ??= GetFormat();

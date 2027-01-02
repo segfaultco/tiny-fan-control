@@ -661,9 +661,6 @@
   <data name="BoostOverAuto" xml:space="preserve">
     <value>Anhebung gegenüber Auto</value>
   </data>
-  <data name="OperatingPoint" xml:space="preserve">
-    <value>Jetzt {0} → {1:0}%</value>
-  </data>
   <data name="OverlayCaptionOne" xml:space="preserve">
     <value>Was die Firmware wirklich ausführt: 1 gespeicherter Punkt</value>
   </data>

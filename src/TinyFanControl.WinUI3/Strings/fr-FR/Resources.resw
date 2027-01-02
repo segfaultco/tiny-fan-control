@@ -661,9 +661,6 @@
   <data name="BoostOverAuto" xml:space="preserve">
     <value>Augmentation par rapport à Auto</value>
   </data>
-  <data name="OperatingPoint" xml:space="preserve">
-    <value>Actuel {0} → {1:0}%</value>
-  </data>
   <data name="OverlayCaptionOne" xml:space="preserve">
     <value>Ce que le microprogramme exécute vraiment : 1 point enregistré</value>
   </data>

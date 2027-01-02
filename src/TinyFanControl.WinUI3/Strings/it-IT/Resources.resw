@@ -661,9 +661,6 @@
   <data name="BoostOverAuto" xml:space="preserve">
     <value>Aumento rispetto ad Auto</value>
   </data>
-  <data name="OperatingPoint" xml:space="preserve">
-    <value>Ora {0} → {1:0}%</value>
-  </data>
   <data name="OverlayCaptionOne" xml:space="preserve">
     <value>Ciò che il firmware esegue realmente: 1 punto memorizzato</value>
   </data>
