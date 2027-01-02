@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.2.0](https://github.com/segfaultco/tiny-fan-control/compare/v0.1.0...v0.2.0) (2027-01-02)
+
+
+### Features
+
+* **app:** drop the "Now" label from the curve chart ([bdc7d10](https://github.com/segfaultco/tiny-fan-control/commit/bdc7d103d35dfd4a39a2d9dd494aeef5fc538eb4))
+* **app:** show a page when the service can't be reached ([f76b1cd](https://github.com/segfaultco/tiny-fan-control/commit/f76b1cdf84498db8551e0c4983cc0ac38defbe5c))
+
+
+### Bug Fixes
+
+* **app:** don't start at sign-in when the app isn't kept in the tray ([8bc6ac5](https://github.com/segfaultco/tiny-fan-control/commit/8bc6ac5e0bc3d087fa861236790c70b621127e70))
+* **app:** say at once that the service doesn't run ([27fe7a2](https://github.com/segfaultco/tiny-fan-control/commit/27fe7a2e4a37e01e192999cb8ab193719ae391a8))
+
 ## [0.1.0](https://github.com/segfaultco/tiny-fan-control/compare/v0.0.2...v0.1.0) (2026-12-28)
 
 
