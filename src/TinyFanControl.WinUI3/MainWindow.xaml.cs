@@ -253,8 +253,9 @@ public sealed partial class MainWindow : WindowEx
         Motion.NotifyVisibilityChanged();
         if (_shownPage != AppPage.Workspace || from == AppPage.Workspace) return;
 
-        // Not on the first answer, which mostly comes at once: the window then just opens with its contents.
+        // The first answer mostly comes at once: the window then just opens with its contents, and nothing focused.
         if (from == AppPage.ServiceUnavailable) RiseInWorkspaceOrSetup();
+        else if (!ViewModel.IsSetupOpen) return;
 
         // Nothing had focus, or what had it went with the page. Queued behind the layout: a list never shown has no rows.
         DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, Crash.Guard(FocusSelection));
